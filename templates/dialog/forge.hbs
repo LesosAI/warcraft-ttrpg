@@ -25,6 +25,42 @@
   </div>
   {{#unless named}}<p class="azeroth-dialog-note" id="azeroth-forge-name-note">{{localize "AZEROTH.Forge.NameGrammar"}}</p>{{/unless}}
 
+  {{!-- THE TWO FREE OVERRIDES (D-2184, D-2177), each drawn only where it reaches: a holder's bag
+        slots, a food's or a drink's restoration. Blank reads the book's own number, which is the
+        placeholder. NO min, max or step on the inputs: the browser would refuse the submit with a
+        bubble of its own, and `plan` refuses out of range IN WORDS in the summary instead. --}}
+  {{#if provision}}
+  <section class="azeroth-forge-provision" data-forge-provision>
+    <h3 class="azeroth-forge-heading">{{localize "AZEROTH.Forge.Provision.Heading"}}</h3>
+    <p class="azeroth-dialog-note" id="azeroth-forge-quality" data-forge-quality>{{provision.quality}}</p>
+    {{#if provision.inputs}}
+    <div class="azeroth-forge-row">
+      {{#if provision.health}}
+      <label for="azeroth-forge-restore-health">{{localize "AZEROTH.Forge.Provision.Health"}}</label>
+      <input id="azeroth-forge-restore-health" type="number" name="restoreHealth" value="{{provision.health.value}}" placeholder="{{provision.health.derived}}" data-forge="restoreHealth" aria-describedby="azeroth-forge-provision-note">
+      {{/if}}
+      {{#if provision.mana}}
+      <label for="azeroth-forge-restore-mana">{{localize "AZEROTH.Forge.Provision.Mana"}}</label>
+      <input id="azeroth-forge-restore-mana" type="number" name="restoreMana" value="{{provision.mana.value}}" placeholder="{{provision.mana.derived}}" data-forge="restoreMana" aria-describedby="azeroth-forge-provision-note">
+      {{/if}}
+    </div>
+    {{/if}}
+    {{#if provision.hotMeal}}<p class="azeroth-dialog-note">{{localize "AZEROTH.Forge.Provision.HotMeal"}}</p>{{/if}}
+    <p class="azeroth-dialog-note" id="azeroth-forge-provision-note">{{localize "AZEROTH.Forge.Provision.Note"}}</p>
+  </section>
+  {{/if}}
+  {{#if storage}}
+  <section class="azeroth-forge-storage" data-forge-storage>
+    <h3 class="azeroth-forge-heading">{{localize "AZEROTH.Forge.Storage.Heading"}}</h3>
+    <div class="azeroth-forge-row">
+      <label for="azeroth-forge-wells">{{localize "AZEROTH.Forge.Storage.Slots"}}</label>
+      <input id="azeroth-forge-wells" type="number" name="wells" value="{{storage.value}}" placeholder="{{storage.derived}}" data-forge="wells" aria-describedby="azeroth-forge-storage-note">
+    </div>
+    {{#if storage.why}}<p class="azeroth-dialog-note">{{storage.why}}</p>{{/if}}
+    <p class="azeroth-dialog-note" id="azeroth-forge-storage-note" data-forge-law>{{storage.lawLine}} {{storage.freeLine}}</p>
+  </section>
+  {{/if}}
+
   <h3 class="azeroth-forge-heading">{{localize "AZEROTH.Forge.Affixes"}}</h3>
   <div class="azeroth-forge-row">
     {{#each prefixRows as |row|}}

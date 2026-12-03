@@ -9,6 +9,7 @@ import { cleanup, settle, gearTab, gearTile, give, inspect, made, makeCharacter,
 import { checkText } from "./geometry.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 import { rarityClass } from "../helpers/rarity.mjs";
+import { coins } from "../helpers/coins.mjs";
 
 const click = el => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 const change = el => el.dispatchEvent(new Event("change", { bubbles: true }));
@@ -213,6 +214,149 @@ export function forgeBatch(context) {
         click(forge.element.querySelector('button[type="submit"]'));
         await until(() => sword.name === "Keen Longsword of the Bear", 15000);
         assert.equal(sword.system.rarity, "rare");
+      } finally {
+        await forge.close();
+      }
+    });
+
+    // ---- the two free overrides (D-2184, D-2177) ----------------------------
+
+    /**
+     * Type into a Forge field the way a GM does: set the value and fire the `change` its
+     * `data-forge` binding re-renders on (CLAUDE.md §14: a test that stages the state by hand
+     * proves the stylesheet, not the window). The control is queried again after every render.
+     */
+    const typeInto = async (forge, name, value, done) => {
+      const input = forge.element.querySelector(`[name="${name}"]`);
+      assert.ok(input, `the Forge draws no ${name} field`);
+      input.value = String(value);
+      change(input);
+      await until(done);
+      await settle();
+    };
+
+    it("sets a worn Satchel's bag slots through its own field, the bags grow, the price stays, and Reset takes it back (D-2184)", async function () {
+      this.timeout(120000);
+      const { AzerothForge } = await import("../applications/forge.mjs");
+      const actor = await makeCharacter({ name: "ZZ Forge Satchel", classes: [["Warrior", 3]], bags: ["Satchel"] });
+      const satchel = actor.items.find(i => i.name === "Satchel");
+      assert.ok(satchel?.system.equipped, "the fixture's Satchel is not worn");
+      const base = actor.system.bagSlots.base;
+      const before = actor.system.bagSlots.capacity;
+      const price = satchel.system.cost;
+      assert.isNull(satchel.system.capacity.wells ?? null, "the pack's Satchel already carries an override");
+      const forge = new AzerothForge({ item: satchel });
+      await forge.render({ force: true });
+      await settle();
+      try {
+        const field = forge.element.querySelector('input[name="wells"]');
+        assert.ok(field, "no bag-slot field on a container");
+        assert.equal(Number(field.placeholder), before - base, "the placeholder is not what the Holds column gives");
+        assert.isNull(forge.element.querySelector('input[name="restoreHealth"]'), "a container is offered a food's field");
+        // An out-of-range count is refused in words in the summary, and Apply writes nothing.
+        await typeInto(forge, "wells", 41, () => forge.state?.wells === 41);
+        assert.match(forge.element.querySelector(".azeroth-forge-reasons")?.textContent ?? "", /from 1 to 40/, "41 is not refused in words");
+        await typeInto(forge, "wells", 12, () => forge.state?.wells === 12);
+        const law = forge.element.querySelector("[data-forge-law]")?.textContent ?? "";
+        assert.include(law, game.i18n.format("AZEROTH.Forge.Storage.LawPrice", { n: 12, price: coins(200) }), "the price law's line for 12 slots is missing");
+        assert.include(law, game.i18n.format("AZEROTH.Forge.Storage.Free", { price: coins(price) }), "the free override's price line is missing");
+        assert.deepEqual(checkText(forge.element.querySelector(".window-content")), []);
+        click(forge.element.querySelector('button[type="submit"]'));
+        await until(() => satchel.system.capacity.wells === 12, 15000);
+        await until(() => actor.system.bagSlots.capacity === base + 12);
+        assert.equal(satchel.system.cost, price, "the override moved the price");
+        assert.equal(satchel.getFlag("azeroth-rpg", "generated")?.wells, 12, "the forging did not record the count");
+        // Reset: the base again, and the bags back to what the Holds column gives.
+        click(forge.element.querySelector('[data-action="forgeReset"]'));
+        await until(() => (satchel.system.capacity.wells ?? null) === null, 15000);
+        await until(() => actor.system.bagSlots.capacity === before);
+        assert.notOk(satchel.getFlag("azeroth-rpg", "generated"), "Reset left the forging's record");
+      } finally {
+        await forge.close();
+      }
+      // 0 is refused by the door too, and nothing is written.
+      const refused = await new AzerothForge({ item: satchel }).apply({ wells: 0 });
+      assert.isFalse(refused.ok);
+      assert.match(refused.reasons.join(" "), /from 1 to 40/);
+      assert.isNull(satchel.system.capacity.wells ?? null, "a refused count was written");
+    });
+
+    it("forges a cooked dish at Epic with a Health of its own, says the multiplier, and the rest lands both (D-2177, D-2178)", async function () {
+      this.timeout(120000);
+      const { AzerothForge } = await import("../applications/forge.mjs");
+      const actor = await makeCharacter({ name: "ZZ Forge Dish", classes: [["Warrior", 3]], abilities: { con: 14 } });
+      const raptor = await give(actor, "Roast Raptor");
+      assert.equal(raptor.system.provision, "food", "the pack's Roast Raptor is not food");
+      const forge = new AzerothForge({ item: raptor });
+      await forge.render({ force: true });
+      await settle();
+      try {
+        const health = forge.element.querySelector('input[name="restoreHealth"]');
+        assert.ok(health, "no Health field on a food");
+        assert.equal(Number(health.placeholder), 5, "the placeholder is not what the price gives");
+        assert.isNull(forge.element.querySelector('input[name="restoreMana"]'), "a food is offered Mana");
+        assert.isNull(forge.element.querySelector('input[name="wells"]'), "a food is offered bag slots");
+        const select = forge.element.querySelector('select[name="rarity"]');
+        select.value = "epic";
+        change(select);
+        await until(() => forge.state?.rarity === "epic");
+        await settle();
+        assert.include(forge.element.querySelector("[data-forge-quality]")?.textContent ?? "",
+          game.i18n.format("AZEROTH.Forge.Provision.Multiplier", { rarity: game.i18n.localize("AZEROTH.Rarity.Epic"), m: 2 }),
+          "the Epic multiplier is not said in words beside the rarity");
+        await typeInto(forge, "restoreHealth", 7, () => forge.state?.restore?.health === 7);
+        assert.notOk(forge.element.querySelector(".azeroth-forge-reasons"), "an Epic dish with a Health of its own was refused");
+        assert.deepEqual(checkText(forge.element.querySelector(".window-content")), []);
+        click(forge.element.querySelector('button[type="submit"]'));
+        await until(() => raptor.system.restore?.health === 7 && raptor.system.rarity === "epic", 15000);
+      } finally {
+        await forge.close();
+      }
+      // The tier, Constitution +2 at x2 (4), and the dish's own 7.
+      await actor.update({ "system.health.value": 1 });
+      const want = 1 + actor.system.tier + 4 + 7;
+      assert.isAtLeast(actor.system.health.max, want, "the fixture cannot hold the Health this case counts");
+      assert.ok(await actor.shortRest({ food: raptor }), "the rest on the forged dish was refused");
+      assert.equal(actor.system.health.value, want, "the forged dish's Health or its quality did not land");
+      const message = game.messages.contents.at(-1);
+      made.push(message);
+      const text = message.content.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+      assert.match(text, /Food\s*\+7/, "the dish's own Health is not on the card");
+      assert.match(text, /Constitution ×2\s*\+4/, "the Epic Constitution term is not on the card");
+    });
+
+    /**
+     * The lead: *"forge on food - make them optional. The gm can decide"* (D-2188). The Forge window
+     * offers a carried thing's prefix on a food and writes it; the quality is still the rarity's.
+     */
+    it("forges a Roast Raptor at Rare with a prefix, writes the affix and keeps the quality multiplier (D-2188)", async function () {
+      this.timeout(90000);
+      const { AzerothForge } = await import("../applications/forge.mjs");
+      const { provisionOf } = await import("../rules/forge.mjs");
+      const { qualityMultiplier } = await import("../rules/provisions.mjs");
+      const actor = await makeCharacter({ name: "ZZ Forge Dish Affix", classes: [["Warrior", 3]] });
+      const raptor = await give(actor, "Roast Raptor");
+      assert.equal(raptor.system.provision, "food", "the pack's Roast Raptor is not food");
+      const sturdy = await affix("Sturdy");
+      const forge = new AzerothForge({ item: raptor });
+      await forge.render({ force: true });
+      await settle();
+      try {
+        const select = forge.element.querySelector('select[name="rarity"]');
+        select.value = "rare";
+        change(select);
+        await until(() => forge.state?.rarity === "rare");
+        await settle();
+        const offered = [...(forge.element.querySelector('select[name="prefix-0"]')?.options ?? [])].map(o => o.value);
+        assert.include(offered, sturdy.id, "the Forge offers no Sturdy on a food");
+        const result = await forge.apply({ rarity: "rare", prefixes: [sturdy.id], suffix: null });
+        assert.isTrue(result.ok, `a Rare Sturdy Roast Raptor was refused: ${result.reasons.join("; ")}`);
+        await until(() => raptor.name === "Sturdy Roast Raptor" && raptor.system.rarity === "rare", 15000);
+        assert.equal(raptor.system.provision, "food", "the forging lost the provision");
+        assert.equal(raptor.system.budget, 1, "the prefix's spend was not recorded");
+        assert.include(raptor.getFlag("azeroth-rpg", "grants") ?? [], sturdy.grants, "the affix's grant was not written");
+        assert.equal(raptor.getFlag("azeroth-rpg", "generated")?.prefix, sturdy.id, "the forging did not record the prefix");
+        assert.equal(provisionOf(raptor).multiplier, qualityMultiplier("rare"), "the quality multiplier is not the Rare one");
       } finally {
         await forge.close();
       }
@@ -423,7 +567,8 @@ export function forgeBatch(context) {
       assert.isTrue(p.ok, p.reasons.join("; "));
       assert.equal(p.spent, 5, "2 for the suffix, 1 for the gated Signature, 2 for the casting");
       assert.equal(wand.name, "Wand of Renewal");
-      assert.deepEqual(wand.system.spells[0].uses, { value: 1, max: 1, per: "short" });
+      // `refill` joined the uses shape in 0.16.2 (D-1868); null is *none*.
+      assert.deepEqual(wand.system.spells[0].uses, { value: 1, max: 1, per: "short", refill: null });
       assert.include(wand.system.signature, "tide");
 
       const mana = actor.system.powers.find(p => p.name === "mana");

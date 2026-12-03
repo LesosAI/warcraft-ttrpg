@@ -726,7 +726,9 @@ AZEROTH.holderReasons = {
   tooBig:      "AZEROTH.Bags.Why.tooBig",
   words:       "AZEROTH.Bags.Why.words",
   unknownKind: "AZEROTH.Bags.Why.unknownKind",
-  noMount:     "AZEROTH.Bags.Why.noMount"
+  noMount:     "AZEROTH.Bags.Why.noMount",
+  // 08 §11's *What you need help moving*: *None of these travels on a person* (D-2181).
+  store:       "AZEROTH.Bags.Why.store"
 };
 
 /**

@@ -24,7 +24,7 @@
 
 import { cleanup, give, made, makeCharacter, makeNpc, openSheet, restDialogFor, settle, useAction, KNOWN } from "./fixtures.mjs";
 import { checkText } from "./geometry.mjs";
-import { foodTier, provisionOptions } from "../rules/provisions.mjs";
+import { conTerm, foodQualityOf, provisionOptions, restoresOf } from "../rules/provisions.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 
 /** Wait for a condition, the way every other batch does. */
@@ -74,10 +74,11 @@ async function emptyPool(actor, name) {
 }
 
 /**
- * What the rest's own recovery comes to on this actor, read off the actor, and what the food's
- * own tier adds on top (O-702, D-2004: Bread and cheese is a tier 1 Wilderness Survival recipe).
+ * What the rest's own recovery comes to on this actor - the tier and the Constitution modifier
+ * times the food's quality - and what the food's own Health adds on top (08 §12, *What a provision
+ * restores*; D-2177, D-2178: Bread and cheese, 4c, gives 1).
  */
-const foodGain = (actor, food = null) => Math.max(0, (actor.system.abilities?.con?.mod ?? 0) + (actor.system.tier ?? 1)) + foodTier(food);
+const foodGain = (actor, food = null) => Math.max(0, conTerm(actor.system.abilities?.con?.mod ?? 0, food ? foodQualityOf(food) : null) + (actor.system.tier ?? 1)) + restoresOf(food).health;
 
 /** The window's two selects and its footer, once it has painted. */
 function windowParts(app) {
@@ -231,7 +232,8 @@ export function restBatch(context) {
       const ale = await give(actor, "Ale, a pint");
 
       assert.ok(await actor.shortRest({ drink: ale }), "a rest on a pint was refused");
-      assert.equal(poolNamed(actor, "mana").value, Math.floor(mana.max / 2), "the pint restored the wrong Mana");
+      // 08 §12 (D-2177): a drink gives the half and its own Mana on top, the pint's from its price.
+      assert.equal(poolNamed(actor, "mana").value, Math.min(mana.max, Math.floor(mana.max / 2) + restoresOf(ale).mana), "the pint restored the wrong Mana");
       assert.equal(actor.system.health.value, 1, "a rest with nothing eaten restored Health");
       assert.isNull(actor.items.get(ale.id) ?? null, "the pint was not spent");
 
@@ -284,7 +286,7 @@ export function restBatch(context) {
 
       assert.ok(await actor.shortRest({ food: bread, drink: ale }));
       assert.equal(actor.system.health.value, Math.min(actor.system.health.max, 1 + gain));
-      assert.equal(poolNamed(actor, "mana").value, Math.floor(mana.max / 2));
+      assert.equal(poolNamed(actor, "mana").value, Math.min(mana.max, Math.floor(mana.max / 2) + restoresOf(ale).mana));
       assert.isNull(actor.items.get(bread.id) ?? null, "the meal was not spent");
       assert.isNull(actor.items.get(ale.id) ?? null, "the pint was not spent");
 
@@ -299,7 +301,8 @@ export function restBatch(context) {
     it("a hot meal adds the tier again on top, on its own line, and a feast is spent whole (08 §12)", async function () {
       this.timeout(90000);
       // 08 §12's worked case: a Warrior at Constitution 14 (+2), tier 1, on 1
-      // Health. The rest's own recovery is 3 and the meal's tier is 1 more.
+      // Health. The rest's own recovery is the tier and +2 times a Common meal's 0.5 (D-2178), 2,
+      // and the meal's tier again is 1 more.
       const actor = await makeCharacter({ name: "ZZ Rest Hot Meal", classes: [["Warrior", 1]], abilities: { con: 14 } });
       assert.equal(actor.system.abilities.con.mod, 2, "the fixture's Constitution modifier moved");
       assert.equal(actor.system.tier, 1, "the fixture's tier moved");
@@ -309,9 +312,12 @@ export function restBatch(context) {
       const meal = await give(actor, "Hot meal at an inn");
       assert.equal(meal.system.provision, "hotMeal", "the pack's hot meal is not stamped as one");
       assert.ok(await actor.shortRest({ food: meal }));
-      assert.equal(actor.system.health.value, 5, "Con +2 and tier 1, then the tier again, from 1 Health");
+      assert.equal(actor.system.health.value, 4, "Con +2 at x0.5 and tier 1, then the tier again, from 1 Health");
       const card = lastCard();
-      assert.match(card.text, /Health\s*\+3/, "the rest's own recovery is not on the card");
+      // THE CARD PRINTS THE RECOVERY IN ITS PARTS (D-2178; the plan's *Tier*, *Food* and
+      // *Constitution ×N*): the tier, and the modifier at the meal's quality, adding up to the 2.
+      assert.match(card.text, /Tier\s*\+1/, "the rest's tier is not on the card");
+      assert.match(card.text, /Constitution ×0\.5\s*\+1/, "the Common meal's Constitution term is not on the card");
       assert.match(card.text, /Hot meal\s*\+1/, "08 §12's tier again is not on its own line");
       assert.isNull(actor.items.get(meal.id) ?? null, "the meal was not spent");
 
@@ -320,26 +326,25 @@ export function restBatch(context) {
       const feast = await give(actor, "Feast, for six");
       assert.equal(feast.system.provision, "hotMeal");
       assert.ok(await actor.shortRest({ food: feast }));
-      assert.equal(actor.system.health.value, 5, "the feast fed the rest differently from the meal");
+      assert.equal(actor.system.health.value, 4, "the feast fed the rest differently from the meal");
       assert.match(lastCard().text, /Hot meal\s*\+1/);
       assert.isNull(actor.items.get(feast.id) ?? null, "the feast survived the rest it fed");
     });
 
-    it("a food adds Health equal to its own tier, on its own line, and the window says so (O-702, D-2004)", async function () {
+    it("a food adds the Health its price gives, on its own line, and the window says so (08 §12; D-2177)", async function () {
       this.timeout(120000);
-      // 05 §16: a tier 3 dish adds 3 on top of the rest's own recovery. Roast Raptor is a tier 3
-      // Wilderness Survival recipe (08 §12's Cooked food).
+      // 08 §12: a 75c dish gives 5 Health on top of the rest's own recovery (*up to 80c*).
       const actor = await makeCharacter({ name: "ZZ Rest Food Tier", classes: [["Warrior", 3]], abilities: { con: 14 } });
       await actor.update({ "system.health.value": 1 });
       const raptor = await give(actor, "Roast Raptor");
-      assert.equal(foodTier(raptor), 3, "the pack's Roast Raptor is not a tier 3 recipe");
+      assert.equal(restoresOf(raptor).health, 5, "the pack's Roast Raptor does not restore 5 Health");
       assert.isAtLeast(actor.system.health.max, 1 + foodGain(actor, raptor), "the fixture cannot hold the Health this case counts");
 
       const { sheet, app } = await openRestWindow(actor, assert);
       try {
         const option = [...windowParts(app).food.options].find(o => o.value === raptor.id);
         assert.ok(option, "the dish is not offered");
-        assert.include(option.textContent, game.i18n.format("AZEROTH.Rest.FoodTierTag", { tier: 3, n: 3 }), "the window does not say what the dish's tier adds");
+        assert.include(option.textContent, game.i18n.format("AZEROTH.Rest.FoodTag", { n: 5 }), "the window does not say what the dish adds");
         // THE HEALTH LINE IS THE PICK'S WHOLE HEALTH (the final review's M1): the rest's own
         // recovery and the dish's 3, the number the card's two lines add up to.
         assert.equal(app.element.querySelector("[data-rest-eat]")?.textContent.trim(),
@@ -352,8 +357,101 @@ export function restBatch(context) {
 
       const gain = foodGain(actor, raptor);
       assert.ok(await actor.shortRest({ food: raptor }), "a rest on a dish was refused");
-      assert.equal(actor.system.health.value, 1 + gain, "the dish's tier was not added to the rest");
-      assert.match(lastCard().text, /Food.s tier\s*\+3/, "the dish's tier is not on its own line");
+      assert.equal(actor.system.health.value, 1 + gain, "the dish's Health was not added to the rest");
+      assert.match(lastCard().text, /Food\s*\+5/, "the dish's Health is not on its own line");
+    });
+
+    it("an Epic dish doubles the Constitution term, and the window and the card both say so (D-2178)", async function () {
+      this.timeout(120000);
+      // The lead: *".5, x1, x1.5 etc"*. The tier, Constitution +2 at Epic's x2 (4), and Roast Raptor's 5.
+      const { AzerothForge } = await import("../applications/forge.mjs");
+      const actor = await makeCharacter({ name: "ZZ Rest Epic Dish", classes: [["Warrior", 3]], abilities: { con: 14 } });
+      const raptor = await give(actor, "Roast Raptor");
+      const forged = await new AzerothForge({ item: raptor }).apply({ rarity: "epic" });
+      assert.isTrue(forged.ok, forged.reasons.join("; "));
+      await until(() => raptor.system.rarity === "epic", "the dish at Epic");
+      assert.equal(foodQualityOf(raptor), 2, "an Epic dish does not multiply by 2");
+      assert.equal(restoresOf(raptor).health, 5, "an Epic dish's Health counted its quality twice through the price");
+      await actor.update({ "system.health.value": 1 });
+      const tier = actor.system.tier;
+      const whole = tier + 4 + 5;
+      assert.isAtLeast(actor.system.health.max, 1 + whole, "the fixture cannot hold the Health this case counts");
+
+      const { sheet, app } = await openRestWindow(actor, assert);
+      try {
+        const option = [...windowParts(app).food.options].find(o => o.value === raptor.id);
+        assert.ok(option, "the dish is not offered");
+        assert.include(option.textContent, game.i18n.format("AZEROTH.Rest.ConTag", { m: 2 }), "the window does not say the dish's quality");
+        assert.equal(app.element.querySelector("[data-rest-eat]")?.textContent.trim(),
+          game.i18n.format("AZEROTH.Rest.EatReturns", { n: whole }), "the window's Health line is not the Epic rest's");
+      } finally {
+        await app.close();
+        await sheet.close();
+      }
+
+      assert.ok(await actor.shortRest({ food: raptor }), "the rest on an Epic dish was refused");
+      assert.equal(actor.system.health.value, 1 + whole, "the Epic dish did not double the Constitution term");
+      const card = lastCard();
+      assert.match(card.text, new RegExp(`Tier\\s*\\+${tier}(?!\\d)`), "the tier is not on the card");
+      assert.match(card.text, /Constitution ×2\s*\+4/, "the Epic Constitution term is not on the card");
+      assert.match(card.text, /Food\s*\+5/, "the dish's own Health is not on the card");
+    });
+
+    it("a dear drink's own Mana lands on top of the half, and the window's line follows the drink picked (D-2177)", async function () {
+      this.timeout(120000);
+      const actor = await makeCharacter({ name: "ZZ Rest Dew", classes: [["Mage", 3]], abilities: { con: 14 } });
+      const mana = await emptyPool(actor, "mana");
+      const ale = await give(actor, "Ale, a pint");
+      const dew = await give(actor, "Morning Glory Dew");
+      const bonus = restoresOf(dew).mana;
+      assert.isAbove(bonus, restoresOf(ale).mana, "Morning Glory Dew gives no more Mana than a pint");
+      const want = Math.min(mana.max, Math.floor(mana.max / 2) + bonus);
+
+      const { sheet, app } = await openRestWindow(actor, assert);
+      try {
+        const drink = windowParts(app).drink;
+        drink.value = dew.id;
+        drink.dispatchEvent(new Event("change", { bubbles: true }));
+        await until(() => app.element.querySelector("[data-rest-drink]")?.textContent.trim()
+          === game.i18n.format("AZEROTH.Rest.DrinkReturns", { n: want }), "the drink's line to follow the pick");
+        drink.value = "";
+        drink.dispatchEvent(new Event("change", { bubbles: true }));
+        await until(() => app.element.querySelector("[data-rest-drink]")?.textContent.trim()
+          === game.i18n.format("AZEROTH.Rest.DrinkReturns", { n: Math.floor(mana.max / 2) }), "the line to fall back to the half");
+      } finally {
+        await app.close();
+        await sheet.close();
+      }
+
+      assert.ok(await actor.shortRest({ drink: dew }), "the rest on the dew was refused");
+      assert.equal(poolNamed(actor, "mana").value, want, "the drink's own Mana did not land on top of the half");
+      assert.match(lastCard().text, new RegExp(`Mana\\s*\\+${want}`), "the card's Mana line is not the whole drink");
+    });
+
+    it("a shared Feast feeds each participant at the Feast's own quality (D-2178)", async function () {
+      this.timeout(120000);
+      const { sharedFeastQueryHandler } = await import("../effects/shared-feast.mjs");
+      // Tier 1, Constitution +2 at a Rare Feast's x1.5 (3), then the tier again: 5 from 1, to 6.
+      const payer = await makeCharacter({ name: "ZZ Rest Feast Payer", classes: [["Warrior", 1]], abilities: { con: 14 } });
+      const guest = await makeCharacter({ name: "ZZ Rest Feast Guest", classes: [["Warrior", 1]], abilities: { con: 14 } });
+      const feast = await give(payer, "Feast, for six");
+      await feast.update({ "system.rarity": "rare" });
+      for (const who of [payer, guest]) await who.update({ "system.health.value": 1 });
+      const created = await sharedFeastQueryHandler({ operation: "create", actorUuid: payer.uuid, itemId: feast.id, participants: [payer.uuid, guest.uuid] }, { user: game.user });
+      assert.isTrue(created.ok, "the shared Feast was not opened");
+      const session = payer.getFlag("azeroth-rpg", "sharedFeastSession");
+      assert.equal(session.rarity, "rare", "the session does not record the Feast's rarity");
+      // Each claim asks the GM to confirm; answer yes as the GM would.
+      const yes = Hooks.on("renderDialogV2", dialog => { dialog.element?.querySelector('button[data-action="yes"]')?.click(); });
+      try {
+        for (const who of [payer, guest]) {
+          assert.ok(await who.shortRest({ feast: { payerUuid: payer.uuid, sessionId: session.id } }), `${who.name}'s Feast rest was refused`);
+          assert.equal(who.system.health.value, 6, `${who.name} was not fed at the Rare Feast's quality`);
+          assert.match(lastCard().text, /Constitution ×1\.5\s*\+3/, `${who.name}'s card does not say the Feast's quality`);
+        }
+      } finally {
+        Hooks.off("renderDialogV2", yes);
+      }
     });
 
     it("eats a dish that is food and drink once, named in both rows, and never preselects it twice (the final review's M1)", async function () {
@@ -554,14 +652,14 @@ export function restBatch(context) {
       const actor = await makeCharacter({ name: "ZZ Rest Skip Setting", classes: [["Mage", 3]], abilities: { con: 14 } });
       await actor.update({ "system.health.value": 1 });
       const mana = await emptyPool(actor, "mana");
-      await give(actor, "Ale, a pint");
+      const ale = await give(actor, "Ale, a pint");
       const messages = game.messages.size;
       const { sheet, app } = await openRestWindow(actor, assert);
       try {
         const parts = windowParts(app);
         assert.isFalse(parts.button.disabled, "the window opened greyed with a pint carried");
         parts.button.click();
-        await until(() => poolNamed(actor, "mana").value === Math.floor(mana.max / 2), "the Mana the pint returns");
+        await until(() => poolNamed(actor, "mana").value === Math.min(mana.max, Math.floor(mana.max / 2) + restoresOf(ale).mana), "the Mana the pint returns");
         assert.equal(actor.system.health.value, 1, "a rest on a pint alone restored Health");
         // THE CARD IS POSTED AFTER THE POOL IS WRITTEN, so waiting on the pool
         // and then reading the newest message reads the PREVIOUS test's card
@@ -615,6 +713,30 @@ export function restBatch(context) {
     });
 
     /* ---- the world migration (CLAUDE.md §10) ----------------------------- */
+
+    it("restamps an old container price and a store's bulk against the pack copy, leaves a GM's price, and runs once (0.18.3)", async function () {
+      this.timeout(600000);
+      const { migrate, OLD_COSTS } = await import("/systems/azeroth-rpg/module/migrations/0.18.3-bags-and-provisions.mjs");
+      const actor = await makeCharacter({ name: "ZZ Migration 0.18.3", classes: [["Warrior", 1]], abilities: { str: 16 } });
+      const sack = await give(actor, "Sack");
+      const pack = sack.system.cost;
+      assert.notEqual(pack, OLD_COSTS.sack, "the pack's Sack still holds the old price");
+      // A world from before: the Sack at the old 2c, a second Sack a GM priced, a Strongbox unmarked.
+      await sack.update({ "system.cost": OLD_COSTS.sack });
+      const priced = await give(actor, "Sack");
+      await priced.update({ "system.cost": 7 });
+      const box = await give(actor, "Strongbox");
+      await box.update({ "system.capacity.bulk": false });
+      await until(() => sack.system.cost === OLD_COSTS.sack && box.system.capacity.bulk === false, "the stale copies");
+
+      const touched = await migrate(() => {});
+      assert.notOk(touched?.deferred, `the migration deferred: ${touched?.reason ?? ""}`);
+      assert.isAbove(touched, 0, "the migration touched nothing at all");
+      await until(() => actor.items.get(sack.id)?.system.cost === pack, "the pack's price reaching the old Sack");
+      await until(() => actor.items.get(box.id)?.system.capacity.bulk === true, "the store's mark reaching the Strongbox");
+      assert.equal(actor.items.get(priced.id).system.cost, 7, "the migration overwrote a price a GM set");
+      assert.equal(await migrate(() => {}), 0, "a second run of the migration touched a document");
+    });
 
     it("stamps a world's food and drink once, leaves a hand-made meal alone, and a second run touches nothing (0.12.9)", async function () {
       this.timeout(600000);

@@ -254,6 +254,41 @@ export function bagsBatch(context) {
       assert.include(await refused("Frostwolf"), game.i18n.localize("AZEROTH.Bags.Refused.OneMount"));
     });
 
+    it("refuses to wear a Strongbox, a store, in words, and it adds no bag slots (D-2181)", async function () {
+      this.timeout(120000);
+      // 08 §11, *What you need help moving*: *None of these travels on a person*. The Strongbox's
+      // 40 lb sits on the ladder, so before D-2181 it went on and added eight.
+      const actor = await carrier("ZZ Bags Strongbox");
+      const before = actor.system.bagSlots.capacity;
+      const [box] = await tryGive(actor, "Strongbox");
+      assert.ok(box, "the Strongbox could not even be picked up");
+      assert.isTrue(box.system.capacity.bulk, "the pack's Strongbox is not marked a store");
+      const said = await warnings(() => box.update({ "system.equipped": true }));
+      assert.isFalse(actor.items.get(box.id).system.equipped, "a Strongbox was worn");
+      assert.lengthOf(said, 1, "the Strongbox was refused without a word");
+      assert.include(said[0], "Strongbox", "the refusal does not name the Strongbox");
+      assert.equal(actor.system.bagSlots.capacity, before, "a Strongbox added bag slots");
+    });
+
+    it("takes a Forge slot count on a worn Quiver, and keeps it for arrows alone (D-2184)", async function () {
+      this.timeout(120000);
+      const { AzerothForge } = await import("../applications/forge.mjs");
+      const actor = await carrier("ZZ Bags Forged Quiver");
+      const quiver = await wear(actor, "Quiver");
+      const panel = () => ledger([...actor.items], actor.system.bagSlots.base).panels.find(p => p.key === quiver.id);
+      assert.equal(panel()?.wells, 2, "a Quiver of 40 does not give two wells");
+      const forged = await new AzerothForge({ item: quiver }).apply({ wells: 5 });
+      assert.isTrue(forged.ok, forged.reasons.join("; "));
+      await until(() => panel()?.wells === 5, "the Quiver's five wells");
+      assert.equal(panel().of, "arrows", "the override lost the Quiver's kind");
+      assert.equal(panel().perWell, 20, "the override changed what a well holds");
+      // A torch still does not go in.
+      const [torch] = await tryGive(actor, "Torch");
+      const said = await warnings(() => torch.update({ "system.container": quiver.id }));
+      assert.isNull(actor.items.get(torch.id).system.container ?? null, "a torch went into the forged quiver");
+      assert.lengthOf(said, 1);
+    });
+
     /* ---------------------------------------------------------------- */
     /*  Taking things off                                               */
     /* ---------------------------------------------------------------- */

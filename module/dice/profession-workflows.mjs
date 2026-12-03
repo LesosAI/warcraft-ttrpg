@@ -33,7 +33,7 @@ import { resultName } from "../rules/resolution.mjs";
 import { PROFESSION_BY_ID, bonusParts, carriedTool } from "../rules/professions.mjs";
 import {
   RARITY_CEILING, RARITY_TIER, affixChoices, craftOf, craftRarity, craftRefusals, enchantChoices, enchantReagents, enchantTier, enchantVerdict,
-  fixedRarity, forgeable, isClassicFind, reagentsFor, recipeTier, shortfall, visibleRows
+  fixedRarity, forgeable, isClassicFind, takesAffixes, reagentsFor, recipeTier, shortfall, visibleRows
 } from "../rules/recipes.mjs";
 import { cutChoices, deliveredBase, prefixRowDrawn } from "../rules/craft-cuts.mjs";
 import { SIGNATURE_INDEX_FIELDS, SIGNATURE_PACKS, craftCatalogueFor, resolveCraftSignature, signatureCatalogue, signaturesFor } from "../rules/craft-signatures.mjs";
@@ -493,7 +493,8 @@ export async function craftSnapshot(actor, { base, rarity = "common", affixes = 
     signature: sig ? { kind: sig.kind, text: sig.text, effect: sig.effect } : null
   }) : null;
   const room = roomFor(actor, { name: result?.name ?? base?.name, type: base?.type, system: { ...(base?.system ?? {}), equipped: false, container: null } }, spend);
-  const rows = visibleRows(made, { forgeable: canForge });
+  // A food takes its rarity and no affix row (08 §18; D-2185).
+  const rows = visibleRows(made, { forgeable: canForge, affixes: takesAffixes(base) });
   // The Prefix row is drawn only where a prefix may be picked (D-1929); where it is not, a Cut-less
   // suit is offered a Cut (D-2009). The same reading the sheet's rows are drawn by.
   const prefixOptions = rows.prefix ? affixChoices({
@@ -527,7 +528,7 @@ export async function craftSnapshot(actor, { base, rarity = "common", affixes = 
     prefixRow,
     cuts,
     cut: cut && cuts.includes(cut) ? cut : null,
-    signatures: canForge ? signaturesFor({ base, rarity: made, prefixes, suffix, catalogue }) : [],
+    signatures: takesAffixes(base) ? signaturesFor({ base, rarity: made, prefixes, suffix, catalogue }) : [],
     signature: sig ? { id: sig.id, kind: sig.kind } : null,
     refusals,
     words: refusals.map(r => refusalWords(r, { materials })),

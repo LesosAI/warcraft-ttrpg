@@ -15,7 +15,7 @@ import { AZEROTH } from "../config.mjs";
 import { affixOf } from "./affix-dialog.mjs";
 import { rarityClass } from "../helpers/rarity.mjs";
 import { attributeGradeOf, canGoOn, grantAtRarity } from "../rules/affixes.mjs";
-import { SIGNATURE_KINDS, build, plan, spellCost } from "../rules/forge.mjs";
+import { SIGNATURE_KINDS, build, lawPriceFor, plan, provisionOf, spellCost, storageOf } from "../rules/forge.mjs";
 import {
   SIGNATURE_PHRASES, SIGNATURE_PHRASE_GROUPS,
   emptySignature, hasSignature, isPressable, seedSignature, signatureEffectOf, signatureSummary
@@ -235,7 +235,14 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
       phrasesOpen: false,
       spells: (sys.spells ?? []).map(s => ({
         uuid: s.uuid, name: s.name, tier: this.#tierOf(s.uuid), dc: s.dc ?? null, max: s.uses?.max ?? 1, per: s.uses?.per ?? null
-      }))
+      })),
+      // THE TWO FREE OVERRIDES (D-2184, D-2177): what the item holds now, else what its last forging
+      // recorded. Null is *read off the Holds column* and *read off the price*.
+      wells: sys.capacity?.wells ?? generated.wells ?? null,
+      restore: {
+        health: sys.restore?.health ?? generated.restore?.health ?? null,
+        mana: sys.restore?.mana ?? generated.restore?.mana ?? null
+      }
     };
   }
 
@@ -260,12 +267,13 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
   /** The state as the rule reads it. */
   #proposal(state = this.#state) {
     const byId = id => (id ? this.#affixes.find(a => a.id === id) ?? null : null);
+    const base = this.base;
     const effect = this.#takenEffect(state);
     const signature = state.signatureKind
       ? { kind: state.signatureKind, text: state.signatureText ?? "", effect }
       : (state.signatureText ? { kind: "alwaysOn", text: state.signatureText, effect } : null);
     return {
-      base: this.base,
+      base,
       rarity: state.rarity,
       prefixes: state.prefixes.map(byId).filter(Boolean),
       suffix: byId(state.suffix),
@@ -275,7 +283,63 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
       name: state.name,
       // WHAT THE SENTENCE WILL FIRE. `build` seeds the descriptor beside the
       // prose now (D-692), and a class gate needs the roster to read.
-      classes: this.#classNames ?? []
+      classes: this.#classNames ?? [],
+      // The two free overrides, only where they reach (`storageOf`, `provisionOf`); undefined leaves
+      // the base alone, so a sword is never handed a slot count.
+      wells: storageOf(base) ? state.wells ?? null : undefined,
+      restore: provisionOf(base)
+        ? { health: state.restore?.health ?? null, mana: state.restore?.mana ?? null }
+        : undefined,
+      // **THE GM'S FORGE** (D-2188; the lead: *"forge on food - make them optional. The gm can
+      // decide"*): a food or a drink may take affixes, a Signature and spells here, and only here.
+      forge: true
+    };
+  }
+
+  /**
+   * **THE STORAGE FIELDSET** (the lead: *"configure how many bag slots it provides"*; D-2184): the
+   * override, the count the Holds column gives as its placeholder, and what 08 §11's price law says
+   * for the count shown, beside the plain fact that the override changes no price. Null where the
+   * item holds nothing.
+   */
+  #storageContext(base, state, price) {
+    const held = storageOf(base);
+    if (!held) return null;
+    const value = state.wells ?? null;
+    const shown = Number.isInteger(value) ? value : held.derived;
+    const law = lawPriceFor(shown);
+    const current = coins(price) || game.i18n.localize("AZEROTH.Forge.NotSold");
+    return {
+      value: value ?? "",
+      derived: held.derived,
+      // A store or the Saddlebags give nothing until overridden; the reason is the sheet's own words.
+      why: held.derived === 0 && held.reason ? game.i18n.localize(AZEROTH.holderReasons[held.reason] ?? "") : "",
+      lawLine: law === null
+        ? game.i18n.format("AZEROTH.Forge.Storage.NoLawPrice", { n: shown })
+        : game.i18n.format("AZEROTH.Forge.Storage.LawPrice", { n: shown, price: coins(law) }),
+      freeLine: game.i18n.format("AZEROTH.Forge.Storage.Free", { price: current })
+    };
+  }
+
+  /**
+   * **THE PROVISION FIELDSET** (the lead: *"Food and drink items should allow these values to be
+   * configurable through the forge menu as well"*, *".5, x1, x1.5 etc"*; D-2177, D-2178): base
+   * Health and Mana restored, each blank for *read off the price* with the price's own number as
+   * its placeholder, and a food's quality multiplier in words beside the rarity select. A drink's
+   * quality changes no Mana, and it says so. Null where the item is not food or drink.
+   */
+  #provisionContext(base, state) {
+    const p = provisionOf(base, state.rarity);
+    if (!p) return null;
+    const rarity = game.i18n.localize(AZEROTH.rarities[state.rarity] ?? state.rarity);
+    return {
+      health: p.health ? { value: state.restore?.health ?? "", derived: p.derived.health } : null,
+      mana: p.mana ? { value: state.restore?.mana ?? "", derived: p.derived.mana } : null,
+      hotMeal: p.kind === "hotMeal",
+      inputs: p.health || p.mana,
+      quality: p.food
+        ? game.i18n.format("AZEROTH.Forge.Provision.Multiplier", { rarity, m: p.multiplier })
+        : game.i18n.localize("AZEROTH.Forge.Provision.DrinkNoQuality")
     };
   }
 
@@ -293,8 +357,8 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
     const named = NAMED.has(s.rarity);
     const legendary = s.rarity === "legendary";
 
-    const prefixPool = this.#affixes.filter(a => a.kind === "prefix" && canGoOn(a, base));
-    const suffixPool = this.#affixes.filter(a => a.kind === "suffix" && canGoOn(a, base));
+    const prefixPool = this.#affixes.filter(a => a.kind === "prefix" && canGoOn(a, base, { forge: true }));
+    const suffixPool = this.#affixes.filter(a => a.kind === "suffix" && canGoOn(a, base, { forge: true }));
     // WHAT IT WILL GRANT ON THIS ITEM, not what §6's table lists (D-701). The
     // cost is the suffix's own rung and does not move; the rarity says what
     // the rung delivers, so an Epic's *of the Bear* reads `+3 Strength (1)`.
@@ -393,6 +457,9 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
         })),
         search: s.spellSearch ?? ""
       },
+      // The two free overrides (D-2184, D-2177), each drawn only where it reaches.
+      storage: this.#storageContext(base, s, p.price),
+      provision: this.#provisionContext(base, s),
       effects: this.item.effects.map(e => ({
         id: e.id, name: e.name, img: e.img,
         changes: e.system?.changes?.length ?? 0
@@ -534,6 +601,19 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
     if (el("signatureText")) s.signatureText = el("signatureText").value;
     if (el("signatureSearch")) s.signatureSearch = el("signatureSearch").value;
     if (el("effectSearch")) s.effectSearch = el("effectSearch").value;
+    // The two free overrides (D-2184, D-2177): blank is null, anything else a number `plan` judges
+    // and refuses in words where it is not whole or not in range.
+    const numberOrNull = input => {
+      const raw = String(input?.value ?? "").trim();
+      return raw === "" ? null : Number(raw);
+    };
+    if (el("wells")) s.wells = numberOrNull(el("wells"));
+    if (el("restoreHealth") || el("restoreMana")) {
+      s.restore = {
+        health: el("restoreHealth") ? numberOrNull(el("restoreHealth")) : s.restore?.health ?? null,
+        mana: el("restoreMana") ? numberOrNull(el("restoreMana")) : s.restore?.mana ?? null
+      };
+    }
     s.spells = s.spells.map((sp, i) => {
       const dc = el(`spell-dc-${i}`);
       const max = el(`spell-max-${i}`);
@@ -583,7 +663,10 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
         suffix: s.suffix,
         greater: [...s.greater],
         signatureKind: s.signatureKind,
-        rarity: s.rarity
+        rarity: s.rarity,
+        // Recorded so the window reopens on them; Reset writes the base back, which holds neither.
+        wells: proposal.wells ?? null,
+        restore: proposal.restore ?? null
       }
     });
     ui.notifications?.info(game.i18n.format("AZEROTH.Forge.Applied", { name: made.name }));
@@ -710,8 +793,9 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
     await this.item.update({
       name: base.name,
       system: base.system,
-      "flags.azeroth-rpg.-=generated": null,
-      "flags.azeroth-rpg.-=grants": null
+      // v14's deletion operator: the `-=` key is deprecated, and a deprecation warning fails the smoke run.
+      "flags.azeroth-rpg.generated": foundry.data.operators.ForcedDeletion.create(),
+      "flags.azeroth-rpg.grants": foundry.data.operators.ForcedDeletion.create()
     });
     this.#state = null;
     ui.notifications?.info(game.i18n.format("AZEROTH.Forge.ResetDone", { name: base.name }));

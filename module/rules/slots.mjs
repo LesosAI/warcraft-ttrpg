@@ -53,7 +53,7 @@
  * identical ledger.
  */
 
-import { accepts, containerOf, isWorn, kindOfItem } from "./containers.mjs";
+import { accepts, cleanWells, containerOf, isWorn, kindOfItem } from "./containers.mjs";
 import { CARRY_MULTIPLIER, DEFAULT_SIZE, loadLine } from "./size.mjs";
 import { NOT_CARRIED, sectionParts } from "./weight.mjs";
 import { displacedBy, figureSlots, hasTitansPresence } from "./worn.mjs";
@@ -184,8 +184,17 @@ export const HOLDER_REASONS = Object.freeze({
   /** A counted container of a kind `PER_WELL` prices nothing by. */
   unknownKind: "unknownKind",
   /** Saddlebags, and no mount with you. Their own row says so. */
-  noMount: "noMount"
+  noMount: "noMount",
+  /**
+   * A container from 08 §11's *What you need help moving* (*None of these travels on a person*):
+   * the Strongbox, and the Barrel, the Chest and the Handcart beside it (D-2181). It is refused as
+   * worn exactly as `tooBig` is, and carried it takes bag slots by its own weight.
+   */
+  store: "store"
 });
+
+/** The reasons a holder is refused as WORN at all (`REFUSALS.notWearable`): too big, or a store. */
+export const UNWORN_REASONS = Object.freeze([HOLDER_REASONS.tooBig, HOLDER_REASONS.store]);
 
 /** 08 §11's Saddlebags: *80 lb, on a mount*. The chapter's own rider, never the name. */
 const ON_A_MOUNT = /\bon a mount\b/i;
@@ -330,8 +339,13 @@ function hasCapacityCell(item) {
  * - **A counted container** adds `ceil(count / perWell)` wells that take only
  *   its own kind: a Quiver of 40 arrows is two, a Scroll case of 10 is ten.
  * - **A weight container** reads `CONTAINER_LADDER`; above 100 lb it is not
- *   wearable at all.
+ *   wearable at all, and nor is one of 08 §11's stores (`capacity.bulk`, stamped by the parser
+ *   off the *Bulk container* table; D-2181).
  * - **Anything else** is not a holder.
+ *
+ * **THE FORGE'S OVERRIDE IS READ FIRST** (D-2184; the lead: *"configure how many bag slots it
+ * provides"*): `capacity.wells`, ahead of the ladder and of `PER_WELL`, on a holder of either
+ * shape. A counted holder keeps its `of` and `perWell`, and the Saddlebags still need a mount.
  *
  * `mounted` says whether a mount is with you, for the Saddlebags' own rider.
  *
@@ -347,18 +361,24 @@ export function wellsOf(item, { mounted = true } = {}) {
     return { wells: fromLadder(MOUNT_LADDER, lb, "wells"), perWell: null, of: null, reason: null };
   }
 
+  const own = cleanWells(capacity?.wells);
   const count = num(capacity?.count);
   if (count !== null && capacity?.of) {
     const perWell = PER_WELL[capacity.of] ?? null;
     if (!perWell) return none(HOLDER_REASONS.unknownKind);
-    return { wells: Math.ceil(count / perWell), perWell, of: capacity.of, reason: null };
+    return { wells: own ?? Math.ceil(count / perWell), perWell, of: capacity.of, reason: null };
   }
 
   const lb = num(capacity?.weight);
   if (lb === null) return none(HOLDER_REASONS.notAHolder);
   // *Saddlebags add theirs only while a mount is with you* - read off the
   // chapter's own rider in the Holds cell, never off the item's name.
-  if (!mounted && ON_A_MOUNT.test(String(capacity?.note ?? ""))) return none(HOLDER_REASONS.noMount);
+  const onAMount = ON_A_MOUNT.test(String(capacity?.note ?? ""));
+  if (!mounted && onAMount) return none(HOLDER_REASONS.noMount);
+  if (own !== null) return { wells: own, perWell: null, of: null, reason: null };
+  // *None of these travels on a person* (08 §11, *What you need help moving*; D-2181): a store adds
+  // nothing worn, whatever its Holds column. The Saddlebags travel on the mount.
+  if (capacity?.bulk === true && !onAMount) return none(HOLDER_REASONS.store);
   const wells = fromLadder(CONTAINER_LADDER, lb, "wells");
   if (wells === null) return none(HOLDER_REASONS.tooBig);
   return { wells, perWell: null, of: null, reason: null };
@@ -1043,7 +1063,7 @@ export function judge(items, base, updates = []) {
       if (sysOf(item).equipped !== true) continue;
       if (isMount(item)) { out.mounts += 1; continue; }
       const held = wellsOf(item, { mounted: mountedAfter });
-      if (held.reason === HOLDER_REASONS.tooBig) { out.bad.push(item); continue; }
+      if (UNWORN_REASONS.includes(held.reason)) { out.bad.push(item); continue; }
       if (held.reason === HOLDER_REASONS.noMount) { out.bad.push(item); continue; }
       if (held.reason || held.wells <= 0) continue;
       if (held.of) out.kinds.set(held.of, (out.kinds.get(held.of) ?? 0) + 1);

@@ -186,7 +186,58 @@ export function cleanCapacity(raw) {
   if ("of" in raw) out.of = typeof raw.of === "string" && raw.of ? raw.of : null;
   if ("weightAs" in raw) out.weightAs = num(raw.weightAs);
   if ("note" in raw) out.note = typeof raw.note === "string" ? raw.note : "";
+  // The Forge's bag-slot override (D-2184) and 08 §11's *What you need help moving* (D-2181), each
+  // cleaned only where it is named, as every key above.
+  if ("wells" in raw) out.wells = cleanWells(raw.wells);
+  if ("bulk" in raw) out.bulk = raw.bulk === true;
   return out;
+}
+
+/* -------------------------------------------- */
+/*  What a container costs (08 §11; D-2175)      */
+/* -------------------------------------------- */
+
+/**
+ * **THE FORGE'S BAG-SLOT OVERRIDE** (the lead: *"I'd like the forge menu on storage items to be able
+ * to configure how many bag slots it provides"*; D-2184): `system.capacity.wells`, a whole number
+ * from `WELLS_MIN` to `WELLS_MAX`, or null for *what its Holds column gives*. A FREE override: the
+ * price stays where it was. `slots.mjs#wellsOf` reads it first.
+ */
+export const WELLS_MIN = 1;
+export const WELLS_MAX = 40;
+
+/** A stored override made valid: a whole number in range, else null. */
+export function cleanWells(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Math.trunc(Number(value));
+  return Number.isFinite(n) && n >= WELLS_MIN && n <= WELLS_MAX ? n : null;
+}
+
+/**
+ * **08 §11's *What a container costs*** (D-2175; the lead: *"Price-per-slot law + tiered bags"*):
+ * the price, in copper, of a container worn on a person that holds by weight, by the bag slots it
+ * adds. The Vitest reads the table off the chapter. It does not price a container that holds a
+ * count, the Saddlebags, a container from *What you need help moving*, or the Enchanted satchel.
+ */
+export const CONTAINER_PRICES = Object.freeze([
+  Object.freeze({ wells: 2, price: 5 }),
+  Object.freeze({ wells: 4, price: 20 }),
+  Object.freeze({ wells: 6, price: 40 }),
+  Object.freeze({ wells: 8, price: 80 }),
+  Object.freeze({ wells: 12, price: 200 }),
+  Object.freeze({ wells: 16, price: 500 })
+]);
+
+/**
+ * The price 08 §11 sets for a container of this many bag slots, or null where the table has no
+ * row for it (a Forge override of 5 slots has no printed price, and the override never moves one).
+ *
+ * @param {number} wells
+ * @returns {number|null}  copper
+ */
+export function containerPrice(wells) {
+  const n = Math.trunc(Number(wells));
+  return CONTAINER_PRICES.find(r => r.wells === n)?.price ?? null;
 }
 
 /** The same rule: a partial update keeps everything it did not name. */

@@ -195,7 +195,7 @@ export class AzerothLootGenerator extends HandlebarsApplicationMixin(Application
       // pack carries and a list here does not name. **Add a field to a list
       // here and nothing needs adding there**; take one away that is read and
       // it says which, in Node.
-      index(PACKS.gear, ["system.cost", "system.rarity", "system.quantity", "system.traits", "system.budget", "system.source", "system.use", ...BOSS_FIELDS]),
+      index(PACKS.gear, ["system.cost", "system.rarity", "system.quantity", "system.traits", "system.budget", "system.source", "system.use", "system.provision", ...BOSS_FIELDS]),
       affixes(),
       index(PACKS.bestiary, ["system.weightClass", "system.tier", "system.dungeon"])
     ]);

@@ -26,6 +26,12 @@ import {
 import { htmlFromProse } from "./prose.mjs";
 // An unarmed strike is never forged (the San'layn and Sovereign plan, C15; D-1162).
 import { isUnarmed } from "./unarmed.mjs";
+// The bag-slot override (D-2184) and the restoration override (D-2177), the Forge's two free fields.
+import { HOLDER_REASONS, isMount, wellsOf } from "./slots.mjs";
+import { WELLS_MAX, WELLS_MIN, cleanWells, containerPrice } from "./containers.mjs";
+import {
+  DRINK_KINDS, FOOD_KINDS, RESTORE_MAX, TABLE_HEALTH_KINDS, cleanRestore, derivedRestores, qualityMultiplier
+} from "./provisions.mjs";
 
 /** 08 §20's Signature table: what an Epic pays for one out of its budget. */
 export const SIGNATURE_KINDS = Object.freeze({
@@ -133,12 +139,27 @@ export const FOUND_RARE_CEILING = 5;
  * @param {string[]} p.classes       02 §6's nine, for the gate a typed sentence
  *                                   may name. Only the one-button check below
  *                                   reads them; `build` takes its own copy.
+ * @param {number|null} [p.wells]    The GM's bag-slot override (D-2184): a whole
+ *                                   number from `WELLS_MIN` to `WELLS_MAX`, null for
+ *                                   *what its Holds column gives*, undefined to leave
+ *                                   the base alone. Free: the price does not move.
+ * @param {{health?: number|null, mana?: number|null}} [p.restore]  The GM's
+ *                                   restoration override (D-2177): each a whole number
+ *                                   from 0 to `RESTORE_MAX`, or null for *read off the
+ *                                   price*; undefined leaves the base alone. Free too.
+ * @param {boolean} [p.forge]        The GM's Forge window is asking (D-2188): a food or a
+ *                                   drink may then carry affixes, a Signature and spells,
+ *                                   and `canGoOn` is asked with `{forge: true}`. The
+ *                                   crafting bench and the loot generator never pass it,
+ *                                   so a provision still takes nothing there (D-2185).
  * @returns {{ok: boolean, reasons: string[], notes: string[], spent: number, band: {lo: number, hi: number}|null, price: number|null, name: string|null}}
  */
-export function plan({ base, rarity = "common", prefixes = [], suffix = null, greater = [], signature = null, spells = [], name = null, found = false, grants = [], classes = [], floor = true } = {}) {
+export function plan({ base, rarity = "common", prefixes = [], suffix = null, greater = [], signature = null, spells = [], name = null, found = false, grants = [], classes = [], floor = true, wells = undefined, restore = undefined, forge = false } = {}) {
   const reasons = [];
   const notes = [];
   if (!base) return { ok: false, reasons: ["no base item"], notes, spent: 0, band: null, price: null, name: null };
+  // The Forge's two free overrides (D-2184, D-2177): judged here so the window says why in words.
+  reasons.push(...wellsReasons(base, wells), ...restoreReasons(base, restore));
   // 08 §7's Unarmed and the Sovereign's Claws are an unarmed strike, never a thing a
   // smith works (the plan's B.5: *not sold, looted, forged or coated*; D-1162).
   if (isUnarmed(base)) return { ok: false, reasons: ["an unarmed strike is never forged (08 §7)"], notes, spent: 0, band: null, price: null, name: null };
@@ -146,6 +167,15 @@ export function plan({ base, rarity = "common", prefixes = [], suffix = null, gr
     && (prefixes.some(Boolean) || suffix))
     reasons.push("special designs carry their own effect and no affixes (08 §11)");
   if (!AZEROTH.rarities[rarity]) reasons.push(`no such rarity: ${rarity}`);
+  // **A FOOD OR A DRINK AT THE BENCH TAKES A RARITY AND NOTHING ELSE** (08 §18: *it takes no affix
+  // and spends no budget*; D-2185). `canGoOn` refuses a provision an affix too, but a Signature and a
+  // spell never reach it, so it is said here for every provision. **THE GM'S FORGE IS THE EXCEPTION** (`forge: true`;
+  // the lead: *"forge on food - make them optional. The gm can decide"*; D-2188): there a food or a
+  // drink may carry affixes, a Signature and spells, and none is required.
+  const provision = isProvisionBase(base);
+  if (provision && !forge && (prefixes.some(Boolean) || suffix || signature || spells.length)) {
+    reasons.push(`${base.name} is food or drink and takes a rarity and no affix, Signature or spell (08 §18)`);
+  }
 
   const legendary = rarity === "legendary";
   const named = legendary || rarity === "epic";
@@ -176,7 +206,7 @@ export function plan({ base, rarity = "common", prefixes = [], suffix = null, gr
   }
   for (const affix of list) {
     if (affix.kind !== "prefix") reasons.push(`${affix.name} is a ${affix.kind}, not a prefix`);
-    else if (!canGoOn(affix, base)) reasons.push(`${affix.name} does not go on ${base.name}`);
+    else if (!canGoOn(affix, base, { forge })) reasons.push(`${affix.name} does not go on ${base.name}`);
     if (greaterSet.has(affix.name)) {
       if (!affix.enchantment) reasons.push(`${affix.name} has no Greater grade`);
       else if (!named) reasons.push("a Greater grade appears only on Epic and Legendary items (08 §6)");
@@ -184,7 +214,7 @@ export function plan({ base, rarity = "common", prefixes = [], suffix = null, gr
   }
   if (suffix) {
     if (suffix.kind !== "suffix") reasons.push(`${suffix.name} is a ${suffix.kind}, not a suffix`);
-    else if (!canGoOn(suffix, base)) reasons.push(`${suffix.name} does not go on ${base.name}`);
+    else if (!canGoOn(suffix, base, { forge })) reasons.push(`${suffix.name} does not go on ${base.name}`);
   }
   for (const affix of [...list, suffix].filter(Boolean)) {
     if (affix.minimumRarity && (RANK[rarity] ?? 0) < (RANK[affix.minimumRarity] ?? 0)) {
@@ -262,7 +292,10 @@ export function plan({ base, rarity = "common", prefixes = [], suffix = null, gr
   if (band && spent > band.hi) reasons.push(`a spend of ${spent} is over ${rarity}'s budget of ${band.hi}`);
   // `floor: false` is a crafted item (D-2007; the lead: *"Remove the budget minimum"*): the budget is a
   // ceiling the crafter may leave unspent. The GM's Forge keeps the floor.
-  if (floor && band && spent < band.lo) reasons.push(`a spend of ${spent} is under ${rarity}'s budget of ${band.lo}`);
+  // **AND A PROVISION SPENDS NO BUDGET** (08 §18; D-2185): its rarity is its quality, so the floor
+  // that would refuse an Uncommon food for spending nothing is not its. What the GM's Forge puts on
+  // one (D-2188) is still judged against the ceiling above; the floor stays off, because it is optional.
+  if (floor && !provision && band && spent < band.lo) reasons.push(`a spend of ${spent} is under ${rarity}'s budget of ${band.lo}`);
 
   const price = legendary ? null : priceFor({ base, rarity });
   // Prefix, base, suffix below Epic (08 §4); a proper noun above it (08 §20).
@@ -294,8 +327,8 @@ export function plan({ base, rarity = "common", prefixes = [], suffix = null, gr
  *
  * @returns {{name: string, system: object, grants: string[]}}
  */
-export function build({ base, rarity = "common", prefixes = [], suffix = null, greater = [], signature = null, spells = [], name = null, classes = [], floor = true } = {}) {
-  const proposal = plan({ base, rarity, prefixes, suffix, greater, signature, spells, name, classes, floor });
+export function build({ base, rarity = "common", prefixes = [], suffix = null, greater = [], signature = null, spells = [], name = null, classes = [], floor = true, wells = undefined, restore = undefined, forge = false } = {}) {
+  const proposal = plan({ base, rarity, prefixes, suffix, greater, signature, spells, name, classes, floor, wells, restore, forge });
   const legendary = rarity === "legendary";
   const greaterSet = new Set(greater);
   const system = clone(base.system ?? {});
@@ -362,8 +395,135 @@ export function build({ base, rarity = "common", prefixes = [], suffix = null, g
     dc: s.dc ?? null,
     uses: { value: s.max ?? 0, max: s.max ?? 0, per: s.per ?? null }
   }));
+  // **THE TWO FREE OVERRIDES** (the lead: *"configure how many bag slots it provides"*, *"Food and
+  // drink items should allow these values to be configurable through the forge menu as well"*;
+  // D-2184, D-2177). Written over the cloned base at the keys the schema already gives them, so the
+  // key order never moves; the price above is the base's and does not move with either. Undefined
+  // leaves the base's own value, and a base the override does not reach is never written.
+  if (wells !== undefined && storageOf(base)) {
+    system.capacity = { ...(system.capacity ?? {}), wells: cleanWells(wells) };
+  }
+  if (restore !== undefined && provisionOf(base)) {
+    system.restore = { health: null, mana: null, ...cleanRestore({ health: restore?.health ?? null, mana: restore?.mana ?? null }) };
+  }
 
   return { name: proposal.name, system, grants };
+}
+
+/* -------------------------------------------- */
+/*  The Forge's two free overrides               */
+/* -------------------------------------------- */
+
+/**
+ * **WHETHER THE BAG-SLOT OVERRIDE REACHES THIS BASE, AND WHAT IT GIVES WITHOUT ONE** (D-2184): a
+ * holder `slots.mjs#wellsOf` reads `capacity.wells` on - a container that holds by weight or by a
+ * count of a kind it knows - and never a mount, whose Carries column is the ladder's alone. Null
+ * for anything else. `derived` is what the Holds column gives with no override (0 for a store, or
+ * for the Saddlebags with no mount), and `reason` is why it is 0, as `wellsOf` says it.
+ *
+ * @param {{type?: string, system?: object}} base
+ * @returns {{derived: number, reason: string|null, of: string|null}|null}
+ */
+export function storageOf(base) {
+  const sys = base?.system ?? null;
+  if (!sys || isMount(sys)) return null;
+  const capacity = sys.capacity ?? null;
+  if (!capacity || typeof capacity !== "object") return null;
+  const bare = { ...sys, capacity: { ...capacity, wells: null } };
+  const held = wellsOf(bare, { mounted: true });
+  if (held.reason === HOLDER_REASONS.notAHolder || held.reason === HOLDER_REASONS.unknownKind) return null;
+  return { derived: held.wells, reason: held.reason, of: held.of };
+}
+
+/**
+ * **WHAT 08 §11's PRICE LAW SAYS FOR THIS MANY SLOTS**, for the Forge's line beside the override:
+ * `containerPrice` in copper, or null where the table prints no row. The Forge never writes it:
+ * the override is free (D-2184).
+ *
+ * @param {number|null} wells
+ * @returns {number|null}
+ */
+export function lawPriceFor(wells) {
+  return wells === null || wells === undefined ? null : containerPrice(wells);
+}
+
+/**
+ * **WHETHER THE RESTORATION OVERRIDE REACHES THIS BASE** (D-2177, D-2178): a food or a drink of 08
+ * §12 (`system.provision`), never a Blood vial. `health` says the override's Health is read (a food
+ * off the table; a hot meal gives the tier again in place of its own), `mana` that its Mana is (a
+ * drink), `food` that its rarity multiplies the Constitution term, and `derived` is what it
+ * restores with no override, off its price. `multiplier` is the rarity's, for a food only: a drink's
+ * quality changes no Mana (08 §12).
+ *
+ * @param {{type?: string, system?: object}} base
+ * @param {string} [rarity]  the rarity the Forge is setting; the base's own where absent
+ * @returns {{kind: string, health: boolean, mana: boolean, food: boolean, derived: {health: number, mana: number}, multiplier: number|null}|null}
+ */
+export function provisionOf(base, rarity = undefined) {
+  if (!isProvisionBase(base)) return null;
+  const kind = base.system.provision;
+  const food = FOOD_KINDS.includes(kind);
+  const drink = DRINK_KINDS.includes(kind);
+  if (!food && !drink) return null;
+  const at = rarity ?? base.system.rarity ?? "common";
+  return {
+    kind,
+    health: TABLE_HEALTH_KINDS.includes(kind),
+    mana: drink,
+    food,
+    derived: derivedRestores({ ...base.system, restore: null }),
+    multiplier: food ? qualityMultiplier(at) : null
+  };
+}
+
+/** A whole number, or false: the two overrides refuse anything else in words. */
+function whole(value) {
+  const n = typeof value === "number" ? value : (typeof value === "string" && value.trim() !== "" ? Number(value) : NaN);
+  return Number.isInteger(n) ? n : false;
+}
+
+/** The bag-slot override's refusals, in words (D-2184). */
+function wellsReasons(base, wells) {
+  if (wells === undefined || wells === null) return [];
+  if (!storageOf(base)) return [`${base.name} holds nothing, so it takes no bag-slot count (08 §11)`];
+  const n = whole(wells);
+  if (n === false || n < WELLS_MIN || n > WELLS_MAX) {
+    return [`a container gives a whole number of bag slots from ${WELLS_MIN} to ${WELLS_MAX}, and ${String(wells)} is not one`];
+  }
+  return [];
+}
+
+/** The restoration override's refusals, in words (D-2177). */
+function restoreReasons(base, restore) {
+  if (restore === undefined || restore === null) return [];
+  const health = restore.health ?? null;
+  const mana = restore.mana ?? null;
+  if (health === null && mana === null) return [];
+  const p = provisionOf(base);
+  if (!p) return [`${base.name} is not food or drink, so it restores nothing on a Short Rest (08 §12)`];
+  const out = [];
+  const range = (label, v) => {
+    const n = whole(v);
+    if (n === false || n < 0 || n > RESTORE_MAX) out.push(`${label} restored is a whole number from 0 to ${RESTORE_MAX}, and ${String(v)} is not one`);
+  };
+  if (health !== null) {
+    if (p.kind === "hotMeal") out.push(`${base.name} is a hot meal, which gives your tier again in place of Health of its own (08 §12)`);
+    else if (!p.health) out.push(`${base.name} is a drink, which restores Mana and no Health (08 §12)`);
+    else range("Health", health);
+  }
+  if (mana !== null) {
+    if (!p.mana) out.push(`${base.name} is a food, which restores Health and no Mana (08 §12)`);
+    else range("Mana", mana);
+  }
+  return out;
+}
+
+/**
+ * Whether a base is 08 §12's food or drink (`system.provision`): a rarity is its quality. At the
+ * bench and in a loot roll it takes nothing more (D-2185); in the GM's Forge it may (D-2188).
+ */
+export function isProvisionBase(base) {
+  return base?.type === "gear" && typeof base?.system?.provision === "string" && Boolean(base.system.provision);
 }
 
 function clone(value) {

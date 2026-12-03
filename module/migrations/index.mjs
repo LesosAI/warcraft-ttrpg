@@ -118,6 +118,7 @@ import * as v01625w from "./0.16.2.5-bestiary-webp.mjs";
 import * as v0170p from "./0.17.0-professions.mjs";
 import * as v0180w from "./0.18.0-witch-hunter.mjs";
 import * as v0181c from "./0.18.1-class-items.mjs";
+import * as v0183b from "./0.18.3-bags-and-provisions.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -353,7 +354,12 @@ const CHAIN = [
   // 0.18.1: the new classes' named items and the Enchanter's Signatures (D-2145 to D-2170) - a held Grimoire of
   // the Fourth Signatory, Codex of the Five Pylons or Idol of the Dreamer takes its pack copy's Augment flag, and
   // the rules chapters are brought up to 08's new §18 and §20. Warns and stamps nothing on a stale gear pack.
-  { version: "0.18.1", module: v0181c }
+  { version: "0.18.1", module: v0181c },
+  // 0.18.3: bag slots set a container's price and a provision restores by its price (D-2175 to D-2186) - a
+  // held Sack, Backpack, Westfall Stew, Dirge's Kickin' Chimaerok Chops or Runn Tum Tuber Surprise still at
+  // its old price takes the pack copy's, a held store takes `capacity.bulk`, a bolt of cloth still at 10 lb
+  // takes 1 lb (O-780), and the rules chapters are brought up to 05, 08 and 11. Defers on a stale gear pack.
+  { version: "0.18.3", module: v0183b }
 ];
 
 /**

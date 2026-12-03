@@ -82,7 +82,7 @@ import { containerOf, hasCharges, isContainer, isWorn } from "../rules/container
 import { augmentAtTier, canCarry, heldAugment } from "../rules/augments.mjs";
 import { SAND } from "../rules/sand.mjs";
 import { FIGURE_HANDS, FIGURE_LEFT, FIGURE_RIGHT, copyLabels, displacedBy, figureSlots, fitsSlot, handFor, twoHandedNote } from "../rules/worn.mjs";
-import { BASE_SLOTS, MAX_CONTAINERS, REFUSALS, areTwins, arrange, isMount, isThing, judgeMerge, judgePlace, judgeSplit, judgeSwap, ledger, placeOf, slotLine, slotsIn, stackKey, unitsOf, wearNew, wellsOf } from "../rules/slots.mjs";
+import { BASE_SLOTS, MAX_CONTAINERS, REFUSALS, UNWORN_REASONS, areTwins, arrange, isMount, isThing, judgeMerge, judgePlace, judgeSplit, judgeSwap, ledger, placeOf, slotLine, slotsIn, stackKey, unitsOf, wearNew, wellsOf } from "../rules/slots.mjs";
 // The Gear tab as bag slots (D-738): the panels, the order and the tooltip.
 import { BLURB_KINDS, TILE_KINDS, TILE_PLACES, badgeOf, buildPanels, gridStep, kindOf, nextSort, primaryAction, slotOrder, tidyBags, tipModel } from "../rules/bags.mjs";
 // A find still under offer is taken from the loot window, never dragged
@@ -1652,7 +1652,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     // the update door says so in words, and so does this one.
     const led = ledger(rows, base);
     const held = wellsOf(data, { mounted: Boolean(led.mount) });
-    if (held.wells > 0 || held.reason === "tooBig" || held.reason === "noMount") {
+    if (held.wells > 0 || UNWORN_REASONS.includes(held.reason) || held.reason === "noMount") {
       // The place being TAKEN is not counted against the newcomer, or a swap
       // onto a full bar would be refused as a fifth container.
       const refusal = this.#barPlaceRefusal(held, led, data, displace);
@@ -1699,7 +1699,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
    * or as a second quiver.
    */
   #barPlaceRefusal(held, led, data, displace = null) {
-    if (held.reason === "tooBig") return { reason: REFUSALS.notWearable, data: { name: data.name ?? "" } };
+    // A Barrel, or a Strongbox from 08 §11's *What you need help moving* (D-2181).
+    if (UNWORN_REASONS.includes(held.reason)) return { reason: REFUSALS.notWearable, data: { name: data.name ?? "" } };
     if (held.reason === "noMount") return { reason: REFUSALS.noMount, data: { name: data.name ?? "" } };
     const bar = led.bar.filter(p => p.id !== displace);
     if (held.of) {

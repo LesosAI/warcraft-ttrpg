@@ -161,8 +161,12 @@ export function rarityForBudget(points) {
  * The column is prose and stays prose in the book; this interprets it rather
  * than asking the chapter to carry a second machine-readable copy of the same
  * fact (D3 §4).
+ *
+ * `{forge: true}` is the GM's Forge window asking (D-2188): it lifts the one
+ * refusal of a food or a drink and nothing else. The crafting bench, the loot
+ * generator and the Classic conversion never pass it.
  */
-export function canGoOn(affix, item) {
+export function canGoOn(affix, item, { forge = false } = {}) {
   const goes = String(affix?.goesOn ?? "").toLowerCase();
   const type = item?.type;
 
@@ -171,8 +175,17 @@ export function canGoOn(affix, item) {
   // on a Pamphlet is nonsense — the pamphlet is read once and gone. It slipped
   // through because most of §6 reads *anything worn or carried*, which a
   // pamphlet is (the lead, 2026-09-07).
+  //
+  // AND A FOOD OR A DRINK AT THE BENCH OR IN A LOOT ROLL TAKES A RARITY AND NOTHING ELSE (08 §18;
+  // D-2185): its rarity is its quality, and a plain meal has no Use for the Use line to read.
+  // The GM's Forge may put an affix on one (the lead: *"make them optional. The gm can decide"*;
+  // D-2188), and then the Goes-on column below judges it as it judges any carried thing. A cooked
+  // food's own Use (Well Fed, or a special food's effect) is how it is eaten, so in the Forge it
+  // does not refuse the affix; a draught, a poison or a manual is still refused.
+  const provision = Boolean(item?.system?.provision);
+  if (provision && !forge) return false;
   const use = item?.system?.use ?? null;
-  if (use && use.kind && use.kind !== "none") return false;
+  if (!provision && use && use.kind && use.kind !== "none") return false;
 
   const traits = (item?.system?.traits ?? []).map(t => String(t).toLowerCase());
   const isShield = item?.system?.shield === true;

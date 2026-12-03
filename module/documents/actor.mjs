@@ -178,7 +178,7 @@ import { BLOOD_SINCE_REST_FLAG, bloodNeeded, bloodRestPlan, bloodSinceRestOf, vi
 import { restoreSpellUses } from "../effects/spell-limits.mjs";
 import { restoreApprovedSignatureUses } from "../effects/approved-signature-use.mjs";
 // What a Short Rest eats and drinks (05 SS16, 08 SS12; D-733).
-import { DRINK_KINDS, FOOD_KINDS, foodTier, isProvision, restPicks, restSpends } from "../rules/provisions.mjs";
+import { DRINK_KINDS, FOOD_KINDS, foodQualityOf, isDrink, isProvision, qualityMultiplier, restPicks, restSpends, restoresOf } from "../rules/provisions.mjs";
 import {prostheticEffectView} from "../rules/prosthetics.mjs";
 import { spendOne } from "../rules/consumables.mjs";
 
@@ -2574,9 +2574,18 @@ export class AzerothActor extends Actor {
       if(!specialRest.ok)return null;
       ate = sharedMeal?.name??eaten?.name ?? null;
       drank = drunk?.name ?? null;
-      // **A FOOD ADDS HEALTH EQUAL TO ITS TIER** (O-702, D-2004): read off the eaten item
-      // before the spend, as its name is; a shared Feast adds none of its own.
-      picks = restPicks({ foodKind: sharedMeal?"hotMeal":eaten?.system?.provision ?? null, hasDrink: Boolean(drunk), foodTier: sharedMeal ? 0 : foodTier(eaten) });
+      // **WHAT THE PICKS RESTORE** (08 §12, *What a provision restores*; D-2177, D-2178): read off
+      // the items before the spend, as their names are. The food's Health and its quality, and the
+      // drink's Mana - the drink named, else a dish that counts as both. A shared Feast is a hot
+      // meal: the tier again, at the Feast's own quality (its session records the rarity).
+      const drinkFrom = drunk ?? (eaten && isDrink(eaten.system?.provision ?? null) ? eaten : null);
+      picks = restPicks({
+        foodKind: sharedMeal ? "hotMeal" : eaten?.system?.provision ?? null,
+        hasDrink: Boolean(drunk),
+        foodHealth: sharedMeal ? 0 : restoresOf(eaten).health,
+        foodQuality: sharedMeal ? qualityMultiplier(sharedMeal.rarity ?? "common") : foodQualityOf(eaten),
+        drinkMana: drinkFrom ? restoresOf(drinkFrom).mana : 0
+      });
       // 4. One item, one rest, whatever the row says it keeps for. `spendOne`
       // is `useGear`'s own mark-off rule (D-733). **A dish named as the food AND
       // the drink is one dish and is marked off once** (`restSpends`; the final
@@ -2599,7 +2608,7 @@ export class AzerothActor extends Actor {
     // lasts *until your next Short Rest* (D-1962): after every refusal, and
     // before the rest's own cooked food lays a new Well Fed below.
     // A shared Feast lays it for each participant too (08 §12: *each participant ... is Well Fed*).
-    const fedBy = restWellFed({ eaten, feast: sharedMeal });
+    const fedBy = restWellFed({ eaten, drunk, feast: sharedMeal });
     await this.clearRestEnds("short");
     // **HATRED HELD AT A SHORT REST BECOMES FEL** (the Demon Hunter plan's R2: *gain 1 Fel Corruption
     // for every 3 Momentum held, rounded up, and the pool empties; no Test*), after every refusal

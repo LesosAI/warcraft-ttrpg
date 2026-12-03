@@ -20,7 +20,7 @@
 import { PICK_TIERS, PICKS_PER_TIER, PROFESSION_TIERS, RUNGS, clampTier, picksAt, skillListsOf } from "./professions.mjs";
 import { RANK_MAX, professionRankCost } from "./xp.mjs";
 import {
-  craftRefusals, forgeable, makeableCount, reagentsFor, recipeTier, shortfall, visibleRows
+  craftRefusals, forgeable, makeableCount, reagentsFor, recipeTier, shortfall, takesAffixes, visibleRows
 } from "./recipes.mjs";
 import { craftPlan, expectedSteps } from "./crafting.mjs";
 import { HARVEST, disenchantRefusal, harvestOn } from "./gathering.mjs";
@@ -323,7 +323,8 @@ export function recipeCard({
     ? reagents
     : reagentsFor({ base, rarity: "common", affixes: [], signature: null, materials, trade });
   const plan = craftPlan({ tier: recipeTier(base, rarity, trade), rarity });
-  const rows = visibleRows(rarity, { forgeable: forgeable(base) });
+  // A food takes its rarity and no affix row (08 §18; D-2185).
+  const rows = visibleRows(rarity, { forgeable: forgeable(base), affixes: takesAffixes(base) });
   const prefixDrawn = prefixRow === undefined ? rows.prefix : prefixRow === true;
   const refusals = [
     ...(resolved.refusal ? [resolved.refusal] : []),

@@ -1996,6 +1996,7 @@
       "Done": "Azeroth RPG | migration to {version} complete: {count} document(s) updated",
       "Failed": "Azeroth RPG | migration to {version} failed. See the console.",
       "ClassItemsPackStale": "Migration 0.18.1 found a gear pack built before the class items, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to restamp the named Augments.",
+      "BagsProvisionsPackStale": "Migration 0.18.3 found a gear pack built before the new bags and provisions, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to restamp the repriced items, the stores and the cloth.",
       "ProfessionsPackStale": "Migration 0.17.0 found compendium packs built before the professions, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to migrate the careers.",
       "BestiaryAudit": "Migration 0.16.1.1 brought {creatures} creature(s) up to the 2026-11 bestiary. {kept} field(s) a GM had changed were kept as they are, and {unmatched} row(s) could not be matched. The console names each one.",
       "BestiaryHealth": "Migration 0.16.2.4 raised the Health of {raised} creature(s) by a quarter, as the bestiary now prints it. {kept} creature(s) whose Health a GM had changed were kept as they are. The console names each one.",
@@ -3732,7 +3733,8 @@
         "tooBig": "Too big to travel on a person",
         "words": "Its Carries figure is not a weight, so it adds no bag slots",
         "unknownKind": "Nothing prices what it holds in bag slots",
-        "noMount": "Adds nothing without a mount"
+        "noMount": "Adds nothing without a mount",
+        "store": "Does not travel on a person, so it adds no bag slots"
       },
       "Refused": {
         "NoRoom": "Inventory is full.",
@@ -4043,8 +4045,12 @@
       "NoDrink": "No drink: no Mana recovered.",
       "NoRefill": "No rest refills {pool}: only feeding does.",
       "TierAgain": "Hot meal",
-      "FoodTier": "Food's tier",
-      "FoodTierTag": "tier {tier}: Health +{n} more",
+      "Food": "Food",
+      "FoodTag": "Health +{n} more",
+      "ConTag": "Constitution ×{m}",
+      "Tier": "Tier",
+      "Constitution": "Constitution",
+      "HealthCapped": "Tier {tier} and {label} {con}, capped at maximum Health.",
       "TalentMana": "{name}: +{n} Mana",
       "InscribeOpen": "Your runes are refilled, and you may inscribe them anew.",
       "BrewOpen": "You may brew {n} doses with Field Brews and choose your Studied types: press Prepare on the Combat tab.",
@@ -4932,7 +4938,12 @@
       "TagDuplicate": "{name} already carries {tag}.",
       "AugmentClass": "Augment for",
       "AugmentBonus": "Casting Test bonus",
-      "AugmentByTier": "The bonus for your tier"
+      "AugmentByTier": "The bonus for your tier",
+      "Restores": "Restores on a Short Rest",
+      "RestoresHealth": "Health +{n}",
+      "RestoresMana": "Mana +{n}",
+      "RestoresTierAgain": "Health equal to your tier again",
+      "RestoresQuality": "Constitution ×{m}"
     },
     "Area": {
       "Place": "Place area",
@@ -6895,6 +6906,22 @@
       "Title": "Forge",
       "TitleFor": "Forge — {name}",
       "Quality": "Quality",
+      "Storage": {
+        "Heading": "Storage",
+        "Slots": "Bag slots",
+        "LawPrice": "The price table sets a container of {n} bag slots at {price}.",
+        "NoLawPrice": "The price table prints no price for a container of {n} bag slots.",
+        "Free": "This override is free: the item's price stays {price}."
+      },
+      "Provision": {
+        "Heading": "Provision",
+        "Health": "Health restored",
+        "Mana": "Mana restored",
+        "Multiplier": "{rarity} quality: a Short Rest this food feeds multiplies your Constitution modifier by {m}.",
+        "DrinkNoQuality": "A drink's quality changes no Mana: it restores half the pool plus its own Mana.",
+        "HotMeal": "A hot meal gives your tier again in place of Health of its own.",
+        "Note": "Leave a box blank to read the number off the price. This override is free: the price does not change."
+      },
       "Name": "Name",
       "NameGrammar": "Below Epic the name is the prefix, the base and the suffix; an Epic or a Legendary takes a name of its own.",
       "Affixes": "Affixes",

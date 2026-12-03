@@ -31,6 +31,7 @@ import { professionRankCost } from "../rules/xp.mjs";
 import { plan as forgePlan } from "../rules/forge.mjs";
 import { TARGET_SL } from "../rules/crafting.mjs";
 import { isWellFed } from "../rules/well-fed.mjs";
+import { foodQualityOf, restoresOf } from "../rules/provisions.mjs";
 import { SL_CAP } from "../rules/resolution.mjs";
 import { AzerothRoll } from "../dice/azeroth-roll.mjs";
 import { CRAFT_PROJECT_FLAG, CRAFTED_FLAG, HARVESTED_FLAG, professionAffixPool } from "../dice/profession-workflows.mjs";
@@ -715,6 +716,36 @@ export function professionsBatch(context) {
     });
 
     /* ---- Well Fed -------------------------------------------------------- */
+
+    it("a Wilderness Survival dish crafted at Uncommon carries Uncommon, its x1 quality, and the price's own Health (08 §18; D-2178)", async function () {
+      this.timeout(150000);
+      const actor = await makeCharacter({ name: "ZZ Prof Uncommon Dish", classes: [["Warrior", 5]], profession: "Wilderness Survival", bags: ["Backpack"] });
+      await give(actor, "Survivalist's kit");
+      const { doc, base } = await baseOf("Bread and cheese", PACK_FOR.equipment);
+      const common = restoresOf(doc).health;
+      await skip();
+      const snap = await W().craftSnapshot(actor, { base, rarity: "uncommon" });
+      // Short of materials until `stockFor` below; any other refusal is the quality refused.
+      const why = (snap.refusals ?? []).map(r => r.reason).filter(r => r !== "short");
+      assert.deepEqual(why, [], `an Uncommon dish was refused: ${why.join(", ")}`);
+      assert.equal(snap.plan.target, TARGET_SL.uncommon);
+      await stockFor(actor, snap);
+      const project = await W().craft(actor, { baseUuid: base.uuid, rarity: "uncommon" });
+      assert.ok(project, "the Uncommon dish's project was not started");
+      const stored = (actor.getFlag("azeroth-rpg", CRAFT_PROJECT_FLAG) ?? []).find(p => p.rarity === "uncommon");
+      assert.ok(stored, "no Uncommon project stored");
+      const unpin = pinDie(20);
+      try {
+        for (let i = 0; i < 6 && projectStill(actor, stored.id); i++) await W().workProject(actor, { projectId: stored.id });
+      } finally {
+        unpin();
+      }
+      const dish = actor.items.find(i => i.getFlag("azeroth-rpg", CRAFTED_FLAG)?.project === stored.id);
+      assert.ok(dish, "the Uncommon dish was not made");
+      assert.equal(dish.system.rarity, "uncommon");
+      assert.equal(foodQualityOf(dish), 1, "an Uncommon dish does not multiply the Constitution modifier by 1");
+      assert.equal(restoresOf(dish).health, common, "the dish's quality counted twice through its price");
+    });
 
     it("a cooked food lays Well Fed, and a Short Rest ends it", async function () {
       this.timeout(60000);

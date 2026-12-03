@@ -22,7 +22,7 @@
     <select id="azeroth-rest-food" name="food">
       <option value="">{{localize "AZEROTH.Rest.None"}}</option>
       {{#each food as |o|}}
-      <option value="{{o.value}}"{{#if o.selected}} selected{{/if}} data-health="{{o.health}}" data-hot="{{o.hot}}" data-both="{{o.both}}" data-name="{{o.name}}">{{o.label}}{{#if o.tag}} ({{o.tag}}){{/if}}</option>
+      <option value="{{o.value}}"{{#if o.selected}} selected{{/if}} data-health="{{o.health}}" data-hot="{{o.hot}}" data-both="{{o.both}}" data-mana="{{o.mana}}" data-name="{{o.name}}">{{o.label}}{{#if o.tag}} ({{o.tag}}){{/if}}</option>
       {{/each}}
     </select>
   </div>
@@ -35,11 +35,11 @@
     <select id="azeroth-rest-drink" name="drink">
       <option value="">{{localize "AZEROTH.Rest.None"}}</option>
       {{#each drink as |o|}}
-      <option value="{{o.value}}"{{#if o.selected}} selected{{/if}}>{{o.label}}</option>
+      <option value="{{o.value}}"{{#if o.selected}} selected{{/if}} data-mana="{{o.mana}}">{{o.label}}</option>
       {{/each}}
     </select>
   </div>
-  <p class="azeroth-dialog-note">{{drinkReturns}}</p>
+  <p class="azeroth-dialog-note" data-rest-drink>{{drinkReturns}}</p>
 
   {{#if focus}}<p class="azeroth-dialog-note">{{localize "AZEROTH.Rest.FocusAnyway"}}</p>{{/if}}
 

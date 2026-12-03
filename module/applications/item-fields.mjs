@@ -42,6 +42,7 @@ import { useParts } from "../rules/consumables.mjs";
 import { DISEASES } from "../rules/afflictions.mjs";
 // Every profession that makes an item (O-662, D-1960).
 import { craftsOf } from "../rules/recipes.mjs";
+import { FOOD_KINDS, derivedRestores, qualityMultiplier } from "../rules/provisions.mjs";
 
 /** Fields every imported item carries, shown under the header. */
 export const PROVENANCE_FIELDS = Object.freeze([
@@ -357,6 +358,11 @@ export const ITEM_FIELDS = Object.freeze({
     // hand-made stew, since a thing that is not in the chapter has no row to
     // be read off.
     { path: "provision", label: "AZEROTH.Item.Provision", type: "select", choices: "provisionKinds" },
+    // What it restores on the Short Rest it feeds (08 §12, *What a provision restores*; D-2177,
+    // D-2178): the food's Health and the drink's Mana off its price, or the GM's `restore` override,
+    // and a food's quality as the Constitution multiplier. Derived, never stored; drawn only on a
+    // provision, as every empty line is dropped.
+    { path: "restores", label: "AZEROTH.Item.Restores", type: "derived" },
     // 08 §9's Augment, where this is one: whose it is and what it is worth
     // on a Casting Test (07 §3, D-674). DERIVED from the section and the
     // name, so the sheet cannot disagree with the pack; the field is absent
@@ -485,7 +491,8 @@ const DERIVED_WORDS = Object.freeze({
     tooBig: "Too big to travel on a person",
     words: "Its Carries figure is not a weight, so it adds no bag slots",
     unknownKind: "Nothing prices what it holds in bag slots",
-    noMount: "Adds nothing without a mount"
+    noMount: "Adds nothing without a mount",
+    store: "Does not travel on a person, so it adds no bag slots"
   }),
   awaiting: Object.freeze({
     spellpower: "{n} Spellpower, awaiting a school",
@@ -498,6 +505,11 @@ const DERIVED_WORDS = Object.freeze({
   materialTier: "{family}, tier {tier}",
   // A named Augment worth the tier's bonus (D-2152): no number until a bearer holds it.
   augmentByTier: "The bonus for your tier",
+  // What a provision restores (D-2177, D-2178).
+  restoresHealth: "Health +{n}",
+  restoresMana: "Mana +{n}",
+  restoresTierAgain: "Health equal to your tier again",
+  restoresQuality: "Constitution ×{m}",
   professions: Object.freeze({}),
   materialFamilies: Object.freeze({}),
   consumable: Object.freeze({}),
@@ -595,6 +607,23 @@ export function derivedValue(path, system, labels = null) {
           { n: holds.wells, of: words.hold?.[holds.of] ?? holds.of ?? "" }).trim()
         : null);
     return joinParts([takes, adds]);
+  }
+
+  // What a food or a drink restores on a Short Rest (08 §12; D-2177, D-2178): off the same
+  // `provisions.mjs#derivedRestores` the rest door reads, so the sheet and the card agree. A hot
+  // meal gives the tier again in place of its row; a Blood vial and anything else print nothing.
+  if (path === "restores") {
+    const kind = system?.provision ?? null;
+    if (!kind || kind === "blood") return null;
+    const { health, mana } = derivedRestores(system);
+    const quality = FOOD_KINDS.includes(kind)
+      ? fill(words.restoresQuality, { m: qualityMultiplier(system?.rarity ?? "common") })
+      : null;
+    return joinParts([
+      kind === "hotMeal" ? words.restoresTierAgain : (health > 0 ? fill(words.restoresHealth, { n: health }) : null),
+      mana > 0 ? fill(words.restoresMana, { n: mana }) : null,
+      quality
+    ]);
   }
 
   // 08 \u00a711's Holds and Carries runs.

@@ -11,10 +11,11 @@
  *
  * What each rest recovers (05 §16, 05 §12, 02 §6):
  *
- *   Short Rest   Health: Constitution modifier + tier, AND ONLY IF FOOD WAS
- *                EATEN (05 §16, D-733), plus the food's own tier (O-702,
- *                D-2004); twice a day, counted by the table and
- *                not here. Mana: half the pool, AND ONLY IF DRINK WAS DRUNK.
+ *   Short Rest   Health: tier + the food's Health + the Constitution
+ *                modifier times the food's quality multiplier, AND ONLY IF
+ *                FOOD WAS EATEN (05 §16, 08 §12; D-733, D-2177, D-2178);
+ *                twice a day, counted by the table and not here. Mana: half
+ *                the pool plus the drink's Mana, AND ONLY IF DRINK WAS DRUNK.
  *                Focus: full either way (05 §12: "Short Rest, and by holding
  *                position"). Energy and Momentum: untouched - Energy refills
  *                per turn and Momentum dies with the fight.
@@ -42,6 +43,7 @@
 
 import { AZEROTH } from "../config.mjs";
 import { emptiedAtRest } from "./kept-pools.mjs";
+import { conTerm } from "./provisions.mjs";
 
 /** The card line each kept pool's emptying prints (D-848, D-943). */
 const EMPTIED_LINE = Object.freeze({ sand: "sandEmptied", runicPower: "runicPowerEmptied", hatred: "hatredEmptied" });
@@ -114,9 +116,15 @@ function poolRecovery(pools, valueFor) {
  * @param {boolean} [s.eats]   food was spent on this rest
  * @param {boolean} [s.drinks] drink was spent on this rest
  * @param {boolean} [s.tierAgain] the food was a hot meal or a feast (08 §12)
- * @param {number} [s.foodTier] the eaten food's own tier, 1 to 4 (`provisions.mjs#foodTier`;
- *   O-702, D-2004): Health equal to it on top of the rest's own recovery, only where food
- *   was eaten. 0 by default, so a caller that names no food adds nothing
+ * @param {number} [s.foodHealth] the eaten food's Health off 08 §12's table (`provisions.mjs
+ *   #restoresOf`; D-2177), on top of the rest's own recovery, only where food was eaten. 0 by
+ *   default, so a caller that names no food adds nothing. It retired the food's tier (O-702)
+ * @param {number|null} [s.foodQuality] the eaten food's quality multiplier (`provisions.mjs
+ *   #foodQualityOf`; D-2178): the Constitution modifier is multiplied by it IN PLACE of counting
+ *   once. Null - the NPC rest, the blood rest, a rest that needs no food - counts it once
+ * @param {number} [s.drinkMana] the drink's Mana off 08 §12's table, added to half the pool,
+ *   only where drink was drunk, into the first Mana pool (MY READING, D-2183: a character with
+ *   two Mana pools has half of each back and the drink's Mana once)
  * @param {boolean} [s.needsNoFood] the character does not eat or drink (D-946): Health
  *   and Mana come back with neither, and no flag says either was missing
  * @param {{itemId?: string|null, amount?: number}} [s.manaExtra] Mana a talent
@@ -130,12 +138,12 @@ function poolRecovery(pools, valueFor) {
  *   "pool", name, itemId, amount}` - for the card (D-623), and what did not:
  *   `{kind: "noFood"}` and `{kind: "noDrink"}` are printed as flags so an
  *   empty rest says WHY rather than looking broken. A hot meal adds
- *   `{kind: "tierAgain", amount}` beside the Health, and a food's own tier
- *   `{kind: "foodTier", amount}` between the two.
+ *   `{kind: "tierAgain", amount}` beside the Health, and the food's Health
+ *   `{kind: "food", amount}` between the two (D-2177; it was `foodTier`).
  */
 export function shortRest({
   health, conMod = 0, tier = 1, fatigue = 0, pools = [],
-  eats = false, drinks = false, tierAgain = false, foodTier = 0, manaExtra = null, needsNoFood = false, needsNoDrink = null,
+  eats = false, drinks = false, tierAgain = false, foodHealth = 0, foodQuality = null, drinkMana = 0, manaExtra = null, needsNoFood = false, needsNoDrink = null,
   bloodFed = false, blood = false
 } = {}) {
   // **A SAN'LAYN RESTS ON BLOOD** (02 §5, *Your hunger.*: *You need blood in place of food and
@@ -148,7 +156,9 @@ export function shortRest({
     eats = blood === true;
     drinks = blood === true;
     tierAgain = false;
-    foodTier = 0;
+    foodHealth = 0;
+    foodQuality = null;
+    drinkMana = 0;
   }
   // **NOTHING TO EAT, AND NOTHING NEEDED** (D-946): the rest recovers as though both
   // were taken. MY READING, for the lead: *"do not have to eat or drink"* lifts the drink
@@ -167,17 +177,25 @@ export function shortRest({
     ? (manaPools.find(p => manaExtra?.itemId && p.itemId === manaExtra.itemId) ?? manaPools[0] ?? null)
     : null;
   const extra = p => (extraInto && p === extraInto ? extraAmount : 0);
-  // 08 §12: *Health equal to your tier again* on the rest a hot meal feeds -
-  // added to the rest's own recovery, and only where there was a rest to feed.
-  const plain = eats ? Math.max(0, conMod + tier) : 0;
-  // **A FOOD ADDS HEALTH EQUAL TO ITS TIER** (O-702, D-2004; 05 §16): the eaten food's own
-  // Wilderness Survival tier, 1 to 4, only where food was eaten. A hot meal or a Feast carries
-  // none (`provisions.mjs#restPicks`), so 08 §12's tier again is never doubled by it.
-  const own = eats ? Math.min(4, Math.max(0, Math.trunc(Number(foodTier)) || 0)) : 0;
+  // **THE DRINK'S MANA** (08 §12, D-2177): on top of the half, into the first Mana pool.
+  const drunkMana = drinks ? Math.max(0, Math.trunc(Number(drinkMana)) || 0) : 0;
+  const drinkInto = drunkMana > 0 ? (manaPools[0] ?? null) : null;
+  const fromDrink = p => (drinkInto && p === drinkInto ? drunkMana : 0);
+  // **THE REST'S OWN RECOVERY: YOUR TIER, PLUS YOUR CONSTITUTION MODIFIER TIMES THE FOOD'S QUALITY**
+  // (05 §16, 08 §12; D-2178): the food's term REPLACES the plain modifier, rounded down, and a
+  // negative modifier counts once (`provisions.mjs#conTerm`). With no quality it counts once, as
+  // it always did. Only where there was a rest to feed.
+  const con = conTerm(conMod, foodQuality);
+  const plain = eats ? Math.max(0, con + tier) : 0;
+  // **THE FOOD'S HEALTH** (08 §12, *What a provision restores*; D-2177): the table's number by the
+  // food's price, only where food was eaten. A hot meal or a Feast carries none
+  // (`provisions.mjs#restPicks`): 08 §12's tier again is in place of it.
+  const own = eats ? Math.max(0, Math.trunc(Number(foodHealth)) || 0) : 0;
+  // 08 §12: *Health equal to your tier again* on the rest a hot meal feeds.
   const bonus = eats && tierAgain ? Math.max(0, tier) : 0;
   const before = health.value ?? 0;
   // THE LINES ADD UP TO WHAT MOVED. The rest's own recovery lands first, the
-  // food's tier on it and the hot meal's tier on top, each capped by the
+  // food's Health on it and the hot meal's tier on top, each capped by the
   // maximum, so the card never prints a point of Health the cap swallowed and
   // never counts a tier twice (once inside *Health* and once beside it).
   const fedTo = Math.min(health.max, before + plain);
@@ -187,7 +205,7 @@ export function shortRest({
   // Warrior's card says nothing about a pool the Warrior does not have.
   const holdsMana = pools.some(p => p.kind === "power" && p.name === "mana");
   const { updates, gains } = poolRecovery(pools, p => {
-    if (p.name === "mana") return drinks ? Math.min(p.max, p.value + Math.floor(p.max / 2) + extra(p)) : null;
+    if (p.name === "mana") return drinks ? Math.min(p.max, p.value + Math.floor(p.max / 2) + extra(p) + fromDrink(p)) : null;
     if (p.name === "focus") return p.max;
     return null;
   });
@@ -197,8 +215,11 @@ export function shortRest({
     fatigue,
     pools: [...updates, ...kept.updates],
     gains: [
-      ...(fedTo > before ? [{ kind: "health", amount: fedTo - before }] : []),
-      ...(dishTo > fedTo ? [{ kind: "foodTier", amount: dishTo - fedTo }] : []),
+      // The rest's own line carries its parts for the card's three lines (Tier, Constitution
+      // times N, Food): `tier` and `con` are the terms before the cap, `multiplier` the quality's
+      // (null where none was eaten, the modifier counting once).
+      ...(fedTo > before ? [{ kind: "health", amount: fedTo - before, tier: Math.max(0, tier), con, multiplier: foodQuality ?? null }] : []),
+      ...(dishTo > fedTo ? [{ kind: "food", amount: dishTo - fedTo }] : []),
       ...(after > dishTo ? [{ kind: "tierAgain", amount: after - dishTo }] : []),
       ...gains,
       ...kept.gains,
@@ -212,18 +233,18 @@ export function shortRest({
   };
 }
 
-/** The gains `shortRest` prints as Health on the card: the rest's own, the food's tier, a hot meal's. */
-export const HEALTH_GAIN_KINDS = Object.freeze(["health", "foodTier", "tierAgain"]);
+/** The gains `shortRest` prints as Health on the card: the rest's own, the food's, a hot meal's. */
+export const HEALTH_GAIN_KINDS = Object.freeze(["health", "food", "tierAgain"]);
 
 /**
  * **WHAT A SHORT REST WOULD RETURN, AS THE CARD WILL ADD IT** (the final review's M1). The rest
- * window's Health line is the SUM of every Health line `shortRest` gives for the picks, so a tier 3
- * dish chosen reads the rest's own recovery plus 3, the number the card's *Health* and *Food's
- * tier* lines add up to; it read the rest's own recovery alone while the dish's tag said *+3 more*.
+ * window's Health line is the SUM of every Health line `shortRest` gives for the picks, so a dish
+ * chosen reads the rest's own recovery plus the dish's Health, the number the card's *Health* and
+ * *Food* lines add up to; it read the rest's own recovery alone while the dish's tag said more.
  * Worked out through `shortRest` itself, never a second copy of the arithmetic.
  *
  * @param {object} base  `shortRest`'s snapshot (`health`, `conMod`, `tier`, `fatigue`, `pools`)
- * @param {{eats?: boolean, drinks?: boolean, tierAgain?: boolean, foodTier?: number}} [picks]
+ * @param {{eats?: boolean, drinks?: boolean, tierAgain?: boolean, foodHealth?: number, foodQuality?: number|null, drinkMana?: number}} [picks]
  *   `provisions.mjs#restPicks`'s answer
  * @returns {{health: number, mana: number}}
  */

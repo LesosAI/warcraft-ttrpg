@@ -21,7 +21,7 @@
  */
 
 import { bloodNeeded, bloodRestPlan, longRest, shortRest, shortRestPreview, vialUnits } from "../rules/rest.mjs";
-import { drinkPreselect, foodTier, isDrink, isFood, provisionOptions, restPicks, tierAgain } from "../rules/provisions.mjs";
+import { drinkPreselect, foodQualityOf, isDrink, isFood, provisionOptions, qualityMultiplier, restPicks, restoresOf, tierAgain } from "../rules/provisions.mjs";
 import { shownName } from "../helpers/identify-words.mjs";
 
 /**
@@ -30,10 +30,12 @@ import { shownName } from "../helpers/identify-words.mjs";
  */
 function shownProvisions(actor) {
   const carried = provisionOptions(actor.items ?? []);
-  // And the food's own tier (O-702, D-2004), read off the item as the door reads it.
+  // And what it restores and its quality (08 §12; D-2177, D-2178), read off the item as the door reads it.
   const shown = rows => rows.map(row => {
     const item = actor.items?.get?.(row.itemId) ?? null;
-    return item ? { ...row, name: shownName(item), foodTier: foodTier(item) } : row;
+    if (!item) return row;
+    const restores = restoresOf(item);
+    return { ...row, name: shownName(item), foodHealth: restores.health, drinkMana: restores.mana, foodQuality: foodQualityOf(item) };
   });
   return { food: shown(carried.food), drink: shown(carried.drink), blood: shown(carried.blood) };
 }
@@ -70,22 +72,29 @@ function restNumbers(actor) {
   // The hot meal's OWN line, already capped by the rule. The card prints the
   // same gain, so the window cannot promise a point the maximum swallows.
   const hot = amountOf(shortRest({ ...base, eats: true, tierAgain: true }), "tierAgain");
-  // **A FOOD'S OWN TIER** (O-702, D-2004): what a food row of that tier adds on top, through
-  // the door's own `restPicks` and the rule, capped as the card caps it.
-  const foodTierGain = row => amountOf(shortRest({
-    ...base, ...restPicks({ foodKind: row.kind, foodTier: row.foodTier ?? 0 })
-  }), "foodTier");
+  // **THE PICK, AS THE DOOR READS IT** (D-2177, D-2178): a row's Health, quality and Mana through
+  // the door's own `restPicks`, so the window and the card are worked out by one rule.
+  const picksOf = row => restPicks({
+    foodKind: row.kind, foodHealth: row.foodHealth ?? 0, foodQuality: row.foodQuality ?? null,
+    drinkMana: isDrink(row.kind) ? row.drinkMana ?? 0 : 0
+  });
+  // What a food row's own Health adds on top, capped as the card caps it.
+  const foodGain = row => amountOf(shortRest({ ...base, ...picksOf(row) }), "food");
   // **THE HEALTH LINE IS THE PICK'S WHOLE HEALTH** (the final review's M1): every Health line the
   // card will print for that food, summed by `rest.mjs#shortRestPreview` through the door's own
-  // `restPicks`, so a tier 3 dish reads the rest's recovery plus 3 and agrees with the card.
-  const healthOf = row => shortRestPreview(base, restPicks({ foodKind: row.kind, foodTier: row.foodTier ?? 0 })).health;
+  // `restPicks`, so a dish reads the rest's recovery plus its own Health and agrees with the card.
+  const healthOf = row => shortRestPreview(base, picksOf(row)).health;
   const mana = shortRestPreview(base, { drinks: true }).mana;
+  // **A DRINK'S OWN MANA ON TOP OF THE HALF** (08 §12; D-2177): the drink row's whole Mana, through
+  // the door's own `restPicks`, so the line under the drink select and the card agree.
+  const manaOf = row => shortRestPreview(base, restPicks({ hasDrink: true, drinkMana: row?.drinkMana ?? 0 })).mana;
   return {
     health: eaten,
     hotMeal: hot,
-    foodTierGain,
+    foodGain,
     healthOf,
     mana,
+    manaOf,
     // Whether there is a Mana pool for a drink to fill at all.
     hasMana: base.pools.some(p => p.kind === "power" && p.name === "mana"),
     // 05 §12 gives Focus back on a Short Rest and mentions no drink, so the
@@ -96,13 +105,16 @@ function restNumbers(actor) {
 
 /**
  * One select's rows: the `""` abstention first, then what is carried.
- * `gainOf(row)` is what a food row's own tier adds (O-702, D-2004); the drink row passes none.
+ * `gainOf(row)` is what a food row's own Health adds (08 §12; D-2177); the drink row passes none.
  * `selectedId` is the row preselected (the food's first row; the drink's from
  * `provisions.mjs#drinkPreselect`), or null for *Nothing*. `healthOf(row)` is a food row's whole
  * Health (`rest.mjs#shortRestPreview`), drawn on the option for the line under the select.
  */
-function optionsFor(rows, selectedId = null, gainOf = null, healthOf = null) {
+function optionsFor(rows, selectedId = null, gainOf = null, healthOf = null, manaOf = null) {
   return rows.map(row => ({
+    // What the line under the drink select reads when this row is chosen (D-2177): the half and
+    // the drink's own Mana, capped as the card caps it.
+    mana: manaOf ? manaOf(row) : null,
     // What the line under the food select reads when this row is chosen (M1): the pick's whole
     // Health, whether it is a hot meal, and whether it is the drink too.
     health: healthOf ? healthOf(row) : null,
@@ -114,17 +126,28 @@ function optionsFor(rows, selectedId = null, gainOf = null, healthOf = null) {
       ? `${row.name} ${game.i18n.format("AZEROTH.Rest.Quantity", { n: row.quantity })}`
       : row.name,
     // 08 §12's hot meal and feast, marked so the choice is made with the rule
-    // in view rather than by remembering which row it was. A food with a tier
-    // says what that tier adds (05 §16), the number the card will print.
-    tag: tierAgain(row.kind)
-      ? game.i18n.localize("AZEROTH.Rest.TierAgainTag")
-      : (gainOf && row.foodTier > 0 && gainOf(row) > 0
-        ? game.i18n.format("AZEROTH.Rest.FoodTierTag", { tier: row.foodTier, n: gainOf(row) })
-        : null),
+    // in view rather than by remembering which row it was. A food says what its
+    // own Health adds (08 §12), the number the card will print.
+    tag: foodTag(row, gainOf),
     // THE FIRST CARRIED FOOD IS PRESELECTED: the point of the rest is to eat
     // and drink, and *Nothing* is the explicit abstention.
     selected: selectedId !== null && row.itemId === selectedId
   }));
+}
+
+/**
+ * **A FOOD ROW'S TAG** (08 §12; D-2177, D-2178): the hot meal's *tier again* or the food's own
+ * Health, then its quality as *Constitution ×N*, the multiplier the rest gives the modifier. A
+ * drink row (no `gainOf`) and a row that is no food carry neither. Null where there is nothing.
+ */
+function foodTag(row, gainOf = null) {
+  const parts = [];
+  if (tierAgain(row.kind)) parts.push(game.i18n.localize("AZEROTH.Rest.TierAgainTag"));
+  else if (gainOf && (row.foodHealth ?? 0) > 0 && gainOf(row) > 0) parts.push(game.i18n.format("AZEROTH.Rest.FoodTag", { n: gainOf(row) }));
+  if (gainOf && isFood(row.kind) && row.foodQuality !== null && row.foodQuality !== undefined) {
+    parts.push(game.i18n.format("AZEROTH.Rest.ConTag", { m: row.foodQuality }));
+  }
+  return parts.length ? parts.join(" \u00b7 ") : null;
 }
 
 /**
@@ -153,10 +176,14 @@ export async function promptRest(actor) {
   const numbers = restNumbers(actor);
   const firstFood = carried.food[0] ?? null;
   // A shared Feast is a hot meal (`actor.shortRest`'s `foodKind: sharedMeal ? "hotMeal"`), so its
-  // option carries the hot meal's whole Health for the line under the select.
-  const feastHealth = numbers.healthOf({ kind: "hotMeal", foodTier: 0 });
-  const foodOptions=[...optionsFor(carried.food, firstFood?.itemId ?? null, numbers.foodTierGain, numbers.healthOf),...sharedMeals.map(o => ({ ...o, name: o.label, health: feastHealth, hot: true, both: false }))];
+  // option carries the hot meal's whole Health for the line under the select, at the Feast's own
+  // quality (its session records the rarity; D-2178), and says that quality beside the tag.
+  const feastRow = o => ({ kind: "hotMeal", foodHealth: 0, foodQuality: qualityMultiplier(o.rarity ?? "common") });
+  const feastTag = o => [o.tag, game.i18n.format("AZEROTH.Rest.ConTag", { m: feastRow(o).foodQuality })].filter(Boolean).join(" \u00b7 ");
+  const foodOptions=[...optionsFor(carried.food, firstFood?.itemId ?? null, numbers.foodGain, numbers.healthOf, numbers.manaOf),...sharedMeals.map(o => ({ ...o, tag: feastTag(o), name: o.label, health: numbers.healthOf(feastRow(o)), hot: true, both: false }))];
   const empty = !carried.food.length && !sharedMeals.length && !carried.drink.length;
+  const drinkOptions = optionsFor(carried.drink, drinkPreselect({ food: carried.food, drink: carried.drink, hasMana: numbers.hasMana }), null, null, numbers.manaOf);
+  const firstDrink = drinkOptions.find(o => o.selected) ?? null;
   const content = await renderTemplate(TEMPLATE, {
     name: actor.name,
     food: foodOptions,
@@ -165,7 +192,7 @@ export async function promptRest(actor) {
     // With no food carried it is the only way to rest at all, so it is offered.
     // **AND NEVER THE DISH PRESELECTED AS THE FOOD** (the final review's M1): a dish that counts as
     // both is the drink already (`provisions.mjs#drinkPreselect`).
-    drink: optionsFor(carried.drink, drinkPreselect({ food: carried.food, drink: carried.drink, hasMana: numbers.hasMana })),
+    drink: drinkOptions,
     // The numbers each pick returns, in the row's own note: the preselected food's whole Health,
     // which the `render` callback redraws as the food select changes.
     eatReturns: game.i18n.format("AZEROTH.Rest.EatReturns", { n: firstFood ? numbers.healthOf(firstFood) : numbers.health }),
@@ -178,8 +205,12 @@ export async function promptRest(actor) {
     bothNote: firstFood && isFood(firstFood.kind) && isDrink(firstFood.kind)
       ? game.i18n.format("AZEROTH.Rest.DishIsDrink", { name: firstFood.name })
       : "",
+    // The preselected drink's whole Mana, the half and its own (D-2177); the `render` callback
+    // redraws it as the drink select changes.
     drinkReturns: numbers.hasMana
-      ? game.i18n.format("AZEROTH.Rest.DrinkReturns", { n: numbers.mana })
+      ? game.i18n.format("AZEROTH.Rest.DrinkReturns", {
+        n: firstDrink?.mana ?? (firstFood && isFood(firstFood.kind) && isDrink(firstFood.kind) ? numbers.manaOf(firstFood) : numbers.mana)
+      })
       : game.i18n.localize("AZEROTH.Use.NoMana"),
     focus: numbers.focus,
     // The window opens saying why it cannot be pressed, where it cannot.
@@ -202,6 +233,7 @@ export async function promptRest(actor) {
       const eatLine = form?.querySelector("[data-rest-eat]");
       const hotLine = form?.querySelector("[data-rest-hot]");
       const bothLine = form?.querySelector("[data-rest-both]");
+      const drinkLine = form?.querySelector("[data-rest-drink]");
       const update = () => {
         // **THE FOOD'S LINE FOLLOWS THE FOOD PICKED** (the final review's M1): the option carries
         // its whole Health (`shortRestPreview`), whether it is a hot meal, and whether it is the
@@ -211,6 +243,12 @@ export async function promptRest(actor) {
         if (eatLine) eatLine.textContent = game.i18n.format("AZEROTH.Rest.EatReturns", { n: data?.health !== undefined && data?.health !== "" ? Number(data.health) : numbers.health });
         if (hotLine) hotLine.hidden = data?.hot === "true";
         if (bothLine) bothLine.textContent = data?.both === "true" ? game.i18n.format("AZEROTH.Rest.DishIsDrink", { name: data.name ?? "" }) : "";
+        // THE DRINK'S LINE FOLLOWS THE DRINK PICKED (D-2177): the half and the drink's own Mana.
+        const sip = form?.elements.drink?.selectedOptions?.[0] ?? null;
+        // With no drink picked, a dish that counts as both is the drink (D-1963), and its Mana is read.
+        const dishMana = data?.both === "true" && data.mana !== undefined && data.mana !== "" ? Number(data.mana) : null;
+        const sipMana = sip?.value && sip.dataset.mana !== undefined && sip.dataset.mana !== "" ? Number(sip.dataset.mana) : (dishMana ?? numbers.mana);
+        if (drinkLine && numbers.hasMana) drinkLine.textContent = game.i18n.format("AZEROTH.Rest.DrinkReturns", { n: sipMana });
         // Undeath's rung at 5 needs no food (the F1 review's note): the rest may be taken with
         // nothing chosen, and a drink is still what returns Mana.
         const picked = Boolean(form?.elements.food?.value) || Boolean(form?.elements.drink?.value) || actor.system?.needsNoFood === true;

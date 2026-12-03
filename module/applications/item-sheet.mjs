@@ -225,6 +225,11 @@ export class AzerothItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       materialTier: game.i18n.localize("AZEROTH.Item.MaterialTier"),
       // A named Augment worth the tier's bonus (D-2152).
       augmentByTier: game.i18n.localize("AZEROTH.Item.AugmentByTier"),
+      // What a provision restores (D-2177, D-2178).
+      restoresHealth: game.i18n.localize("AZEROTH.Item.RestoresHealth"),
+      restoresMana: game.i18n.localize("AZEROTH.Item.RestoresMana"),
+      restoresTierAgain: game.i18n.localize("AZEROTH.Item.RestoresTierAgain"),
+      restoresQuality: game.i18n.localize("AZEROTH.Item.RestoresQuality"),
       professions: enumWords("professions"),
       materialFamilies: enumWords("materialFamilies"),
       consumable: enumWords("consumableKinds"),

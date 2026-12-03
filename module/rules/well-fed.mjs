@@ -75,18 +75,42 @@ export function withWellFed(outcome, { fed = true } = {}) {
   return { ...outcome, sl, wellFed: Math.max(0, sl - from) };
 }
 
+/** 08 §12's Feast, for six, as `effects/shared-feast.mjs` names it: by its identifier on 08's own copy. */
+export const FEAST_IDENTIFIER = "feast-for-six";
+
+/**
+ * Whether an item is 08 §12's Feast, for six: the shared-feast door's own reading (identifier,
+ * the hot-meal kind and 08's copy), so a lone Feast and a shared one are the same thing.
+ */
+export function isFeast(item) {
+  const sys = item?.system ?? null;
+  return Boolean(sys) && item?.type === "gear" && sys.identifier === FEAST_IDENTIFIER
+    && sys.provision === "hotMeal" && sys.source?.document === "08-EQUIPMENT";
+}
+
 /**
  * **WHAT A SHORT REST'S MEAL LEAVES BEHIND** (D-1922; 08 §12; the review's M8):
- * the Well Fed a rest lays once it is over, as `{source, img}`, or null. A cooked
- * food eaten as the rest's food lays it (its Use says `wellFed`), and so does a
- * shared Feast: 08 §12, *Consume the Feast once; each participant gains the
- * hot-meal recovery once for that rest and is Well Fed*. A plain meal lays nothing.
+ * the Well Fed a rest lays once it is over, as `{source, img}`, or null. Four doors, in order:
  *
- * @param {{eaten?: {name?: string, img?: string, system?: {use?: {wellFed?: boolean}}}|null, feast?: {name?: string, img?: string}|null}} o
+ * - **a cooked food eaten as the rest's food** (its Use says `wellFed`);
+ * - **a Feast eaten alone** (D-2181): 08 §12's entry makes *every participant* Well Fed, and one
+ *   participant is a participant. Only the shared path laid it before;
+ * - **a shared Feast** (08 §12: *each participant gains the hot-meal recovery once for that rest
+ *   and is Well Fed*);
+ * - **a cooked dish drunk as the rest's drink** (D-2181, MY READING of 08 §12's *A dish on a Cooked
+ *   food table makes the eater Well Fed*): Goldthorn Tea, which counts as drink alone, read only
+ *   the food pick before.
+ *
+ * A plain meal and a plain drink lay nothing.
+ *
+ * @param {{eaten?: object|null, drunk?: object|null, feast?: {name?: string, img?: string}|null}} o
  * @returns {{source: string, img: string|null}|null}
  */
-export function restWellFed({ eaten = null, feast = null } = {}) {
-  if (eaten?.system?.use?.wellFed === true) return { source: String(eaten.name ?? ""), img: eaten.img ?? null };
-  if (feast && typeof feast === "object") return { source: String(feast.name ?? ""), img: feast.img ?? null };
+export function restWellFed({ eaten = null, drunk = null, feast = null } = {}) {
+  const laid = item => ({ source: String(item.name ?? ""), img: item.img ?? null });
+  if (eaten?.system?.use?.wellFed === true) return laid(eaten);
+  if (isFeast(eaten)) return laid(eaten);
+  if (feast && typeof feast === "object") return laid(feast);
+  if (drunk?.system?.use?.wellFed === true) return laid(drunk);
   return null;
 }

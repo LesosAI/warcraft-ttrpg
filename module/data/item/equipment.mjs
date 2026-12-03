@@ -24,7 +24,7 @@ import { pointsAwaitingSchool, schoolGrants } from "../../rules/grants.mjs";
 import { CONSUMABLE_KINDS, GOES_ON, cleanUse, compatibleGearUse } from "../../rules/consumables.mjs";
 import {healerKitCharges} from "../../rules/healer-kit.mjs";
 import { SIGNATURE_KINDS_AUTOMATED, cleanSignature } from "../../rules/signatures.mjs";
-import { cleanCapacity, cleanCharges } from "../../rules/containers.mjs";
+import { WELLS_MAX, WELLS_MIN, cleanCapacity, cleanCharges } from "../../rules/containers.mjs";
 import { bagSlotsOf, cleanWell } from "../../rules/slots.mjs";
 import { augmentOf } from "../../rules/augments.mjs";
 import { cleanSlot } from "../../rules/worn.mjs";
@@ -34,7 +34,7 @@ import { cleanBonus } from "../../rules/item-bonuses.mjs";
 import { cleanWeaponType } from "../../rules/wield.mjs";
 // The Death Knight's runes, stored on the weapon (D-943).
 import { cleanRuneFields } from "../../rules/runes.mjs";
-import { cleanProvision } from "../../rules/provisions.mjs";
+import { RESTORE_MAX, cleanProvision, cleanRestore, derivedRestores } from "../../rules/provisions.mjs";
 import {prostheticWieldAllowed} from "../../rules/prosthetics.mjs";
 // Who makes it and what it is made of (the professions, D-1907, D-1918).
 import { cleanCraft, cleanMaterial } from "../../rules/recipes.mjs";
@@ -84,7 +84,25 @@ function capacityField() {
     count: optionalNumberField({ min: 0 }),
     of: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
     weightAs: optionalNumberField({ min: 0 }),
-    note: new fields.StringField({ required: false, blank: true, initial: "" })
+    note: new fields.StringField({ required: false, blank: true, initial: "" }),
+    // THE FORGE'S BAG-SLOT OVERRIDE (D-2184): null reads the Holds column; a whole number is what
+    // `slots.mjs#wellsOf` gives first. Free: the price stays where it was.
+    wells: optionalNumberField({ min: WELLS_MIN, max: WELLS_MAX }),
+    // 08 §11's *What you need help moving* (D-2181): stamped by the parser off the Bulk container
+    // table. A store adds no bag slots worn (`slots.mjs#wellsOf`).
+    bulk: new fields.BooleanField({ required: false, initial: false })
+  });
+}
+
+/**
+ * **WHAT A FOOD OR A DRINK RESTORES, AS THE GM SET IT** (D-2183; the lead: *"configurable through
+ * the forge menu"*): a nullable OVERRIDE of 08 §12's table, written by the Forge alone. Null reads
+ * the price (`provisions.mjs#derivedRestores`), and the answer is DERIVED onto `system.restores`.
+ */
+function restoreField() {
+  return new fields.SchemaField({
+    health: optionalNumberField({ min: 0, max: RESTORE_MAX }),
+    mana: optionalNumberField({ min: 0, max: RESTORE_MAX })
   });
 }
 
@@ -464,6 +482,8 @@ export class GearData extends foundry.abstract.TypeDataModel {
       // Meal, Provision and Drink tables are the only place the distinction
       // exists - and a Short Rest needs one of each to give back anything.
       provision: choiceField(AZEROTH.provisionKinds),
+      // What it restores at a Short Rest, where the GM set it (D-2183). Null for the price's.
+      restore: restoreField(),
       ...chosenSchool(),
       ...bonusField(),
       ...itemEconomyFields(AZEROTH),
@@ -508,6 +528,10 @@ export class GearData extends foundry.abstract.TypeDataModel {
     this.charges = healerKitCharges(this);
     applySchoolPoints(this, this.parent?.flags);
     stampBagSlots(this);
+    // **WHAT IT RESTORES AT A SHORT REST** (08 §12, *What a provision restores*; D-2177, D-2183):
+    // DERIVED, never stored - the Forge's override where it set one, else the table by the Common
+    // price. `provisions.mjs#restoresOf` and the rest door read it.
+    this.restores = derivedRestores(this);
   }
 
   /** A stored descriptor outside its vocabulary is nulled, never refused (CLAUDE.md §15). */
@@ -520,6 +544,8 @@ export class GearData extends foundry.abstract.TypeDataModel {
     // the provision beside it (D-733).
     if (source && "slot" in source) source.slot = cleanSlot(source.slot);
     if (source && "provision" in source) source.provision = cleanProvision(source.provision);
+    // The GM's restoration override (D-2183): only the halves the source names (D-671).
+    if (source && "restore" in source) source.restore = cleanRestore(source.restore);
     cleanSchool(source);
     cleanBonusField(source);
     cleanSignatureEffect(source);

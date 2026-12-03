@@ -21,6 +21,37 @@ export const REST_TEMPLATE = "systems/azeroth-rpg/templates/chat/rest-card.hbs";
  * @param {string|null} [o.ate]     The food spent on this rest (D-733).
  * @param {string|null} [o.drank]   The drink spent on this rest (D-733).
  */
+/** A signed amount for a card line: `+3`, `−1`. */
+const signed = n => (n < 0 ? `−${Math.abs(n)}` : `+${n}`);
+
+/**
+ * **THE SHORT REST'S OWN RECOVERY, IN ITS PARTS** (05 §16, 08 §12; D-2178; the plan: *"The card shows
+ * three lines, Tier, Food and Constitution ×N, so the quality term is visible"*). A short rest's
+ * `health` gain carries `tier`, `con` and `multiplier` (`rules/rest.mjs#shortRest`): where the two
+ * terms are exactly what moved, the card prints them as two lines, *Tier* and *Constitution ×N*
+ * (plain *Constitution* where nothing eaten carried a quality); the food's own Health and the hot
+ * meal's tier again follow on their own lines. **THE LINES ADD UP TO WHAT MOVED**: where the
+ * maximum swallowed part of it, the card prints the one Health line that did move and says in words
+ * what the two terms were. A Long Rest's gain carries no parts and prints its Health line as before.
+ */
+function healthLines(g, flags) {
+  const health = { label: game.i18n.localize("AZEROTH.Rest.Health"), value: `+${g.amount}` };
+  if (!Number.isFinite(g.tier) || !Number.isFinite(g.con)) return [health];
+  const hasQuality = g.multiplier !== null && g.multiplier !== undefined;
+  const conLabel = hasQuality
+    ? game.i18n.format("AZEROTH.Rest.ConTag", { m: g.multiplier })
+    : game.i18n.localize("AZEROTH.Rest.Constitution");
+  if (g.tier + g.con !== g.amount) {
+    flags.push(game.i18n.format("AZEROTH.Rest.HealthCapped", { tier: g.tier, con: signed(g.con), label: conLabel }));
+    return [health];
+  }
+  const out = [{ label: game.i18n.localize("AZEROTH.Rest.Tier"), value: `+${g.tier}` }];
+  // A food's quality is said even where it gives nothing (Constitution +1 at ×0.5 is 0), so the
+  // reader sees why; with no quality and no modifier the line is noise and is left off.
+  if (hasQuality || g.con !== 0) out.push({ label: conLabel, value: signed(g.con) });
+  return out;
+}
+
 export async function restCard({
   actor, kind, gains = [], restored = [], cleared = 0, diseased = false, count = null,
   ate = null, drank = null, blood = null
@@ -40,12 +71,12 @@ export async function restCard({
     if (!bloodLines.length && blood.needed === 0) bloodLines.push(game.i18n.localize("AZEROTH.Rest.BloodNoneNeeded"));
   }
   for (const g of gains) {
-    if (g.kind === "health") lines.push({ label: game.i18n.localize("AZEROTH.Rest.Health"), value: `+${g.amount}` });
+    if (g.kind === "health") lines.push(...healthLines(g, flags));
     // 08 \u00a712's hot meal and feast: *Health equal to your tier again*, beside
     // the Health it was added to.
     else if (g.kind === "tierAgain") lines.push({ label: game.i18n.localize("AZEROTH.Rest.TierAgain"), value: `+${g.amount}` });
-    // A food's own tier (O-702, D-2004): *Health equal to its tier*, on its own line.
-    else if (g.kind === "foodTier") lines.push({ label: game.i18n.localize("AZEROTH.Rest.FoodTier"), value: `+${g.amount}` });
+    // The food's Health off 08 §12's table by its price (D-2177; it retired the food's tier), on its own line.
+    else if (g.kind === "food") lines.push({ label: game.i18n.localize("AZEROTH.Rest.Food"), value: `+${g.amount}` });
     else if (g.kind === "pool") lines.push({ label: game.i18n.localize(AZEROTH.poolTypes[g.name] ?? g.name), value: `+${g.amount}` });
     else if (g.kind === "fatigue") lines.push({ label: game.i18n.localize("AZEROTH.Rest.Fatigue"), value: `\u2212${Math.abs(g.amount)}` });
     else if (g.kind === "noFood") flags.push(game.i18n.localize("AZEROTH.Rest.NoFood"));

@@ -54,7 +54,7 @@ export const WEIGHTS = Object.freeze({
   // Everything else, by kind.
   kit: 5, fixedTool: 40, device: 2, oil: 1, flask: 1, dressing: null,
   meal: 1, lamp: 2, tome: 3, paper: null, instrument: 3, ritual: 2,
-  augment: 1, bedroll: 5, tent: 20, garment: 2, material: 10, reagent: null,
+  augment: 1, bedroll: 5, tent: 20, garment: 2, material: 10, clothBolt: 1, reagent: null,
   sundry: 1, barding: 20,
 
   // Containers. Each weighs its row however much is inside it (08 §11).
@@ -145,6 +145,8 @@ const NAMED_CONTAINER_ORDER = Object.freeze(
   Object.keys(NAMED_CONTAINER).sort((a, b) => b.length - a.length || a.localeCompare(b))
 );
 
+/** 08 §17's cloths: a name that ends on *cloth* (*Linen cloth*, *Runecloth*). */
+export const CLOTH_BOLT = /cloth$/i;
 /** A tool 08 §11 calls too heavy to carry: the chapter says *Not portable*. */
 const FIXED_TOOL = /not portable/i;
 
@@ -239,6 +241,11 @@ function gearWeight(doc) {
     return WEIGHTS.bedroll;
   }
   if (tail === "Trade kits" && FIXED_TOOL.test(String(sys.description ?? ""))) return WEIGHTS.fixedTool;
+  // **A BOLT OF CLOTH IS 1 LB, A BAR OF METAL 10** (O-780, D-2182; the lead: *"lower the weight of
+  // the bolts"*): 08 §11 prints the two on rows of their own, and a cloth under *Cloth and hides*
+  // is the five whose names end on *cloth* (Linen, Wool, Silk, Mageweave, Runecloth). A hide stays
+  // the material row.
+  if (tail === "Cloth and hides" && CLOTH_BOLT.test(name)) return WEIGHTS.clothBolt;
 
   const kind = GEAR_KIND[tail];
   return kind ? WEIGHTS[kind] : null;

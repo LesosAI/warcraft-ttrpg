@@ -28,6 +28,8 @@ import { baseTrait } from "./bestiary.mjs";
 import { PROFESSION_BY_ID, clampTier, rungFor } from "./professions.mjs";
 import { downtimeRefusal } from "./downtime.mjs";
 import { cutRefusal } from "./craft-cuts.mjs";
+// A food Wilderness Survival makes may be made above Common (08 §18; D-2178, D-2185).
+import { qualityFood } from "./provisions.mjs";
 
 /* -------------------------------------------- */
 /*  Rarity and tier (D-1911)                     */
@@ -129,13 +131,22 @@ export function isClassicFind(item) {
  * Whether the Forge's quality applies (D-1908, the plan's M3b): a weapon that
  * is not a shot or powder, a suit or a shield, a worn thing, and barding. A
  * thing that is used up, a container, a tool or clothing is made Common.
+ *
+ * **AND A FOOD WILDERNESS SURVIVAL MAKES** (08 §18: *A food Wilderness Survival makes may be made
+ * Uncommon, Rare or Epic ... it takes no affix and spends no budget*; D-2178, D-2185): a rarity
+ * and nothing else, so `visibleRows` draws no affix or Signature row for it (`takesAffixes`).
  */
 export function forgeable(item) {
   const sys = item?.system;
   if (!sys) return false;
   // A recipe made at a rarity the book fixes takes no quality (08 §18; the review's M5).
   if (fixedRarity(item)) return false;
-  return takesQuality(item);
+  return takesQuality(item) || qualityFood(item);
+}
+
+/** Whether a forgeable recipe takes affixes and a Signature too: never a food (08 §18; D-2185). */
+export function takesAffixes(item) {
+  return forgeable(item) && !qualityFood(item);
 }
 
 /** The KIND of thing a quality goes on: a weapon that is no shot or powder, a suit or shield, a worn thing, barding. */
@@ -553,9 +564,11 @@ export function affixChoices({ item, rarity = "common", trade, kind = "prefix", 
  * Which of the Forge's rows the craft window draws (D-1929): Rarity on a
  * forgeable item; Prefix and Suffix from Uncommon; Signature from Rare.
  */
-export function visibleRows(rarity = "common", { forgeable: canForge = true } = {}) {
+export function visibleRows(rarity = "common", { forgeable: canForge = true, affixes = canForge } = {}) {
   const t = RARITY_TIER[rarity] ?? 1;
-  return { rarity: canForge, prefix: canForge && t >= 2, suffix: canForge && t >= 2, signature: canForge && t >= 3 };
+  // A food takes a rarity and no affix (08 §18; D-2185): `affixes` false draws the rarity row alone.
+  const more = canForge && affixes !== false;
+  return { rarity: canForge, prefix: more && t >= 2, suffix: more && t >= 2, signature: more && t >= 3 };
 }
 
 /* -------------------------------------------- */

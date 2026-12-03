@@ -23,7 +23,7 @@ export async function sharedFeastQueryHandler(data={}, {user}={}){
     await actor.setFlag(NS,CLAIM,{...c,state:"retired"});return {ok:writer()&&actor.getFlag(NS,CLAIM)?.state==="retired"};
   }
   if(data.operation==="list")return {ok:true,options:[...game.actors].flatMap(payer=>{const s=payer.getFlag(NS,SESSION),p=s?.participants?.[participantKey(actor.uuid)];
-    return s?.stage==="open"&&p?.state==="available"&&p.generation===restGeneration(actor)?[{value:`feast:${payer.uuid}:${s.id}`,label:`${s.name} (${payer.name})`,tag:t("SharedTag")}]:[];})};
+    return s?.stage==="open"&&p?.state==="available"&&p.generation===restGeneration(actor)?[{value:`feast:${payer.uuid}:${s.id}`,label:`${s.name} (${payer.name})`,tag:t("SharedTag"),rarity:s.rarity??"common"}]:[];})};
   const payer=data.operation==="create"?actor:fromUuidSync(data.reference?.payerUuid),old=payer?.getFlag(NS,SESSION);
   if(!payer||busy.has(payer.uuid)||busy.has(actor.uuid))return {ok:false};
   if(data.operation==="create"&&!user.isGM)return {ok:false};
@@ -40,7 +40,7 @@ export async function sharedFeastQueryHandler(data={}, {user}={}){
         ||!Array.isArray(ids)||!ids.length||ids.length>6||new Set(ids).size!==ids.length)return {ok:false};
       const people=ids.map(id=>fromUuidSync(id));if(people.some(a=>!a||a.type!=="character"||!game.actors.has(a.id)||pendingSharedFeast(a)))return {ok:false};
       const id=foundry.utils.randomID(32),identity=JSON.stringify(item.system.source);
-      await save({id,stage:"claimed",name:item.name,img:item.img,itemUuid:item.uuid,itemId:item.id,quantity,
+      await save({id,stage:"claimed",name:item.name,img:item.img,rarity:item.system.rarity??"common",itemUuid:item.uuid,itemId:item.id,quantity,
         participants:Object.fromEntries(people.map(a=>[participantKey(a.uuid),{state:"available",generation:restGeneration(a)}]))});
       if(payer.items.get(item.id)!==item||!feast(item)||item.system.quantity!==quantity||JSON.stringify(item.system.source)!==identity||!guardPendingCustodyItem(item).ok)throw Error("Feast changed before portion payment");
       if(quantity===1)await item.delete();else await item.update({"system.quantity":quantity-1});
@@ -64,7 +64,7 @@ export async function sharedFeastQueryHandler(data={}, {user}={}){
       const claim={state:"claimed",requestId:data.requestId,reference:data.reference,generation:participant.generation};
       await save({...old,participants:{...old.participants,[participantKey(actor.uuid)]:{...participant,...claim}}});
       await actor.setFlag(NS,CLAIM,claim);if(!valid()||!same(actor.getFlag(NS,CLAIM),claim))throw Error("Feast participant claim unconfirmed");
-      return {ok:true,...claim,name:old.name};
+      return {ok:true,...claim,name:old.name,rarity:old.rarity??"common"};
     }
     if(data.operation==="finish"){
       if(participant.requestId!==data.requestId)return {ok:false};
