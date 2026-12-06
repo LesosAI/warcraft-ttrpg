@@ -290,14 +290,19 @@ import {
   patchesFor, spellAreaFor, spellDamageFor, spellDurationFor, spellNotesFor, talentEffect, tickBonusFor, tickWardChanges
 } from "../rules/talent-effects.mjs";
 // The class talent audit's tick count and rise, and Celestial Focus's rung (D-1891, D-1892).
-import { eclipseDue, tickRiseFor, tickRoundsFor } from "../rules/talent-effects.mjs";
+import { eclipseDue, tickRoundsFor } from "../rules/talent-effects.mjs";
+// The class adjustment pass (D-2219 to D-2230): Presence of Mind's line, Arcane Mastery's half price and
+// Curse of Agony's standing Half-Action.
+import { fixedRungFor } from "../rules/talent-effects.mjs";
+import { ARCANE_MASTERY, PRESENCE_OF_MIND, arcaneMasteryHeld, arcaneMasteryPrice, blessingFlagsOf, kingsBonus, presenceOfMind } from "../rules/class-pass.mjs";
 // What the next spell was promised (04's Nature's Grace, Predator's Swiftness;
 // D-771), and Symbiosis's partner, named by the Use.
 import { layNextSpell } from "../effects/next-spell.mjs";
 import { nameSymbiosisPartner } from "../effects/symbiosis.mjs";
 import { partnerRefusal } from "../rules/symbiosis.mjs";
 import { adopt, bind, bondOf, boundCount, boundOf, commandDemon, featureForKind, heldNames, release, sourceWeightClassOf, syncBoundFor } from "../documents/bound.mjs";
-import { bindingFor, bossRefusal, boundAttacksFor, capacity, creatureDown, eligible, isBossEntry, resummonPlan, summonRefusal, totemBlock } from "../rules/bound.mjs";
+// Bound Demon's greater demons and the Doomguard's binding Test (02's Greater Demon, D-2222): `demonGate`, `bindingTestFor`.
+import { bindingFor, bindingTestFor, bossRefusal, boundAttacksFor, capacity, creatureDown, demonGate, eligible, isBossEntry, resummonPlan, summonRefusal, totemBlock } from "../rules/bound.mjs";
 // A totem is planted, and the ground it holds is drawn (02 §7, D-708).
 import { plantTotem, plantedLine } from "../documents/totems.mjs";
 import { totemAura } from "../rules/totems.mjs";
@@ -416,6 +421,8 @@ import { FLESH_OFFERING, empowerEffects, empowerPicks, essenceDue, fleshOffering
 // What a horde raise touched, for its card (the animation contract's section 1).
 import { GRAFT_KEY, MASTERY_KEY, RAISED_WITH_FLAG, raisedWithEntry } from "../rules/necromancer-animations.mjs";
 import { ROUNDS_PER_MINUTE } from "../rules/area-ticks.mjs";
+// A spell's Casting Test SL in its damage (07 §9; D-2219): the card's row and the tick's first landing.
+import { castSlOf, selfAreaSl, tickFirstSl } from "../rules/spell-sl.mjs";
 import { areaOriginFor, pickPoint, pickFacing } from "../canvas/place.mjs";
 import { placeArea, regionDataFor, schoolColor } from "../canvas/regions.mjs";
 import { feetToPoint } from "../canvas/footprints.mjs";
@@ -2736,6 +2743,18 @@ export async function rollTest({
       console.warn("azeroth-rpg | the martial rows at the roll", err);
     }
   }
+  // **02's BLESSING OF MIGHT** (*once a round, when the target hits with a weapon attack, that attack deals 1
+  // more damage, or 2 from tier 3*; the class adjustment pass, D-2227): a fired row on any creature holding it,
+  // `per: "round"`, so `spendLimitedRows` below claims it on the round's record and a withdrawn hit gives it back.
+  if (kind === "attack" && !parry && outcome.success && damage && (Boolean(weaponId) || Boolean(strike))) {
+    try {
+      const { blessingMightRow } = await import("../effects/class-pass.mjs");
+      const might = blessingMightRow({ actor, weapon: true, hit: true, damage });
+      if (might) fired.push(might);
+    } catch (err) {
+      console.warn("azeroth-rpg | Blessing of Might at the roll", err);
+    }
+  }
   // **A ROW'S ONCE A ROUND IS GIVEN BACK WITH A WITHDRAWN HIT** (the lead's O-171: *a hit that gains
   // nothing spends no once*; the final review of 0.18.1): every round mark this hit claimed for a fired row
   // (Crusader's `signature:signature:Crusader`) rides the card's `onceOnMiss`, so a Parry that holds or
@@ -3342,6 +3361,9 @@ export async function rollTest({
         // is answered by nothing.
         index: Number.isInteger(row.index) ? row.index : null,
         signatureRetaliation: row.signatureRetaliation ?? null,
+        // A self-centred area's blow back that carries the cast's SL (07 §9; D-2219): the button names
+        // the cast and the Apply reads the card's `spellSlRetaliations` record for the two numbers.
+        spellSl: row.spellSl?.cast ? { cast: row.spellSl.cast } : null,
         damage: row.damage?.amount ?? null,
         // The kind the blow back is, so 14's Regeneration can withhold (D-691).
         damageType: row.damage?.type ?? null,
@@ -3463,6 +3485,12 @@ export async function rollTest({
       ...(unreliableMarker?{unreliableWeapon:unreliableMarker}:{}),
       signatureRetaliations: (kind==='attack'&&outcome.success&&(strike?.rangeKind??'melee')==='melee'?struckBack:[])
         .filter(row=>row.signatureRetaliation&&Number.isInteger(row.index)).map(row=>({...row.signatureRetaliation,index:row.index})),
+      // **IMMOLATION'S BLOW BACK AND THE CAST'S SL** (07 §9; D-2219): what lands with the SL, what lands
+      // without it, and whose cast it is, so the Apply gives the SL only where it is the creature's first
+      // landing from the cast (`rules/spell-sl.mjs#retaliationSlLanding`).
+      spellSlRetaliations: (kind === "attack" && outcome.success && (strike?.rangeKind ?? "melee") === "melee" ? struckBack : [])
+        .filter(row => row.spellSl?.cast && Number.isInteger(row.index))
+        .map(row => ({ index: row.index, cast: row.spellSl.cast, casterUuid: row.spellSl.casterUuid, sl: row.spellSl.sl, amount: row.damage?.amount ?? null, bare: row.spellSl.bare ?? null })),
       ...(receipt?{signatureHitBonuses:receipt}:{}),
       ...(attackResolution ? { attackResolution } : {}),
       ...(reloadReservation ? {reloadShot:{shotId:reloadReservation.shotId,weaponUuid:reloadInfo.weapon.uuid}} : {}),
@@ -4526,7 +4554,7 @@ export async function castSpell({
   const castAsSchool = bonusSchool({ school, damageSchool: sys.damage?.school ?? null });
   // 04's Celestial Focus's rung (the class talent audit, D-1892): whether this cast takes Eclipse's bonus.
   const eclipseNow = !viaItem && eclipseDue(actor.getFlag?.("azeroth-rpg", ALTERNATE_FLAG) ?? null, school, alternateFor(talentsNow));
-  const discountRead = viaItem || free ? { amount: 0, by: [] } : spellDiscountFor(talentsNow, { school: discountSchool, mana: sys.mana ?? 0, states: veinsStates(flaggedEffects(actor, VEINS_FLAG).map(r => r.flag)), pool: talentPool?.pool ?? null });
+  const discountRead = viaItem || free ? { amount: 0, by: [] } : spellDiscountFor(talentsNow, { school: discountSchool, name: spell.name, mana: sys.mana ?? 0, states: veinsStates(flaggedEffects(actor, VEINS_FLAG).map(r => r.flag)), pool: talentPool?.pool ?? null });
   // **04's FLESH OFFERING** (*The spell costs 1 less Mana per rank, to a minimum of 1*), asked on the
   // dialog and folded into the talents' discount here, so the one price below carries it; the line
   // is offered at the price before it (`manaListed`) and judged with the rest below.
@@ -4679,13 +4707,20 @@ export async function castSpell({
   const sovSwift = swift && !viaItem && !free ? castAsFor(talentsNow, { action: sys.action ?? null, healing: isHealingSpell(sys), eclipse: eclipseNow, name: spell.name, school: castAsSchool }) : null;
   const sovHalf = sys.action === "half" || Boolean(sovSwift);
   const sovFight = actor.activeFight?.() ?? null;
-  const mana = viaItem || free || freeLine || freeCastLine ? manaBase + oc.mana : sovereignCastPrice({
+  const manaBeforeMastery = viaItem || free || freeLine || freeCastLine ? manaBase + oc.mana : sovereignCastPrice({
     cost: manaBase + oc.mana,
     swift: Number(sovSwift?.surcharge) > 0,
     flourish: sovHalf && String(sys.school ?? "").toLowerCase() === "death"
       && flourishCurrent({ flag: actor.getFlag?.("azeroth-rpg", "flourishDiscount") ?? null, fight: sovFight ? { id: sovFight.id, round: sovFight.round, turn: sovFight.turn } : null, now: game.time?.worldTime ?? 0 }),
     monarch: actor.shape?.kind === "bloodQueen"
   });
+  // **02's ARCANE MASTERY** (*Until your next Short Rest or Long Rest, your spells and features that cost Mana
+  // cost half as much, rounded up, to a minimum of 1*; the class adjustment pass, D-2225): the price the cast
+  // pays in Mana, halved while the state stands - never a price paid in another pool (Ferocity in a form, a
+  // talent's Focus, Vitae), never an item's own spell or a free cast.
+  const masteryHalves = !viaItem && !free && !freeLine && !freeCastLine && actor.inShapeshiftForm !== true
+    && (!talentPool?.pool || talentPool.pool === "mana") && arcaneMasteryHeld(actor.effects ?? []);
+  const mana = masteryHalves ? arcaneMasteryPrice(manaBeforeMastery) : manaBeforeMastery;
   // 07 §8's OWN Health price, where the entry names one: *Casting it costs you
   // 2 Health* (Doom Bolt). Sixteen spells say it and nothing read a word of
   // it, so every one of them was free (the lead, 2026-09-07). It is paid with
@@ -4817,8 +4852,29 @@ export async function castSpell({
   // *casts a healing spell ... with one Casting Test and no Mana* - no Mana, not no action;
   // MY READING, for the lead) pays the budget as the spell says.
   let castAction = (free && free.action !== true) || bossAction ? null : sys.action;
-  if (swift && !viaItem && !free) {
-    const judged = swiftCast({ row: swiftRow, spellAction: sys.action ?? null, healing: isHealingSpell(sys), usesLeft: swiftLeft });
+  // **02's PRESENCE OF MIND** (*Once per Short Rest, you may cast a spell that costs an action as a
+  // Half-Action*; the class adjustment pass, D-2225): the swift line where no talent pays for it, judged with
+  // the refusals before anything is paid, its use struck once the cast is paid for. **A TALENT FIRST, THE
+  // FEATURE WHERE THE TALENT CANNOT PAY** (the review's A): a Fire Mage whose Fire Blast is spent this round
+  // still has Presence of Mind, so a talent's line that is spent or does not reach the spell falls back to
+  // it, exactly as `actions.mjs#castWithDialog` offers it. Never on a spell 04's Curse of Agony already
+  // makes a Half-Action, where the use would buy nothing.
+  const judgedSwift = swift && !viaItem && !free && swiftRow
+    ? swiftCast({ row: swiftRow, spellAction: sys.action ?? null, healing: isHealingSpell(sys), usesLeft: swiftLeft }) : null;
+  const pomItem = swift && !viaItem && !free && !judgedSwift?.ok && !fixedRungFor(talentsNow, { action: sys.action ?? null, name: spell.name })
+    ? ((actor.items ?? []).find(i => i.type === "feature" && i.name === PRESENCE_OF_MIND.feature) ?? null) : null;
+  const judgedPom = pomItem ? presenceOfMind({ held: true, usesLeft: pomItem.system?.uses?.value ?? 0, spellAction: sys.action ?? null }) : null;
+  let pomTaken = null;
+  if (judgedPom?.ok) {
+    pomTaken = pomItem;
+    castAction = PRESENCE_OF_MIND.to;
+  } else if (swift && !viaItem && !free) {
+    // No talent's line here: the feature's own refusal, in words.
+    if (!swiftRow && judgedPom) {
+      ui.notifications?.warn(game.i18n.format(judgedPom.reason ?? "AZEROTH.PresenceOfMind.Refuse.Spent", { name: spell.name, feature: pomItem.name }));
+      return null;
+    }
+    const judged = judgedSwift ?? swiftCast({ row: swiftRow, spellAction: sys.action ?? null, healing: isHealingSpell(sys), usesLeft: swiftLeft });
     if (!judged.ok) {
       ui.notifications?.warn(game.i18n.format(judged.reason, { name: spell.name, talent: swiftRow?.name ?? "" }));
       return null;
@@ -4835,6 +4891,11 @@ export async function castSpell({
   // next spell costs a Half-Action rather than an action*; D-775): the promise
   // this cast takes, where it is still charged an action. Its use is struck once
   // the cast is paid for.
+  // **04's CURSE OF AGONY** (*it costs a Half-Action. At rank 2 Curse of Weakness and Curse of Tongues cost
+  // a Half-Action as well*; the class adjustment pass, D-2224): the spell's own rung, with no limit and no
+  // use, read before Backdraft so a promise is never spent on a spell that already costs a Half-Action.
+  const fixedRung = !viaItem && !free && castAction === "action" ? fixedRungFor(talentsNow, { action: sys.action ?? null, name: spell.name }) : null;
+  if (fixedRung) castAction = fixedRung.action;
   const backdraft = take.cast && castAction === "action" ? take.cast : null;
   if (backdraft) castAction = "half";
   const { ancientDreadAction, hasAncientDread } = await import("../rules/ancient-dread.mjs");
@@ -5616,6 +5677,14 @@ export async function castSpell({
   // Nature's Swiftness's use, struck once the cast is paid for (D-771).
   const castSwift = (Boolean(swiftCounter) || Boolean(swiftRow?.perRound)) && !free && beforeDreadAction !== sys.action;
   if (castSwift && swiftCounter) await swiftCounter.update({ "system.uses.value": Math.max(0, (swiftCounter.system?.uses?.value ?? 1) - 1) });
+  // Presence of Mind's use, struck once the cast is paid for (D-2225), and its flare on a public card (the
+  // feature's `use` cue, `rules/class-pass-animations.mjs`).
+  if (pomTaken) {
+    await pomTaken.update({ "system.uses.value": Math.max(0, (pomTaken.system?.uses?.value ?? 1) - 1) });
+    const { postFeatureEvent } = await import("../effects/feature-events.mjs");
+    await postFeatureEvent({ actor, token: actor.getActiveTokens?.(true)?.[0] ?? null, featureKey: PRESENCE_OF_MIND.key,
+      lines: [game.i18n.format("AZEROTH.PresenceOfMind.Event", { name: actor.name, spell: spell.name })] });
+  }
   // Riptide's once a round, marked through the queued door (D-761); a mark another
   // door took first leaves this cast its Half-Action as Adrenaline's does (D-773).
   // The round's mark was claimed before the budget (R7, `rungClaims`).
@@ -5797,6 +5866,9 @@ export async function castSpell({
     roll.options.provenance.push({ label: e.name || "AZEROTH.Cast.NextSpell", value: null, formula: game.i18n.format("AZEROTH.Cast.NextSpellRow", { n: e.amount }) });
   }
   if (castSwift) roll.options.provenance.push({ label: swiftRow.name, value: null, formula: game.i18n.localize("AZEROTH.Cast.Swift.Row") });
+  if (pomTaken) roll.options.provenance.push({ label: pomTaken.name, value: null, formula: game.i18n.localize("AZEROTH.Cast.Swift.Row") });
+  if (fixedRung) roll.options.provenance.push({ label: fixedRung.name, value: null, formula: game.i18n.localize("AZEROTH.Cast.Swift.Row") });
+  if (masteryHalves && manaBeforeMastery > mana) roll.options.provenance.push({ label: ARCANE_MASTERY.feature, value: null, formula: game.i18n.format("AZEROTH.ArcaneMastery.Row", { from: manaBeforeMastery, to: mana }) });
   if (focused) roll.options.provenance.push({ label: freeLine.name, value: null, formula: game.i18n.format("AZEROTH.TalentLine.FreeRow", { n: manaDue }) });
   if (freeCast) roll.options.provenance.push({ label: freeCastLine.name, value: null, formula: game.i18n.format("AZEROTH.FreeCast.Row", {
     n: manaDue, pool: game.i18n.localize(AZEROTH.poolTypes[freeCastLine.pool ?? "mana"] ?? freeCastLine.pool ?? "mana") }) });
@@ -6007,9 +6079,10 @@ export async function castSpell({
   }
   const eclipseBonus = eclipse.bonus;
 
-  // 4. Damage, per target, on the spell lane. From tier 3 up a damaging
+  // 4. Damage, per target, on the spell lane. At every tier a damaging
   // spell deals 1 more per point of Spellpower the caster carries in its
-  // school (07 §9, 2026-09-06); the entry is the authority below that.
+  // school (07 §9; D-2220 struck *from tier 3 up*), and the Casting Test's
+  // Success Level adds once before the Ward (D-2219, `addsCastSl` below).
   // **FEL FIRE** (04: *When you cast a Fire spell you may have it deal Fel damage
   // instead*; D-775): the line ticked makes the damage Fel, and every reading keyed
   // on the damage's type - Spellpower, the Ward, Immune - reads Fel (MY READING,
@@ -6060,8 +6133,8 @@ export async function castSpell({
   const bonusKey = bonusSchool({ school, damageSchool });
   // R1 (D-1861): a row capped at the tier reads the caster's.
   const talentDamage = spellDamageFor(actor.takenTalents(), { name: spell.name, school: bonusKey, tier: actor.system?.tier ?? 1 });
-  // **WHAT THE CASTER STANDS ON, IN ONE FUNCTION** (D-756): Spellpower (tier 3
-  // up, 07 §9), a Corruption rung's Damage Rating (10 §4, §9), the talent rows
+  // **WHAT THE CASTER STANDS ON, IN ONE FUNCTION** (D-756): Spellpower (every
+  // tier, 07 §9, D-2220), a Corruption rung's Damage Rating (10 §4, §9), the talent rows
   // above, a Signature scoped to a school's spells (08 §20, D-692) or to this
   // spell by name (D-698), and the spell lane a `final`-phase effect wrote -
   // Seal of Command's Holy, Arcane Power's, Demonic Pact's aura. An area's tick
@@ -6155,6 +6228,11 @@ export async function castSpell({
       schoolArmor: physicalCast ? 0 : (t?.schoolArmor?.[damageSchool] ?? 0),
       immune: read.immune, vulnerable: t?.vulnerable ?? [],
       slAddsToDamage: false,
+      // **THE CASTING TEST'S SUCCESS LEVEL ADDS TO THE DAMAGE** (07 §9; D-2219, the lead's ruling
+      // 13): this target's SL (`slFor`: Well Fed's +1 in it, capped at 10), once, before the Ward,
+      // which then comes off once - the one resolver's `addsCastSl`. Its riders still read the SL
+      // less the Ward.
+      addsCastSl: true,
       extras: typed ? [...typedSpell, ...chosenSignatureExtras(chosenSignaturePreparation.bonuses,list.map(signatureRecipientKey),signatureIndex)] : [], wardBySchool: t?.wardBySchool ?? {}, schoolArmorBySchool: t?.schoolArmor ?? {},
       dealtHalved: halvedCast,
       // Half on a passed Test (the lead: *"Build it everywhere"*), before Armor and Ward.
@@ -6173,6 +6251,9 @@ export async function castSpell({
   // 07's Drain Life and Siphon Life deal their number at the cast for every caster (the lead, on the 4c
   // review's Q1: *"1 - on cast"*; D-1100), and drain again at each of the caster's turn starts while sustained.
   if (hit && halvedCast) roll.options.provenance.push({ label: halvedCast.source, value: null, formula: game.i18n.localize("AZEROTH.HalvesDealt.Row") });
+  // **THE SUCCESS LEVEL THE DAMAGE ADDS, NAMED** (07 §9; D-2219): one row for the cast's SL where
+  // every target shares it; a cast judged target by target names each target's SL above.
+  if (hit && !eachJudged && castSlOf(sl) > 0) roll.options.provenance.push({ label: "AZEROTH.Card.SpellSlDamage", value: castSlOf(sl) });
   // **A STATIC CHARGE SPENT ON THIS DAMAGE** (04: *When you deal damage you may
   // spend a Static Charge to add your tier to that damage*; D-774): where the
   // spell deals it, off the flag as it stands now.
@@ -6535,7 +6616,7 @@ export async function castSpell({
   // **THE TICK THE CARD'S APPLY LAYS ON THE CREATURE** (D-770; O-144): the
   // spell's stored descriptor at this cast - its number, this caster's hand,
   // this cast - where the Casting Test succeeded and the cast's Success Level
-  // reaches it (Fireball's *At SL 3 or better*). A tier 3 spell's Spellpower
+  // reaches it (Fireball's *At SL 3 or better*). A spell's Spellpower (every tier, D-2220)
   // rides its ongoing damage (07 §9: *it raises the ongoing damage, not the
   // initial hit*), as an entry's own Spellpower clause does.
   // **AND WHAT A TALENT ADDS TO EACH TURN'S NUMBER** (04's Moonfire and
@@ -6553,26 +6634,26 @@ export async function castSpell({
   const laidBase = success
     ? layTick(talentTick ?? { ...(sys.tick ?? {}), spellpower: sys.tick?.spellpower === true || sys.takesSpellpower === true }, {
         source: actor.uuid, castUuid: spell.uuid ?? null, cast, name: spell.name, tier: actor.system?.tier ?? 1, sl, add: tickBonus.amount + tickAdd,
+        // **THE CAST'S SUCCESS LEVEL ON THE TICK'S FIRST LANDING** (07 §9; D-2219): where the cast
+        // deals its own damage the SL rode it and the tick carries none; where it deals nothing
+        // until the tick, the first landing carries it (`rules/spell-sl.mjs#tickFirstSl`).
+        firstSl: tickFirstSl(talentTick ?? sys.tick, { sl, success, castDeals: castDealsDamage(sys) }),
         // Reversion's `3 + int` (07 §12): the caster's modifiers at the cast.
         abilities: abilityScope(actor.system),
         // A Physical tick keeps the spell's own school for its Spellpower (the 2a review, L1).
         spellSchool: sys.school ?? null
       })
     : null;
-  // **WHAT A TALENT DOES TO THE TICK'S COUNT AND ITS RISE** (the class talent audit): 04's Improved
-  // Moonfire's *for 1 more round per rank* (D-1892) - a counted tick counts that much longer and
-  // then lasts its rounds rather than the caster's next turn - and Curse of Agony's *rises by 1 at
-  // the start of each of the target's turns after the first, to no more than 1 more per rank*
-  // (D-1891), the tick's own `ramp` (D-1500's rise) capped at the cast's number plus the rank.
+  // **WHAT A TALENT DOES TO THE TICK'S COUNT** (the class talent audit): 04's Improved Moonfire's
+  // *for 1 more round per rank* (D-1892) - a counted tick counts that much longer and then lasts
+  // its rounds rather than the caster's next turn. (Curse of Agony's rise, D-1891, went with the
+  // class adjustment pass's D-2224, which made the curse a Half-Action instead.)
   const tickRounds = viaItem ? { add: 0, by: [] } : tickRoundsFor(talentsNow, { name: spell.name });
-  const tickRise = viaItem ? null : tickRiseFor(talentsNow, { name: spell.name });
   const laidRaw = laidBase ? {
     ...laidBase,
-    ...(tickRounds.add > 0 && Number(laidBase.rounds) > 0 ? { rounds: Math.trunc(Number(laidBase.rounds)) + tickRounds.add, until: "" } : {}),
-    ...(tickRise ? { ramp: { step: tickRise.by, max: Math.max(0, Math.trunc(Number(laidBase.amount)) || 0) + tickRise.max } } : {})
+    ...(tickRounds.add > 0 && Number(laidBase.rounds) > 0 ? { rounds: Math.trunc(Number(laidBase.rounds)) + tickRounds.add, until: "" } : {})
   } : null;
   if (laidRaw && tickRounds.add > 0 && Number(laidBase.rounds) > 0) roll.options.provenance.push({ label: tickRounds.by.join(", "), value: null, formula: game.i18n.format("AZEROTH.Tick.RoundsRow", { n: tickRounds.add }) });
-  if (laidRaw && tickRise) roll.options.provenance.push({ label: tickRise.name, value: null, formula: game.i18n.format("AZEROTH.Tick.RiseRow", { n: tickRise.by, max: tickRise.max }) });
   // Fel Fire makes the tick Fel as well (D-775), and a longer span counts it on.
   // **AND WHAT D-779's ANSWERS STAMP ON IT**: 04's Devouring Plague's doubled
   // landings (*"tick on cast, and 1 turn after."*), the schools Divine Aegis was
@@ -7061,7 +7142,11 @@ export async function castSpell({
       // entry does - read before the spell item, which a Spells line cast by
       // name from the pack never embeds (the review, S6).
       ...(areaTick?.centre === "self" ? { areaTick, tickSpell,
-        ...(chosenSignaturePreparation.bonuses.length ? {signatureDamageCast:cast} : {}) } : {}),
+        ...(chosenSignaturePreparation.bonuses.length ? {signatureDamageCast:cast} : {}),
+        // **AND THE CAST'S SUCCESS LEVEL** (07 §9; D-2219): a damaging area centred on the caster
+        // keeps it for each creature's first landing (`rules/spell-sl.mjs#selfAreaSl`); who has
+        // taken it is kept beside the entry (`canvas/sustained-areas.mjs#markSustainSl`).
+        ...selfAreaSl({ areaTick, success, sl }) } : {}),
       // **ITS UPKEEP, AS THE ENTRY NAMES IT** (the lead, 2026-10-03, on O-163:
       // *"cost by the entry or 1 Power if not mentioned."*; D-778): 07's *While
       // sustaining this spell you pay N Mana* - and Health, for Felfire Aura and
@@ -7421,6 +7506,10 @@ export async function castSpell({
           strikes: castDealsDamage(sys) || Boolean(heal && !heal.self) || Boolean(temporary) } } : {}),
         // Shatter's Critical Injury (D-775), which the card's one press rolls.
         ...(spellCritical ? { spellCritical } : {}),
+        // **WHETHER THE CAST'S OWN BLOW CARRIED ITS SUCCESS LEVEL** (07 §9; D-2219): an area this
+        // card places keeps the SL for each creature's first landing, and those the card itself
+        // struck have had theirs (`rules/spell-sl.mjs#castSlAreaFlags`). On a successful cast alone.
+        ...(success ? { castSlStrikes: hit === true } : {}),
         tickSpell,
         ...(success && endTurnDamage ? {endTurnDamage} : {}),
         ...(success && spellRetaliation ? {spellRetaliation: {
@@ -8118,8 +8207,12 @@ export function spellDamageExplanation(result, rating) {
   const parts = partsWords(explainDamage(result).extras);
   const tail = text => (parts ? `${text} \u00b7 ${parts}` : text);
   if (result.immune) return tail(game.i18n.localize("AZEROTH.Card.Immune"));
-  if (result.vulnerable) return tail(`${rating} ${game.i18n.localize("AZEROTH.Card.Vulnerable")}`);
-  const sum = result.mitigation ? `${rating} \u2212 ${result.mitigation}` : `${rating}`;
+  // **THE CASTING TEST'S SUCCESS LEVEL, A PART OF THE SUM** (07 \u00a79; D-2219): what the resolver
+  // added (`slAdded`), before the Ward, so the line adds up to the damage: *5 + 2 SL \u2212 1*.
+  const slAdded = Math.max(0, Math.trunc(Number(result.slAdded)) || 0);
+  const worth = slAdded ? `${rating} + ${game.i18n.format("AZEROTH.Card.SpellSlPart", { n: slAdded })}` : `${rating}`;
+  if (result.vulnerable) return tail(`${worth} ${game.i18n.localize("AZEROTH.Card.Vulnerable")}`);
+  const sum = result.mitigation ? `${worth} \u2212 ${result.mitigation}` : `${worth}`;
   if (!result.schoolArmor) return tail(sum);
   // What the aura TOOK, then the Armor Points it stands at (D-755's review).
   return tail(`${sum} \u2212 ${result.schoolArmor} \u00b7 ${game.i18n.format("AZEROTH.Card.VsAuraArmor", { ap: result.auraAP ?? result.schoolArmor })}`);
@@ -10447,6 +10540,11 @@ export async function useFeature({
   // write took (O-789's refund).
   let resummonPaid = null;
   let resummonMana = null;
+  // **THE DOOMGUARD'S BINDING TEST** (02's Greater Demon, D-2222): the Test a Bound Demon summoning of
+  // the Doomguard makes, judged at 1b and rolled after every refusal and before the payment; and,
+  // where it failed, the creature turned loose once the Use is paid (`effects/doomguard-binding.mjs`).
+  let bindingTest = null;
+  let doomguardLoose = null;
   // The creatures the picks bound, carried past the payment: a totem is
   // PLANTED once the Half-Action and the Mana are paid, never before
   // (02 §7, D-708). One entry everywhere but Totem Mastery.
@@ -10687,6 +10785,15 @@ export async function useFeature({
         return null;
       }
       if (plan) resummoning = plan.creature.actor;
+    }
+    // A Bound Demon summoning of the Doomguard - new or held - makes 02's binding Test
+    // (`rules/bound.mjs#bindingTestFor`); Ritual of Summoning and Metamorphosis never do.
+    if (binding?.kind === "demon" && picks.length === 1 && !picks[0].held) {
+      const test = bindingTestFor(picks[0].name ?? "", { feature: item.name });
+      if (test) bindingTest = { ...test, name: picks[0].name ?? "" };
+    } else if (binding?.kind === "demon" && resummoning) {
+      const test = bindingTestFor(bondOf(resummoning)?.entryName ?? resummoning.name ?? "", { feature: item.name });
+      if (test) bindingTest = { ...test, name: resummoning.name ?? "" };
     }
     // **04's DEMONIC AEGIS AT RANK 2** (*it gains Ward 1 against Fel or against
     // Shadow, chosen when you summon it*; D-775): asked through the one chooser
@@ -10984,7 +11091,9 @@ export async function useFeature({
     times: Math.max(1, boundAll.length || 1),
     inShapeshiftForm: inForm,
     // A price in Vitae has the Health behind it (02 §7; the San'layn and Sovereign plan's V4).
-    health: actor.system?.health?.value ?? 0
+    health: actor.system?.health?.value ?? 0,
+    // 02's Arcane Mastery (D-2225): half the Mana while its state stands.
+    halved: arcaneMasteryHeld(actor.effects ?? [])
   });
   // And Improved Blink at rank 2's free Blink (D-775), judged at step 1.
   if (freeMana || blinkFree) Object.assign(payment, { spent: 0, refusal: null });
@@ -11104,6 +11213,14 @@ export async function useFeature({
     const { judgeMartialUse } = await import("../effects/audit-martial.mjs");
     martialPlan = await judgeMartialUse({ actor, item, onUse, rank, list, source: useSource });
     if (!martialPlan) return undoBinds();
+  }
+  // **THE CLASS ADJUSTMENT PASS'S USES, JUDGED BEFORE ANYTHING IS PAID** (D-2225, D-2227): Arcane Mastery
+  // refused while it stands, and a Blessing's option, creatures and GM judged (`effects/class-pass.mjs`).
+  let classPassPlan = null;
+  if (onUse?.classPass) {
+    const { judgeClassPassUse } = await import("../effects/class-pass.mjs");
+    classPassPlan = await judgeClassPassUse({ actor, item, onUse, list });
+    if (!classPassPlan) return undoBinds();
   }
 
   // 1e. **THE RUNG A USE OF TWO IS TAKEN AT** (04's Ethereal Form: *At rank 2 you may use
@@ -11310,6 +11427,31 @@ export async function useFeature({
       if (bellowJournal) await bellowJournal.cancelBeforePayment();
       return undoBinds();
     }
+  }
+  // **THE DOOMGUARD'S BINDING TEST, BEFORE ANYTHING IS PAID** (02's Greater Demon after the class
+  // adjustment pass, D-2222; D-768's order): every refusal has been asked; the plain budget is asked
+  // again without spending it, and a GM must be online to turn a failed binding loose - both refused
+  // in words with the Half-Action kept. Then the Test's reaction window opens (Spell Lock, the
+  // Felguard's Axe Toss; O-788) and the Test is rolled through the dialog. A dismissed dialog spends
+  // nothing. A failure still pays: the summoning happened, and the demon came hostile.
+  if (bindingTest) {
+    const plainCost = negating?.answeredWithLost || freeAction || shiftFree || actionNow === "reaction" ? null : actionNow;
+    const short = plainCost ? turnBudgetRefusal(actor, plainCost) : null;
+    if (short) {
+      ui.notifications?.warn(game.i18n.format(short.reason, short.params ?? {}));
+      if (bellowJournal) await bellowJournal.cancelBeforePayment();
+      return undoBinds();
+    }
+    if (gmAbsentFor({ owned: [false], isGM: game.user.isGM, gmActive: Boolean(game.users.activeGM) })) {
+      ui.notifications?.warn(game.i18n.localize("AZEROTH.Bound.NoGM"));
+      return undoBinds();
+    }
+    const gates = await openGateWindows(actor, { count: 1, source: useSource ?? null, name: item.name });
+    if (!gates.ok) return undoBinds();
+    gateWindows = [...gateWindows, ...gates.windows];
+    const tested = await doomguardBindingTest(actor, { dc: bindingTest.dc, window: gates.windows[0], name: bindingTest.name, feature: item.name });
+    if (!tested) return undoBinds();
+    if (!tested.success) doomguardLoose = { demon: resummoning ?? boundAll.find(b => b.kind === "demon")?.actor ?? null };
   }
   // **A REWIND'S OFFER, CLAIMED BEFORE ANYTHING IS SPENT** (D-773's and D-774's rule for a
   // card's press; stage 3B): every refusal has been asked, so the offer is marked pressed
@@ -11531,6 +11673,12 @@ export async function useFeature({
   if (martialPlan?.key) {
     const { landMartialUse } = await import("../effects/audit-martial.mjs");
     answerLines.push(...await landMartialUse({ actor, item, plan: martialPlan, list }));
+  }
+  // **AND THE CLASS ADJUSTMENT PASS'S** (D-2225, D-2227), now that it is paid for: Arcane Mastery's state on
+  // the Mage, a blessing on each creature (here, or on the GM's client against the Use's record).
+  if (classPassPlan?.key) {
+    const { landClassPassUse } = await import("../effects/class-pass.mjs");
+    answerLines.push(...await landClassPassUse({ actor, item, plan: classPassPlan }));
   }
   // 2b. **THE SHAPE, NOW THAT IT IS PAID FOR** (D-769): the one writer, which
   // replaces a shape already worn in one go and dresses every token. A form
@@ -12373,10 +12521,28 @@ export async function useFeature({
   // Each totem bound is planted, in the order picked (D-710): `freeSpot`
   // takes the next square out from the shaman, so four land in a ring rather
   // than on one another.
+  // **A DOOMGUARD THAT BROKE ITS BINDING** (02's Greater Demon, D-2222): paid for, and turned loose -
+  // its bond off, hostile, beside the warlock and in the fight until the encounter ends, then back to
+  // the Nether (`effects/doomguard-binding.mjs`). It is no longer bound, so nothing below places it
+  // as a held demon.
+  if (doomguardLoose?.demon) {
+    const loose = await (await import("../effects/doomguard-binding.mjs")).looseDoomguard({ warlock: actor, demon: doomguardLoose.demon });
+    for (let i = boundAll.length - 1; i >= 0; i -= 1) if (boundAll[i].actor === doomguardLoose.demon) boundAll.splice(i, 1);
+    if (resummoning === doomguardLoose.demon) resummoning = null;
+    if (loose?.loose) {
+      if (loose.tokenId) noteRisen({ sceneId: loose.sceneId, tokenIds: [loose.tokenId] });
+      usedLines.push(game.i18n.format(loose.span === "encounter" ? "AZEROTH.Doomguard.LooseLine" : "AZEROTH.Doomguard.LooseLineMinute", { name: doomguardLoose.demon.name, owner: actor.name }));
+    } else usedLines.push(loose?.reason ?? game.i18n.localize("AZEROTH.Bound.NoGM"));
+  }
   const planted = [];
-  for (const b of boundAll.filter(b => b.kind === "totem")) {
+  // **TOTEMS PLACED WITH TOTEM MASTERY HOLD ONLY WITHIN 60 FEET** (02 §7, D-2226): a Use that
+  // places more than one totem at once is Totem Mastery's (its patch's `picks`); one placed alone
+  // is the Totem feature's and stands wherever the shaman goes (MY READING).
+  const totemsBound = boundAll.filter(b => b.kind === "totem");
+  const masteryUse = (sys.picks ?? 1) > 1 && totemsBound.length > 1;
+  for (const b of totemsBound) {
     const aura = totemAura({ name: b.option?.name ?? b.actor.name, description: b.option?.description ?? "" });
-    planted.push({ totem: b.actor, placed: await plantTotem({ owner: actor, totem: b.actor, aura }) });
+    planted.push({ totem: b.actor, placed: await plantTotem({ owner: actor, totem: b.actor, aura, mastery: masteryUse }) });
     noteRisen(planted.at(-1).placed);
   }
   // **A CONSTRUCT BUILT STANDS BESIDE ITS TINKER** (04's The Bench; the Legacy
@@ -12418,7 +12584,13 @@ export async function useFeature({
   // the same client and in the same call: nothing extra is paid for a revival.
   if (resummoning) {
     const placed = await placeSummon({ summoner: actor, actor: resummoning, count: 1, sceneId: ownTokenDoc?.parent?.id ?? null, revive: true, alone: true });
-    noteRisen(placed);
+    // **AN INFERNAL FALLING INTO A STARTED FIGHT LANDS ONCE** (the cleanup's review): its own Arrival
+    // (`effects/infernal-arrival.mjs`) plays the fall of fire and stone as it joins the fight, so the Bound
+    // Demon card does not stand it up in a second blast. Out of a fight, or into one not yet started, it rises
+    // here as every demon does.
+    const { isInfernalArrival } = await import("../rules/infernal.mjs");
+    const fightStarted = Boolean(placed?.inFight) && Array.from(game.combats ?? []).some(c => c.started && c.combatants.some(cb => cb.tokenId === ownTokenDoc?.id));
+    if (!(fightStarted && (resummoning.system?.creatureAbilities ?? []).some(isInfernalArrival))) noteRisen(placed);
     // **NOT PLACED, ITS PRICE GOES BACK** (O-789; the lead: *"it should, doesn't need to post a
     // card"*): the world read again (a query can time out after the GM wrote), then the action
     // and the Mana given back, said on this card.
@@ -13882,6 +14054,11 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
   }
   if (list === "creatureAbilities" && row.name === "Spell Lock") {
     ui.notifications?.info("Spell Lock is offered to the GM when a creature within 30 feet makes a Casting Test. Choose it in that reaction window; this button spends nothing.");
+    return null;
+  }
+  // **AXE TOSS** rides the same window (`rules/spell-lock.mjs#AXE_TOSS`): the button says where, and spends nothing.
+  if (list === "creatureAbilities" && row.name === "Axe Toss") {
+    ui.notifications?.info(game.i18n.localize("AZEROTH.AxeToss.Where"));
     return null;
   }
   if (list === "creatureAbilities" && row.name === "Phase Shift") {
@@ -16138,15 +16315,21 @@ export async function featureMenu(actor, item) {
     // ones from 11. Each links its block in 14.
     const entries = await bestiaryEntries();
     const greaterOnly = sys.choice === "greaterDemons";
+    // **BOUND DEMON'S GREATER DEMONS** (02's Greater Demon after the class adjustment pass, D-2222):
+    // the Infernal from 11, the Doomguard from 15, the Felguard only with its talent - listed,
+    // greyed and said why (D-635). Metamorphosis and Ritual of Summoning keep the table's own level.
+    const talentsNow = actor.takenTalents?.() ?? [];
     const options = (cls.system?.demons ?? [])
       .filter(d => !greaterOnly || d.greater)
       .map(d => {
-        const level = d.level ?? 1;
-        const available = level <= at;
+        const gate = demonGate(d.name, { level: at, talents: talentsNow, via: greaterOnly ? "greater" : "bound" });
+        const level = gate?.level ?? d.level ?? 1;
+        const available = gate ? gate.available : level <= at;
         const block = entries.find(e => e.name === d.name) ?? null;
-        const tag = d.greater
-          ? (available ? game.i18n.localize("AZEROTH.Feature.Greater") : notYet(level))
-          : (available ? levelTag(level) : notYet(level));
+        const tag = gate?.reason === "Talent" ? game.i18n.format("AZEROTH.Bound.NeedsTalent", { talent: d.name })
+          : d.greater
+            ? (available ? game.i18n.localize("AZEROTH.Feature.Greater") : notYet(level))
+            : (available ? levelTag(level) : notYet(level));
         // A Boss is never summoned (D-1804): none of 02 SS7's six is one; greyed and said if it were.
         if (block && isBossEntry(block)) return { key: d.name.slugify(), uuid: block.uuid, name: d.name, level, available: false, boss: true, tag: game.i18n.localize("AZEROTH.Bound.BossTag"), description: d.description };
         return { key: d.name.slugify(), uuid: block?.uuid ?? null, name: d.name, level, available, tag, description: d.description };
@@ -16417,6 +16600,64 @@ async function graveBondTest({ owner, creature, talent, uuid = null, resilience 
     content: `<p>${game.i18n.format(resisted ? "AZEROTH.GraveBond.Resisted" : "AZEROTH.GraveBond.Failed", { name: creature.name, talent, dc, total: roll.total })}</p>`
   });
   return resisted;
+}
+
+/**
+ * **THE DOOMGUARD'S BINDING TEST** (02's Greater Demon after the class adjustment pass, D-2222: *When
+ * you summon the Doomguard with **Bound Demon**, make a Casting Test against DC 15. On a failure it is
+ * hostile to you and your allies until the encounter ends, and then it returns to the Nether*). A
+ * Casting Test through the roll dialog (D-601) with the DC locked: the casting ability and
+ * Proficiency, the dialog's Boons and Banes, the Engaged Bane (06 §5), and the reaction window's
+ * Banes - Spell Lock, the Felguard's Axe Toss - from the window `useFeature` opened before anything
+ * was paid (`openGateWindows`, O-788). Built through `AzerothRoll.build` with the roller, so Well Fed
+ * reaches it; a Bane or Boon somebody laid on a Casting Test is spent here. The card says the verdict
+ * in words (D-622).
+ *
+ * @param {Actor} actor  the warlock
+ * @param {{dc: number, window: object, name: string, feature: string, event?: Event|null}} o
+ * @returns {Promise<{success: boolean, roll: AzerothRoll}|null>}  null where the dialog was dismissed
+ *   (the window is left unsettled, and the caller gives it back)
+ */
+export async function doomguardBindingTest(actor, { dc = 15, window = null, name = "", feature = "", event = null } = {}) {
+  if (!window?.ok || window.settled === true) {
+    ui.notifications?.warn(game.i18n.localize("AZEROTH.Cast.Window.GateMissing"));
+    return null;
+  }
+  const casting = (actor.classItems ?? []).find(c => c.system?.castingAbility)?.system?.castingAbility ?? null;
+  const modifiers = [];
+  if (casting) modifiers.push({ label: AZEROTH.abilities[casting], value: actor.system.abilities?.[casting]?.mod ?? 0 });
+  modifiers.push({ label: "AZEROTH.Sheet.Proficiency", value: actor.system.proficiency ?? 0 });
+  const title = game.i18n.format("AZEROTH.Doomguard.TestTitle", { name, feature });
+  let result = null;
+  const run = async ({ dc: dcNow = dc, modifiers: lines = modifiers, boons = 0, banes = 0, provenanceExtra = [], chosen = null } = {}) => {
+    window.settled = true; // the Test's now; nothing gives the window back (O-788)
+    const roll = AzerothRoll.build({ dc: dcNow, modifiers: lines, boons, banes: banes + (window.banes ?? 0), kind: "casting", rollData: actor.getRollData(), roller: actor, chosen });
+    roll.options.spellLock = { castId: window.castId, banes: window.banes ?? 0 };
+    if ((window.banes ?? 0) > 0) roll.options.provenance.push({ label: "Spell Lock", value: null, formula: `${window.banes} ${window.banes === 1 ? "Bane" : "Banes"}` });
+    roll.options.provenance.push(...(provenanceExtra ?? []));
+    await roll.evaluate();
+    // A feature that makes a Casting Test is a Casting Test (06 §6, D-693).
+    await actor.offerElunesRegard?.(roll);
+    const spent = await spendLaidBanes(actor, "casting");
+    if (spent.length) roll.options.provenance.push({ label: "AZEROTH.Modifier.LaidBane", value: null, formula: spent.join(", ") });
+    const blessed = await spendLaidBoons(actor, "casting");
+    if (blessed.length) roll.options.provenance.push({ label: "AZEROTH.Modifier.LaidBoon", value: null, formula: blessed.join(", ") });
+    const outcome = roll.outcome;
+    const verdict = verdictFor(outcome);
+    const success = outcome?.success === true;
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor }),
+      rolls: [roll],
+      content: `<p><strong>${title}</strong></p><p>${game.i18n.format(success ? "AZEROTH.Doomguard.Bound" : "AZEROTH.Doomguard.Broke", {
+        name, owner: actor.name, total: roll.total, dc: dcNow, outcome: verdict?.outcome ?? "", margin: verdict?.margin ?? ""
+      })}</p>`
+    });
+    result = { success, roll };
+    return roll;
+  };
+  const { rollWithDialog } = await import("../applications/actions.mjs");
+  await rollWithDialog(actor, { kind: "casting", title, modifiers, dc, dcLocked: true, engaged: engagedNow(actor), run }, event);
+  return result;
 }
 
 /**
@@ -16782,14 +17023,21 @@ export function resilienceModifiers(actor, resilience, { track = null } = {}) {
     // 02's Timeless Mind (stage 2b): the feature held, a Spirit Test, the Proficiency counted.
     doubled: timelessMindDoubles({ resilience, trained, holds: actor.hasFeature?.(CHRONO_FEATURES.timelessMind.feature) === true })
   });
+  // **02's BLESSING OF KINGS** (*the target adds 1 to every Resilience Test, or 2 from tier 3*; the class adjustment
+  // pass, D-2227): a row of every Resilience Test this creature makes, named, the highest where two Paladins' Kings
+  // stand (`class-pass.mjs#kingsBonus`). **Here and nowhere else** (the cleanup's review): the roll dialog, a
+  // chromatic breath's Test, Devour the Spell's and an affliction's all build their rows from this function, so
+  // the blessing reaches every one of them once, as Iron Will's does.
+  const kings = kingsBonus(blessingFlagsOf([...(actor.effects ?? [])]));
+  const blessed = kings.amount > 0 ? [...rows, { label: game.i18n.localize("AZEROTH.Blessing.Kings"), value: kings.amount }] : rows;
   // **04's IRON WILL ON A TEST AGAINST FEL** (*+1 per rank on Spirit Resilience Tests against Fel*; the Demon Hunter
   // plan's Phase 5): where the caller names the track (a corruption exposure), the door knows the Test is one the
   // talent reaches and counts it by itself, named for the talent. Against Charmed or Frightened it is the dialog's line.
   if (ironWillAutomatic({ resilience, track })) {
     const will = ironWillLines({ rank: dhRankOfItems(actor.items ?? [], IRON_WILL.identifier), resilience })[0] ?? null;
-    if (will) return [...rows, { label: will.name, value: will.amount }];
+    if (will) return [...blessed, { label: will.name, value: will.amount }];
   }
-  return rows;
+  return blessed;
 }
 
 /** A bare Resilience Test (05), through rollTest so the dialog's choice applies. */

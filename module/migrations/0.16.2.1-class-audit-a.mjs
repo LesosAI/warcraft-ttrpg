@@ -55,8 +55,10 @@ export const AUDIT_A_CHANGED = Object.freeze({
   Warrior: Object.freeze(["deep-cut", "precise-strike", "follow-through", "mortal-strike", "sundering-blows", "overpower",
     "killing-blow", "whirlwind", "reckless", "bloodthirst", "frenzy", "rampage", "blood-craze", "shield-wall", "last-stand",
     "shield-slam", "unbreakable", "the-challenge", "bladestorm", "unmoved"]),
+  // The Blessing talent left the pack with the class adjustment pass (D-2227): migration 0.18.5.2 moves a held copy
+  // to Greater Blessing with its rank carried, so this step no longer reads it (it would find no pack copy).
   Paladin: Object.freeze(["crusader-strike", "righteous-fury", "sanctified-weapon", "seal-of-command", "fanaticism", "redoubt",
-    "blessing", "illumination", "divine-favor", "mending-word", "healing-hands", "twofold-light", "fervor", "mercy-of-uther",
+    "illumination", "divine-favor", "mending-word", "healing-hands", "twofold-light", "fervor", "mercy-of-uther",
     "open-hand", "cleanse", "sacrifice", "intervention"]),
   Ranger: Object.freeze(["hunters-mark", "barrage", "rapid-fire", "ferocious-bite", "wing-clip", "readiness", "master-of-the-land"])
 });

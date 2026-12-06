@@ -1,4 +1,4 @@
-import { spellLockBanes, spellLockAftermath } from "../rules/spell-lock.mjs";
+import { claimHasAftermath, spellLockBanes, spellLockAftermath } from "../rules/spell-lock.mjs";
 import { sweptWindows, WINDOW_DONE_STAGES } from "../rules/cast-window.mjs";
 import { SPELL_LOCK_RECEIPTS } from "./spell-lock-state.mjs";
 
@@ -117,6 +117,13 @@ export async function finishSpellLockWindow({ actor, castId, requesterId, valida
     await save(index, record);
     for (let i = 0; i < record.claims.length; i += 1) {
       if (!valid()) return refuse("changed");
+      // **A REACTOR THAT LAYS NOTHING AFTER THE CAST** (Axe Toss): its Bane is spent, and its row closes with no Test.
+      if (!claimHasAftermath(record.claims[i])) {
+        record.aftermath[i] = { reactorUuid: record.claims[i].reactorUuid, stage: "complete", none: true,
+          resistancePassed: null, silenceImmune: null, effectId: null };
+        await save(index, record);
+        continue;
+      }
       record.aftermath[i].stage = "applying";
       await save(index, record);
       if (!valid()) return refuse("changed");

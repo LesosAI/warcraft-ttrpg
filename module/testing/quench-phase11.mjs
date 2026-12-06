@@ -257,7 +257,8 @@ export function talentGrantBatch(context) {
 
     it("Trapper takes Snare's action and names itself on it, Explosive Trap adds Fire at 3 a rank, and untaken Snare is restamped", async function () {
       this.timeout(90000);
-      const actor = await makeCharacter({ name: "ZZ Talent Trapper", classes: [["Ranger", 1]] });
+      // Level 3: Snare's level since the class adjustment pass (D-2221).
+      const actor = await makeCharacter({ name: "ZZ Talent Trapper", classes: [["Ranger", 3]] });
       await until(() => featureNamed(actor, "Snare") && talentNamed(actor, "Trapper") && talentNamed(actor, "Explosive Trap"), "Snare and the talents", 15000);
       assert.equal(featureNamed(actor, "Snare").system.action, "half");
       await talentNamed(actor, "Trapper").update({ "system.taken": 1 });
@@ -394,7 +395,8 @@ export function talentGrantBatch(context) {
         const blast = await w.useFeature({ actor: mage, item: featureNamed(mage, "Pyroblast") });
         assert.ok(blast, "Pyroblast posted no card");
         const final = new DOMParser().parseFromString(blast.content, "text/html").querySelector(".azeroth-damage strong")?.textContent.trim();
-        assert.equal(final, "6", "2×tier (2) + rank (2) is 6");
+        // 04 since the class talent audit (0.16.2): *three times your tier plus your rank*.
+        assert.equal(final, String(3 * mage.system.tier + 2), "3×tier (2) + rank (2) is 8");
       } finally {
         unpin();
       }
@@ -562,10 +564,15 @@ export function boundBatch(context) {
       const warlock = await makeCharacter({ name: "ZZ Bound Warlock", classes: [["Warlock", 5]] });
       await until(() => featureNamed(warlock, "Bound Demon") && talentNamed(warlock, "Felguard"), "the Warlock's features and talents", 15000);
       const feature = featureNamed(warlock, "Bound Demon");
-      const names = async () => (await w().featureChoices(warlock, feature)).map(o => o.name);
-      assert.notInclude(await names(), "Felguard", "the Felguard is on the menu without its talent");
+      // D-2222: the Felguard is a row of the greater table now, so the menu LISTS it greyed and
+      // says why (D-635) until the talent is taken, rather than leaving it off.
+      const felguard = async () => (await w().featureChoices(warlock, feature)).find(o => o.name === "Felguard" && !o.world);
+      const locked = await felguard();
+      assert.ok(locked, "the Felguard is not listed on the menu");
+      assert.isFalse(locked.available, "the Felguard is open without its talent");
+      assert.equal(locked.tag, game.i18n.format("AZEROTH.Bound.NeedsTalent", { talent: "Felguard" }), "the greyed Felguard does not say it needs its talent");
       await talentNamed(warlock, "Felguard").update({ "system.taken": 1 });
-      assert.include(await names(), "Felguard", "the Felguard talent did not widen the menu");
+      assert.notStrictEqual((await felguard())?.available, false, "the Felguard talent did not open the menu's Felguard");
       const imp = await B().bind({ owner: warlock, feature, entry: await entryNamed("Imp"), kind: "demon", until: null });
       assert.ok(imp, "no Imp was bound");
       made.push(imp);

@@ -83,6 +83,8 @@ export function resumeDamageOptions(record, target, { index, targets = [], pierc
     schoolArmor: physical ? 0 : (t?.schoolArmor?.[record.damageSchool] ?? 0),
     immune: read.immune, vulnerable: t?.vulnerable ?? [],
     slAddsToDamage: false,
+    // The cast's Success Level, added once before the Ward, as the cast's own does (07 §9; D-2219).
+    addsCastSl: true,
     extras: [...record.typed, ...chosenSignatureExtras(record.signatureBonuses, targets.map(signatureRecipientKey), index)],
     wardBySchool: t?.wardBySchool ?? {}, schoolArmorBySchool: t?.schoolArmor ?? {},
     dealtHalved: record.halved,

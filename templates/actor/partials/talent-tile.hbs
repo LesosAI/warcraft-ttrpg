@@ -19,7 +19,7 @@
 
   Called with `talent=` and, from the racial row, `racial=true`.
 --}}
-<div class="azeroth-talent azeroth-talent--{{talent.state}}{{#if talent.taken}} azeroth-talent--taken{{/if}}{{#if racial}}{{#unless talent.taken}} azeroth-talent--untaken{{/unless}}{{/if}}"
+<div class="azeroth-talent azeroth-talent--{{talent.state}}{{#if talent.taken}} azeroth-talent--taken{{/if}}{{#if talent.unheld}} azeroth-talent--unheld{{/if}}{{#if racial}}{{#unless talent.taken}} azeroth-talent--untaken{{/unless}}{{/if}}"
      data-item-id="{{talent._id}}"{{#unless racial}} data-column="{{talent.gridColumn}}"{{/unless}}>
   {{#if creator}}
   <button type="button" class="azeroth-talent-socket" id="{{talent.socketId}}" data-action="creatorInspectTalent"
@@ -53,6 +53,9 @@
       <p class="azeroth-talent-requires">{{localize "AZEROTH.Talent.Requires"}}: <strong>{{talent.requires}}</strong></p>
       {{/if}}
       <div class="azeroth-talent-effect">{{{talent.effect}}}</div>
+      {{!-- 04: a talent on a class feature not held yet does nothing until it is gained (D-2221), said in
+            words inside the body the socket's aria-describedby reads; the grey icon is never the only carrier. --}}
+      {{#if talent.unheld}}<p class="azeroth-talent-locked azeroth-talent-unheld">{{talent.unheld}}</p>{{/if}}
     </div>
 {{#if talent.uses}}{{#if talent.taken}}<div class="azeroth-talent-uses">{{> systems/azeroth-rpg/templates/actor/partials/uses.hbs name=talent.name uses=talent.uses}}</div>{{/if}}{{/if}}
     {{#if talent.canTake}}

@@ -70,6 +70,25 @@ export function windowRowFate(row, now) {
 }
 
 /**
+ * **WHETHER THE CAST'S SOURCE TOKEN SPEAKS FOR THE CASTER** (the Quench repair pass, 2026-12; S3 of D-752's
+ * play-test). The caster's client names a token (`applications/roll-dialog.mjs#sourceOf`), and for a WORLD
+ * creature cast from the sidebar that is one of its unlinked tokens, whose `actor` is the token's own synthetic
+ * copy. The window compared the token's `actor` to the caster alone, so every such cast was refused as
+ * *its token could not be confirmed*. A token speaks for the caster when its actor is the caster, or when it is
+ * an UNLINKED token of that world actor (`baseActor`). A linked token's `actor` is the world actor itself, so
+ * the second clause never widens a linked one. Duck-typed and pure.
+ *
+ * @param {{actor?: object|null, baseActor?: object|null, actorLink?: boolean}|null} token
+ * @param {object|null} actor  the caster the window was asked for
+ * @returns {boolean}
+ */
+export function tokenSpeaksFor(token, actor) {
+  if (!token || !actor) return false;
+  if (token.actor === actor) return true;
+  return token.actorLink !== true && token.baseActor === actor;
+}
+
+/**
  * The rows a sweep keeps, in their order, and the ones it clears. Pure; never reorders a kept row.
  *
  * @param {object[]} rows

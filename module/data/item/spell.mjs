@@ -395,11 +395,12 @@ export class SpellData extends foundry.abstract.TypeDataModel {
   }
 
   /**
-   * Whether Spellpower applies. From tier 3 up, a damaging spell deals 1 more
-   * damage per point of Spellpower in its school (07 §9). On a damage-over-time
-   * spell it raises the ongoing damage, not the initial hit.
+   * Whether Spellpower applies. **At every tier** (07 §9; D-2220, the lead's
+   * ruling 13, which struck *from tier 3 up*), a damaging spell deals 1 more
+   * damage per point of Spellpower in its school. On a damage-over-time spell it
+   * raises the ongoing damage, not the initial hit. Healing is never raised.
    */
   get takesSpellpower() {
-    return this.tier >= 3 && this.damage.rating !== null;
+    return this.damage.rating !== null;
   }
 }

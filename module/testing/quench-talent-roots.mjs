@@ -340,7 +340,8 @@ export function talentRootsBatch(context) {
       await combat.delete();
 
       // A feature refused for its pool keeps it too: Second Wind with no Rage.
-      const warrior = await makeCharacter({ name: "ZZ Roots No Rage", classes: [["Warrior", 1]] });
+      // Level 3: Second Wind's level since the class adjustment pass (D-2221).
+      const warrior = await makeCharacter({ name: "ZZ Roots No Rage", classes: [["Warrior", 3]] });
       await until(() => featureNamed(warrior, "Second Wind"), "Second Wind");
       const fight = await fightWith([warrior]);
       const theirs = fight.getCombatantsByActor(warrior)[0];

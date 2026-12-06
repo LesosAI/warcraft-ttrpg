@@ -17,7 +17,9 @@
  */
 
 import { AZEROTH } from "../config.mjs";
-import { bindingFor, bossRefusal, boundEffects, boundSignatureEffects, capacity, dismissRefusal, eligible, healthAfterMaxChange, resummons, strayTokens } from "../rules/bound.mjs";
+import { BOUND_DEMON, bindingFor, bossRefusal, boundEffects, boundSignatureEffects, capacity, demonGate, dismissRefusal, eligible, healthAfterMaxChange, releaseDeletes, resummons, strayTokens } from "../rules/bound.mjs";
+// The Warlock's second-class level, for Bound Demon's greater demons (D-2222).
+import { secondaryLevel } from "../rules/progression.mjs";
 // A dismissal takes tokens off through the GM's client (O-789): asked before the Half-Action.
 import { gmAbsentFor } from "../rules/gm-writes.mjs";
 // Dark Minion's count, judged on the GM's client (the B2 review).
@@ -294,6 +296,21 @@ export async function bindQueryHandler({ ownerUuid, featureId = null, entryUuid 
     throw new Error(game.i18n.format("AZEROTH.Bound.Boss", { name: entry?.name ?? block?.name ?? "" }));
   }
   const feature = featureId ? owner.items.get(featureId) ?? null : null;
+  // **BOUND DEMON'S GREATER DEMONS, JUDGED HERE** (02's Greater Demon after the class adjustment
+  // pass, D-2222): the Infernal from 11, the Doomguard from 15, the Felguard only with its talent -
+  // off the owner's own level and talents on this client, never the asker's word, so a payload
+  // naming the Doomguard binds nothing at level 12. The menu greys the same rows (`demonGate`).
+  if (kind === "demon" && entry && feature?.name === BOUND_DEMON) {
+    const classes = owner.classItems ?? [];
+    const classIndex = classes.findIndex(c => c.id === (feature.getFlag?.("azeroth-rpg", "feature")?.classId ?? null));
+    const at = classIndex <= 0 ? (owner.system.level ?? 1) : secondaryLevel(owner.system.level ?? 1);
+    const gate = demonGate(entry.name, { level: at, talents: talentsOf(owner), via: "bound" });
+    if (gate && !gate.available) {
+      throw new Error(gate.reason === "Talent"
+        ? game.i18n.format("AZEROTH.Bound.Refuse.NeedsTalent", { name: entry.name })
+        : game.i18n.format("AZEROTH.Bound.Refuse.NotYet", { name: entry.name, level: gate.level }));
+    }
+  }
   // **A CONSTRUCT IS ONE OF THE TABLE'S, AT THE TINKER'S TIER** (04's The Bench; the B2
   // review: only the capacity was judged here, so a uuid named any creature): judged on
   // this client off the entry's own name and the owner's tier.
@@ -837,8 +854,9 @@ export async function release(owner, uuid, { byChoice = true } = {}) {
     return null;
   }
   // A raised dead COLLAPSES (07 §17): released by its clock, a recast or a Long Rest, it goes
-  // with its tokens exactly as a creature called for the encounter does.
-  if (bond?.until === "encounter" || bond?.kind === "raised") {
+  // with its tokens exactly as a creature called for the encounter does; and a totem on its minute
+  // (02 §7, D-2226) goes the same way (`releaseDeletes`).
+  if (releaseDeletes(bond)) {
     try {
       await askGM(UNBIND_QUERY, unbindQueryHandler, { uuid: bound.uuid });
     } catch (err) {

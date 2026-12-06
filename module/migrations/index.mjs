@@ -120,6 +120,8 @@ import * as v0180w from "./0.18.0-witch-hunter.mjs";
 import * as v0181c from "./0.18.1-class-items.mjs";
 import * as v0183b from "./0.18.3-bags-and-provisions.mjs";
 import * as v0184r from "./0.18.4-bestiary-reload.mjs";
+import * as v01851d from "./0.18.5.1-bestiary-demons.mjs";
+import * as v01852g from "./0.18.5.2-greater-blessing.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -364,7 +366,15 @@ const CHAIN = [
   // 0.18.4: the bestiary's Reload by weight class (O-786) - a held creature's attack row, and the 08 weapon it
   // reloads through, still holding the old pack Reload (bare, or an Elite's or Boss's 2) takes the pack row's,
   // and only that trait moves; a GM's own Reload is kept and logged. Defers on a stale bestiary pack.
-  { version: "0.18.4", module: v0184r }
+  { version: "0.18.4", module: v0184r },
+  // 0.18.5.1: the Warlock's greater demons and the Windfury Totem (the class adjustment pass, D-2222, D-2226) -
+  // a held Doomguard, Infernal, Felguard or Windfury Totem still holding the old pack value of a field or a row
+  // takes the pack's (0.16.1.1's law); a GM's own is kept and logged. Defers on a stale bestiary pack.
+  { version: "0.18.5.1", module: v01851d },
+  // 0.18.5.2: the class adjustment pass on held classes and talents (D-2221, D-2224 to D-2229) - Blessing moves to
+  // Greater Blessing with its rank carried, the reworded talents take the pack's words, and the eight classes the pass
+  // rewrote take the pack's features, demons and totems, which the feature sync reads. Defers on stale packs.
+  { version: "0.18.5.2", module: v01852g }
 ];
 
 /**

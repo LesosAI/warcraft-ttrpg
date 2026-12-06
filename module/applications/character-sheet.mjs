@@ -53,6 +53,8 @@ import { FORCED_SPEED, SHAPE_ABILITIES, SHAPE_KINDS, isOverlayKind, meldsGear, s
 // What a Use needs in hand, greyed in words (run F4a).
 import { versatileRating, wieldRefusal } from "../rules/wield.mjs";
 import { classFeatureOnUse, featurePrice, rungsChip } from "../rules/class-features.mjs";
+// 02's Arcane Mastery's half price on the feature chip (the class adjustment pass, D-2225).
+import { arcaneMasteryHeld, unheldFeatures } from "../rules/class-pass.mjs";
 import { FORCED_ENDS, forcedRefusalFor, shapeLabel } from "../documents/shapes.mjs";
 import { attackAbility, deftScores } from "../rules/ammunition.mjs";
 // The Sovereign's Claws: an unarmed strike in the off hand (02 §7; D-1162, D-1163).
@@ -2358,6 +2360,18 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
    */
   #renderTree(branch, pointsLeft) {
     const tree = buildTree(branch.talents, pointsLeft);
+    // **A TALENT ON A CLASS FEATURE NOT HELD YET** (04: *A talent that changes a class feature you do not hold
+    // yet does nothing until you gain it*; the class adjustment pass, D-2221): greyed, and the feature named in
+    // words on its card. It may still be taken; its patch has no feature to lay on until the feature arrives.
+    const heldFeatures = this.actor.items.filter(i => i.type === "feature").map(i => i.name);
+    // A talent that stands in for the feature (Gift of the Skull for Demon Unleashed's shape, Soul Hunger for Devour
+    // Soul) lights its dependants once taken: `class-pass.mjs#TALENT_FEATURE_DEPENDS`.
+    const takenTalents = this.actor.items.filter(i => i.type === "talent" && (Number(i.system?.taken) || 0) > 0).map(i => i.system.identifier);
+    const unheldOf = talent => {
+      const className = talent.className ?? branch.className;
+      const names = unheldFeatures(talentEffect(className, talent.identifier, null), heldFeatures, { className, identifier: talent.identifier, taken: takenTalents });
+      return names.length ? game.i18n.format("AZEROTH.Talent.Unheld", { feature: names.join(", ") }) : null;
+    };
     return {
       ...branch,
       ...tree,
@@ -2375,7 +2389,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
           // the card's flip keys on it, where it used to key on the style.
           gridColumn: talent.column + 1,
           // 04 §1's refund (D-713), judged against the whole branch.
-          untake: this.#untakeState(talent, branch.talents)
+          untake: this.#untakeState(talent, branch.talents),
+          unheld: unheldOf(talent)
         }))
       }))
     };
@@ -4242,7 +4257,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     const s = item.system;
     // In a Shapeshift form a Mana price is paid in Ferocity (07, D-769); the
     // chip says what the Use takes, through the law the door pays with.
-    const price = featurePrice(s.cost, { inShapeshiftForm: this.actor.inShapeshiftForm === true });
+    const price = featurePrice(s.cost, { inShapeshiftForm: this.actor.inShapeshiftForm === true, halved: arcaneMasteryHeld(this.actor.effects ?? []) });
     // 05 §11's kind word reads as itself (02 §5's War Stomp: *4 Momentum*; the B8a pass).
     // One rune is *Rune* (`rules/runes.mjs#poolLabelKey`; the F2 review's note).
     const poolLabel = price ? game.i18n.localize(poolLabelKey(price.pool, price.all ? 2 : price.amount, AZEROTH.costPoolTypes)) : null;

@@ -1059,6 +1059,7 @@
     },
     "Infernal": {
       "Arrival": "Arrival",
+      "ArrivalLands": "{name} falls into the fight.",
       "AutomaticArrival": "Arrival resolves once when the Infernal enters combat. It is not a separate action or attack.",
       "ArrivalUnconfirmed": "Arrival could not be fully confirmed. Check the combat's landing record before continuing; do not repeat damage or Tests that already resolved.",
       "ArrivalResisted": "{name} passed the Reflex Test: {damage} damage, with no knockdown.",
@@ -2024,6 +2025,9 @@
       "BestiaryAudit": "Migration 0.16.1.1 brought {creatures} creature(s) up to the 2026-11 bestiary. {kept} field(s) a GM had changed were kept as they are, and {unmatched} row(s) could not be matched. The console names each one.",
       "BestiaryHealth": "Migration 0.16.2.4 raised the Health of {raised} creature(s) by a quarter, as the bestiary now prints it. {kept} creature(s) whose Health a GM had changed were kept as they are. The console names each one.",
       "BestiaryReload": "Migration 0.18.4 gave {written} creature attack(s) and {items} creature weapon(s) the Reload the bestiary now prints: 2 for a Chaff, Soldier or Standard, 1 for an Elite or Boss. {kept} whose Reload a GM had changed were kept as they are. The console names each one.",
+      "BestiaryDemons": "Migration 0.18.5.1 gave {creatures} Doomguard, Infernal, Felguard or Windfury Totem the block the bestiary now prints. {kept} field(s) or row(s) a GM had changed were kept as they are. The console names each one.",
+      "BestiaryDemonsPackStale": "Migration 0.18.5.1 found a bestiary pack built before the greater demons and the Windfury Totem changed, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to give the creatures their new blocks.",
+      "ClassPassPackStale": "Migration 0.18.5.2 found talents or classes packs built before the class adjustment pass, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to move Blessing to Greater Blessing and give the held classes their new features.",
       "BestiaryReloadPackStale": "Migration 0.18.4 found a bestiary pack built before the Reload by weight class, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to give the creatures the Reload the bestiary prints.",
       "LegacyTitles": "A Legacy is a talent branch now, and its ranks are gone. These characters held a Legacy title: {names}. Each keeps the Legacy item as lore, and a character of its people who holds its class has the branch on the Progress tab, untaken."
     },
@@ -4100,6 +4104,9 @@
       "NoBlood": "No blood: no Health and no Power recovered.",
       "NoBloodLong": "Not enough blood: no Health, no Power and no Fatigue recovered. Everything else the rest gives back came back.",
       "HatredFel": "{n} Hatred held: {fel} Fel Corruption, not resisted.",
+      "BlessingWisdom": "{name}: {n} {pool} regained.",
+      "BlessingsEnded": "{n} blessings given by this Paladin end.",
+      "BlessingsStranded": "No GM is online: the blessings on creatures you do not own still stand.",
       "BloodPick": "Blood vial",
       "FreshLine": "Drank from a living source the GM approved",
       "FreshUnits": "Units drunk from a living source the GM approved",
@@ -4214,6 +4221,11 @@
       "AttackNote": "resolves against every creature it is engaged with; a Test it forces is made once a turn"
     },
     "Bound": {
+      "NeedsTalent": "needs the {talent} talent",
+      "Refuse": {
+        "NeedsTalent": "{name} is summoned only through its talent.",
+        "NotYet": "{name} can be bound with Bound Demon from class level {level}."
+      },
       "BindTo": "Bind to a character",
       "BindToPrompt": "Bind {name} to a character it will follow: its owners take it, its token turns friendly, and the character's talents lay their effects on it.",
       "Character": "Character",
@@ -4445,6 +4457,8 @@
       "VsAP": "vs AP {ap}",
       "VsWard": "vs Ward {ward}",
       "VsAuraArmor": "vs an ally's aura, AP {ap}",
+      "SpellSlPart": "{n} SL",
+      "SpellSlDamage": "Success Level added to damage",
       "AreaTickLabel": "Each turn",
       "AreaTickNote": "Nothing lands on the cast: the area strikes when a creature starts its turn inside it.",
       "AreaTickNoteSelf": "Nothing lands on the cast: it strikes when a creature starts its turn within reach.",
@@ -5376,6 +5390,7 @@
         "inFight": "A point may only be taken back between fights.",
         "needsFeature": "You may take this talent once you have {feature}."
       },
+      "Unheld": "This talent does nothing until you gain {feature}.",
       "Racial": "{race} talents",
       "PicksLeft": "Picks left",
       "PickCost": "1 pick",
@@ -5488,7 +5503,6 @@
       "NoClockOn": "{spell} is not laid on {name}: out of a fight it has no turn to land at and nothing to end it.",
       "BonusRow": "+{n} each turn",
       "RoundsRow": "{n} more round(s)",
-      "RiseRow": "rises {n} a turn, to {max} more",
       "WardPrompt": "{name}: Ward {n} against which school while this heal runs?",
       "WardNone": "{name}: no school was chosen, so this heal carries no Ward.",
       "NoGM": "No GM is online to end what is laid on {name}."
@@ -6127,6 +6141,7 @@
       "NextSpellLaid": "{name}'s next spell costs {n} less Mana ({talent}).",
       "NextSpellTurn": "{name}'s next spell this turn costs {n} less Mana ({talent}).",
       "NextSpellNote": "{name}: {n} less Mana, already taken off",
+      "FixedRungNote": "{name}: {spell} costs a Half-Action",
       "WardPierce": "Ward ignored",
       "WardPierceRow": "{n} of the target's Ward ignored",
       "Swift": {
@@ -7579,6 +7594,27 @@
       "Arrived": "{count} × {name} arrive beside {summoner} and act on its side from the next round.",
       "ArrivedNow": "{count} × {name} arrive beside {summoner} and act on its side."
     },
+    "Doomguard": {
+      "NotYours": "That Doomguard is not bound to {owner}.",
+      "LooseName": "Doomguard Unbound",
+      "LooseText": "This Doomguard broke {owner}'s binding. It is hostile to them and their allies until the encounter ends, and then it returns to the Nether.",
+      "Returned": "{name} returns to the Nether.",
+      "TestTitle": "{name}: the binding ({feature})",
+      "Bound": "{owner} holds the binding: {name} is bound. Total {total} against DC {dc}, {outcome} ({margin}).",
+      "Broke": "{name} breaks {owner}'s binding. Total {total} against DC {dc}, {outcome} ({margin}).",
+      "LooseLine": "{name} is hostile to {owner} and their allies until the encounter ends, and then it returns to the Nether.",
+      "LooseLineMinute": "{name} is hostile to {owner} and their allies for 1 minute of the world's clock, and then it returns to the Nether."
+    },
+    "AxeToss": {
+      "Title": "Axe Toss",
+      "Card": "{name} spent its Reaction. {caster} takes one Bane on this Casting Test.",
+      "Decline": "Do not react",
+      "DeclineText": "Keep the Reaction.",
+      "React": "Use Axe Toss",
+      "ReactText": "Spend one Reaction to impose one Bane on this Casting Test.",
+      "Prompt": "GM: Does {name} use Axe Toss against {caster}?",
+      "Where": "Axe Toss is offered to the GM when a creature within 30 feet makes a Casting Test. Choose it in that reaction window; this button spends nothing."
+    },
     "Totem": {
       "Plant": "Plant it",
       "AuraName": "{name} ({feet} ft radius)",
@@ -7586,7 +7622,13 @@
       "PlantedAura": "{name} stands within 5 feet of {owner}, and holds the ground {feet} feet around it.",
       "NoGround": "{owner} has no token on a scene, so {name} is bound but not planted.",
       "NoTotem": "That totem is no longer bound to {owner}.",
-      "Standing": "{name} is already standing on {scene}."
+      "Standing": "{name} is already standing on {scene}.",
+      "ClockName": "{name} stands",
+      "StandsMinute": "It stands for 1 minute or until it is destroyed: ten rounds in a fight, or a minute of the world's clock out of one.",
+      "StandsMastery": "It stands for 1 minute or until it is destroyed, and falls if the shaman is ever more than 60 feet from it.",
+      "OnlyInFight": "{name} works only in a fight: its effect happens on a turn, and there are no turns outside one.",
+      "FellSpan": "{name} falls: its minute is over.",
+      "FellHold": "{name} falls: the shaman is more than 60 feet from it."
     },
     "Boss": {
       "Points": "Boss Action points",
@@ -8156,7 +8198,45 @@
       "LineTurn": "{target} gains {n} Boon on every Test until the start of {name}'s next turn",
       "LineEncounter": "{target} gains {n} Boon on every {kind} Test until the encounter ends",
       "EncounterText": "{n} Boon on every {kind} Test this creature makes until the encounter ends.",
-      "EveryTest": "kind of"
+      "EveryTest": "kind of",
+      "Might": "Blessing of Might",
+      "Wisdom": "Blessing of Wisdom",
+      "Kings": "Blessing of Kings",
+      "MightText": "Once a round, when this creature hits with a weapon attack, that attack deals {n} more damage.",
+      "WisdomText": "When this creature finishes a Short Rest, it regains {n} Mana, or that much of its Power if it has no Mana.",
+      "KingsText": "This creature adds {n} to every Resilience Test.",
+      "MightHit": "{n} more damage on this weapon hit, once a round.",
+      "Prompt": "Choose the blessing {name} gives ({n} creatures).",
+      "PromptOne": "Choose the blessing {name} gives.",
+      "Landed": "{name} gains {blessing} ({n}).",
+      "NotLanded": "{blessing} did not reach {name}.",
+      "GreaterEvent": "{name} gives {blessing} to {n} friendly creatures.",
+      "QueryAuthority": "Only the active GM's client writes a blessing.",
+      "Refuse": {
+        "NoneInReach": "{feature}: no friendly creature stands within {feet} feet of {name}.",
+        "OneTarget": "{feature}: target the one friendly creature to bless.",
+        "NotFriendly": "{feature}: {name} is not a friendly target.",
+        "NoGM": "No GM is online to write the blessing on a creature you do not own.",
+        "NoFeature": "{name} does not hold Blessing.",
+        "Record": "No Blessing use names {name}, or it was already given.",
+        "TooFar": "{name} is more than {feet} feet away."
+      }
+    },
+    "PresenceOfMind": {
+      "Event": "{name} casts {spell} as a Half-Action with Presence of Mind.",
+      "Refuse": {
+        "NotAction": "{feature} reaches a spell that costs an action.",
+        "Spent": "{feature} has no use left until your next Short Rest."
+      }
+    },
+    "ArcaneMastery": {
+      "Row": "{from} Mana halved to {to}",
+      "Note": "Arcane Mastery: {from} Mana halved to {to}, already taken off",
+      "Effect": "Spells and features that cost Mana cost half as much, rounded up, to a minimum of 1, until the next Short Rest or Long Rest.",
+      "Landed": "{name} gains Arcane Mastery until the next Short Rest or Long Rest.",
+      "Refuse": {
+        "Standing": "{name} already holds {feature} until the next rest."
+      }
     },
     "Consecrated": {
       "Line": "{weapon} carries {trait} until the next use",

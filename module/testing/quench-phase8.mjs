@@ -664,7 +664,9 @@ export function forgeBatch(context) {
       // loose Infernal, a Prince Malchezaar and two released demons, and the
       // test failed on correct behaviour (2026-09-08).
       const table = options.filter(o => !o.world);
-      assert.deepEqual(table.map(o => o.name), ["Imp", "Voidwalker", "Succubus", "Felhunter", "Infernal", "Doomguard"]);
+      // D-2222: the greater table is Infernal, Doomguard and Felguard, the Felguard listed and
+      // greyed without its talent (D-635), and the Felhunter is learned at 9, not greater.
+      assert.deepEqual(table.map(o => o.name), ["Imp", "Voidwalker", "Succubus", "Felhunter", "Infernal", "Doomguard", "Felguard"]);
       assert.deepEqual(table.filter(o => o.available !== false).map(o => o.name), ["Imp", "Voidwalker"]);
       assert.ok(table.every(o => o.uuid), "a demon does not link its block in 14");
       assert.ok(options.filter(o => o.world).every(o => o.uuid && o.tag),
@@ -672,10 +674,11 @@ export function forgeBatch(context) {
       const old = await makeCharacter({ name: "ZZ Menu Warlock Old", classes: [["Warlock", 17]] });
       await until(() => feature(old, "Metamorphosis"));
       const greater = await featureChoices(old, feature(old, "Metamorphosis"));
-      assert.deepEqual(greater.map(o => o.name), ["Felhunter", "Infernal", "Doomguard"]);
+      assert.deepEqual(greater.map(o => o.name), ["Infernal", "Doomguard", "Felguard"]);
       assert.isTrue(greater.every(o => o.available !== false));
       const bound = await featureChoices(old, feature(old, "Bound Demon"));
-      assert.lengthOf(bound.filter(o => o.available !== false && !o.world), 6, "a level 17 Warlock binds any of the six");
+      // D-2222: a level 17 Warlock binds the six level-gated demons; the Felguard still waits on its talent.
+      assert.deepEqual(bound.filter(o => o.available !== false && !o.world).map(o => o.name), ["Imp", "Voidwalker", "Succubus", "Felhunter", "Infernal", "Doomguard"], "a level 17 Warlock binds any of the six");
     });
 
     it("Companion offers 14's Beasts, a pick binds a world actor, and a second is refused at capacity (D-643)", async function () {
@@ -691,10 +694,17 @@ export function forgeBatch(context) {
       assert.isAbove(open.length, 1, "no beast with a Handling DC to bind");
       // A beast waits for its Handling DC or for the level (D-650's tier gate): the
       // bestiary now holds beasts above a level 5 Ranger's tier, so both tags are right.
-      assert.isTrue(options.filter(o => o.available === false).every(o =>
-        o.tag === game.i18n.localize("AZEROTH.Bound.NoHandling")
-        || o.tag === game.i18n.format("AZEROTH.Bound.TierAbove", { tier: o.tier ?? 1 })),
-      "a greyed beast is greyed for neither its Handling DC nor its tier");
+      // And a Boss beast is greyed as one (D-1804, the lead: *"boss's like King Mosh can't be
+      // shapeshift or summon targets"*; `rules/bound.mjs#eligible` judges it before the Handling DC).
+      const greyed = options.filter(o => o.available === false);
+      const unexplained = greyed.filter(o =>
+        o.tag !== game.i18n.localize("AZEROTH.Bound.NoHandling")
+        && o.tag !== game.i18n.format("AZEROTH.Bound.TierAbove", { tier: o.tier ?? 1 })
+        && o.tag !== game.i18n.localize("AZEROTH.Bound.BossTag"));
+      assert.deepEqual(unexplained.map(o => `${o.name}: ${o.tag}`), [],
+        "a greyed beast is greyed for neither its Handling DC, its tier nor being a Boss");
+      assert.isTrue(greyed.some(o => o.tag === game.i18n.localize("AZEROTH.Bound.BossTag")),
+        "no Boss beast is greyed as a Boss, so this case no longer reaches D-1804's refusal");
       const [first, second] = open;
       const card = await pick(actor, companion, first.name);
       assert.ok(card, "no card for the bond");
@@ -719,7 +729,8 @@ export function forgeBatch(context) {
       assert.deepEqual(cries.map(o => o.name), ["Rallying Cry", "Battle Shout"]);
       assert.include(cries[0].description, "14");
       assert.include(cries[1].description, "4");
-      const priest = await makeCharacter({ name: "ZZ Menu Priest", classes: [["Priest", 1]] });
+      // Level 3: Ward's level since the class adjustment pass (D-2221).
+      const priest = await makeCharacter({ name: "ZZ Menu Priest", classes: [["Priest", 3]] });
       await until(() => feature(priest, "Ward"));
       const schools = await featureChoices(priest, feature(priest, "Ward"));
       assert.lengthOf(schools, Object.keys(CONFIG.AZEROTH.schools).length);

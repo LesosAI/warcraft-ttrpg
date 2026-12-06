@@ -6,6 +6,8 @@
 
 import { cleanup, settle, untilHook, firstFromPack, made, makeCharacter, makeNpc, PACK_FOR, KNOWN } from "./fixtures.mjs";
 import { AzerothCompendiumBrowser } from "../applications/compendium-browser.mjs";
+// A spell adds its Casting Test SL to its damage (07 §9, D-2219).
+import { castSlOf } from "../rules/spell-sl.mjs";
 
 const click = el => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 
@@ -397,7 +399,8 @@ export function toolsBatch(context) {
       }
       const dmg = message.getFlag("azeroth-rpg", "damageByTarget")?.[0];
       assert.ok(dmg, "no per-target damage");
-      assert.equal(dmg.damage, spell.system.damage.rating - 1, "Ward 1 did not come off the spell's Rating");
+      // D-2219: the Rating plus the cast's SL, and the Ward off the total ONCE.
+      assert.equal(dmg.damage, spell.system.damage.rating + castSlOf(message.getFlag("azeroth-rpg", "sl")) - 1, "Ward 1 did not come off the spell's Rating and SL once");
       assert.equal(dmg.mitigation, 1);
     });
   });

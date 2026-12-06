@@ -935,9 +935,10 @@ export const TALENT_EFFECTS = Object.freeze({
     // *Your attacks gain a Boon against a target below half Health. At rank 2
     // this applies below three quarters* (D-772): a checked line on the dialog.
     "hammer-of-wrath": { targetBoon: { kind: "attack", boons: 1, below: 0.5, atRank: [{ rank: 2, below: 0.75 }] } },
-    // *As a Half-Action, spend 6 Zeal. The target takes a Bane on attacks against
-    // anyone but you for one round per rank* (D-772).
-    "judgement": { grants: grant({ action: "half", cost: cost("zeal", 6) }), onUse: { laysBane: { kind: "attack", banes: 1, except: "user", rounds: "rank" } } },
+    // *As a Half-Action, spend 5 Zeal. The target takes a Bane on attacks against
+    // anyone but you for one round per rank* (D-772; 5 Zeal since the class adjustment
+    // pass, D-2227 - Hammer of Justice's *5 or more Zeal* still reaches it).
+    "judgement": { grants: grant({ action: "half", cost: cost("zeal", 5) }), onUse: { laysBane: { kind: "attack", banes: 1, except: "user", rounds: "rank" } } },
     // *Against an undead or a demon, your Consecrated weapon counts as Blessed at
     // Greater grade, converting its damage to Holy* (D-772; the audit's A5, D-1874):
     // read by name where the weapon 02's Consecrated enchanted derives its trait
@@ -996,10 +997,13 @@ export const TALENT_EFFECTS = Object.freeze({
     // target recovers half as much, rounded down*: the healing door passes it on
     // (`effects/audit-martial.mjs#martialAfterHeal`).
     "twofold-light": { martial: { kind: "twofold" } },
-    // *As a Half-Action, spend 2 Mana. A friendly target you can see gains a Boon on every
-    // Test it makes until the start of your next turn. At rank 2 choose two targets*: a
-    // lasting Boon spanned to the Paladin's next turn, on one creature or two.
-    "blessing": { grants: grant({ action: "half", cost: cost("mana", 2) }), onUse: { laysBoon: { kinds: "all", boons: 1, until: "userTurnStart", atRank: [{ rank: 2, targets: 2 }] }, friendly: true } },
+    // **GREATER BLESSING** (the class adjustment pass, D-2227; it replaced the Blessing talent): *Your
+    // Blessing class feature adds 1 more with Blessing of Might and Blessing of Kings, and your tier more
+    // with Blessing of Wisdom. At rank 2, one use blesses every friendly target within 30 feet of you with
+    // the same blessing.* A patch on 02's Blessing, read by its one writer (`effects/class-pass.mjs`
+    // through `patchRowsOf`): `greater` the amounts (`class-pass.mjs#blessingAmount`), and at rank 2
+    // `all` the allies within `feet` (`blessingTargets`, the Paladin counting as an ally, D-755).
+    "greater-blessing": { modifies: mod("Blessing", { greater: true, atRank: [{ rank: 2, all: true, feet: 30 }] }) },
     // *You may use your Lay on Hands class feature one more time per Long
     // Rest* (D-752): the feature's own count goes to two.
     "open-hand": { modifies: mod("Lay on Hands", { uses: { max: 2 } }) },
@@ -1050,10 +1054,11 @@ export const TALENT_EFFECTS = Object.freeze({
     // *Your Block reduces 1 more damage per rank, to no more than your tier* (D-772; R1,
     // D-1874).
     "redoubt": { block: { add: "min(rank,tier)" } },
-    // *You know Consecration. Your Consecration is also Difficult ground to an
-    // enemy that is undead or fel. At rank 2 its radius is 10 feet wider.*
-    // (D-753, D-756).
-    "consecrated-ground": { spell: { names: ["Consecration"], learn: true, ground: { difficult: ["undead", "fel"], who: "enemy" }, atRank: [{ rank: 2, widen: 10 }] } },
+    // *You know Consecration. Your Consecration is Difficult ground for an enemy that is an
+    // undead or a demon. At rank 2 its radius rises by 10 feet.* (D-753, D-756; a demon
+    // rather than fel since the class adjustment pass, D-2227, read by D-753's kinds,
+    // `rules/creature-kinds.mjs`).
+    "consecrated-ground": { spell: { names: ["Consecration"], learn: true, ground: { difficult: ["undead", "demon"], who: "enemy" }, atRank: [{ rank: 2, widen: 10 }] } },
     "ardent-defender": { modifies: mod("Shield of the Righteous", { cost: { delta: "-2*rank" } }) },
     // *Whenever you Block, the attacker takes Holy damage equal to your rank*
     // (D-772): the Block's message carries the blow back at the attacker.
@@ -1944,9 +1949,12 @@ export const TALENT_EFFECTS = Object.freeze({
       damage: damage(["all"], "attack", { via: "bound" }),
       reason: "rank 2's further target is the totem's own attack, which the table makes from its block each turn (02's *once per turn* is the block's words and nothing counts it), so a second target is the table's too"
     },
-    // *You know Chain Lightning. Each rank adds one further arc.*
+    // *You know Chain Lightning. Each rank adds one further arc. At rank 2 it costs 1 less Mana*
+    // (the class adjustment pass, D-2226): the discount by the spell's NAME (`spellCost.spells`,
+    // read by `class-talents.mjs#spellDiscountFor`) from rank 2.
     "chain-lightning": {
       spell: { names: ["Chain Lightning"], learn: true },
+      spellCost: { spells: ["Chain Lightning"], less: 1, minRank: 2 },
       arcBonus: 1,
       reason: "rules/chain-lightning.mjs enforces three hits plus one per rank before payment. Per-arc range, target choice and return arcs remain pending; the table currently selects the arc targets."
     },
@@ -2611,7 +2619,7 @@ export const TALENT_EFFECTS = Object.freeze({
     // asks (`resistTalentsOn`); the minute a rank is gone.
     "malediction": {
       tick: { spells: ["Curse of Agony", "Curse of Doom"], add: "rank", cap: "tier" },
-      resistPenalty: { amount: "rank", spells: ["Curse of Weakness", "Curse of Tongues", "Curse of the Elements", "Curse of Exhaustion", "Curse of Ruin"], features: ["Curse"] }
+      resistPenalty: { amount: "rank", spells: ["Curse of Weakness", "Curse of Tongues", "Curse of the Elements", "Curse of Exhaustion", "Curse of Ruin"], features: ["Curse of the Nether"] }
     },
     // *Your Life Tap class feature returns 1 further Mana for every 2 Health you spend,
     // per rank* (D-775; the class talent audit's Tune, D-1891): on 02's Life Tap, built
@@ -2630,7 +2638,14 @@ export const TALENT_EFFECTS = Object.freeze({
     // rises by 1 at the start of each of the target's turns after the first, to no more than
     // 1 more per rank* - nothing at the cast, a rise the tick carries (`tick.rises`), read by
     // `rules/ticks.mjs#risenAmount` at each landing.
-    "curse-of-agony": { spell: { names: ["Curse of Agony"], learn: true }, tickRise: { spells: ["Curse of Agony"], by: 1, max: "rank" } },
+    // **THE CLASS ADJUSTMENT PASS** (D-2224, replacing the damage ramp): *You know Curse of Agony, and it
+    // costs a Half-Action. At rank 2 Curse of Weakness and Curse of Tongues cost a Half-Action as well.* A
+    // standing rung, no once-a-round limit and no use to strike (`fixedRung`, read by `fixedRungFor` at the
+    // cast and on its dialog), never a `castAs` line.
+    "curse-of-agony": {
+      spell: { names: ["Curse of Agony"], learn: true },
+      fixedRung: { from: "action", action: "half", spells: ["Curse of Agony"], atRank: [{ rank: 2, spells: ["Curse of Weakness", "Curse of Tongues"] }] }
+    },
     // *You know Drain Soul. Each rank adds 1 Mana to what its target's death
     // returns* (D-775): 07's 3 Mana on the death of a target the warlock is
     // holding it on, built with it, and the rank beside it.
@@ -2647,10 +2662,11 @@ export const TALENT_EFFECTS = Object.freeze({
     // your tier per rank* - the amount halved, and the trigger widened: 02's Dispel's door
     // and the escape Test's (`effects/escapes`' success, `unstableStrikes`).
     "unstable-affliction": { unstable: { amount: "tier*rank", type: "fel" } },
-    // *Your Curse class feature may name one further target within 30 feet per
-    // rank* (D-775): on 02's Curse, built with it (MY READING: within 30 feet of
-    // the first, as D-774 read Circle of Healing's further target).
-    "pandemic": { modifies: mod("Curse", { further: { count: "rank", feet: 30 } }) },
+    // *Your Curse of the Nether class feature may name one further target within 30 feet per
+    // rank* (D-775; renamed by the class adjustment pass, D-2224): on 02's Curse of the Nether,
+    // built with it (MY READING: within 30 feet of the first, as D-774 read Circle of Healing's
+    // further target).
+    "pandemic": { modifies: mod("Curse of the Nether", { further: { count: "rank", feet: 30 } }) },
     // **DARK PACT** (the class talent audit, C1 and decision 14, D-1891; it was Blood Pact,
     // and Classic's Dark Pact drained the pet's mana): *Once per Short Rest, as a Half-Action,
     // a demon of your Bound Demon class feature within 30 feet loses Health equal to twice
@@ -4544,12 +4560,14 @@ const MANEUVER_WORDS = Object.freeze([
 
 /**
  * Class feature names that are also an ordinary word, a pool or a spell in 04's
- * prose - *Ward 1 per rank*, *your Quarry maximum*, *Drain Soul*, *Curse of
- * Agony*, *your Searing totem*, *your companion*, *Feral Charge* - and so say
- * nothing about the feature on their own. A talent that changes one of these
- * features says *class feature*, which `MODIFY_RE` already demands a row for.
+ * prose - *Ward 1 per rank*, *your Quarry maximum*, *Drain Soul*, *your
+ * Searing totem*, *your companion*, *Feral Charge* - and so say nothing about
+ * the feature on their own. A talent that changes one of these features says
+ * *class feature*, which `MODIFY_RE` already demands a row for. (02's Curse is
+ * *Curse of the Nether* since the class adjustment pass, D-2224, a name no curse
+ * spell shares, so it left this list and the census reads it like any other.)
  */
-const AMBIGUOUS_FEATURES = new Set(["Ward", "Quarry", "Drain", "Curse", "Totem", "Companion", "Charge"]);
+const AMBIGUOUS_FEATURES = new Set(["Ward", "Quarry", "Drain", "Totem", "Companion", "Charge"]);
 
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -4742,10 +4760,10 @@ export const CENSUS_DETECTORS = Object.freeze({
       || Boolean(e.necro?.cap)
       // And the Sovereign's (Phase 5): Untouchable's Defense and the Crimson Throne's Tribute cap, derived.
       || Boolean(e.sov?.stat)
-      // And the class talent audit's Curse of Agony (class agent C, D-1891): a tick that rises.
-      || Boolean(e.tickRise)
       // And the Witch Hunter's (wave 2b): Living Rowan's Ward and Seasoned Blood's Toxicity limit, each read by its own door.
       || Boolean(e.wh?.stat)
+      // And the class adjustment pass's (D-2227): a taught spell's area widened at a rank (Consecrated Ground).
+      || Boolean((e.spell?.atRank ?? []).some(r => Number(r?.widen) > 0))
   },
   // A number per rank beside Defense, Armor Points or Ward: *1 more Defense per
   // rank*, *Ward 1 per rank*, *ignore 2 Armor Points per rank*. Not *your Ward
@@ -4803,9 +4821,9 @@ export const CENSUS_DETECTORS = Object.freeze({
       // And D-778's: a Sustain's upkeep, which the turn's start charges (Arcane
       // Concentration; Netherwind's patch on Shape the Weave).
       || Boolean(e.upkeep) || modifiesOf(e).some(m => m.upkeepLess)
-      // And the class talent audit's (class agent C, D-1891, D-1892): Curse of Agony's rise, Improved
-      // Moonfire's further rounds, Dark Harvest's turn start.
-      || Boolean(e.tickRise || e.tickRounds || e.harvest)
+      // And the class talent audit's (class agent C, D-1892): Improved Moonfire's further rounds, Dark
+      // Harvest's turn start.
+      || Boolean(e.tickRounds || e.harvest)
       // And the Chronomancer's (stage 2b): Echoing Sands' landing at the caster's turn start
       // (`effects/chronomancer.mjs#landAgain`).
       || Boolean(e.echoing)
@@ -5696,27 +5714,6 @@ export function tickRoundsFor(talents = [], { name = "" } = {}, rowOf = talentEf
   return { add, by };
 }
 
-/**
- * **A TICK THAT RISES** (04's Curse of Agony, the class talent audit: *Its damage rises by 1 at
- * the start of each of the target's turns after the first, to no more than 1 more per rank*;
- * D-1891): the step and the most it rises, at the rank, or null. `castSpell` stamps it on the tick
- * (`rise {by, max}`) and `rules/ticks.mjs#risenAmount` reads it at each landing.
- *
- * @param {Array} talents
- * @param {{name?: string}} spell
- * @returns {{by: number, max: number, name: string}|null}
- */
-export function tickRiseFor(talents = [], { name = "" } = {}, rowOf = talentEffect) {
-  for (const { talent, entry } of takenRows(talents, rowOf)) {
-    const r = entry.tickRise;
-    if (!r || !(r.spells ?? []).includes(name)) continue;
-    const by = Math.max(0, Math.trunc(Number(r.by)) || 0);
-    const max = atRankAmount(r.max ?? "rank", rankOfTaken(talent));
-    if (by > 0 && max > 0) return { by, max, name: talent.name };
-  }
-  return null;
-}
-
 /** What a `nextSpell` row is laid on (D-771). */
 // And 04's Runic Frost's Frost rune spent, laid by the rune door (run F4a).
 // And 04's Clearcasting's Overchannelled success (the class talent audit, D-1890).
@@ -6049,6 +6046,28 @@ export function castAsFor(talents = [], { action = null, healing = false, name =
     // equal to the rank, once a round). A row with no `perRound` is counted as it always was.
     return { identifier: talent.identifier, name: talent.name, talentId: talent.id ?? null, action: c.action, perRound, ...(c.counted === true ? { counted: true } : {}), ...(pierce > 0 ? { pierce } : {}),
       ...(Number(c.surcharge) > 0 ? { surcharge: Math.trunc(Number(c.surcharge)) } : {}), ...(c.oneInReach === true ? { oneInReach: true } : {}) };
+  }
+  return null;
+}
+
+/**
+ * **A SPELL A TALENT MAKES CHEAPER IN ACTIONS FOR GOOD** (04's Curse of Agony: *it costs a Half-Action. At
+ * rank 2 Curse of Weakness and Curse of Tongues cost a Half-Action as well*; the class adjustment pass,
+ * D-2224): the rung the spell is cast at, with no limit and no use to strike, or null. Not a `castAs` line,
+ * which the caster ticks and spends: the spell simply costs a Half-Action.
+ *
+ * @param {Array} talents
+ * @param {{action?: string|null, name?: string}} o  the spell's own action and name
+ * @returns {{identifier: string, name: string, action: string}|null}
+ */
+export function fixedRungFor(talents = [], { action = null, name = "" } = {}) {
+  for (const { talent, entry } of takenRows(talents)) {
+    const f = entry.fixedRung;
+    if (!f?.action || f.from !== action) continue;
+    const rank = rankOfTaken(talent);
+    const spells = [...(f.spells ?? []), ...(f.atRank ?? []).filter(cl => rank >= (Number(cl?.rank) || Infinity)).flatMap(cl => cl.spells ?? [])];
+    if (!spells.includes(name)) continue;
+    return { identifier: talent.identifier, name: talent.name, action: f.action };
   }
   return null;
 }

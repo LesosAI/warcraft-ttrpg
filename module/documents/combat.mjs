@@ -133,7 +133,7 @@ import {
 // healing land through, the Resist card its Tests post, and the one reading of
 // what a creature is and who it is to the caster.
 import { casterTurnTests, kindsOfActor, postAreaTest, relationTo, strikeFromArea } from "../effects/area-strikes.mjs";
-import { potentForStrike, recordAreaMark, strikeLanded } from "../effects/empower-areas.mjs";
+import { castSlForStrike, potentForStrike, recordAreaMark, recordSustainSl, strikeLanded, sustainSlForStrike } from "../effects/empower-areas.mjs";
 // Damage or healing laid on the creature itself, at the start of its turn (D-770).
 import { advanceAfflictionsInFight } from "../effects/affliction-clock.mjs";
 import { landTicks } from "../effects/ticks.mjs";
@@ -2955,16 +2955,30 @@ export class AzerothCombat extends Combat {
       // the plain strike and a Signature's alike (O-413) - and the Region records the creature only
       // once the strike has LANDED (`recordAreaMark` below), so a strike that dealt or restored
       // nothing leaves the rise for the next.
+      // **AND THE CAST'S SUCCESS LEVEL** (07 §9; D-2219: *A spell that deals damage over time adds
+      // the Success Level once, when its damage first lands*): the area's `castSl` rides this
+      // creature's first landing from the cast (`castSlForStrike`), recorded once it dealt damage.
+      // A self-centred area (Immolation, Immolation Aura, Shroud of Sorrow) has no Region: its
+      // Sustain entry keeps the SL and the caster names who has taken it (`sustainSlForStrike`).
+      const slFor = damage => source.region
+        ? castSlForStrike(source.region, actor, { damage })
+        : sustainSlForStrike(caster, source.cast ?? null, actor, { damage });
       const risen = (current, tick) => {
         const p = tickFor(tick, current);
         if (!p) return p;
         const r = potentForStrike(source.region, actor, p);
-        return { ...p, damage: r.damage, heal: r.heal };
+        const s = slFor(r.damage);
+        return { ...p, damage: s.damage, heal: r.heal };
       };
       const rise = potentForStrike(source.region, actor, bare);
-      const payload = { ...bare, damage: rise.damage, heal: rise.heal };
-      const markPotent = async landed => {
+      const withSl = slFor(rise.damage);
+      const payload = { ...bare, damage: withSl.damage, heal: rise.heal };
+      const markPotent = async (landed, dealt = landed) => {
         if (rise.rose > 0 && landed && source.region) await recordAreaMark(source.region, "potentStruck", actor.uuid);
+        if (withSl.added > 0 && dealt) {
+          if (source.region) await recordAreaMark(source.region, "slStruck", actor.uuid);
+          else await recordSustainSl(caster, source.cast ?? null, actor.uuid);
+        }
       };
       // The ONE door an area's damage and healing land through (D-757): the
       // tick, an entry and a failed Test all strike through it.
@@ -2995,7 +3009,7 @@ export class AzerothCombat extends Combat {
         const damageOutcome = {}, healingOutcome = {};
         if (payload.damage || (payload.heal !== null && payload.heal !== undefined)) {
           for (const line of await strikeFromArea({ actor, caster, spell: source.spell ?? {}, damage: payload.damage, heal: payload.heal, damageOutcome, healingOutcome })) lines.push(line);
-          await markPotent(strikeLanded({ damageOutcome, healingOutcome }));
+          await markPotent(strikeLanded({ damageOutcome, healingOutcome }), damageOutcome.dealtDamage === true);
           // **07 §17's SHROUD OF SORROW'S DRAIN** (*You regain 1 Health for each enemy that takes damage from this
           // spell*; D-1367): only where the tick names one, so no other area loads the door.
           if (Number(source.tick?.damage?.drain) > 0 && caster && damageOutcome.dealtDamage === true && relation === "enemy") {

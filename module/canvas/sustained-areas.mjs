@@ -791,10 +791,11 @@ export function castStruck(region) {
  * so two strikes landing at once cannot each find the creature unrecorded. Only an area that
  * carries the benefit takes the mark. On the active GM's client; `effects/empower-areas.mjs`
  * is the door every other client asks through. Potent's mark is judged across every area of
- * the cast and kept on the cast's card as well (`castStruck`; D-1100).
+ * the cast and kept on the cast's card as well (`castStruck`; D-1100). A third list,
+ * `slStruck`, names who has taken the cast's Success Level (07 §9, D-2219).
  *
  * @param {RegionDocument} region
- * @param {"potentStruck"|"binding"} key
+ * @param {"potentStruck"|"binding"|"slStruck"} key
  * @param {string} uuid
  * @returns {Promise<boolean>} whether this call wrote the mark
  */
@@ -819,6 +820,15 @@ export function markArea(region, key, uuid) {
       await region.update({ [`flags.${SCOPE}.potentStruck`]: [...struck, uuid] });
       return true;
     }
+    // **THE CAST'S SUCCESS LEVEL, SPENT ON A CREATURE** (07 §9; D-2219): an area keeps the SL
+    // for each creature's first landing, and names the creature once it has landed.
+    if (key === "slStruck") {
+      if (!(Number(f.castSl) > 0)) return false;
+      const struck = Array.isArray(f.slStruck) ? f.slStruck : [];
+      if (struck.includes(uuid) || !regionInWorld(region)) return false;
+      await region.update({ [`flags.${SCOPE}.slStruck`]: [...struck, uuid] });
+      return true;
+    }
     if (key === "binding") {
       if (!f.binding || typeof f.binding !== "object") return false;
       const spent = Array.isArray(f.binding.spent) ? f.binding.spent : [];
@@ -827,6 +837,43 @@ export function markArea(region, key, uuid) {
       return true;
     }
     return false;
+  }).then(wrote => wrote === true);
+}
+
+/**
+ * The caster's flag naming, for each Sustain whose self-centred area carries the cast's SL,
+ * the creatures that SL has already landed on (07 §9; D-2219). Keyed by the entry's `cast`.
+ */
+export const SELF_SL_FLAG = "selfSlStruck";
+
+/**
+ * **A SELF-CENTRED AREA'S SL, SPENT ON A CREATURE** (07 §9: *A spell that deals damage over time
+ * adds the Success Level once, when its damage first lands*; D-2219). Immolation, Immolation Aura
+ * and Shroud of Sorrow stand on the caster and no Region carries them, so the Sustain entry keeps
+ * the cast's `castSl` and the caster's `SELF_SL_FLAG` names, by cast, who has taken it. Read and
+ * written as one queued pass on the active GM's client, in the same queue as `markArea`, so two
+ * strikes landing at once cannot each find the creature unrecorded. The write replaces the whole
+ * map and keeps only the casts still held, so an ended Sustain leaves nothing behind.
+ *
+ * @param {Actor} caster
+ * @param {string} cast  the Sustain entry's `cast`
+ * @param {string} uuid  the creature struck
+ * @returns {Promise<boolean>} whether this call wrote the mark
+ */
+export function markSustainSl(caster, cast, uuid) {
+  return serial(async () => {
+    if (!isWriter() || !caster || !actorInWorld(caster) || typeof cast !== "string" || !cast || typeof uuid !== "string" || !uuid) return false;
+    const held = (caster.getFlag?.(SCOPE, "sustaining") ?? []).filter(e => typeof e?.cast === "string" && e.cast && Number(e.castSl) > 0);
+    if (!held.some(e => e.cast === cast)) return false;
+    const map = caster.getFlag?.(SCOPE, SELF_SL_FLAG) ?? {};
+    const struck = Array.isArray(map[cast]) ? map[cast] : [];
+    if (struck.includes(uuid)) return false;
+    const keep = {};
+    for (const e of held) if (Array.isArray(map[e.cast])) keep[e.cast] = map[e.cast];
+    keep[cast] = [...struck, uuid];
+    if (!actorInWorld(caster)) return false;
+    await caster.update({ [`flags.${SCOPE}.${SELF_SL_FLAG}`]: foundry.data.operators.ForcedReplacement.create(keep) });
+    return true;
   }).then(wrote => wrote === true);
 }
 

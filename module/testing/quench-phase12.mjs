@@ -17,9 +17,14 @@
  * Every test makes its own documents and `cleanup` removes them.
  */
 
-import { cleanup, inspect, made, makeCharacter, makeNpc, openSheet, pinDie, settle, cardOf, fromPack, PACK_FOR, untilHook, tokenData, KNOWN } from "./fixtures.mjs";
+import { cleanup, give, inspect, made, makeCharacter, makeNpc, openSheet, pinDie, settle, cardOf, fromPack, PACK_FOR, untilHook, tokenData, KNOWN } from "./fixtures.mjs";
 import { checkText } from "./geometry.mjs";
-import { CARD_ACTIONS } from "../dice/chat.mjs";
+import { CARD_ACTIONS, regionFlagsFromCard } from "../dice/chat.mjs";
+// A spell's SL on a placed area and a laid tick (07 §9, D-2219): the doors the live test drives.
+import { placeArea } from "../canvas/regions.mjs";
+import { areaDamageOn } from "../effects/area-strikes.mjs";
+import { castSlForStrike, recordAreaMark } from "../effects/empower-areas.mjs";
+import { landTicks, TICK_FLAG } from "../effects/ticks.mjs";
 // The GM-side door a Resist row's record goes through (D-726): what it refuses
 // is the half no unit test can reach.
 import { annotateQueryHandler } from "../dice/annotate.mjs";
@@ -30,6 +35,8 @@ import { attackWithDialog, castWithDialog, describeSkill, npcAttackWithDialog } 
 // Hiding (D-717): the Combat tab's own door, driven without clicking.
 import { clearHidden, hide } from "../applications/combat-actions.mjs";
 import { NO_HEALING } from "../rules/corruption-effects.mjs";
+// A spell adds its Casting Test SL to its damage (07 §9, D-2219): the expected numbers read the card's SL.
+import { castSlOf } from "../rules/spell-sl.mjs";
 import { stepsFor } from "../rules/creation.mjs";
 
 const until = async (fn, what, ms = 5000) => {
@@ -279,7 +286,9 @@ export function tableBatch(context) {
       assert.isUndefined(athletics.situational.automatic.find(l => l.id === "gearBoon"));
     });
 
-    it("of Embers worn adds a point of Spellpower to a tier-3 Fire spell's damage and none to a tier-1", async function () {
+    // D-2220 (the lead's ruling 13): Spellpower works at every tier now, so the tier 1 spell takes it
+    // too; and D-2219: each spell adds its Casting Test's SL (the card's `sl`) before the Ward.
+    it("of Embers worn adds a point of Spellpower to a tier-3 Fire spell's damage and to a tier-1 (D-2220)", async function () {
       this.timeout(60000);
       const mage = await makeCharacter({ name: "ZZ Ember Mage", classes: [["Mage", 11]], spells: ["Ashfall", "Blast Wave"], armor: ["Robes"] });
       const robes = mage.items.find(i => i.name === "Robes");
@@ -290,11 +299,12 @@ export function tableBatch(context) {
       const ashfall = mage.items.find(i => i.name === "Ashfall");
       const card = await cardOf("spell", mage, { spell: ashfall, face: 20, args: { targets: [snapshotOf(npc)] } });
       const flags = card.message.flags["azeroth-rpg"];
-      assert.equal(flags.damageByTarget[0].damage, ashfall.system.damage.rating + 1, "Spellpower did not raise the tier-3 spell");
+      assert.equal(flags.damageByTarget[0].damage, ashfall.system.damage.rating + 1 + castSlOf(flags.sl), "Spellpower did not raise the tier-3 spell");
       const blast = mage.items.find(i => i.name === "Blast Wave");
       assert.isNotNull(blast.system.damage.rating, "Blast Wave carries no Rating");
       const low = await cardOf("spell", mage, { spell: blast, face: 20, args: { targets: [snapshotOf(npc)] } });
-      assert.equal(low.message.flags["azeroth-rpg"].damageByTarget[0].damage, blast.system.damage.rating, "a tier-1 spell is the entry's authority (07 §9)");
+      const lowFlags = low.message.flags["azeroth-rpg"];
+      assert.equal(lowFlags.damageByTarget[0].damage, blast.system.damage.rating + 1 + castSlOf(lowFlags.sl), "Spellpower raises a tier-1 spell too (07 §9, D-2220)");
     });
 
     // ---- corruption's rungs (10 §4 to §6) --------------------------------
@@ -666,6 +676,130 @@ export function tableBatch(context) {
     });
   });
 
+  // ---- A spell's Success Level and Spellpower (07 §9; D-2219, D-2220) -------
+
+  describe("A damage spell adds its Casting Test SL, and Spellpower at every tier (D-2219, D-2220)", function () {
+    after(async function () { this.timeout(180000); await cleanup(); });
+
+    /** A Spellpower of `n` in a school on the caster, as a worn grant adds it (`final`, a derived number). */
+    const spellpowerIn = async (actor, school, n) => {
+      await actor.createEmbeddedDocuments("ActiveEffect", [{
+        name: `ZZ ${school} Spellpower`, img: "icons/svg/aura.svg",
+        system: { changes: [{ key: `system.spellpower.${school}`, type: "add", value: String(n), phase: "final" }] }
+      }]);
+      await until(() => actor.system.spellpower?.[school] === n, `Spellpower ${n} in ${school}`);
+    };
+
+    it("THE WORKED CASE: a Rating 5 spell at SL 2 with Well Fed and Spellpower 1, at a Ward 1 target, deals 5 + 1 + 3 - 1 = 8", async function () {
+      this.timeout(90000);
+      const mage = await makeCharacter({ name: "ZZ SL Mage", classes: [["Mage", 1]], spells: ["Fireball"] });
+      const fireball = mage.items.find(i => i.type === "spell" && i.name === "Fireball");
+      assert.equal(fireball.system.damage.rating, 5, "Fireball's Rating moved, so the worked case no longer reads 5");
+      assert.equal(fireball.system.tier, 1, "Fireball is not tier 1, so Spellpower below tier 3 goes unproven (D-2220)");
+      await spellpowerIn(mage, "fire", 1);
+      // A probe at a DC nothing misses, to learn the Casting Test's total on a pinned 10.
+      const probe = await cardOf("spell", mage, { spell: fireball, face: 10, args: { dc: 1 } });
+      const total = probe.message.rolls?.[0]?.total;
+      assert.isNumber(total, "the probe rolled no Casting Test");
+      // Then Well Fed (+1 SL, 03's cooked food), and the DC that leaves the same total at SL 2 exactly.
+      await game.system.azeroth.workflows.useGear({ actor: mage, item: await give(mage, "Big Bear Steak") });
+      await until(() => mage.effects.some(e => e.getFlag("azeroth-rpg", "wellFed")), "Well Fed laid");
+      const dc = total - 10;
+      assert.isAbove(dc, 0, "the caster's Casting Test bonus left no DC to set");
+      const warded = { ...snapshotOf(await makeNpc("Kobold")), wardBySchool: { fire: 1 } };
+      const card = await cardOf("spell", mage, { spell: fireball, face: 10, args: { dc, targets: [warded] } });
+      const flags = card.message.flags["azeroth-rpg"];
+      assert.isTrue(flags.success, "the Casting Test failed");
+      assert.equal(Number(card.message.rolls[0].options.wellFed), 1, "Well Fed did not reach the Casting Test");
+      assert.equal(flags.sl, 3, "SL 2 and Well Fed's 1 are not the recorded SL 3");
+      const [row] = flags.damageByTarget;
+      assert.equal(row.damage, 8, "5 + 1 Spellpower + 3 SL - 1 Ward is 8: the Ward came off more than once, or the SL is missing");
+      assert.equal(row.effectiveSL, 2, "a rider no longer reads the SL after the Ward");
+      // The card's breakdown names the SL in its own words (provenance).
+      assert.include(card.element.textContent, game.i18n.format("AZEROTH.Card.SpellSlPart", { n: 3 }), "the damage line does not say the SL it added");
+    });
+
+    it("AN AREA: one SL for every creature caught, on the card and on the placed Region's first strike", async function () {
+      this.timeout(120000);
+      const mage = await makeCharacter({ name: "ZZ SL Area Mage", classes: [["Mage", 1]], spells: ["Arcane Explosion", "Rain of Fire"] });
+      const explosion = mage.items.find(i => i.type === "spell" && i.name === "Arcane Explosion");
+      const a = await makeNpc("Kobold");
+      const b = await makeNpc("Kobold");
+      const card = await cardOf("spell", mage, { spell: explosion, face: 20, args: { targets: [snapshotOf(a), { ...snapshotOf(b), wardBySchool: { arcane: 1 } }] } });
+      const flags = card.message.flags["azeroth-rpg"];
+      assert.isTrue(flags.success, "the Casting Test failed");
+      const sl = castSlOf(flags.sl);
+      assert.isAbove(sl, 0, "a natural 20 left no SL to add, so this proves nothing");
+      const rating = explosion.system.damage.rating;
+      assert.equal(flags.damageByTarget[0].damage, rating + sl, "the first creature did not take the Rating and the SL");
+      assert.equal(flags.damageByTarget[1].damage, rating + sl - 1, "the second creature did not take the same SL, less its Ward once");
+
+      // The Region path: a placed Rain of Fire hands every creature its cast's SL on the first strike, once each.
+      const wasViewing = game.scenes.active ?? canvas?.scene ?? null;
+      const scene = await Scene.create({
+        name: "ZZ SL Area Scene", width: 2000, height: 2000,
+        grid: { type: CONST.GRID_TYPES.SQUARE, size: 100, distance: 5, units: "ft" }
+      });
+      try {
+        await scene.view();
+        await until(() => canvas.ready && canvas.scene?.id === scene.id, "the SL area scene on the board", 15000);
+        const rain = mage.items.find(i => i.type === "spell" && i.name === "Rain of Fire");
+        const rainCard = await cardOf("spell", mage, { spell: rain, face: 20 });
+        const rf = rainCard.message.flags["azeroth-rpg"];
+        assert.isTrue(rf.success, "Rain of Fire's Casting Test failed");
+        const rainSl = castSlOf(rf.sl);
+        assert.isAbove(rainSl, 0, "a natural 20 left Rain of Fire no SL to keep");
+        const region = await placeArea({ item: rain, scene, origin: { x: 1000, y: 1000 }, flags: regionFlagsFromCard(rainCard.message, mage, rain) });
+        assert.ok(region, "no Region was placed");
+        assert.equal(region.getFlag("azeroth-rpg", "castSl"), rainSl, "the Region does not keep its cast's SL");
+        assert.deepEqual(region.getFlag("azeroth-rpg", "slStruck") ?? [], [], "the cast dealt nothing, yet the Region counts a creature struck");
+        const payload = { damage: { rating: rain.system.areaTick?.damage?.rating ?? 2, school: "fire" } };
+        const first = [a, b].map(actor => castSlForStrike(region, actor, payload));
+        assert.deepEqual(first.map(r => r.added), [rainSl, rainSl], "the two creatures' first strikes do not carry the same SL");
+        assert.equal(areaDamageOn({ actor: a, caster: mage, spell: region.getFlag("azeroth-rpg", "spell"), damage: first[0].damage }).damage,
+          payload.damage.rating + rainSl, "the area door did not add the SL to the strike");
+        assert.isTrue(await recordAreaMark(region, "slStruck", a.uuid), "the first strike was not recorded");
+        await until(() => (scene.regions.get(region.id)?.getFlag("azeroth-rpg", "slStruck") ?? []).includes(a.uuid), "the first strike on the Region");
+        const live = scene.regions.get(region.id);
+        assert.equal(castSlForStrike(live, a, payload).added, 0, "the SL rode a second strike on the same creature");
+        assert.equal(castSlForStrike(live, b, payload).added, rainSl, "the other creature lost its first strike's SL");
+      } finally {
+        if (wasViewing && wasViewing.id !== scene.id && !wasViewing.name?.startsWith("ZZ ")) await wasViewing.view().catch(() => {});
+        await scene.delete().catch(() => {});
+      }
+    });
+
+    it("DAMAGE OVER TIME: a cast that deals nothing lays its SL on the tick, and only the first landing carries it", async function () {
+      this.timeout(120000);
+      const warlock = await makeCharacter({ name: "ZZ SL Curse Warlock", classes: [["Warlock", 1]], spells: ["Curse of Agony"] });
+      const curse = warlock.items.find(i => i.type === "spell" && i.name === "Curse of Agony");
+      assert.isFalse(curse.system.tick?.hit === true, "Curse of Agony now deals its own number at the cast, so the first tick carries no SL");
+      const npc = await makeNpc("Kobold");
+      await npc.update({ "system.health.max": 60, "system.health.value": 60 });
+      const card = await cardOf("spell", warlock, { spell: curse, face: 20, args: { targets: [snapshotOf(npc)] } });
+      const flags = card.message.flags["azeroth-rpg"];
+      assert.isTrue(flags.success, "the Casting Test failed");
+      const sl = castSlOf(flags.sl);
+      assert.isAbove(sl, 0, "a natural 20 left no SL to carry");
+      assert.isTrue((flags.damageByTarget ?? []).every(r => r === null), "the cast worked out damage of its own");
+      assert.equal(flags.tick?.castSl, sl, "the card's tick does not carry the cast's SL");
+      const apply = card.element.querySelector('[data-action="applySpellEffect"][data-target-index="0"]');
+      assert.ok(apply, "the card offers no Apply for the tick");
+      await CARD_ACTIONS.applySpellEffect(apply, card.message);
+      const laid = await until(() => npc.effects.find(e => e.getFlag("azeroth-rpg", TICK_FLAG)), "the tick laid on the creature", 15000)
+        .then(() => npc.effects.find(e => e.getFlag("azeroth-rpg", TICK_FLAG)));
+      assert.equal(laid.getFlag("azeroth-rpg", TICK_FLAG).castSl, sl, "the laid tick does not carry the SL");
+      const amount = Number(laid.getFlag("azeroth-rpg", TICK_FLAG).amount);
+      const start = npc.system.health.value;
+      await landTicks(npc);
+      await until(() => npc.system.health.value === start - (amount + sl), `the first landing's ${amount} and SL ${sl}`, 15000);
+      await until(() => (npc.effects.get(laid.id)?.getFlag("azeroth-rpg", TICK_FLAG)?.castSl ?? 0) === 0, "the SL spent at the first landing");
+      const after = npc.system.health.value;
+      await landTicks(npc);
+      await until(() => npc.system.health.value === after - amount, `the second landing's ${amount} alone`, 15000);
+    });
+  });
+
   // ---- Hiding (D-717) -----------------------------------------------------
 
   describe("Hide, and what gives you away (D-717)", function () {
@@ -867,12 +1001,14 @@ export function spellEffectBatch(context) {
       assert.deepEqual(spell.system.rider.statuses, ["slowed", "entangled", "prone"], "the pack carries no rider");
       const npc = await makeNpc("Plagued Ghoul");
       const plain = await cardOf("spell", mage, { spell, face: 20, args: { targets: [snapshotOf(npc)] } });
-      assert.equal(plain.message.flags["azeroth-rpg"].damageByTarget[0].damage, 1, "the base Rating against an unhindered target");
+      // D-2219: the cast's SL rides the Rating and the rider's Rating alike.
+      const plainSl = castSlOf(plain.message.flags["azeroth-rpg"].sl);
+      assert.equal(plain.message.flags["azeroth-rpg"].damageByTarget[0].damage, 1 + plainSl, "the base Rating and the SL against an unhindered target");
       const button = plain.element.querySelector('[data-action="applyDamage"][data-rider]');
       assert.ok(button, "no rider button for the table's call");
-      assert.equal(Number(button.dataset.damage), 4, "the rider's Rating is 4 instead (the spell audit, D-1702)");
+      assert.equal(Number(button.dataset.damage), 4 + plainSl, "the rider's Rating is 4 instead (the spell audit, D-1702), with the SL");
       const slowed = await cardOf("spell", mage, { spell, face: 20, args: { targets: [snapshotOf(npc, ["slowed"])] } });
-      assert.equal(slowed.message.flags["azeroth-rpg"].damageByTarget[0].damage, 4, "a Slowed target takes the rider's Rating without a click");
+      assert.equal(slowed.message.flags["azeroth-rpg"].damageByTarget[0].damage, 4 + castSlOf(slowed.message.flags["azeroth-rpg"].sl), "a Slowed target takes the rider's Rating without a click");
       assert.isNull(slowed.element.querySelector('[data-action="applyDamage"][data-rider]'), "no button where the rider already applied");
       assert.include(slowed.element.querySelector(".azeroth-damage em")?.textContent ?? "", "Slowed");
     });

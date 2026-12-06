@@ -6258,15 +6258,6 @@
     ],
     "reason": "Retain: the golden shield artwork matches Ward, the protective effect the talent grants against a chosen school."
   },
-  "talent:blessing": {
-    "name": "Blessing",
-    "source": "04-TALENTS",
-    "icon": "spell_holy_avenginewrath",
-    "previousIcons": [
-      "spell_holy_avenginewrath"
-    ],
-    "reason": "Retain: the bright Avenging Wrath image depicts a holy blessing empowering a friendly target’s next Test."
-  },
   "talent:bloated-dead": {
     "name": "Bloated Dead",
     "source": "04-TALENTS",
@@ -8211,6 +8202,15 @@
       "ability_hunter_eagleeye"
     ],
     "reason": "Replace: Eagle Eye depicts distant sight. The skull and raised dead image identifies the mindless undead companion this talent can bind."
+  },
+  "talent:greater-blessing": {
+    "name": "Greater Blessing",
+    "source": "04-TALENTS",
+    "icon": "spell_holy_greaterblessingofkings",
+    "previousIcons": [
+      "spell_holy_avenginewrath"
+    ],
+    "reason": "Warcraft's own Greater Blessing art, a golden raised fist. Greater Blessing replaced the Blessing talent (D-2227): it strengthens the Paladin's Blessing feature and, at rank 2, blesses every friendly target within 30 feet."
   },
   "talent:grim-harvest": {
     "name": "Grim Harvest",

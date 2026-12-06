@@ -145,6 +145,10 @@ import { DH_FEATURE_ANIMATIONS, DH_FILTERS, DH_SPELL_ANIMATIONS, liveTalentAnima
 import { AUDIT_CUNNING_ANIMATIONS } from "./audit-cunning-animations.mjs";
 // The class talent audit's Mage, Warlock and Druid (D-1890 to D-1899).
 import { AUDIT_ARCANE_ANIMATIONS } from "./audit-arcane-animations.mjs";
+// The class adjustment pass (D-2219 to D-2230): spread LAST, so its Blessing row replaces 04's old talent row.
+import { CLASS_PASS_ANIMATIONS } from "./class-pass-animations.mjs";
+// The pass's demons and totems (`rules/class-pass-creature-animations.mjs`; D-2222, D-2223, D-2226): spread after it.
+import { CLASS_PASS_CREATURE_ANIMATIONS } from "./class-pass-creature-animations.mjs";
 // The Witch Hunter's Signs, features, brews, states, Tempo and talents, and its recolours (the Witch Hunter plan's
 // wave 3; D-2095 to D-2099). A talent's row joins only once the door writing its record has landed.
 import { WH_FEATURE_ANIMATIONS, WH_FILTERS, liveWhTalentAnimations } from "./witch-hunter-animations.mjs";
@@ -4100,7 +4104,13 @@ export const FEATURE_ANIMATIONS = Object.freeze({
   // 02 §7's Witch Hunter: each Sign, its features, the nineteen brews, its states and the Tempo's rise and fall, and
   // 04's talents whose doors have landed (`rules/witch-hunter-animations.mjs`; the Witch Hunter plan's wave 3).
   ...WH_FEATURE_ANIMATIONS,
-  ...liveWhTalentAnimations()
+  ...liveWhTalentAnimations(),
+  // The class adjustment pass: Presence of Mind, Arcane Mastery and its state, the Blessing with a loop for
+  // each blessing, and Greater Blessing's ring (`rules/class-pass-animations.mjs`; D-2219 to D-2230).
+  ...CLASS_PASS_ANIMATIONS,
+  // The pass's demons and totems: Bound Demon, the Doomguard's broken binding, the Totem feature, a totem's
+  // fall, the Windfury aura, Felstorm, Axe Toss and the Infernal's Arrival.
+  ...CLASS_PASS_CREATURE_ANIMATIONS
 });
 
 /* ------------------------------------------------------------------ */

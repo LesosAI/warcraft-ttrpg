@@ -61,6 +61,8 @@ import { LAID_BANE_FLAG } from "../rules/banes.mjs";
 import { MOVED_MARK } from "../rules/rest.mjs";
 import { inflictCondition } from "../effects/inflict.mjs";
 import { AZEROTH } from "../config.mjs";
+// A spell adds its Casting Test SL to its damage (07 §9, D-2219).
+import { castSlOf } from "../rules/spell-sl.mjs";
 
 /** Wait for a condition, or say what was being waited for. */
 async function until(fn, what, ms = 15000) {
@@ -188,12 +190,21 @@ async function pressForCard(control, speaker, face = 15, { kind = null, ms = 300
   if (!el) throw new Error(`no control to press on ${speaker.name}'s sheet`);
   const posted = untilHook("createChatMessage", ms, m => m.speaker?.actor === speaker.id && (!kind || m.flags?.["azeroth-rpg"]?.kind === kind));
   const unpin = pinDie(face);
+  // A refused press posts no card: hear what it said, so a timeout names the refusal and the
+  // windows left standing rather than only the missing hook.
+  const held = ui.notifications.warn;
+  const said = [];
+  ui.notifications.warn = function (message, ...rest) { said.push(String(message ?? "")); return held.call(this, message, ...rest); };
   try {
     el.click();
-    const [card] = await posted;
+    const [card] = await posted.catch(err => {
+      const open = [...foundry.applications.instances.values()].filter(a => a.rendered).map(a => a.title || a.id);
+      throw new Error(`${err.message}; said: ${JSON.stringify(said)}; open: ${JSON.stringify(open)}`);
+    });
     made.push(card);
     return card;
   } finally {
+    ui.notifications.warn = held;
     unpin();
   }
 }
@@ -670,7 +681,8 @@ export function legacyDoorsBatch(context) {
       assert.isTrue(flags.halfOnPass, "the spell's card does not halve on a pass");
       const ward = row => row?.wardBySchool?.fire ?? 0;
       for (const [i, row] of flags.targets.entries()) {
-        assert.equal(flags.passedByTarget[i].damage, Math.max(0, Math.floor(spell.system.damage.rating / 2) - ward(row)), `row ${i}'s half is not half the Rating, less the Ward`);
+        // D-2219: the half is of the Rating and the cast's SL together, then the Ward once.
+        assert.equal(flags.passedByTarget[i].damage, Math.max(0, Math.floor((spell.system.damage.rating + castSlOf(flags.sl)) / 2) - ward(row)), `row ${i}'s half is not half the Rating and SL, less the Ward`);
       }
       for (const [actor, face] of [[passing, 20], [failing, 1]]) {
         const i = flags.targets.findIndex(t => t.actorId === actor.id);
@@ -743,7 +755,9 @@ export function legacyDoorsBatch(context) {
 
     it("THE B8a PASS ON 07's RIMEBIND: *On a failure it takes 2 Frost damage* - a creature whose Test passed takes none of it, said in words, its Apply taken off and a stale one refused; the failure takes the whole", async function () {
       this.timeout(240000);
-      const mage = await characterOf("ZZ LD Rimebind", ["Mage", 9], { spells: ["Rimebind"], abilities: { int: 16 } });
+      // Rimebind is a tier 3 spell and 07 section 4's cast cap (D-1082) refuses it below tier 3: a level 9 Mage
+      // casts up to tier 2, so the case had been refused before its card since the cap was built. Level 11 is tier 3.
+      const mage = await characterOf("ZZ LD Rimebind", ["Mage", 11], { spells: ["Rimebind"], abilities: { int: 16 } });
       const passing = await makeNpc("Plagued Ghoul");
       const failing = await makeNpc("Plagued Ghoul");
       await sceneWith([{ actor: mage, x: 1000, y: 1000 }, { actor: passing, x: 1500, y: 1000, side: "hostile" }, { actor: failing, x: 1500, y: 1100, side: "hostile" }]);
@@ -844,14 +858,17 @@ export function legacyDoorsBatch(context) {
       assert.equal(passing.system.health.value, passing.system.health.max, "the target that passed took damage");
     });
 
-    it("THE B8a PASS ON 02's ENTANGLING ROOTS: pressed on the sheet, the card offers no Resist and an Entangled on the target, laid carrying its escape at the druid's Spell DC", async function () {
+    // **02 SINCE THE CLASS TALENT AUDIT** (0.16.2): *each creature you choose ... makes a Reflex Resilience
+    // Test against your Spell DC. On a failure it is **Entangled** until it spends an action and passes the
+    // Test again*. The B8a pass asserted the older 02, whose cast asked no Test; this holds the current one.
+    it("THE B8a PASS ON 02's ENTANGLING ROOTS: pressed on the sheet, the card offers the target 02's Reflex Test at the Spell DC, and a failure lays the Entangled at once, carrying its escape at the druid's Spell DC", async function () {
       this.timeout(240000);
       const druid = await characterOf("ZZ LD Roots", ["Druid", 14], { abilities: { wis: 16 } });
       const ghoul = await makeNpc("Plagued Ghoul");
       await sceneWith([{ actor: druid, x: 1000, y: 1000 }, { actor: ghoul, x: 1500, y: 1000, side: "hostile" }]);
       const roots = await until(() => featureNamed(druid, "Entangling Roots"), "Entangling Roots granted");
-      assert.isNull(roots.system.resist, "Entangling Roots still offers a Resist at the cast");
-      assert.deepEqual(roots.system.inflicts.map(i => [i.condition, i.escape?.on, i.escape?.resilience, i.escape?.dc]), [["entangled", "action", "reflex", "spellDc"]], "the Entangled carries no escape");
+      assert.equal(roots.system.resist, "reflex", "Entangling Roots asks no Reflex Test at the cast");
+      assert.deepEqual(roots.system.inflicts.map(i => [i.condition, i.onFail === true, i.escape?.on, i.escape?.resilience, i.escape?.dc]), [["entangled", true, "action", "reflex", "spellDc"]], "the Entangled is not the failure's, carrying its escape");
       await setPool(druid, "mana", poolOf(druid, "mana").max);
       const sheet = await openSheet(druid);
       let card = null;
@@ -866,12 +883,17 @@ export function legacyDoorsBatch(context) {
       }
       const doc = () => game.messages.get(card.id);
       assert.isTrue(doc().flags["azeroth-rpg"].success, "the pinned 18 failed its Casting Test");
-      const html = parsed(doc());
-      assert.isNull(html.querySelector('button[data-action="resistTest"]'), "the card offers a Resist 02 never asks for");
-      const inflict = html.querySelector('button[data-action="applyCondition"][data-condition="entangled"][data-target-index="0"]');
-      assert.ok(inflict, "the card offers no Entangled on the target");
-      await CARD_ACTIONS.applyCondition(inflict, doc());
-      const held = await until(() => ghoul.effects.find(e => e.statuses?.has("entangled") && e.getFlag("azeroth-rpg", ESCAPE_FLAG)), "the Entangled, carrying its escape");
+      const resist = parsed(doc()).querySelector('button[data-action="resistTest"][data-target-index="0"]');
+      assert.ok(resist, "the card offers the ghoul no Reflex Test");
+      assert.equal(resist.dataset.resilience, "reflex", "the ghoul's Test is not a Reflex Test");
+      assert.equal(Number(resist.dataset.dc), druid.system.spellDC, "the ghoul's Test is not at the druid's Spell DC");
+      const pin = pinDie(1);
+      try {
+        await CARD_ACTIONS.resistTest(resist, doc());
+      } finally {
+        pin();
+      }
+      const held = await until(() => ghoul.effects.find(e => e.statuses?.has("entangled") && e.getFlag("azeroth-rpg", ESCAPE_FLAG)), "the failure's Entangled, laid at once and carrying its escape");
       assert.deepInclude(held.getFlag("azeroth-rpg", ESCAPE_FLAG), { condition: "entangled", on: "action", resilience: "reflex", dc: druid.system.spellDC }, "the escape is not 02's: an action and a Reflex Test at the Spell DC");
     });
 
@@ -973,7 +995,8 @@ export function legacyDoorsBatch(context) {
 
     it("THE B8a2 PASS ON 07's THORNGUARD: its Test is a creature's entering or starting its turn there, so its cast card offers no Resist and lays no Entangled on whoever was targeted, an older card's Resist is refused in words, and Cyclone's cast Test still stands", async function () {
       this.timeout(240000);
-      const druid = await characterOf("ZZ LD Thorn", ["Druid", 9], { spells: ["Thornguard", "Cyclone"], abilities: { wis: 16 } });
+      // Thornguard is tier 3 and the cast cap (D-1082) refuses it to a tier 2 Druid; level 11 is tier 3.
+      const druid = await characterOf("ZZ LD Thorn", ["Druid", 11], { spells: ["Thornguard", "Cyclone"], abilities: { wis: 16 } });
       const ghoul = await makeNpc("Plagued Ghoul");
       await sceneWith([{ actor: druid, x: 1000, y: 1000 }, { actor: ghoul, x: 1500, y: 1000, side: "hostile" }]);
       const thorn = await until(() => druid.items.find(i => i.type === "spell" && i.name === "Thornguard"), "Thornguard known");

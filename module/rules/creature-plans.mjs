@@ -141,6 +141,12 @@ export const CREATURE_PLANS = Object.freeze({
   "Earthen Guardian": {
     "Earthen Guardian Whirlwind": { kind: "attack", plan: { attack: { allowance: "reach" } } }
   },
+  // *Once per Short Rest, as an action, the felguard makes one Felaxe attack against each enemy within its
+  // reach* (14 section 11 after the class adjustment pass): the seed reads the action and the Short Rest, and
+  // the plan allows one Felaxe attack a creature in reach, as the Earthen Guardian's Whirlwind does.
+  "Felguard": {
+    "Felstorm": { kind: "attack", plan: { attack: { allowance: "reach" } } }
+  },
   "Felguard Sentry": {
     "Sentry Charge": { kind: "attack", plan: { attack: { allowance: 1, boons: 1 } } }
   },

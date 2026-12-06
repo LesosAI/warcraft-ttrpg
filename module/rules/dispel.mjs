@@ -135,7 +135,8 @@ export function ongoingOwner(effect) {
   const f = flagsOf(effect);
   if (typeof f.tick?.source === "string" && f.tick.source) return f.tick.source;
   if (f.spell && typeof effect?.origin === "string" && effect.origin) return effect.origin;
-  if (f.laidBane && f.laidBane.source === "Curse" && typeof effect?.origin === "string" && effect.origin) return effect.origin;
+  // 02's Curse of the Nether, and a Bane laid under its old name, Curse (the class adjustment pass, D-2224).
+  if (f.laidBane && ["Curse of the Nether", "Curse"].includes(f.laidBane.source) && typeof effect?.origin === "string" && effect.origin) return effect.origin;
   return null;
 }
 

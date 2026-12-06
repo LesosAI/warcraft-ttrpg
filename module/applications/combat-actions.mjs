@@ -11,6 +11,8 @@ import { lossOnGuard } from "../rules/momentum.mjs";
 import { canReact, readyEntry } from "../rules/reactions.mjs";
 // Who holds a mover with Anchor (04, D-772).
 import { allyOf } from "../canvas/engaged.mjs";
+// 02's Quarry carried to the next mark (the class adjustment pass, D-2229).
+import { QUARRY_DOWN_FLAG, quarryKept } from "../rules/class-pass.mjs";
 import { reactionStateOf, rollWithDialog, unansweredOf } from "./actions.mjs";
 // Hiding (D-717): the law, and the one place the status is written.
 import { STEALTH_SKILL, markStealth, stealthAllowed } from "../rules/stealth.mjs";
@@ -400,7 +402,12 @@ export async function takeReadied(actor, { messageId = null } = {}) {
 /**
  * The Ranger's mark (02 SS7): free, once a turn in a fight; Quarry builds
  * only against it, and marking anything else empties the pool. The mark is
- * the first targeted token, and it outlives the fight.
+ * the first targeted token. **It ends when the creature drops to 0 Health or the
+ * encounter ends** (the class adjustment pass, D-2229; it used to outlive the
+ * fight): the death watch turns it into a `markDown` record of where in the fight
+ * it dropped, and the next creature marked before the end of the Ranger's next
+ * turn keeps the Quarry (`rules/class-pass.mjs#quarryKept`); `effects/class-pass.mjs`
+ * clears both when the fight is deleted.
  */
 export async function markQuarry(actor) {
   const quarry = (actor.poolSnapshot?.() ?? []).find(p => p.kind === "momentum" && p.name === "quarry") ?? null;
@@ -421,11 +428,31 @@ export async function markQuarry(actor) {
     }
   }
   const current = actor.getFlag("azeroth-rpg", "mark") ?? null;
+  const down = actor.getFlag("azeroth-rpg", QUARRY_DOWN_FLAG) ?? null;
   const next = { tokenId: token.id, actorId: token.actor?.id ?? null, name: token.name };
-  if (current && current.tokenId !== next.tokenId && quarry.value > 0) {
+  // **WHETHER THE NEW MARK KEEPS THE QUARRY** (02: *Marking a different creature empties your Quarry. When
+  // your mark drops to 0 Health, the next creature you mark before the end of your next turn keeps your
+  // Quarry*): a mark the death watch missed (no GM online when it fell) that stands at 0 Health now counts as
+  // dropped now (MY READING: the lenient side, since its drop cannot be placed).
+  const markActor = current ? (canvas?.tokens?.get?.(current.tokenId)?.actor ?? (current.actorId ? game.actors?.get(current.actorId) : null)) : null;
+  const fallenNow = Boolean(current && markActor && (Number(markActor.system?.health?.value) || 0) <= 0);
+  const dropped = fallenNow ? { combatId: combat?.id ?? null, round: combat?.round ?? 0, turn: combat?.turn ?? 0 }
+    : (!current && down ? down : null);
+  const same = Boolean(current && current.tokenId === next.tokenId);
+  const rangerTurn = combat && combatant ? (combat.turns ?? []).findIndex(c => c.id === combatant.id) : null;
+  const kept = (!current && !down) || quarryKept({
+    same,
+    down: dropped && (!combat || dropped.combatId === combat.id) ? { round: dropped.round ?? 0, turn: dropped.turn ?? 0 } : null,
+    rangerTurn: rangerTurn !== null && rangerTurn >= 0 ? rangerTurn : null,
+    now: combat ? { round: combat.round, turn: combat.turn } : null,
+    // Out of a fight there is no turn to keep it to, and a different mark empties the pool as it always did.
+    inFight: true
+  });
+  if (!kept && quarry.value > 0) {
     await actor.updatePool({ itemId: quarry.itemId, kind: "momentum", value: 0 });
   }
   await actor.setFlag("azeroth-rpg", "mark", next);
+  if (down) await actor.unsetFlag("azeroth-rpg", QUARRY_DOWN_FLAG);
   if (combatant?.isOwner && combat) await combatant.setFlag("azeroth-rpg", "marked", { round: combat.round, turn: combat.turn });
   return next;
 }

@@ -262,8 +262,9 @@ function totemAuraSources(actor) {
   const out = new Map();
   for (const totem of totems) {
     const row = totemRowOf(totem.system?.creatureAbilities ?? []);
-    // 04's Mana Tide Totem talent raises the Mana Tide's tick and reach (O-784); every other totem reads its row alone.
-    const descriptor = row ? totemAuraFor(row, { talents: actor.takenTalents?.() ?? [] }) : null;
+    // 04's Mana Tide Totem talent raises the Mana Tide's tick and reach (O-784); every other totem reads its row alone,
+    // and Windfury's *half your tier, rounded up* the shaman's own tier (the class adjustment pass, ruling 6).
+    const descriptor = row ? totemAuraFor(row, { talents: actor.takenTalents?.() ?? [], tier: actor.system?.tier ?? 1 }) : null;
     if (!descriptor) continue;
     const group = totemAuraGroup(row.name);
     const key = `${actor.uuid}:${group}`;

@@ -22,7 +22,8 @@
  */
 
 import { bindingBane, potentAreaRise } from "../rules/essence.mjs";
-import { castStruck, isWriter, markArea } from "../canvas/sustained-areas.mjs";
+import { SELF_SL_FLAG, castStruck, isWriter, markArea, markSustainSl } from "../canvas/sustained-areas.mjs";
+import { areaStrikeSl } from "../rules/spell-sl.mjs";
 
 const SCOPE = "azeroth-rpg";
 
@@ -30,7 +31,71 @@ const SCOPE = "azeroth-rpg";
 export const AREA_MARK_QUERY = "azeroth-rpg.areaMark";
 
 /** The two lists an empowered area keeps. */
-export const AREA_MARK_KEYS = Object.freeze(["potentStruck", "binding"]);
+export const AREA_MARK_KEYS = Object.freeze(["potentStruck", "binding", "slStruck"]);
+
+/**
+ * **THE CAST'S SUCCESS LEVEL THIS STRIKE CARRIES** for one creature (07 §9; D-2219): the
+ * Region's `castSl` on the creature's first landing from this area, as `damage.sl`, which
+ * `area-strikes.mjs#areaDamageOn` hands the one resolver. The Region records the creature
+ * (`slStruck`) only once the strike has dealt damage, as Potent's mark is recorded.
+ *
+ * @param {RegionDocument|null} region
+ * @param {Actor|null} actor
+ * @param {{damage?: object|null}} payload
+ * @returns {{damage: object|null, added: number}}
+ */
+export function castSlForStrike(region, actor, payload = {}) {
+  const f = region?.flags?.[SCOPE] ?? {};
+  return areaStrikeSl({ castSl: f.castSl ?? 0, struck: f.slStruck ?? [], uuid: actor?.uuid ?? null, damage: payload?.damage ?? null });
+}
+
+/**
+ * **THE CAST'S SUCCESS LEVEL A SELF-CENTRED AREA'S STRIKE CARRIES** (07 §9; D-2219): Immolation,
+ * Immolation Aura and Shroud of Sorrow stand on the caster, so the Sustain entry the cast wrote
+ * keeps `castSl` (`rules/spell-sl.mjs#selfAreaSl`) and the caster's `SELF_SL_FLAG` names, by cast,
+ * who has taken it. Read live off the caster: the creature's first landing from the cast carries
+ * the SL, none after. Both the start-of-turn tick (`AzerothCombat#_areaTicks`) and Immolation
+ * Aura's entering strike (`demon-hunter-spells.mjs#immolationOnMove`) read it, so the two share it.
+ *
+ * @param {Actor|null} caster
+ * @param {string|null} cast  the Sustain entry's `cast`
+ * @param {Actor|null} actor  the creature struck
+ * @param {{damage?: object|null}} payload
+ * @returns {{damage: object|null, added: number}}
+ */
+export function sustainSlForStrike(caster, cast, actor, payload = {}) {
+  const entry = typeof cast === "string" && cast ? (caster?.getFlag?.(SCOPE, "sustaining") ?? []).find(e => e?.cast === cast) : null;
+  const struck = entry ? caster?.getFlag?.(SCOPE, SELF_SL_FLAG)?.[cast] : null;
+  return areaStrikeSl({ castSl: entry?.castSl ?? 0, struck: Array.isArray(struck) ? struck : [], uuid: actor?.uuid ?? null, damage: payload?.damage ?? null });
+}
+
+/** The mark key a self-centred area's SL is recorded under through `AREA_MARK_QUERY`. */
+export const SUSTAIN_SL_KEY = "selfSlStruck";
+
+/**
+ * Record that a self-centred area's SL has landed on a creature (`markSustainSl`, in the area
+ * queue). The tick and Immolation Aura's entering strike run on the active GM's client; Immolation's
+ * melee retaliation is Applied from the attacker's card on whichever client presses it, and asks the
+ * active GM through `AREA_MARK_QUERY` (`SUSTAIN_SL_KEY`).
+ *
+ * @param {Actor|null} caster
+ * @param {string|null} cast
+ * @param {string} uuid
+ * @returns {Promise<boolean>}
+ */
+export async function recordSustainSl(caster, cast, uuid) {
+  if (!caster || typeof cast !== "string" || !cast || typeof uuid !== "string" || !uuid) return false;
+  if (isWriter()) return markSustainSl(caster, cast, uuid);
+  const gm = game.users?.activeGM ?? null;
+  if (!gm) return false;
+  try {
+    const answer = await gm.query(AREA_MARK_QUERY, { key: SUSTAIN_SL_KEY, casterUuid: caster.uuid, cast, uuid }, { timeout: 10000 });
+    return answer?.ok === true;
+  } catch (err) {
+    console.warn("azeroth-rpg | a self-centred area's mark was not recorded", err);
+    return false;
+  }
+}
 
 /**
  * **THE RISE THIS STRIKE CARRIES** for one creature, off the Region's own record.
@@ -76,7 +141,7 @@ export function strikeLanded({ damageOutcome = null, healingOutcome = null } = {
  * write the first.
  *
  * @param {RegionDocument|null} region
- * @param {"potentStruck"|"binding"} key
+ * @param {"potentStruck"|"binding"|"slStruck"} key
  * @param {string|null} uuid
  * @returns {Promise<boolean>}
  */
@@ -105,6 +170,20 @@ export async function recordAreaMark(region, key, uuid) {
  */
 export async function areaMarkQueryHandler(payload = {}, { user = null } = {}) {
   if (!isWriter()) return { ok: false, reason: "notWriter" };
+  // A self-centred area's SL (Immolation's retaliation Applied on a player's client): the mark is on
+  // the caster, named by cast; `markSustainSl` asks again inside the queue whether the cast holds it.
+  if (payload?.key === SUSTAIN_SL_KEY) {
+    let struck = null, caster = null;
+    try {
+      struck = typeof payload.uuid === "string" ? fromUuidSync(payload.uuid) : null;
+      caster = typeof payload.casterUuid === "string" ? fromUuidSync(payload.casterUuid) : null;
+    } catch {
+      struck = caster = null;
+    }
+    if (struck?.documentName !== "Actor" || caster?.documentName !== "Actor" || typeof payload.cast !== "string") return { ok: false, reason: "context" };
+    if (user && !user.isGM && !struck.testUserPermission?.(user, "OWNER")) return { ok: false, reason: "notOwner" };
+    return { ok: await markSustainSl(caster, payload.cast, struck.uuid) };
+  }
   const region = game.scenes?.get(payload?.sceneId ?? "")?.regions?.get(payload?.regionId ?? "") ?? null;
   if (!region || !AREA_MARK_KEYS.includes(payload?.key)) return { ok: false, reason: "context" };
   let actor = null;

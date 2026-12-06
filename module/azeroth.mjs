@@ -145,6 +145,9 @@ import { registerQueries } from "./queries.mjs";
 import { registerRestorativeTotemHooks } from "./effects/restorative-totem-offers.mjs";
 import { recoverStarfallOffers, registerStarfallRecoveryHooks } from "./effects/starfall-recovery.mjs";
 import * as bound from "./documents/bound.mjs";
+// A totem's minute and Totem Mastery's hold, and the Doomguard that broke its binding (the class adjustment pass).
+import { registerTotemHooks } from "./documents/totems.mjs";
+import { registerDoomguardHooks } from "./effects/doomguard-binding.mjs";
 // A shape is one Active Effect and one writer (02 §7, D-769).
 import * as shapes from "./documents/shapes.mjs";
 // Damage or healing laid on a creature at the start of each of its turns (D-770).
@@ -283,6 +286,8 @@ Hooks.once("init", () => {
   // 02 §7's Demon Hunter (the Demon Hunter plan's Phase 4a): Devour Soul on the death watch, I Have Prepared's end,
   // and Spectral Sight's token sight.
   import("./effects/demon-hunter-features.mjs").then(m => m.registerDemonHunterFeatures()).catch(err => console.warn("azeroth-rpg | Demon Hunter features", err));
+  // The class adjustment pass (D-2229): the Quarry's mark dropping on the death watch, and its end with the fight.
+  import("./effects/class-pass.mjs").then(m => m.registerClassPassHooks()).catch(err => console.warn("azeroth-rpg | class pass hooks", err));
   // The Witch Hunter's features (wave 2a-B): the Medallion's cast watcher, The Last Hunt's end, the Lull Sign's calm.
   import("./effects/witch-hunter-features.mjs").then(m => m.registerWitchHunterFeatures()).catch(err => console.warn("azeroth-rpg | Witch Hunter features", err));
   // 04's Demon Hunter talents (the Demon Hunter plan's Phase 5): Refuse the Legion's refused Charm, Betrayer's Bargain's
@@ -314,6 +319,10 @@ Hooks.once("init", () => {
   registerTarReactionHooks();
   // A bound totem deleted moves its shaman's passives (04's Earthen Shield, D-774).
   bound.registerBoundHooks();
+  // A totem's clock ending or its 60-foot hold breaking fells it (02 §7, D-2226); a loose Doomguard's carrier
+  // ending returns it to the Nether (02's Greater Demon, D-2222).
+  registerTotemHooks();
+  registerDoomguardHooks();
 
   // The roll class that carries DC, Success Level, location and provenance.
   registerRoll();

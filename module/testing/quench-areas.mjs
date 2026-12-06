@@ -24,7 +24,7 @@ import {
 import { ESCAPE_FLAG } from "../rules/escapes.mjs";
 import { CARD_ACTIONS, regionFlagsFromCard } from "../dice/chat.mjs";
 import { pixelsPerFoot, placeArea } from "../canvas/regions.mjs";
-import { reconcileGround, sweepAreas } from "../canvas/sustained-areas.mjs";
+import { SELF_SL_FLAG, reconcileGround, sweepAreas } from "../canvas/sustained-areas.mjs";
 import { AzerothTerrainData, DifficultForBehaviorType, movementFactsOf } from "../canvas/behaviors.mjs";
 import { AREAS_ENTERED_HOOK, areaDamageOn } from "../effects/area-strikes.mjs";
 import { IGNORES_GROUND_FLAG } from "../rules/area-ground.mjs";
@@ -122,6 +122,12 @@ async function castAndPlace(scene, caster, spell, origin) {
   if (!region) throw new Error(`no Region was placed for ${spell.name}`);
   return { card, region };
 }
+
+/**
+ * The cast's SL a creature's FIRST strike from this area carries (07 §9, D-2219): the
+ * Region's `castSl`, or nothing once the creature is on its `slStruck` list.
+ */
+const firstStrikeSl = (region, actor) => ((region.getFlag("azeroth-rpg", "slStruck") ?? []).includes(actor.uuid) ? 0 : (region.getFlag("azeroth-rpg", "castSl") ?? 0));
 
 /** The Difficult-ground behaviors the reconciler laid on a Region. */
 const groundOn = region => region.behaviors.filter(b => b.type === DIFFICULT_BEHAVIOR && b.getFlag("azeroth-rpg", "ground") === true);
@@ -348,7 +354,8 @@ export function areasBatch(context) {
         const { region } = await castAndPlace(scene, paladin, spell, { x: 1100, y: 1100 });
         const [laid] = await until(() => groundOn(region).length === 1 && groundOn(region), "Consecrated Ground's behavior");
         assert.equal(laid.system.who, "enemy");
-        assert.sameMembers([...laid.system.kinds], ["undead", "fel"]);
+        // D-2227: Consecrated Ground slows the undead and DEMONS (04 now says demons, not fel).
+        assert.sameMembers([...laid.system.kinds], ["undead", "demon"]);
         assert.equal(laid.system.caster, paladin.uuid);
         // An undead enemy pays two feet a foot; a living enemy and the Paladin one.
         assert.equal(walkCost(ghoul, { x: 1100, y: 1000 }, { x: 1100, y: 1200 }).cost, 20, "the ghoul was not slowed");
@@ -428,7 +435,7 @@ export function areasBatch(context) {
         combat = await fightOver(scene, [mover]);
         const token = tokenOf(mover);
         const full = health(mover);
-        const expected = areaDamageOn({ actor: mover, caster: mage, spell: region.getFlag("azeroth-rpg", "spell"), damage: { rating: 2, school: "fire" } }).damage;
+        const expected = areaDamageOn({ actor: mover, caster: mage, spell: region.getFlag("azeroth-rpg", "spell"), damage: { rating: 2, school: "fire", sl: firstStrikeSl(region, mover) } }).damage;
         assert.isAbove(expected, 0, "the walker's Ward takes all of the rain, so this proves nothing");
         const since = game.messages.size;
         // In: fifteen feet east, into the area - and into its twin, as ONE area.
@@ -505,7 +512,7 @@ export function areasBatch(context) {
         combat = await fightOver(scene, [walker]);
         const token = tokenOf(walker);
         const full = health(walker);
-        const expected = areaDamageOn({ actor: walker, caster: warlock, spell: region.getFlag("azeroth-rpg", "spell"), damage: { rating: 2, school: "fel" } }).damage;
+        const expected = areaDamageOn({ actor: walker, caster: warlock, spell: region.getFlag("azeroth-rpg", "spell"), damage: { rating: 2, school: "fel", sl: firstStrikeSl(region, walker) } }).damage;
         assert.isAbove(expected, 0, "the walker's Ward takes all of the burn, so this proves nothing");
         const judged = entering(token, entered => entered > 0);
         assert.isTrue(await token.move({ x: 800, y: 1100 }), "the walk into the burning ground was refused");
@@ -547,7 +554,7 @@ export function areasBatch(context) {
           assert.equal(button.dataset.resilience, "reflex");
           assert.equal(button.dataset.actorUuid, victim.uuid);
           assert.equal(button.dataset.against, "entangled", "the card does not say what the Test resists");
-          const expected = areaDamageOn({ actor: victim, caster: druid, spell: region.getFlag("azeroth-rpg", "spell"), damage: { rating: 4, school: "nature" } }).damage;
+          const expected = areaDamageOn({ actor: victim, caster: druid, spell: region.getFlag("azeroth-rpg", "spell"), damage: { rating: 4, school: "nature", sl: firstStrikeSl(region, victim) } }).damage;
           const unpin = pinDie(1);
           try {
             await CARD_ACTIONS.resistTest(button, posted);
@@ -797,7 +804,7 @@ export function areasBatch(context) {
         await giveTurn(combat, passer);
         const passerToken = tokenOf(passer);
         const full = health(passer);
-        const expected = areaDamageOn({ actor: passer, caster: mage, spell: region.getFlag("azeroth-rpg", "spell"), damage: { rating: 5, school: "fire" } }).damage;
+        const expected = areaDamageOn({ actor: passer, caster: mage, spell: region.getFlag("azeroth-rpg", "spell"), damage: { rating: 5, school: "fire", sl: firstStrikeSl(region, passer) } }).damage;
         since = game.messages.size;
         const across = entering(passerToken, entered => entered > 0);
         assert.isTrue(await passerToken.move({ x: 900, y: 1300 }), "the second walk across was refused");
@@ -1038,7 +1045,8 @@ export function areasBatch(context) {
         assert.isTrue(card.flags["azeroth-rpg"].sustained, "Immolation wrote no Sustain");
         const entry = (pyre.getFlag("azeroth-rpg", "sustaining") ?? []).find(e => e.cast === card.flags["azeroth-rpg"].cast);
         assert.isTrue(entry?.areaTick?.retaliate, "the Sustain's tick does not answer a blow");
-        const expected = areaDamageOn({ actor: striker, caster: pyre, spell: entry.tickSpell, damage: { rating: 2, school: "fire" } }).damage;
+        // The blow back is the striker's first landing from the cast, so it carries the cast's SL (07 §9, D-2219).
+        const expected = areaDamageOn({ actor: striker, caster: pyre, spell: entry.tickSpell, damage: { rating: 2, school: "fire", sl: entry.castSl ?? 0 } }).damage;
 
         const sword = striker.items.find(i => i.name === "Longsword");
         canvas.tokens.setTargets([tokenOf(pyre).id]);
@@ -1088,6 +1096,108 @@ export function areasBatch(context) {
       } finally {
         await game.system.azeroth.workflows.endAllSustains({ actor: pyre }).catch(() => {});
         await clearBoard(scene, null, tokens);
+      }
+    });
+
+    /* ---- Immolation's SL, once a creature (07 §9, D-2219) ----------------- */
+
+    it("IMMOLATION'S SL ONCE A CREATURE: cast at SL 2, the first tick lands the amount and the SL and the next the amount alone; a blow back then a tick give one creature the SL once", async function () {
+      this.timeout(300000);
+      const immolation = await fromPack("azeroth-rpg.spells", "Immolation");
+      const pyre = await makeNpc("Sorceress");
+      await pyre.update({ name: "ZZ SL Immolating Sorceress" });
+      await fillPower(pyre);
+      const near = await makeCharacter({ name: "ZZ SL Immolation Near", classes: [["Warrior", 3]] });
+      const striker = await makeCharacter({ name: "ZZ SL Immolation Striker", classes: [["Warrior", 3]], weapons: ["Longsword"] });
+      // Both stand within 5 feet of the caster (a square is 100 px).
+      const tokens = await place(scene, [
+        { actor: near, x: 1000, y: 1000 },
+        { actor: pyre, x: 1100, y: 1000, disposition: "HOSTILE" },
+        { actor: striker, x: 1200, y: 1000 }
+      ]);
+      let combat = null;
+      const castAt = async (dc, face) => {
+        const unpin = pinDie(face);
+        try {
+          return await game.system.azeroth.workflows.castSpell({ actor: pyre, spell: immolation, dc, targets: [] });
+        } finally {
+          unpin();
+        }
+      };
+      try {
+        // A probe at a DC nothing misses, to learn the Casting Test's total on a pinned 10; then the DC that
+        // leaves exactly SL 2 on the same face.
+        const probe = await castAt(1, 10);
+        made.push(probe);
+        const total = probe.rolls?.[0]?.total;
+        assert.isNumber(total, "the probe rolled no Casting Test");
+        await game.system.azeroth.workflows.endAllSustains({ actor: pyre });
+        await until(() => !(pyre.getFlag("azeroth-rpg", "sustaining") ?? []).length, "the probe's Sustain ended");
+        await fillPower(pyre);
+        const card = await castAt(total - 10, 10);
+        made.push(card);
+        assert.isTrue(card.flags["azeroth-rpg"].success, "the Casting Test failed");
+        assert.equal(card.flags["azeroth-rpg"].sl, 2, "the cast did not come out at SL 2");
+        const cast = card.flags["azeroth-rpg"].cast;
+        const entry = (pyre.getFlag("azeroth-rpg", "sustaining") ?? []).find(e => e.cast === cast);
+        assert.equal(entry?.areaTick?.centre, "self", "Immolation's Sustain carries no self-centred tick");
+        assert.equal(entry?.castSl, 2, "the Sustain entry does not keep the cast's SL");
+        const struckBy = () => pyre.getFlag("azeroth-rpg", SELF_SL_FLAG)?.[cast] ?? [];
+        const fire = sl => ({ rating: 2, school: "fire", ...(sl ? { sl } : {}) });
+        const on = (actor, sl) => areaDamageOn({ actor, caster: pyre, spell: entry.tickSpell, damage: fire(sl) }).damage;
+
+        // A fight that has not started: the start-of-turn door is called for one creature at a time, so no
+        // turn order decides which creature the tick strikes first.
+        combat = await Combat.create({ scene: scene.id });
+        made.push(combat);
+        await combat.createEmbeddedDocuments("Combatant", [near, pyre, striker].map(a => ({ actorId: a.id, tokenId: tokenOf(a).id, sceneId: scene.id })));
+        const combatantOf = actor => combat.combatants.find(c => c.actorId === actor.id);
+
+        // THE TICK: the first landing carries the SL, the second does not.
+        const nearFull = health(near);
+        await combat._areaTicks(combatantOf(near));
+        await until(() => health(near) === nearFull - on(near, 2), "the first tick's 2 Fire and SL 2");
+        await until(() => struckBy().includes(near.uuid), "the first tick recorded on the caster");
+        const nearAfter = health(near);
+        await combat._areaTicks(combatantOf(near));
+        await until(() => health(near) === nearAfter - on(near, 0), "the second tick's 2 Fire alone");
+
+        // THE BLOW BACK, THEN THE TICK: the striker's first landing is the blow back, which carries the SL.
+        const sword = striker.items.find(i => i.name === "Longsword");
+        canvas.tokens.setTargets([tokenOf(pyre).id]);
+        let blow = null;
+        const unpin = pinDie(19);
+        try {
+          blow = await attackWithDialog(striker, sword);
+        } finally {
+          unpin();
+          canvas.tokens.setTargets([]);
+        }
+        assert.ok(blow, "the swing posted no card");
+        made.push(blow);
+        assert.isTrue(blow.rolls[0].outcome.success, "a natural 19 missed; the board moved");
+        const back = buttonOn(blow, '.azeroth-card-struck-back [data-action="applyDamage"][data-self]');
+        assert.ok(back, "the card offers no Take-back for Immolation");
+        assert.equal(back.dataset.slCast, cast, "the Take-back does not name the cast whose SL it carries");
+        assert.equal(Number(back.dataset.damage), on(striker, 2), "the Take-back does not carry the cast's SL");
+        const [record] = blow.flags["azeroth-rpg"].spellSlRetaliations ?? [];
+        assert.equal(record?.bare, on(striker, 0), "the card does not record the number without the SL");
+        const strikerFull = health(striker);
+        await CARD_ACTIONS.applyDamage(back, blow);
+        await until(() => health(striker) === strikerFull - on(striker, 2), "the blow back's 2 Fire and SL 2");
+        await until(() => struckBy().includes(striker.uuid), "the blow back recorded on the caster");
+        // A second press of the same Take-back asks again and lands the bare number.
+        const strikerMid = health(striker);
+        await CARD_ACTIONS.applyDamage(back, blow);
+        await until(() => health(striker) === strikerMid - on(striker, 0), "a second press's 2 Fire alone");
+        // And the tick on the striker lands the amount alone: the SL went with the blow back.
+        const strikerLate = health(striker);
+        await combat._areaTicks(combatantOf(striker));
+        await until(() => health(striker) === strikerLate - on(striker, 0), "the striker's tick without the SL");
+        assert.deepEqual([...struckBy()].sort(), [near.uuid, striker.uuid].sort(), "the caster's record names someone twice or someone it never struck");
+      } finally {
+        await game.system.azeroth.workflows.endAllSustains({ actor: pyre }).catch(() => {});
+        await clearBoard(scene, combat, tokens);
       }
     });
 
@@ -1339,7 +1449,7 @@ export function areasBatch(context) {
         combat = await fightOver(scene, [mover]);
         const token = tokenOf(mover);
         const full = health(mover);
-        const expected = areaDamageOn({ actor: mover, caster: mage, spell: region.getFlag("azeroth-rpg", "spell"), damage: { rating: 2, school: "fire" } }).damage;
+        const expected = areaDamageOn({ actor: mover, caster: mage, spell: region.getFlag("azeroth-rpg", "spell"), damage: { rating: 2, school: "fire", sl: firstStrikeSl(region, mover) } }).damage;
         assert.isAbove(expected, 0, "the walker's Ward takes all of the rain, so this proves nothing");
 
         // PUT inside by a GM's displacement: core's own word for no movement.

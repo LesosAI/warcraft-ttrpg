@@ -1035,7 +1035,14 @@ export async function immolationOnMove(document, movement, operation = {}) {
     const { strikeFromArea } = await import("./area-strikes.mjs");
     const item = caster.items?.get?.(entry.spellId) ?? null;
     const spell = { name: entry.name ?? item?.name ?? "", school: item?.system?.school ?? "fel", tier: item?.system?.tier ?? 1, takesSpellpower: item?.system?.takesSpellpower === true };
-    const lines = await strikeFromArea({ actor: mover, caster, spell, damage: entry.areaTick.damage });
+    // **THE CAST'S SUCCESS LEVEL** (07 §9; D-2219): the aura's SL rides each creature's first landing
+    // from the cast, shared with the start-of-turn tick off the Sustain entry (`sustainSlForStrike`),
+    // and is recorded once this strike dealt damage.
+    const { recordSustainSl, sustainSlForStrike } = await import("./empower-areas.mjs");
+    const withSl = sustainSlForStrike(caster, entry.cast ?? null, mover, { damage: entry.areaTick.damage });
+    const damageOutcome = {};
+    const lines = await strikeFromArea({ actor: mover, caster, spell, damage: withSl.damage, damageOutcome });
+    if (withSl.added > 0 && damageOutcome.dealtDamage === true) await recordSustainSl(caster, entry.cast ?? null, mover.uuid);
     if (lines.length) await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: caster }), content: lines.map(l => `<p class="azeroth-drain">${foundry.utils.escapeHTML(String(l))}</p>`).join(""), flags: { [SCOPE]: { kind: "demonHunterCard", immolationEntered: true } } });
     struck++;
   }

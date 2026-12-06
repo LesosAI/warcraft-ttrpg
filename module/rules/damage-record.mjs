@@ -4,7 +4,10 @@ import { shrinkDamage } from "./gadgets.mjs";
 // Only the resolver's inputs belong in a persisted card. Never retain actor,
 // token or effect documents passed by an adapter alongside those inputs.
 const INPUTS = ["sourceDamageBonus", "rating", "sl", "kind", "school", "location", "apByLocation",
-  "penetration", "ward", "immune", "vulnerable", "slAddsToDamage", "multiplier",
+  "penetration", "ward", "immune", "vulnerable", "slAddsToDamage",
+  // A spell's Casting Test SL, added once before Ward (07 §9, D-2219): a halving that
+  // resolves the blow again (04's Icebound Fortitude) must add it again.
+  "addsCastSl", "multiplier",
   "schoolArmor", "extras", "wardBySchool", "schoolArmorBySchool", "dealtHalved",
   "passedHalf", "bypass", "fireTakenBonus", "takenHalved",
   // 08 §20's The Sorcerer-Thane's Pact (D-911): an Immune passed at half. Missing from this

@@ -15,7 +15,7 @@ const writer = actor => globalThis.game?.user?.isGM === true
  *
  * Write-ahead stages deliberately survive lost acknowledgements. A partially
  * paid claim requires reconciliation, never an automatic second payment. */
-export async function claimSpellLock({ actor, cast, validate, payReaction, payUse, fight = null } = {}) {
+export async function claimSpellLock({ actor, cast, validate, payReaction, payUse, fight = null, reactor = null } = {}) {
   const refuse = reason => ({ ok: false, reason });
   if (!identity(actor?.uuid) || !identity(cast?.id) || !identity(cast?.casterUuid)
     || actor.uuid === cast.casterUuid || cast.phase !== "open" || !writer(actor)
@@ -45,7 +45,9 @@ export async function claimSpellLock({ actor, cast, validate, payReaction, payUs
     if (!valid()) return refuse("changed");
     // The fight's round and turn the Reaction is paid in (`fight`), which a refund reads (O-788).
     await save({ castId: declared.id, casterUuid: declared.casterUuid, reactorUuid: actor.uuid,
-      stage: "payingReaction", reactionPaid: null, usePaid: null, fight: identity(fight) ? fight : null });
+      stage: "payingReaction", reactionPaid: null, usePaid: null, fight: identity(fight) ? fight : null,
+      // Axe Toss names itself; Spell Lock's receipt keeps the shape it always had (`rules/spell-lock.mjs#castReactorOf`).
+      ...(identity(reactor) && reactor !== "Spell Lock" ? { reactor } : {}) });
     if (!valid()) return refuse("changed");
     const reaction = await payReaction();
     if (reaction !== true) {

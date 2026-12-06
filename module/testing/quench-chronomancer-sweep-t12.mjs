@@ -26,6 +26,8 @@
 import { cleanup, drainAreaWork, give, made, openSheet, pinDie, settle, untilHook, warnings, PACK_FOR } from "./fixtures.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 import { DECAY_FLAG } from "../rules/decay.mjs";
+// A spell adds its Casting Test SL to its damage (07 §9, D-2219).
+import { castSlOf } from "../rules/spell-sl.mjs";
 import {
   boardRead, castFromSheet, chronoInFight, freshTurn, halvesOf, manaOf, nextTurnUntil, pressCard, sandOf, textOf, tokenOf, until
 } from "./quench-chronomancer-common.mjs";
@@ -379,7 +381,7 @@ export function chronomancerSweepTier1Batch(context) {
   describe("The Chronomancer sweep: the ten tier 1 sand spells through the real controls (stage 2)", function () {
     frame(context);
 
-    it("SAND BLAST: 6 Physical less Body AP, no Ward, no Spellpower below tier 3; Decay 1 at SL 2 for a minute; refused with no Mana; a failure lands nothing", async function () {
+    it("SAND BLAST: 6 Physical plus Spellpower and SL less Body AP, no Ward (D-2219, D-2220); Decay 1 at SL 2 for a minute; refused with no Mana; a failure lands nothing", async function () {
       this.timeout(600000);
       await sweepTest("Sand Blast", assert, async sw => {
         const { c, combat, foes } = await chronoInFight("ZZ SW Blast", { level: 9, spells: ["Sand Blast"], enemies: [{ name: "Raptor", ...east(40), health: 80 }] });
@@ -399,7 +401,8 @@ export function chronomancerSweepTier1Batch(context) {
         const row = f.damageByTarget?.[0] ?? {};
         sw.check(row.type === "physical", "the row is Physical", row);
         sw.check(row.ward === null || row.ward === undefined || row.ward === 0, "no Ward comes off a Physical spell (07 §9)", row);
-        sw.check(row.damage === Math.max(0, 6 - body), `6 less the Body AP ${body}, and the Arcane Spellpower 2 adds nothing at tier 1 (07 §9)`, row);
+        // D-2220: Spellpower works at every tier; D-2219: the cast's SL rides the Rating.
+        sw.check(row.damage === Math.max(0, 6 + 2 + castSlOf(f.sl) - body), `6 plus the Arcane Spellpower 2 and SL ${castSlOf(f.sl)} less the Body AP ${body} (07 §9)`, row);
         // At SL 2: Decay 1, one effect, a minute, Armor Points 1 lower at every location.
         const decay = await sw.wait(() => decayOf(raptor.actor), "Decay laid at SL 2");
         if (decay) {
@@ -506,16 +509,18 @@ export function chronomancerSweepTier1Batch(context) {
         const hpA = a.actor.system.health.value;
         const hpB = b.actor.system.health.value;
         await applyDamageRow(sw, card, 0, a.actor);
-        sw.check(hpA - a.actor.system.health.value === Math.max(0, 3 - apA), `the failure took 3 less Body AP ${apA}`, { hpA, now: a.actor.system.health.value });
+        // D-2219: 3 and the cast's SL on a failure, half of both on a success.
+        const worth = 3 + castSlOf(f.sl);
+        sw.check(hpA - a.actor.system.health.value === Math.max(0, worth - apA), `the failure took ${worth} less Body AP ${apA}`, { hpA, now: a.actor.system.health.value });
         const passedRow = buttonsOn(card).find(b => b.action === "applyDamage" && b.index === "1");
         sw.log("the passed row's Apply, as drawn", passedRow);
-        sw.check(new RegExp(`\\b${Math.max(0, Math.floor(3 / 2) - b.actor.system.ap.body)}$`).test(passedRow?.text ?? ""), "the passed row's Apply says the half it lands", passedRow);
+        sw.check(new RegExp(`\\b${Math.max(0, Math.floor(worth / 2) - b.actor.system.ap.body)}$`).test(passedRow?.text ?? ""), "the passed row's Apply says the half it lands", passedRow);
         const pb = await press(sw, card, 'button[data-action="applyDamage"][data-target-index="1"]:not([data-rider])');
         if (pb) await pb.release();
         await sleep(6000);
         const tookB = hpB - b.actor.system.health.value;
         sw.log("the success took", { tookB, row: flagsOf(card).damageByTarget?.[1] });
-        sw.check(tookB === Math.max(0, Math.floor(3 / 2) - b.actor.system.ap.body), "the success took half of 3, rounded down, less AP", { tookB });
+        sw.check(tookB === Math.max(0, Math.floor(worth / 2) - b.actor.system.ap.body), "the success took half of 3 and the SL, rounded down, less AP", { tookB });
         // Sand: the failed Test gives 1, once a cast.
         sw.log("sand after the Tests", pools(c));
         // Slowed lasts to the END of the creature's next turn.
@@ -726,7 +731,8 @@ export function chronomancerSweepTier1Batch(context) {
         await sw.wait(() => raptor.doc.x === x0 - 200, "pulled 10 ft toward the caster", 20000);
         const ap = raptor.actor.system.ap.body;
         const n = await applyDamageRow(sw, card, 0, raptor.actor);
-        sw.check(n === Math.max(0, 4 - ap), `4 less Body AP ${ap}`, { n });
+        // D-2219: and the cast's SL.
+        sw.check(n === Math.max(0, 4 + castSlOf(flagsOf(card).sl) - ap), `4 and the SL less Body AP ${ap}`, { n });
         await checkAnimation(sw, card, true);
         // The second, on a Half-Action left: a passed Test leaves it where it stands.
         const second = await castFromSheet(c, "Grit Lash", { targets: [raptor.doc.object], face: 18 });
@@ -893,7 +899,9 @@ export function chronomancerSweepTier2Batch(context) {
       const test = untilHook("createChatMessage", 40000, m => m.flags?.["azeroth-rpg"]?.kind === "areaTest" && m.flags["azeroth-rpg"].area?.actorUuid === raptor.actor.uuid)
         .then(([m]) => { made.push(m); return m; }).catch(() => null);
       await nextTurnUntil(rTurn, combat);
-      await sw.wait(() => raptor.actor.system.health.value === hp - Math.max(0, damage - ap), `${damage} Physical less Body AP ${ap} at the Raptor's turn start`, 30000);
+      // D-2219: the cast dealt nothing of its own, so the Raptor's first tick carries its SL.
+      const firstSl = castSlOf(f.sl);
+      await sw.wait(() => raptor.actor.system.health.value === hp - Math.max(0, damage + firstSl - ap), `${damage} Physical and SL ${firstSl} less Body AP ${ap} at the Raptor's turn start`, 30000);
       const tc = await test;
       if (sw.check(Boolean(tc), `the Raptor's ${resilience} Test card posted`)) {
         sw.log("test card", { text: textOf(live(tc)), buttons: buttonsOn(tc) });

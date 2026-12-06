@@ -157,7 +157,7 @@ export function feedbackBatch(context) {
     });
 
     it("the spell card's Effect line and the talent card's Effect are enriched", async function () {
-      this.timeout(40000);
+      this.timeout(60000);
       const actor = await makeCharacter({ name: "ZZ Feedback Caster", classes: [["Priest", 11]], spells: ["Cure Blight"] });
       const spell = actor.items.find(i => i.type === "spell");
       assert.ok(spell, "Cure Blight is not in the pack");
@@ -186,8 +186,12 @@ export function feedbackBatch(context) {
         const button = sheet.element.querySelector(`[data-action="openBranch"][data-branch="Warlock/${felguard.system.branch}"]`);
         assert.ok(button, "Felguard's branch is not listed");
         click(button);
-        await new Promise(r => setTimeout(r, 400));
-        const effect = sheet.element.querySelector(`.azeroth-talent-effect ${RULES_LINK}`);
+        // The branch opens through a render of the Progress part, which a fixed 400 ms outran in a
+        // Quench repair pass run (the Warlock's grant sync renders the sheet too). The open branch is
+        // view state kept across renders, so poll the CURRENT element for the link, up to ten seconds.
+        const linkNow = () => sheet.element?.querySelector(`.azeroth-talent-effect ${RULES_LINK}`) ?? null;
+        for (let i = 0; i < 100 && !linkNow(); i++) await new Promise(r => setTimeout(r, 100));
+        const effect = linkNow();
         assert.ok(effect, "the talent card's Effect did not enrich its link");
         assert.notInclude(sheet.element.querySelector('section[data-tab="progress"]').textContent, "@UUID[");
         // The card's link is the dark sheet's own now, not a rule of the card's.
@@ -261,6 +265,11 @@ export function feedbackBatch(context) {
         await answerPoisonedPicker(actor);
         await wait;
         await settle();
+        // The sheet re-renders on its own schedule after the effect lands, so a single read after
+        // `settle()` caught the old chip in one of the Quench repair pass's three runs: poll the
+        // CURRENT element for the lit chip, up to ten seconds.
+        const litNow = () => sheet.element?.querySelector('.azeroth-condition[data-condition="poisoned"]')?.classList.contains("is-active") === true;
+        for (let i = 0; i < 100 && !litNow(); i++) await new Promise(r => setTimeout(r, 100));
         const lit = sheet.element.querySelector('.azeroth-condition[data-condition="poisoned"]');
         assert.ok(lit?.classList.contains("is-active"), "Poisoned did not light its chip");
         assert.isFalse(lit.querySelector('[data-delta="-1"]').disabled, "the minus stays disabled on an active chip");
@@ -736,7 +745,7 @@ export function feedbackBatch(context) {
     });
 
     it("an attribute score is edited on its plate, the modifier follows, and a click into it does not roll", async function () {
-      this.timeout(40000);
+      this.timeout(60000);
       const actor = await makeCharacter({ name: "ZZ Score Edit", classes: [["Warrior", 1]] });
       const sheet = await openSheet(actor);
       try {
@@ -761,6 +770,11 @@ export function feedbackBatch(context) {
         await settle();
         assert.equal(actor.system.abilities.str.value, 16, "the score did not reach the document");
         assert.equal(actor.system.abilities.str.mod, 3);
+        // The sheet re-renders on its own schedule after the update (the Warrior's feature sync renders it
+        // too), so one read after `settle()` caught the old chip in a Quench repair pass run: poll the
+        // CURRENT element for the new modifier, up to ten seconds, then assert on what it shows.
+        const chipNow = () => sheet.element?.querySelector('.azeroth-plate[data-ability="str"] ~ .azeroth-chip-mod')?.textContent.trim();
+        for (let i = 0; i < 100 && chipNow() !== "+3"; i++) await new Promise(r => setTimeout(r, 100));
         assert.equal(sheet.element.querySelector('.azeroth-plate[data-ability="str"] ~ .azeroth-chip-mod').textContent.trim(), "+3",
           "the modifier chip did not follow");
       } finally {
@@ -904,15 +918,22 @@ export function feedbackBatch(context) {
     it("a class grants its features at its level, the level moves them, and the class takes them away", async function () {
       this.timeout(60000);
       const actor = await makeCharacter({ name: "ZZ Features Warrior", classes: [["Warrior", 1]] });
-      await until(() => featuresOf(actor).length >= 4);
-      assert.deepEqual(featuresOf(actor).map(f => f.name).sort(), ["Charge", "Pummel", "Second Wind", "Shieldbearer"],
+      await until(() => featuresOf(actor).length >= 3);
+      // Second Wind waits for level 3 since the class adjustment pass (D-2221).
+      assert.deepEqual(featuresOf(actor).map(f => f.name).sort(), ["Charge", "Pummel", "Shieldbearer"],
         "the level-1 Warrior features");
+      assert.notOk(featureNamed(actor, "Second Wind"), "Second Wind at level 1");
+      await actor.setLevel(3);
+      await untilSync(actor);
+      await until(() => featureNamed(actor, "Second Wind"), "Second Wind at level 3");
       const wind = featureNamed(actor, "Second Wind");
       assert.equal(wind.system.kind, "action");
       assert.equal(wind.system.action, "half");
       assert.deepEqual({ pool: wind.system.cost.pool, amount: wind.system.cost.amount }, { pool: "rage", amount: 6 });
-      assert.equal(wind.system.heal, "tier");
-      assert.isFalse(actor.hasExtraAttack, "Extra Attack at level 1");
+      // 02 since the class talent audit (0.16.2): *recover Health equal to twice your tier plus your
+      // Constitution modifier*, which `class-features.mjs` stamps as `2*tier+con`.
+      assert.equal(wind.system.heal, "2*tier+con");
+      assert.isFalse(actor.hasExtraAttack, "Extra Attack at level 3");
 
       await actor.setLevel(5);
       await untilSync(actor);
@@ -923,9 +944,10 @@ export function feedbackBatch(context) {
 
       await actor.setLevel(1);
       await untilSync(actor);
-      await until(() => !featureNamed(actor, "Extra Attack"));
+      await until(() => !featureNamed(actor, "Extra Attack") && !featureNamed(actor, "Second Wind"));
       assert.notOk(featureNamed(actor, "Extra Attack"), "a level down left Extra Attack behind");
-      assert.lengthOf(featuresOf(actor), 4);
+      assert.notOk(featureNamed(actor, "Second Wind"), "a level down left Second Wind behind");
+      assert.lengthOf(featuresOf(actor), 3);
 
       // Idempotent: a second sync changes nothing.
       const before = featuresOf(actor).map(f => f.id).sort();
@@ -954,7 +976,9 @@ export function feedbackBatch(context) {
       made.push(card);
       assert.ok(card, "no card");
       assert.equal(actor.poolSnapshot().find(p => p.kind === "momentum").value, 2, "6 Rage were not spent");
-      assert.equal(card.flags["azeroth-rpg"].heal, actor.system.tier, "the heal is the tier");
+      // 02 since the class talent audit (0.16.2): twice the tier plus the Constitution modifier.
+      const heal = 2 * actor.system.tier + actor.system.abilities.con.mod;
+      assert.equal(card.flags["azeroth-rpg"].heal, heal, "the heal is not twice the tier plus Constitution");
       const el = document.createElement("div");
       el.innerHTML = card.content;
       assert.ok(el.querySelector('[data-action="applyHealing"]'), "no Apply healing button");
@@ -965,7 +989,7 @@ export function feedbackBatch(context) {
       await actor.update({ "system.health.value": 1 });
       const button = el.querySelector('[data-action="applyHealing"]');
       await CARD_ACTIONS.applyHealing(button, card);
-      assert.equal(actor.system.health.value, 1 + actor.system.tier, "the heal did not land on the speaker");
+      assert.equal(actor.system.health.value, 1 + heal, "the heal did not land on the speaker");
 
       // A limited feature: War Cry is level 14; Unbroken (11) is once per encounter.
       await actor.setLevel(11);
@@ -1006,17 +1030,32 @@ export function feedbackBatch(context) {
       const bolt = featureNamed(actor, "Forked Lightning");
       assert.isTrue(bolt.system.casting);
       assert.deepEqual({ amount: bolt.system.damage.amount, type: bolt.system.damage.type }, { amount: "6", type: "nature" });
+      // 0.16.2's class talent audit (c442c505c) priced Forked Lightning at 2 Mana, and a new character
+      // holds none: fill the pool, and the Use pays its 2.
+      const manaRow = () => (actor.poolSnapshot?.() ?? []).find(p => p.name === "mana") ?? null;
+      const full = manaRow()?.max ?? 0;
+      assert.isAtLeast(full, 2, "the level 9 Shaman holds too little Mana to cast Forked Lightning");
+      await actor.updatePool({ itemId: manaRow().itemId, kind: manaRow().kind, value: full });
+      await until(() => manaRow()?.value === full);
+      assert.equal(manaRow()?.value, full, "the Shaman's Mana was not filled");
       // A natural 1 is a fumble whatever the DC (05 §4), so an unpinned die
       // failed this cast once in twenty runs and the damage was simply not
       // there (2026-09-07). The Test under test is the card, not the luck.
       const restore = pinDie(15);
+      const warned = [];
+      const warn = ui.notifications.warn;
+      ui.notifications.warn = function (message, ...rest) { warned.push(String(message)); return warn.call(this, message, ...rest); };
       let card;
       try {
         card = await game.system.azeroth.workflows.useFeature({ actor, item: bolt, dc: 1 });
       } finally {
+        ui.notifications.warn = warn;
         restore();
       }
+      assert.ok(card, `Forked Lightning was refused: ${warned.join(" | ")}`);
       made.push(card);
+      await until(() => manaRow()?.value === full - 2);
+      assert.equal(manaRow()?.value, full - 2, "Forked Lightning did not pay its 2 Mana");
       assert.lengthOf(card.rolls, 1, "no Casting Test rolled");
       const el = document.createElement("div");
       el.innerHTML = card.content;
@@ -1472,7 +1511,8 @@ export function feedbackBatch(context) {
       assert.equal(actor.poolSnapshot().find(p => p.kind === "power").value, before, "a dismissed chooser spent Mana");
       assert.equal(game.messages.size, messages, "a dismissed chooser posted a card");
 
-      // Choose Grounding: the card names it, spends 2 Mana, and offers the 30 ft area.
+      // Choose Grounding: the card names it and spends 2 Mana. D-2226: the Totem feature no longer
+      // holds *while you stay within 30 feet*, so its row carries no area and the card offers none.
       const used = game.system.azeroth.workflows.useFeature({ actor, item: totem });
       const chooser2 = await (async () => {
         for (let i = 0; i < 100; i++) {
@@ -1495,7 +1535,7 @@ export function feedbackBatch(context) {
       el.innerHTML = card.content;
       assert.include(el.querySelector(".azeroth-chosen").textContent, "Grounding");
       assert.include(el.textContent, "Grounding Totem", "the totem's effect is not on the card");
-      assert.include(el.querySelector('[data-action="placeArea"]').textContent, "30 ft circle");
+      assert.isNull(el.querySelector('[data-action="placeArea"]'), "the Totem card still offers the old 30 ft area (D-2226)");
       assert.deepEqual(checkText(el), []);
     });
 
@@ -1687,7 +1727,8 @@ export function feedbackBatch(context) {
 
     it("an expanded feature says where it came from, and so do a race's trait and its talents", async function () {
       this.timeout(60000);
-      const actor = await makeCharacter({ name: "ZZ Origin", classes: [["Warrior", 1]], race: "Orc" });
+      // Second Wind is a level 3 feature since the class adjustment pass (D-2221).
+      const actor = await makeCharacter({ name: "ZZ Origin", classes: [["Warrior", 3]], race: "Orc" });
       await until(() => featureNamed(actor, "Second Wind") && featureNamed(actor, "Blood Fury"));
       const sheet = await openSheet(actor);
       try {
@@ -1697,7 +1738,7 @@ export function feedbackBatch(context) {
           assert.ok(row, `${name} is not listed`);
           return row.querySelector(".azeroth-item-origin")?.textContent.trim() ?? null;
         };
-        assert.equal(origin("Second Wind"), "Warrior \u00b7 level 1");
+        assert.equal(origin("Second Wind"), "Warrior \u00b7 level 3");
         assert.equal(origin("Blood Fury"), "Orc \u00b7 trait");
         sheet.changeTab("progress", "primary");
         await settle();
@@ -1773,8 +1814,12 @@ export function feedbackBatch(context) {
         assert.include(reason("Ten Thousand Years"), "tier");
         click(button("Nature's Ally"));
         await until(() => talent("Nature's Ally").system.taken === 1);
+        // The sheet re-renders after the write, and a grant sync may render it once more: wait for
+        // the tile the reader sees, not for the document (a race; the tile was read mid-render).
+        const tileOf = () => row()?.querySelector(`.azeroth-talent[data-item-id="${talent("Nature's Ally").id}"]`) ?? null;
+        await until(() => tileOf()?.classList.contains("azeroth-talent--taken"));
         await settle();
-        const takenTile = row().querySelector(`.azeroth-talent[data-item-id="${talent("Nature's Ally").id}"]`);
+        const takenTile = tileOf();
         assert.isTrue(takenTile.classList.contains("azeroth-talent--taken"), "the taken tile is not marked taken");
         assert.isFalse(takenTile.classList.contains("azeroth-talent--locked") || takenTile.classList.contains("azeroth-talent--untaken"),
           "a taken tile still reads locked or untaken");
@@ -1905,12 +1950,13 @@ export function feedbackBatch(context) {
       const reincarnation = featureNamed(actor, "Reincarnation");
       const settled = await actor.syncClassFeatures();
       assert.deepEqual(settled, { created: 0, updated: 0, deleted: 0 }, "a fresh character's features are not in step with the table");
-      await totem.update({ "system.choice": null, "system.area": "" });
+      await totem.update({ "system.choice": null });
       await reincarnation.update({ "system.uses.value": 0 });
       const counts = await actor.syncClassFeatures();
       assert.equal(counts.updated, 1, "the sync restamped something other than the Totem");
       assert.equal(totem.system.choice, "totems", "the Totem's chooser did not come back");
-      assert.equal(totem.system.area, "A 30 ft radius centered on you", "the Totem's area did not come back");
+      // 02's Totem names no area since the class adjustment pass (D-2226): the sync leaves it empty.
+      assert.equal(totem.system.area ?? "", "", "the Totem took an area 02 does not give it");
       assert.equal(reincarnation.system.uses.value, 0, "a spent use came back");
       const again = await actor.syncClassFeatures();
       assert.deepEqual(again, { created: 0, updated: 0, deleted: 0 }, "a second sync changed something");

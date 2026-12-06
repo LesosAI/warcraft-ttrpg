@@ -53,7 +53,28 @@ export const KIND_OF_CHOICE = Object.freeze({
  * ends. A construct is HELD (*You hold one at a time*): one wrecked at 0 Health
  * stays held until The Bench rebuilds it.
  */
-export const UNTIL = Object.freeze({ companion: null, demon: null, elemental: "encounter", totem: "encounter", summon: "encounter", construct: null, thrall: "charmed", raised: "raised" });
+export const UNTIL = Object.freeze({ companion: null, demon: null, elemental: "encounter", totem: "minute", summon: "encounter", construct: null, thrall: "charmed", raised: "raised" });
+
+/**
+ * **A TOTEM STANDS FOR 1 MINUTE, NOT THE ENCOUNTER** (02 §7 after the class adjustment pass: *stands
+ * for 1 minute or until it is destroyed*). `minute` is the bond's mark: the fight's end releases
+ * nothing so marked (`documents/bound.mjs#endBoundEncounter` reads `encounter` alone), the totem's
+ * clock carrier on the shaman is what ends it (`rules/totems.mjs#TOTEM_CLOCK_FLAG`), and a release
+ * deletes it with its tokens as a called creature's is (`releaseDeletes`). 04's Tide of the
+ * Ancestors still sets its own totem *until the encounter ends*.
+ */
+export const MINUTE_UNTIL = "minute";
+
+/**
+ * Whether a release DELETES the creature and its tokens rather than freeing it: a creature called
+ * for the encounter, a totem on its minute, and a raised dead (07 §17).
+ *
+ * @param {object|null} bond
+ * @returns {boolean}
+ */
+export function releaseDeletes(bond) {
+  return bond?.until === "encounter" || bond?.until === MINUTE_UNTIL || bond?.kind === "raised";
+}
 
 /**
  * **A RAISED DEAD STANDS FOR ITS SPELL'S SPAN** (07 §17: *Each raises one kind, for the duration
@@ -80,6 +101,84 @@ export function bindingFor({ name = "", choice = null } = {}) {
   // encounter ends* (the class talent audit's C5, D-1894).
   const ritual = name === "Ritual of Summoning";
   return { kind, until: ritual ? "encounter" : UNTIL[kind], uncounted: ritual };
+}
+
+/**
+ * **THE GREATER DEMONS BOUND DEMON MAY SUMMON** (02 §7 after the class adjustment pass, rulings 1 and
+ * 2). 02's **Greater Demon** (level 11): *Your **Bound Demon** may summon the **Infernal**, and from
+ * level 15 the **Doomguard**. When you summon the Doomguard with **Bound Demon**, make a Casting Test
+ * against DC 15*; the **Felguard** talent in 04 binds the third. The greater table's own rows say
+ * level 11 for all three, which is what **Metamorphosis** and **Ritual of Summoning** read, so this
+ * table is Bound Demon's alone. A hand table read off 02, which `bound-demons.test.mjs` holds to the
+ * chapter number for number.
+ */
+export const GREATER_DEMON_GATES = Object.freeze({
+  Infernal: Object.freeze({ level: 11 }),
+  Doomguard: Object.freeze({ level: 15, test: Object.freeze({ dc: 15 }) }),
+  Felguard: Object.freeze({ talent: "felguard" })
+});
+
+/** The feature whose menu `GREATER_DEMON_GATES` gates (02 §7). */
+export const BOUND_DEMON = "Bound Demon";
+
+/**
+ * Whether Bound Demon may summon a demon now, and why not in words' keys. A demon the table does not
+ * name keeps its own row's level (the caller's), and so answers null; Metamorphosis and Ritual of
+ * Summoning are never gated here (`via` other than `"bound"`).
+ *
+ * @param {string} name  the demon's name, as 02's table writes it
+ * @param {{level?: number, talents?: Array<{identifier: string, taken: number}>, via?: string}} [o]
+ * @returns {{available: boolean, reason: string|null, level: number|null, talent: string|null}|null}
+ */
+export function demonGate(name = "", { level = 1, talents = [], via = "bound" } = {}) {
+  if (via !== "bound") return null;
+  const gate = GREATER_DEMON_GATES[String(name ?? "").trim()] ?? null;
+  if (!gate) return null;
+  if (gate.talent) {
+    const held = rankOf(talents, gate.talent) > 0;
+    return { available: held, reason: held ? null : "Talent", level: null, talent: gate.talent };
+  }
+  const reached = (Number(level) || 1) >= gate.level;
+  return { available: reached, reason: reached ? null : "Level", level: gate.level, talent: null };
+}
+
+/**
+ * **THE DOOMGUARD'S BINDING TEST** (02's Greater Demon, ruling 2): the Casting Test a Bound Demon
+ * summoning of this demon makes, or null where none is made. Ritual of Summoning makes its own DC 20
+ * Test for all three, and Metamorphosis none, so neither is answered here.
+ *
+ * @param {string} name
+ * @param {{feature?: string}} [o]  the feature summoning it
+ * @returns {{dc: number}|null}
+ */
+export function bindingTestFor(name = "", { feature = BOUND_DEMON } = {}) {
+  if (feature !== BOUND_DEMON) return null;
+  const test = GREATER_DEMON_GATES[String(name ?? "").trim()]?.test ?? null;
+  return test ? { dc: test.dc } : null;
+}
+
+/**
+ * **A DOOMGUARD THAT FAILED ITS BINDING** (ruling 2: *On a failure it is hostile to you and your allies
+ * until the encounter ends, and then it returns to the Nether*). The creature is NOT bound: it is a
+ * world actor of its own, hostile, carrying one carrier effect whose span is the encounter
+ * (`effects/durations.mjs#untilEncounterEnd`; out of a fight, 1 minute of the world's clock - MY
+ * READING, since 02 names only the encounter) and whose deletion returns it to the Nether - the
+ * actor and every token deleted (`effects/doomguard-binding.mjs`). `source` names the animation
+ * state the carrier is (`rules/class-pass-creature-animations.mjs`).
+ */
+export const NETHER_RETURN_FLAG = "netherReturn";
+export const NETHER_RETURN_SOURCE = "Doomguard Unbound";
+
+/**
+ * The carrier's flag, from the facts the GM's client judged: the warlock who summoned it and the
+ * actor it marks. Null where either is missing.
+ *
+ * @param {{warlockUuid: string, actorUuid: string}} o
+ * @returns {{source: string, warlockUuid: string, actorUuid: string}|null}
+ */
+export function netherReturnFlag({ warlockUuid = null, actorUuid = null } = {}) {
+  if (typeof warlockUuid !== "string" || !warlockUuid || typeof actorUuid !== "string" || !actorUuid) return null;
+  return { source: NETHER_RETURN_SOURCE, warlockUuid, actorUuid };
 }
 
 export { isBossEntry };

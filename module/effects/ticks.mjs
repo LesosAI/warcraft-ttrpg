@@ -8,7 +8,7 @@
  *   (D-756). A typed tick goes through the one door an area's damage and
  *   healing take (`effects/area-strikes.mjs#strikeFromArea`): Ward, Immune,
  *   Vulnerable, an ally's aura after the Ward and what the caster stands on -
- *   Spellpower on a tier 3 spell's ongoing damage (07 §9) or where the entry
+ *   Spellpower on a spell's ongoing damage at every tier (07 §9, D-2220) or where the entry
  *   says so - then `applyDamage({attack: false, by})`, where Phase 0's
  *   `afterBlow` runs once, or `applyHealing({from, spell: true})`. An untyped
  *   tick (08 §12's poisons) lands its printed number through `applyDamage`
@@ -38,6 +38,8 @@ import { adjustPool } from "../documents/pool-writes.mjs";
 // 04's Drawn Across on the hand that laid an untyped tick (the B3 review).
 import { dealtHalvedBy, halvedAmount } from "../rules/legacy-uses.mjs";
 import { strikeFromArea } from "./area-strikes.mjs";
+// A spell's Casting Test SL on its tick's first landing (07 §9, D-2219).
+import { tickSlLanding } from "../rules/spell-sl.mjs";
 import { actorInWorld } from "../canvas/in-world.mjs";
 import { spellTiming } from "./durations.mjs";
 import { MIND_FLAY_FLAG } from "../rules/qiraji-mind-flay.mjs";
@@ -157,6 +159,14 @@ export async function landTicks(actor, {combat = null, combatant = null} = {}) {
         const still = actor.effects.get(id);
         if (still) await still.update({ [`flags.azeroth-rpg.${TICK_FLAG}.potent`]: 0 });
       }
+      // **THE CAST'S SUCCESS LEVEL RIDES THE FIRST LANDING ALONE** (07 §9; D-2219: *A spell that
+      // deals damage over time adds the Success Level once, when its damage first lands*): spent
+      // here, as Potent is, and carried by the first landing of this turn only.
+      const slLanding = tickSlLanding(tick);
+      if (slLanding.spend) {
+        const still = actor.effects.get(id);
+        if (still) await still.update({ [`flags.azeroth-rpg.${TICK_FLAG}.castSl`]: 0 });
+      }
       if (landing.doubled) {
         lines.push(game.i18n.format("AZEROTH.DevouringPlague.Doubled", { name: actor.name, source: spell.name, n: amount }));
         const still = actor.effects.get(id);
@@ -176,7 +186,8 @@ export async function landTicks(actor, {combat = null, combatant = null} = {}) {
       if (tick.kind === "damage" && tick.type) {
         // A Smolder split at its cast (04's Smoldering Life; stage 3A) carries the split.
         const plagueBefore = tick.plague === "bloodPlague" ? (actor.system?.health?.value ?? 0) + (Number(actor.system?.health?.temp) || 0) : null;
-        for (const line of await strikeFromArea({ actor, caster: hand, spell, damage: { rating: amount, school: tick.type }, split: tick.split ?? null })) lines.push(line);
+        const firstSl = landed === 0 ? slLanding.sl : 0;
+        for (const line of await strikeFromArea({ actor, caster: hand, spell, damage: { rating: amount, school: tick.type, sl: firstSl }, split: tick.split ?? null })) lines.push(line);
         // **BLOOD PLAGUE SPREADS** (D-962; the lead: *"Have blood plague trigger a body resilience
         // test against caster DC to targets within 5ft. On a failure they contract blood plague
         // as well."*): each time it deals its damage, the knight's door posts the Tests.

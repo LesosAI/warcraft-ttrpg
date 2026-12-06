@@ -8,8 +8,9 @@
  * add to a tick; the dialog's one-off lines and the Success Level do not.* One
  * function, so the card and the tick cannot disagree about what a caster adds:
  *
- * - **Spellpower** in the damage's school, from tier 3 up (07 §9) - which on
- *   a damage-over-time spell *raises the ongoing damage, not the initial hit*
+ * - **Spellpower** in the damage's school, at every tier (07 §9; D-2220 struck
+ *   *from tier 3 up*) - which on a damage-over-time spell *raises the ongoing
+ *   damage, not the initial hit*
  * - **Corruption's** Damage Rating (10 §4, §9): on all damage, and on Fel
  * - a **talent** that raises this spell's Damage Rating (the Warlock's *Shadow
  *   Bolt*), as `talent-effects.mjs#spellDamageFor` hands its rows in
@@ -20,7 +21,8 @@
  *   Pact's aura (D-755) - read where the caster stands WHEN IT IS READ
  *
  * **Not** the roll dialog's ticked Damage lines, which are one roll's, and not
- * the Success Level, which never adds to a spell's damage (D-330).
+ * the Success Level, which the resolver adds once to the damage that first lands
+ * (07 §9, D-2219: `mitigation.mjs#resolveDamage`'s `addsCastSl`), never here.
  *
  * @param {object} system  the caster's prepared `system`
  * @param {{name?: string, damageSchool?: string|null, takesSpellpower?: boolean}} spell
@@ -117,7 +119,7 @@ export function corruptionDamageBonus(system = {}, type = null) {
  *   whatever a `final`-phase effect wrote there for this damage type;
  * - Corruption's Damage Rating, which is every damage the character deals.
  *
- * **Not Spellpower** (07 §9 is a spell's, from its tier), **and not a
+ * **Not Spellpower** (07 §9 is a spell's), **and not a
  * Signature scoped to a school's SPELLS** (08 §20). The lead's ruling that
  * *your spells* talent rows reach a casting feature (*"Yes, casting features
  * count"*, 2026-10-03) arrives through the spell LANE and the dialog's lines;

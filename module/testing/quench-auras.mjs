@@ -21,6 +21,8 @@ import { cleanup, drainAreaWork, fromPack, made, makeCharacter, makeNpc, pinDie,
 import { effectAction, effectsContext, exposeWithDialog } from "../applications/actions.mjs";
 import { prepareRoll, targetSnapshots } from "../applications/roll-dialog.mjs";
 import { AURA_FLAG } from "../rules/auras.mjs";
+// A spell adds its Casting Test SL to its damage (07 §9, D-2219).
+import { castSlOf } from "../rules/spell-sl.mjs";
 import { syncAuras } from "../effects/auras.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 
@@ -340,7 +342,8 @@ export function aurasBatch(context) {
         }
         assert.ok(card, "the cast posted no card");
         const [row] = card.flags["azeroth-rpg"].damageByTarget;
-        assert.equal(row.damage, Math.max(0, rating - ap), `Shadow Bolt's ${rating} did not lose the Paladin's ${ap}`);
+        // D-2219: the cast's SL rides the Rating before the Ward and the aura's Armor Points.
+        assert.equal(row.damage, Math.max(0, rating + castSlOf(card.flags["azeroth-rpg"].sl) - ap), `Shadow Bolt's ${rating} and its SL did not lose the Paladin's ${ap}`);
         assert.equal(row.schoolArmor, ap);
         assert.equal(row.effectiveSL, card.flags["azeroth-rpg"].sl, "the aura reached the Success Level");
 

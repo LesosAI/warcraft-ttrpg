@@ -1,6 +1,8 @@
 import {signatureRecipientKey} from '../rules/signature-scaling.mjs';
 import {signatureDamageOutcome} from '../rules/signature-delivery.mjs';
 import {tickLanding,tickCountdown} from '../rules/ticks.mjs';
+// A spell's Casting Test SL on its tick's first landing (07 §9, D-2219).
+import {tickSlLanding} from '../rules/spell-sl.mjs';
 import {deliverChosenSignature} from './signature-delivery.mjs';
 import {strikeFromArea} from './area-strikes.mjs';
 import {actorInWorld} from '../canvas/in-world.mjs';
@@ -74,11 +76,11 @@ async function landTick({actor,carrier,tick,combat,combatant,caster,spell},stamp
   await carrier.setFlag(scope,receiptKey,claimed);
   const claimedLive=()=>valid()&&same(carrier.getFlag(scope,receiptKey),claimed);
   if(!claimedLive())return refuse('claimUncertain');
-  const landing=tickLanding(tick);let lines=[];
+  const landing=tickLanding(tick),slLanding=tickSlLanding(tick);let lines=[];
   const execute=async({bonuses=[],valid:allowed=claimedLive}={})=>{
    if(!allowed()||!claimedLive())return refuse('changed');
    const damageOutcome={};
-   lines=await strikeFromArea({actor,caster,spell,damage:{rating:landing.amount,school:tick.type},
+   lines=await strikeFromArea({actor,caster,spell,damage:{rating:landing.amount,school:tick.type,sl:slLanding.sl},
     signatureExtras:bonuses.map(b=>({type:b.school,amount:b.amount})),damageOutcome});
    return {ok:signatureDamageOutcome(damageOutcome)!==null,damageOutcome};
   };
@@ -91,6 +93,8 @@ async function landTick({actor,carrier,tick,combat,combatant,caster,spell},stamp
    const patch={[`flags.${scope}.${receiptKey}`]:{...claimed,phase:'complete'}};
    if(next)patch[`flags.${scope}.tick.rounds`]=next.rounds;
    if(landing.doubled)patch[`flags.${scope}.tick.doubled`]=landing.left;
+   // The cast's SL rode this, the first landing, and no later one (07 §9, D-2219).
+   if(slLanding.spend)patch[`flags.${scope}.tick.castSl`]=0;
    await carrier.update(patch);
    if(carrier.getFlag(scope,receiptKey)?.phase!=='complete')return refuse('countdownUncertain');
   }

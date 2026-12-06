@@ -434,7 +434,7 @@ export function readPoisonTick(text) {
  *   rank?: number, tier?: number, sl?: number|null, add?: number, via?: "feature"|null}} [o]
  * @returns {object|null}  the `flags.azeroth-rpg.tick` an effect carries
  */
-export function layTick(stored, { source = null, castUuid = null, cast = null, name = "", rank = 1, tier = 1, sl = null, add = 0, via = null, abilities = {}, spellSchool = null } = {}) {
+export function layTick(stored, { source = null, castUuid = null, cast = null, name = "", rank = 1, tier = 1, sl = null, add = 0, via = null, abilities = {}, spellSchool = null, firstSl = 0 } = {}) {
   if (!hasTick(stored)) return null;
   if (stored.sl !== null && stored.sl !== undefined && !(Number(sl) >= Number(stored.sl))) return null;
   // The caster's ability modifiers (`expressions.mjs#abilityScope`) for an amount that
@@ -457,6 +457,9 @@ export function layTick(stored, { source = null, castUuid = null, cast = null, n
     when: "startOfTurn",
     spellpower: stored.spellpower === true,
     ...(ramp ? { ramp } : {}),
+    // **THE CAST'S SUCCESS LEVEL, FOR THE FIRST LANDING ALONE** (07 §9; D-2219): a damage tick
+    // whose cast dealt nothing of its own carries it, and `effects/ticks.mjs#landTicks` spends it.
+    ...(stored.kind === "damage" && Math.trunc(Number(firstSl)) > 0 ? { castSl: Math.trunc(Number(firstSl)) } : {}),
     source, castUuid, cast, name: String(name ?? ""),
     ...(via === "feature" ? { via } : {}),
     // **A PHYSICAL TICK REMEMBERS ITS SPELL'S SCHOOL** (07 §9; the 2a review, L1): the damage

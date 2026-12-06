@@ -59,6 +59,9 @@ function stillThere(doc) {
  */
 export async function cleanup() {
   for (const doc of made.splice(0)) {
+    // A test that failed after pushing what a refused door returned (a null card) must not
+    // fail the batch's teardown too and leave every document after it standing.
+    if (!doc) continue;
     // A class grants its talents after the link lands; deleting the actor
     // under that create makes the server log a refusal (D-610). Wait for it.
     await doc._talentGrant?.catch?.(() => {});
@@ -743,6 +746,52 @@ async function windowById(id, ms) {
 }
 
 /** The actor's roll dialog once it has rendered, or null after `ms`. */
+/**
+ * **WATCH FOR A TURN'S START TO FINISH** (D-627, D-761): install BEFORE the write that moves the
+ * turn (`startCombat`, `nextTurn`, `update({turn})`), then `await watch.opened(combatant)` before
+ * spending from the budget or moving the creature. The turn's work runs on the active GM's client
+ * after the update that moved the turn and nothing awaits it: the budget's reset is deliberately
+ * unqueued and writes a fresh budget over a Half-Action spent before it lands, and the turn's
+ * ticks strike whoever is standing in reach when they run. A test that waited for
+ * `halfActions === 2` read the fresh budget a combatant has before any reset and raced it (the
+ * Quench repair pass, 2026-12: "the attack did not take a Half-Action" with every other fact in
+ * order). The watch wraps core's `_clearMovementHistoryOnStartTurn`, the step core runs right
+ * after the system's `_onStartTurn` (14.367 `Combat##onStartTurn`), on this fight alone, so it
+ * reads the call and never an update a fresh budget would not make. This client must be the
+ * active GM's, as every batch's is.
+ *
+ * @param {Combat} combat
+ * @returns {{opened: (combatant?: Combatant|string|null, ms?: number) => Promise<void>, restore: () => void}}
+ */
+export function watchTurnStart(combat) {
+  const own = Object.prototype.hasOwnProperty.call(combat, "_clearMovementHistoryOnStartTurn");
+  const original = combat._clearMovementHistoryOnStartTurn;
+  const started = [];
+  combat._clearMovementHistoryOnStartTurn = async function (combatant, context) {
+    try { return await original.call(this, combatant, context); } finally { started.push(combatant?.id ?? null); }
+  };
+  const restore = () => {
+    if (own) combat._clearMovementHistoryOnStartTurn = original;
+    else delete combat._clearMovementHistoryOnStartTurn;
+  };
+  return {
+    restore,
+    async opened(combatant = null, ms = 60000) {
+      const id = typeof combatant === "string" ? combatant : (combatant?.id ?? null);
+      const done = () => (id ? started.includes(id) : started.length > 0);
+      const t0 = Date.now();
+      try {
+        while (!done()) {
+          if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${combatant?.name ?? id ?? "a"} turn to start in ${combat.name ?? combat.id}`);
+          await new Promise(r => setTimeout(r, 25));
+        }
+      } finally {
+        restore();
+      }
+    }
+  };
+}
+
 export async function dialogFor(actor, ms = 4000) {
   return windowById(`azeroth-roll-${actor.id}`, ms);
 }

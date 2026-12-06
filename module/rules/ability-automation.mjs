@@ -352,6 +352,9 @@ const OWN_DOOR = Object.freeze({
   "Paranoia": Object.freeze({ kind: "passive" }),
   "Spell Lock": Object.freeze({ kind: "utility", action: "reaction", dc: 14,
     uses: { max: 1, value: 1, per: "short" } }),
+  // 14 section 11's Felguard (the class adjustment pass): a Reaction to a Casting Test within 30 feet, one Bane on
+  // it. Offered in Spell Lock's window (`rules/spell-lock.mjs#AXE_TOSS`); no use, no Test, nothing after the cast.
+  "Axe Toss": Object.freeze({ kind: "utility", action: "reaction" }),
   "Tainted Blood": Object.freeze({ kind: "utility", action: "action", uses: { max: 1, value: 1, per: "short" } }),
   "Consume Shadows": Object.freeze({ kind: "utility", action: null, uses: { max: 1, value: 1, per: "short" } }),
   "Fire Shield": Object.freeze({ kind: "utility", action: "action", uses: { max: 1, value: 1, per: "short" } }),

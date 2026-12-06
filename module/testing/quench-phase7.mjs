@@ -5,10 +5,12 @@
  * names its decision.
  */
 
-import { cleanup, settle, give, giveTurn, made, makeCharacter, makeNpc, openSheet, cardOf, dialogFor, untilHook, PACK_FOR, tokenData, KNOWN } from "./fixtures.mjs";
+import { cleanup, settle, give, giveTurn, made, makeCharacter, makeNpc, openSheet, cardOf, dialogFor, untilHook, PACK_FOR, tokenData, KNOWN, watchTurnStart } from "./fixtures.mjs";
 import { checkText } from "./geometry.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 import { CARD_ACTIONS } from "../dice/chat.mjs";
+// A spell adds its Casting Test SL to its damage (07 §9, D-2219).
+import { castSlOf } from "../rules/spell-sl.mjs";
 
 const click = el => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 
@@ -39,21 +41,24 @@ export function automationBatch(context) {
 
     it("a talent saying Once per Short Rest arrives with 1/1, the stepper on Core spends it, and a Short Rest restores it", async function () {
       this.timeout(60000);
-      const actor = await makeCharacter({ name: "ZZ Uses Paladin", classes: [["Paladin", 5]] });
-      const seal = talentNamed(actor, "Seal of Command");
-      assert.ok(seal, "the Paladin's Seal of Command did not come with the class");
+      // Seal of Command was this case until the class talent audit (0.16.2) made it *Once per
+      // encounter* (04; `quench-audit-martial` holds that regime). Feign Death still opens on
+      // *Once per Short Rest* and grants a Use (`talent-effects.mjs`, `once("short")`).
+      const actor = await makeCharacter({ name: "ZZ Uses Ranger", classes: [["Ranger", 5]] });
+      const seal = talentNamed(actor, "Feign Death");
+      assert.ok(seal, "the Ranger's Feign Death did not come with the class");
       assert.deepEqual({ value: seal.system.uses.value, max: seal.system.uses.max, per: seal.system.uses.per }, { value: 1, max: 1, per: "short" },
         "the pack does not carry the talent's uses");
       await seal.update({ "system.taken": 1 });
-      // Seal of Command grants an action (D-642): the counter lives on the
+      // Feign Death grants an action (D-642): the counter lives on the
       // feature it grants, under Features, and the talent leaves Talents in play.
-      const feature = () => actor.items.find(i => i.type === "feature" && i.name === "Seal of Command") ?? null;
+      const feature = () => actor.items.find(i => i.type === "feature" && i.name === "Feign Death") ?? null;
       await until(() => feature(), 10000);
       assert.deepEqual({ value: feature().system.uses.value, max: feature().system.uses.max, per: feature().system.uses.per }, { value: 1, max: 1, per: "short" });
       const sheet = await openSheet(actor);
       try {
         const row = () => sheet.element.querySelector(`.azeroth-features li[data-item-id="${feature().id}"]`);
-        assert.ok(row(), "Seal of Command's feature is not under Features on Core");
+        assert.ok(row(), "Feign Death's feature is not under Features on Core");
         assert.isNull(sheet.element.querySelector(`.azeroth-talents-in-play li[data-item-id="${seal.id}"]`), "the talent still sits in Talents in play");
         assert.deepEqual(checkText(sheet.element.querySelector(".azeroth-features")), []);
         click(row().querySelector('[data-action="stepUses"][data-delta="-1"]'));
@@ -212,15 +217,17 @@ export function automationBatch(context) {
       const card2 = await cardOf("spell", warlock, { spell: coil, face: 20, args: { targets: [snapshotOf(npc)] } });
       const self = card2.element.querySelector('[data-action="applyHealing"][data-self]');
       assert.ok(self, "no Apply to self on Death Coil's card");
-      assert.equal(Number(self.dataset.heal), 2, "half of 4 Shadow damage is 2");
+      // D-2219: Death Coil deals 4 and its cast's SL, and the drain is half of what it dealt.
+      const drained = Math.floor((4 + castSlOf(card2.message.flags["azeroth-rpg"].sl)) / 2);
+      assert.equal(Number(self.dataset.heal), drained, "half of the Shadow damage dealt, rounded down");
       await CARD_ACTIONS.applyHealing(self, card2.message);
-      assert.equal(warlock.system.health.value, 3, "the drain did not heal the caster");
+      assert.equal(warlock.system.health.value, 1 + drained, "the drain did not heal the caster");
       assert.notOk(card2.element.querySelector('[data-action="applyHealing"][data-target-index]'), "a drain offered the target the heal");
     });
 
     // ---- maneuvers usable and explained (D-626) ---------------------------
 
-    it("Sunder pays 4 Rage from the primary pool, 2 with Sunder Armor, and a refused maneuver posts no card", async function () {
+    it("Sunder pays 4 Rage from the primary pool, 3 with Sunder Armor, and a refused maneuver posts no card", async function () {
       this.timeout(90000);
       const actor = await makeCharacter({ name: "ZZ Maneuver Warrior", classes: [["Warrior", 3]] });
       await until(() => featureNamed(actor, "Charge"));
@@ -249,7 +256,8 @@ export function automationBatch(context) {
       await actor.updatePool({ itemId: rage.itemId, kind: "momentum", value: 6 });
       const cheap = await w.useManeuver({ actor, key: "sunder", targets: [] });
       made.push(cheap);
-      assert.equal(actor.poolSnapshot().find(p => p.kind === "momentum").value, 4, "Sunder Armor did not make Sunder cost 2");
+      // 02 since the class talent audit (0.16.2): *Your **Sunder** costs 3 Rage instead of 4*.
+      assert.equal(actor.poolSnapshot().find(p => p.kind === "momentum").value, 3, "Sunder Armor did not make Sunder cost 3");
     });
 
     it("REFILLS THE ENCOUNTER USES WHEN A FIGHT STARTS, so Charge comes back (02 §7, the lead's item 13)", async function () {
@@ -408,13 +416,17 @@ export function automationBatch(context) {
       made.push(combat);
       await combat.activate();
       const [c] = await combat.createEmbeddedDocuments("Combatant", [{ actorId: actor.id }]);
+      // The turn's own reset lands after startCombat returns and writes over a spend made
+      // before it (D-761): wait for it, never for a fresh-looking budget.
+      const turn = watchTurnStart(combat);
       await combat.startCombat();
+      await turn.opened(c);
       await until(() => combat.started && c.budget.halfActions === 2);
       const w = game.system.azeroth.workflows;
       const attack = extra => w.rollTest({ actor, kind: "attack", dc: 12, modifiers: [{ label: "AZEROTH.Sheet.Proficiency", value: 2 }], damage: { rating: 4, kind: "physical" }, title: "Quench budget", ...extra });
       const first = await attack({});
       assert.ok(first, "the first attack was refused");
-      assert.equal(c.budget.halfActions, 1, "the attack did not take a Half-Action");
+      assert.equal(c.budget.halfActions, 1, `the attack did not take a Half-Action (turn ${combat.combatant?.id} vs ${c.id}, current ${c.isCurrentTurn}, gmOutOfTurn ${game.settings.get("azeroth-rpg", "gmOutOfTurn")}, fight ${actor.activeFight?.()?.id} vs ${combat.id}, budget ${JSON.stringify(c.budget)})`);
       assert.isTrue(c.budget.attacked, "the budget did not record that an Attack was made");
       // 05 §10 (D-711): the second Half-Action may be an Attack too, and the
       // off hand rides one already made for nothing.
@@ -477,7 +489,11 @@ export function automationBatch(context) {
       await combat.activate();
       await combat.createEmbeddedDocuments("Combatant", actors.map(a => ({ actorId: a.id })));
       for (const c of combat.combatants) await c.setSide(sides[c.actorId] ?? "friendly");
+      // The first turn's own reset is unawaited and unqueued (D-761): wait for it to land,
+      // or a spend made at once is written over.
+      const turn = watchTurnStart(combat);
       await combat.startCombat();
+      await turn.opened(combat.combatant);
       await settle();
       return combat;
     };
@@ -563,7 +579,7 @@ export function automationBatch(context) {
       const c = combat.getCombatantsByActor(warrior)[0];
       await warrior.updatePool({ itemId: warrior.system.classes[0].itemId, kind: "momentum", value: 6 });
       assert.isTrue(await guard(warrior));
-      assert.equal(c.budget.halfActions, 1, "Guard took no Half-Action");
+      assert.equal(c.budget.halfActions, 1, `Guard took no Half-Action (turn ${combat.combatant?.id} vs ${c.id}, current ${c.isCurrentTurn}, gmOutOfTurn ${game.settings.get("azeroth-rpg", "gmOutOfTurn")}, budget ${JSON.stringify(c.budget)})`);
       assert.isTrue(warrior.statuses.has("guarded"), "Guard put no status on");
       assert.equal(pool(warrior, "rage").value, 0, "Guard left the Rage");
       // The foe's attack dialog carries the automatic Bane.
@@ -617,7 +633,12 @@ export function automationBatch(context) {
       const ranger = await makeCharacter({ name: "ZZ Momentum Ranger", classes: [["Ranger", 5]], weapons: ["Amani hatchet"] });
       const a = await makeNpc("Plagued Ghoul");
       const b = await makeNpc("Plagued Ghoul");
+      // The Ranger's side acts first: since the bestiary audit (0.16.2) a Plagued Ghoul's Initiative is 12,
+      // above a Ranger's 10, and an attack off the Ranger's turn is refused (the lead, 2026-10-23: *"Refuse
+      // off-turn Half-Actions"*), so this case would test the turn order and not the mark.
+      for (const ghoul of [a, b]) await ghoul.update({ "system.initiative": 5 });
       const combat = await fight([ranger, a, b], { [a.id]: "hostile", [b.id]: "hostile" });
+      assert.equal(combat.combatant?.actorId, ranger.id, "the fight did not open on the Ranger's turn");
       const c = combat.getCombatantsByActor(ranger)[0];
       const snap = npc => ({ ...snapshotOf(npc), size: npc.system.size });
       // No mark: a hit on the ghoul builds no Quarry.
@@ -685,6 +706,10 @@ export function automationBatch(context) {
       const rogue = await makeCharacter({ name: "ZZ Momentum Rogue", classes: [["Rogue", 5]], weapons: ["Amani hatchet"] });
       await until(() => featureNamed(rogue, "Opening"));
       const ghoul = await makeNpc("Plagued Ghoul");
+      // The Rogue's side acts first, so the ghoul has not: since the bestiary audit (0.16.2) a Plagued
+      // Ghoul's Initiative is 12, above the Rogue's 10, and `giveTurn` then passed over the ghoul's turn,
+      // which marks it as having acted (the Opening reads `acted`, D-773).
+      await ghoul.update({ "system.initiative": 5 });
       const combat = await fight([rogue, ghoul], { [ghoul.id]: "hostile" });
       // The Rogue's own turn: a Half-Action is spent on it (the lead: *"Refuse
       // off-turn Half-Actions"*).

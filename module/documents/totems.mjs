@@ -15,9 +15,14 @@
  * is what makes it follow a drag: core rewrites an attached Region's shapes
  * on every move (`client/documents/token.mjs#computeAttachedRegionUpdates`,
  * verified at 14.367) and deletes it with the token
- * (`TokenDocument._onDeleteOperation`). Nothing here has to clean up: the
- * fight's end already deletes an `until: "encounter"` creature and its tokens
- * (D-643), and the Region goes with them through core.
+ * (`TokenDocument._onDeleteOperation`). **A totem stands for 1 minute or until it
+ * is destroyed** (02 §7 after the class adjustment pass, D-2226): the planting
+ * lays ONE clock carrier on the shaman (`rules/totems.mjs#TOTEM_CLOCK_FLAG`,
+ * `effects/durations.mjs#minuteSpan`), whose deletion takes the totem and its
+ * tokens off (`registerTotemHooks`, `fellTotem`), and the Region goes with them
+ * through core. The fight's end no longer takes a totem. A totem **Totem
+ * Mastery** placed also falls once the shaman is more than 60 feet from it
+ * (`rules/totems.mjs#masteryHoldDrops`), judged after every move of either.
  *
  * **The write goes through `CONFIG.queries`**, as D-643's binding does:
  * `TOKEN_CREATE` is an ASSISTANT permission at 14.367, so a player's totem
@@ -36,6 +41,13 @@
 
 import { bondOf, worldActorOf } from "./bound.mjs";
 import { regionDataFor } from "../canvas/regions.mjs";
+// The minute a totem stands, its carrier, and the fight-only gate (the class adjustment pass, D-2226).
+import { minuteSpan } from "../effects/durations.mjs";
+import { TOTEM_CLOCK_FLAG, TOTEM_MINUTES, masteryHoldDrops, totemClockFlag, turnTotemGate } from "../rules/totems.mjs";
+// A totem's fall, measured hold and its cue (the class adjustment pass, D-2226).
+import { arrived } from "../canvas/arrival.mjs";
+import { feetApart } from "../canvas/footprints.mjs";
+import { TOTEM_FALL_OPTION, totemFallCue } from "../rules/class-pass-creature-animations.mjs";
 // The ring every placed creature takes (the Legacy branches' door 4).
 import { RINGS, ringSpots } from "../rules/summon-places.mjs";
 
@@ -109,7 +121,7 @@ export function freeSpot(scene, from, size) {
  * owner and draw the ground it holds. Throws with the reason, which travels
  * back to the caller as the refusal.
  */
-export async function plantTotemQueryHandler({ ownerUuid, totemUuid, feet = null, color = null } = {}, { user = null } = {}) {
+export async function plantTotemQueryHandler({ ownerUuid, totemUuid, feet = null, color = null, mastery = false } = {}, { user = null } = {}) {
   const owner = worldActorOf(await fromUuid(ownerUuid));
   if (!owner || owner.documentName !== "Actor") throw new Error(game.i18n.localize("AZEROTH.Bound.NoOwner"));
   if (user && !owner.testUserPermission(user, "OWNER")) throw new Error(game.i18n.localize("AZEROTH.Bound.NotOwner"));
@@ -181,6 +193,23 @@ export async function plantTotemQueryHandler({ ownerUuid, totemUuid, feet = null
     }
   }
 
+  // **ITS MINUTE** (02 §7, D-2226: *stands for 1 minute or until it is destroyed*): one carrier on
+  // the shaman, spanned by `minuteSpan` (ten of the fight's rounds, or a minute of the world's
+  // clock), naming the totem and whether **Totem Mastery** placed it (its 60-foot hold). A totem
+  // 04's Tide of the Ancestors sets keeps its own span (`until: "encounter"`) and takes none. The
+  // payload's `mastery` only ever makes a totem MORE fragile, so it is taken as sent.
+  const clock = bond?.until === "minute" ? totemClockFlag({ totemUuid: totem.uuid, totemName: totem.name, mastery: mastery === true }) : null;
+  if (clock) {
+    const span = minuteSpan(owner, TOTEM_MINUTES);
+    await owner.createEmbeddedDocuments("ActiveEffect", [{
+      name: game.i18n.format("AZEROTH.Totem.ClockName", { name: totem.name }),
+      img: totem.img || "icons/svg/clockwork.svg",
+      origin: owner.uuid,
+      ...(span ?? {}),
+      flags: { "azeroth-rpg": { [TOTEM_CLOCK_FLAG]: clock } }
+    }], { animate: false });
+  }
+
   return {
     placed: true,
     tokenId: placed.id,
@@ -189,7 +218,8 @@ export async function plantTotemQueryHandler({ ownerUuid, totemUuid, feet = null
     regionId: region?.id ?? null,
     feet: region ? Math.round(radius) : null,
     name: totem.name,
-    inFight: Boolean(fight)
+    inFight: Boolean(fight?.started),
+    mastery: Boolean(clock?.mastery)
   };
 }
 
@@ -209,13 +239,14 @@ export async function plantTotemQueryHandler({ ownerUuid, totemUuid, feet = null
  * @param {object|null} [options.aura]  From `rules/totems.mjs#totemAura`.
  * @returns {Promise<{placed: boolean, reason?: string}>}
  */
-export async function plantTotem({ owner, totem, aura = null, quiet = false } = {}) {
+export async function plantTotem({ owner, totem, aura = null, quiet = false, mastery = false } = {}) {
   if (!owner || !totem) return { placed: false, reason: game.i18n.localize("AZEROTH.Bound.NoOwner") };
   const payload = {
     ownerUuid: worldActorOf(owner).uuid,
     totemUuid: worldActorOf(totem).uuid,
     feet: aura?.feet ?? null,
-    color: aura?.color ?? null
+    color: aura?.color ?? null,
+    mastery: mastery === true
   };
   try {
     if (game.user.isGM) return await plantTotemQueryHandler(payload, { user: game.user });
@@ -239,6 +270,159 @@ export function plantedLine({ owner, totem, placed }) {
   if (!placed?.placed) {
     return placed?.reason ?? game.i18n.format("AZEROTH.Totem.NoGround", { owner: owner.name, name: totem?.name ?? "" });
   }
-  if (placed.feet) return game.i18n.format("AZEROTH.Totem.PlantedAura", { owner: owner.name, name, feet: placed.feet });
-  return game.i18n.format("AZEROTH.Totem.Planted", { owner: owner.name, name });
+  const line = placed.feet
+    ? game.i18n.format("AZEROTH.Totem.PlantedAura", { owner: owner.name, name, feet: placed.feet })
+    : game.i18n.format("AZEROTH.Totem.Planted", { owner: owner.name, name });
+  // **SAID IN WORDS** (02 §7, D-2226): how long it stands, its 60-foot hold where **Totem Mastery**
+  // placed it, and - for a totem whose effect happens on a turn, planted out of a fight - that it
+  // does nothing until one starts.
+  const parts = [line, game.i18n.localize(placed.mastery ? "AZEROTH.Totem.StandsMastery" : "AZEROTH.Totem.StandsMinute")];
+  const gate = turnTotemGate(totem?.name ?? placed.name ?? "", { inFight: placed.inFight === true });
+  if (!gate.works) parts.push(game.i18n.format("AZEROTH.Totem.OnlyInFight", { name: totem?.name ?? placed.name ?? "" }));
+  return parts.join(" ");
+}
+
+/**
+ * The operation key a clock carrier's deletion carries when the 60-foot hold broke (`judgeMasteryHold`), so
+ * the fall says why in words. A carrier deleted any other way - its minute over through core's expiry, a
+ * GM's hand - is the minute's.
+ */
+export const TOTEM_HOLD_OPTION = "azerothTotemHold";
+
+/** The operation key the clean-up of a totem already gone carries, so its carriers' deletion fells nothing. */
+const TOTEM_GONE_OPTION = "azerothTotemGone";
+
+/** Falls under way, by totem uuid, and carriers being deleted, by id, so two passes never delete twice. */
+const FELLING = new Set();
+const DROPPING = new Set();
+
+/** The world actor a uuid names, or null where it does not resolve. */
+async function worldFrom(uuid) {
+  try {
+    return typeof uuid === "string" && uuid ? worldActorOf(await fromUuid(uuid)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * **A TOTEM FALLS** (02 §7 after the class adjustment pass: *A totem stands for 1 minute or until it is
+ * destroyed*; *Totems you place with **Totem Mastery** hold only while you stay within 60 feet of them*).
+ * On the active GM's client: the shaman's feature forgets it, its combatants leave every fight, its tokens
+ * come off with the fall's cue on the delete (`TOTEM_FALL_OPTION`, each body's centre recorded because the
+ * token is gone before any client draws), and the actor is deleted, which moves the shaman's passives
+ * (`documents/bound.mjs#registerBoundHooks`) and the aura door's laid effects with it.
+ *
+ * @param {string} totemUuid
+ * @param {{why?: "span"|"hold"}} [o]
+ * @returns {Promise<boolean>} whether a totem fell
+ */
+export async function fellTotem(totemUuid, { why = "span" } = {}) {
+  if (typeof totemUuid !== "string" || FELLING.has(totemUuid)) return false;
+  const totem = await worldFrom(totemUuid);
+  if (!totem || totem.documentName !== "Actor" || !game.actors?.has?.(totem.id)) return false;
+  FELLING.add(totemUuid);
+  try {
+    const owner = await worldFrom(bondOf(totem)?.ownerUuid ?? null);
+    for (const feature of (owner?.items ?? []).filter(i => i.type === "feature" && (i.system.known ?? []).some(k => k.uuid === totem.uuid))) {
+      await feature.update({ "system.known": feature.system.known.filter(k => k.uuid !== totem.uuid).map(k => ({ uuid: k.uuid, name: k.name })) });
+    }
+    const anchor = owner ? ownerToken(owner) : null;
+    const by = anchor ? { sceneId: anchor.parent?.id ?? null, tokenId: anchor.id } : null;
+    for (const scene of game.scenes ?? []) {
+      const tokens = scene.tokens.filter(t => t.actorId === totem.id);
+      if (!tokens.length) continue;
+      const ids = tokens.map(t => t.id);
+      for (const fight of game.combats ?? []) {
+        const out = fight.combatants.filter(c => ids.includes(c.tokenId)).map(c => c.id);
+        if (out.length) await fight.deleteEmbeddedDocuments("Combatant", out);
+      }
+      const sizeX = scene.grid?.sizeX ?? scene.grid?.size ?? 100;
+      const sizeY = scene.grid?.sizeY ?? scene.grid?.size ?? 100;
+      const left = tokens.filter(t => scene.tokens.has(t.id));
+      if (!left.length) continue;
+      const bodies = left.map(t => ({ sceneId: scene.id, tokenId: t.id, from: { x: t.x, y: t.y }, width: t.width, height: t.height, sizeX, sizeY }));
+      const fall = totemFallCue({ by, bodies });
+      await scene.deleteEmbeddedDocuments("Token", left.map(t => t.id), fall ? { [TOTEM_FALL_OPTION]: fall } : {});
+    }
+    if (game.actors.has(totem.id)) await totem.delete();
+    ui.notifications?.info(game.i18n.format(why === "hold" ? "AZEROTH.Totem.FellHold" : "AZEROTH.Totem.FellSpan", { name: totem.name }));
+    return true;
+  } finally {
+    FELLING.delete(totemUuid);
+  }
+}
+
+/**
+ * **TOTEM MASTERY'S 60-FOOT HOLD, JUDGED** after a move of the shaman or of one of their totems: every clock
+ * carrier that names a **Totem Mastery** totem is measured footprint to footprint from the shaman's token
+ * (`canvas/footprints.mjs#feetApart`), and the ones past 60 feet are deleted with `TOTEM_HOLD_OPTION`, which
+ * fells their totems. A totem on another scene, or a shaman with no token, is not measured and holds (D-669).
+ *
+ * @param {TokenDocument} document  the token that moved
+ * @returns {Promise<string[]>} the totem uuids that fell
+ */
+export async function judgeMasteryHold(document) {
+  if (!game.users?.activeGM?.isSelf || !document?.actorId) return [];
+  let owner = worldActorOf(document.actor ?? game.actors?.get(document.actorId) ?? null);
+  const bond = owner ? bondOf(owner) : null;
+  if (bond?.kind === "totem") owner = await worldFrom(bond.ownerUuid ?? null);
+  if (!owner?.effects) return [];
+  const carriers = owner.effects.filter(e => e.flags?.["azeroth-rpg"]?.[TOTEM_CLOCK_FLAG]?.mastery === true && !DROPPING.has(e.id));
+  if (!carriers.length) return [];
+  const anchor = ownerToken(owner);
+  const rows = [];
+  for (const effect of carriers) {
+    const flag = effect.flags["azeroth-rpg"][TOTEM_CLOCK_FLAG];
+    const totem = await worldFrom(flag.totemUuid);
+    const tokens = anchor && totem ? anchor.parent.tokens.filter(t => t.actorId === totem.id) : [];
+    const feet = tokens.map(t => feetApart(anchor, t)).filter(Number.isFinite);
+    rows.push({ totemUuid: flag.totemUuid, mastery: true, feet: feet.length ? Math.min(...feet) : null, id: effect.id });
+  }
+  const drops = masteryHoldDrops(rows);
+  const ids = rows.filter(r => drops.includes(r.totemUuid) && owner.effects.has(r.id)).map(r => r.id);
+  if (!ids.length) return [];
+  for (const id of ids) DROPPING.add(id);
+  try {
+    await owner.deleteEmbeddedDocuments("ActiveEffect", ids, { [TOTEM_HOLD_OPTION]: true });
+  } finally {
+    for (const id of ids) DROPPING.delete(id);
+  }
+  return drops;
+}
+
+/**
+ * The hooks that end a totem, on the active GM's client alone (registered in `azeroth.mjs`):
+ *
+ * - a clock carrier deleted - its minute over (core's expiry), a broken hold, a GM's hand - fells its totem;
+ * - a move of the shaman or of a totem judges **Totem Mastery**'s hold once the token has arrived
+ *   (`canvas/arrival.mjs#arrived`, the aura door's wait), a scripted `update({x})` included;
+ * - a totem deleted any other way (destroyed, released by hand) takes its carrier off the shaman.
+ */
+export function registerTotemHooks() {
+  Hooks.on("deleteActiveEffect", (effect, options = {}) => {
+    if (!game.users?.activeGM?.isSelf || options?.[TOTEM_GONE_OPTION]) return;
+    const flag = effect?.flags?.["azeroth-rpg"]?.[TOTEM_CLOCK_FLAG] ?? null;
+    if (!flag?.totemUuid) return;
+    fellTotem(flag.totemUuid, { why: options?.[TOTEM_HOLD_OPTION] ? "hold" : "span" })
+      .catch(err => console.warn("azeroth-rpg | a totem's fall", err));
+  });
+  const judge = document => judgeMasteryHold(document).catch(err => console.warn("azeroth-rpg | Totem Mastery's hold", err));
+  Hooks.on("moveToken", (document, movement) => {
+    if (!game.users?.activeGM?.isSelf) return;
+    arrived(document, movement).then(ok => (ok ? judge(document) : null), () => {});
+  });
+  Hooks.on("updateToken", (document, changes) => {
+    if (!game.users?.activeGM?.isSelf || !("x" in changes || "y" in changes || "elevation" in changes)) return;
+    arrived(document).then(ok => (ok ? judge(document) : null), () => {});
+  });
+  Hooks.on("deleteActor", actor => {
+    if (!game.users?.activeGM?.isSelf) return;
+    const bond = actor?.getFlag?.("azeroth-rpg", "bond") ?? null;
+    if (bond?.kind !== "totem" || !bond.ownerUuid) return;
+    worldFrom(bond.ownerUuid).then(owner => {
+      const ids = (owner?.effects ?? []).filter(e => e.flags?.["azeroth-rpg"]?.[TOTEM_CLOCK_FLAG]?.totemUuid === actor.uuid).map(e => e.id);
+      return ids.length ? owner.deleteEmbeddedDocuments("ActiveEffect", ids, { [TOTEM_GONE_OPTION]: true }) : null;
+    }).catch(err => console.warn("azeroth-rpg | a fallen totem's clock", err));
+  });
 }

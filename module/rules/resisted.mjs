@@ -52,7 +52,9 @@ import { sentences } from "./spell-effects.mjs";
 // 07's Eye Beam (the Demon Hunter's, D-1437 to D-1449) writes *On a success it takes half the damage,
 // rounded down*, and 04's Chaos Blast *and on a success half of that, rounded down*: the same half,
 // which read as no damage at all on a pass until these alternatives.
-export const HALF_ON_PASS_RE = /\bhalf (?:of )?that,? rounded down,? on a success\b|\bon a success (?:it takes )?half (?:of that|the damage)\b|\bfor half,? rounded down\b/i;
+// The Ranger's wording pass (D-2229) writes 04's Explosive Trap as *and takes half, rounded down, on a success*
+// and Life Drain as *and on a success half that, rounded down*: the same half again.
+export const HALF_ON_PASS_RE = /\bhalf (?:of )?that,? rounded down,? on a success\b|\bon a success (?:it takes )?half (?:of that|that|the damage)\b|\bfor half,? rounded down\b|\btakes half,? rounded down,? on a success\b/i;
 
 /**
  * Prose as one line of plain words: tags off, entities read, whitespace one space.

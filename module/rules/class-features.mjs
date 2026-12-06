@@ -74,6 +74,8 @@ import { aura } from "./auras.mjs";
 // A Mana price in a Shapeshift form is Ferocity (07, D-769): ONE reading, the
 // spell's and the feature's.
 import { spellPrice } from "./casting.mjs";
+// 02's Arcane Mastery (the class adjustment pass, D-2225): a feature's Mana price halved while it stands.
+import { arcaneMasteryPrice } from "./class-pass.mjs";
 // A feature priced in Vitae overflows into Health (02 §7; the San'layn and Sovereign plan's V4).
 import { vitaePayment } from "./vitae.mjs";
 // ONE reader for an amount expression (the D-770 review, item B): a feature's,
@@ -153,6 +155,13 @@ export const CLASS_FEATURES = Object.freeze({
     // which condition to end (`effects/audit-martial.mjs`), and one with none asks nothing.
     "Lay on Hands": action({ action: "half", cost: cost("mana", 2), heal: "5*tier", uses: once("long"), onUse: { martial: "layOnHands" } }),
     "Consecrated": action({ action: null, uses: once("short") }),
+    // **BLESSING** (the class adjustment pass, D-2227): *As a Half-Action, give a friendly target you can see
+    // one of the three blessings. It lasts until your next Long Rest ... a number of times each Long Rest
+    // equal to your Charisma modifier, at least 1*. The three are keyed by their own identifiers
+    // (`rules/class-pass.mjs#BLESSING_OPTIONS`, O-801), chosen through the one chooser before anything is
+    // paid, and laid by the one writer (`effects/class-pass.mjs`), through the GM's client where the Paladin
+    // does not own the target.
+    "Blessing": action({ action: "half", uses: { max: "max(cha,1)", per: "long" }, onUse: { classPass: "blessing" } }),
     "Extra Attack": passive({ extraAttack: true }),
     // 02 §7: *Allies within 20 feet of you gain a Boon on Resilience (Spirit)
     // Tests.* It was `passive()` and a reminder on the PALADIN's own dialog, on
@@ -275,7 +284,11 @@ export const CLASS_FEATURES = Object.freeze({
     "Divine Hymn": action({ action: "action", cost: onSuccess(cost("mana", 15)), casting: true, area: "Each ally within 60 ft", choice: "schools", onUse: { hymn: { feet: 60, ward: 3, minutes: 10 } } })
   },
   shaman: {
-    "Totem": action({ action: "half", cost: cost("mana", 2), area: "A 30 ft radius centered on you", choice: "totems" }),
+    // *Spend a Half-Action and 2 Mana to set a totem* (02 §7; the class adjustment pass, D-2226): the totem is
+    // planted within 5 feet of the shaman and stands for 1 minute, and no leash holds it, so the feature names no
+    // area. The thirty feet it carried were the old leash's trace, offered on the card as a circle nothing read;
+    // each totem's own reach is its aura Region (`rules/totems.mjs#totemAura`).
+    "Totem": action({ action: "half", cost: cost("mana", 2), choice: "totems" }),
     "Ancestral Ear": action({ action: null }),
     // *Once between Long Rests, return from Dying at 1 Health without spending a
     // Tether* (02 §7). It was a counter and nothing more: a Use now, refused
@@ -286,9 +299,10 @@ export const CLASS_FEATURES = Object.freeze({
     // D-1886): paid before the Test, as Mend's is.
     "Forked Lightning": action({ action: "half", cost: cost("mana", 2), casting: true, damage: { amount: 6, type: "nature" } }),
     // 02 §7, D-710: *as a Half-Action, you may place up to four totems at
-    // once, each within 5 feet of you and each paying its Mana*, and the
-    // tether widens to sixty feet - which the row has always said and nothing
-    // automated. The STANDING limit stays the tier's (D-709), so a level 11
+    // once, each within 5 feet of you and each paying its Mana*; *Totems you
+    // place with Totem Mastery hold only while you stay within 60 feet of them*
+    // (D-2226), which `rules/totems.mjs#MASTERY_HOLD_FEET` judges. The 60-foot
+    // circle on the card shows that hold around where the shaman stood. The STANDING limit stays the tier's (D-709), so a level 11
     // shaman places three of the four and a level 16 all four.
     "Totem Mastery": passive({ modifies: mod("Totem", { picks: 4, area: "A 60 ft radius centered on you" }) }),
     // *Up to 6 targets within 30 feet gain an extra Half-Action on their next turn* (02 SS7;
@@ -317,8 +331,17 @@ export const CLASS_FEATURES = Object.freeze({
     // to the GM in words (O-236).
     "Polymorph": action({ action: "action", cost: cost("mana", 8), casting: true, resist: "spirit", note: "AZEROTH.Feature.Note.Polymorph" }),
     // *Once per encounter, as an action, spend 12 Mana ...* (the class talent audit's C4, D-1893).
-    "Time Warp": action({ action: "action", cost: cost("mana", 12), casting: true, uses: once("encounter") }),
-    "Arcane Mastery": action({ action: "half", cost: cost("mana", 20) })
+    // And a Half-Action since the class adjustment pass (D-2225): *Once per encounter, as a Half-Action, spend
+    // 12 Mana and make a Casting Test*.
+    "Time Warp": action({ action: "half", cost: cost("mana", 12), casting: true, uses: once("encounter") }),
+    // *Once per Short Rest, you may cast a spell that costs an action as a Half-Action* (the class adjustment
+    // pass, D-2225): a line on the cast dialog, judged and struck by `castSpell`
+    // (`rules/class-pass.mjs#presenceOfMind`), so the feature itself is a counter.
+    "Presence of Mind": passive({ uses: once("short") }),
+    // *As a Full Action, spend 20 Mana. Until your next Short Rest or Long Rest, your spells and features that
+    // cost Mana cost half as much, rounded up, to a minimum of 1* (the class adjustment pass, D-2225): a state
+    // on the Mage (`onUse.classPass`), read by the cast's and the Use's Mana price and ended by either rest.
+    "Arcane Mastery": action({ action: "full", cost: cost("mana", 20), onUse: { classPass: "arcaneMastery" } })
   },
   warlock: {
     "Life Tap": action({ action: "half", note: "AZEROTH.Feature.Note.LifeTap" }),
@@ -332,7 +355,9 @@ export const CLASS_FEATURES = Object.freeze({
     // *On success, spend 6 Mana* (02 §7; the class talent audit's Tune, D-1894; D-775 paid it on
     // the success by the feature's name alone): the row's own `onSuccess`, the door every such
     // price shares (the B8a2 pass).
-    "Curse": action({ action: "action", cost: onSuccess(cost("mana", 6)), casting: true, resist: "spirit" }),
+    // **CURSE OF THE NETHER** since the class adjustment pass (D-2224): the name 02 prints, so the sync's
+    // `classId/name` match and the chip read it; the identifier the item carries stays `curse`.
+    "Curse of the Nether": action({ action: "action", cost: onSuccess(cost("mana", 6)), casting: true, resist: "spirit", featureIdentifier: "curse" }),
     "Greater Demon": passive(),
     // *When a creature dies within 30 feet of you or a bound demon, you gain 2 Mana*: the death
     // watch reads the feature by name (`effects/death-watch.mjs`, `rules/death-watch.mjs#SOUL_HARVEST`).
@@ -372,7 +397,8 @@ export const CLASS_FEATURES = Object.freeze({
     // success it takes half of that, rounded down* - the card's Resist (`resist`), the half on a
     // pass (`halfOnPass`, the D-789 door), and the Slowed laid by the failure alone (`onFail`).
     "Hurricane": action({
-      action: "action", cost: cost("mana", 6), casting: true, damage: { amount: "2*tier", type: "nature", half: true }, area: "A 20 ft radius within 60 ft",
+      // 8 Mana at level 14 since the class adjustment pass (D-2228).
+      action: "action", cost: cost("mana", 8), casting: true, damage: { amount: "2*tier", type: "nature", half: true }, area: "A 20 ft radius within 60 ft",
       resist: "reflex",
       inflicts: [{ condition: "slowed", value: null, until: "casterTurnStart", onFail: true }]
     }),
@@ -390,7 +416,8 @@ export const CLASS_FEATURES = Object.freeze({
     // Entangled until it spends an action and passes the Test again* - a Resist at the cast
     // now (`resist`), the Entangled laid by its failure (`onFail`), carrying the escape.
     "Entangling Roots": action({
-      action: "action", cost: cost("mana", 8), casting: true, area: "A 20 ft radius within 60 ft", resist: "reflex",
+      // 6 Mana at level 9 since the class adjustment pass (D-2228).
+      action: "action", cost: cost("mana", 6), casting: true, area: "A 20 ft radius within 60 ft", resist: "reflex",
       inflicts: [{ condition: "entangled", value: null, until: null, onFail: true, escape: { on: "action", resilience: "reflex", dc: "spellDc" } }]
     }),
     // *Once per Long Rest, you and every ally resting with you take a Short Rest's recovery in
@@ -1330,10 +1357,11 @@ export function featureTickStamp(tick, rank = 1) {
  * @param {{rank?: number, tier?: number, level?: number}} [scope]
  * @returns {number}
  */
-export function usesMaxFor(uses, { rank = 1, tier = 1, level = 1, int = 0 } = {}) {
+export function usesMaxFor(uses, { rank = 1, tier = 1, level = 1, int = 0, cha = 0 } = {}) {
   const max = uses?.max;
-  // `int` for a count the Intelligence modifier sets (02's Recall, 04's Shared Hours; stage 2b).
-  if (typeof max === "string") return Math.max(0, evaluateAmount(max, { rank, tier, level, int }) ?? 0);
+  // `int` for a count the Intelligence modifier sets (02's Recall, 04's Shared Hours; stage 2b), and `cha`
+  // for one the Charisma modifier sets (02's Blessing; the class adjustment pass, D-2227).
+  if (typeof max === "string") return Math.max(0, evaluateAmount(max, { rank, tier, level, int, cha }) ?? 0);
   return max ?? 0;
 }
 
@@ -1430,12 +1458,16 @@ export function rungChoice({ action = null, rungs = [], inFight = false, onTurn 
  *   discount?: number, times?: number, inShapeshiftForm?: boolean}} o
  * @returns {{spent: number, refusal: "NoPool"|"Short"|null}}
  */
-export function featurePayment({ cost = null, pool = null, discount = 0, times = 1, inShapeshiftForm = false, health = 0 } = {}) {
+export function featurePayment({ cost = null, pool = null, discount = 0, times = 1, inShapeshiftForm = false, health = 0, halved = false } = {}) {
   if (!cost?.pool) return { spent: 0, refusal: null };
   if (!pool) return { spent: 0, refusal: "NoPool" };
   const value = Number(pool.value) || 0;
   if (cost.all) return { spent: value, refusal: null };
-  const due = Math.max(0, (Number(cost.amount) || 0) - (Number(discount) || 0)) * Math.max(1, Math.trunc(Number(times)) || 1);
+  // **02's ARCANE MASTERY** (*your spells and features that cost Mana cost half as much, rounded up, to a
+  // minimum of 1*; D-2225): `halved` while the state stands, on a price paid in Mana alone (never Ferocity in a
+  // form), each one of `times` halved by itself - four totems are four prices.
+  const each = Math.max(0, (Number(cost.amount) || 0) - (Number(discount) || 0));
+  const due = (halved === true && cost.pool === "mana" && !inShapeshiftForm ? arcaneMasteryPrice(each) : each) * Math.max(1, Math.trunc(Number(times)) || 1);
   const spent = cost.pool === "mana" ? spellPrice(due, { inShapeshiftForm }).amount : due;
   // **A PRICE IN VITAE HAS HEALTH BEHIND IT** (02 §7, *When your Vitae runs out*; the San'layn and Sovereign
   // plan's V4): refused only where the Vitae and the Health together fall short (`vitae.mjs#vitaePayment`).
@@ -1483,9 +1515,10 @@ export function payingPool(costPool, { inShapeshiftForm = false } = {}) {
  * @param {{inShapeshiftForm?: boolean}} [o]
  * @returns {{pool: string, amount: number, all: boolean}|null}
  */
-export function featurePrice(cost, { inShapeshiftForm = false } = {}) {
+export function featurePrice(cost, { inShapeshiftForm = false, halved = false } = {}) {
   if (!cost?.pool) return null;
-  const amount = Number(cost.amount) || 0;
+  // Arcane Mastery's half (D-2225), drawn on the chip as the door pays it.
+  const amount = halved === true && cost.pool === "mana" && !inShapeshiftForm ? arcaneMasteryPrice(cost.amount) : (Number(cost.amount) || 0);
   return {
     pool: payingPool(cost.pool, { inShapeshiftForm }),
     amount: cost.pool === "mana" ? spellPrice(amount, { inShapeshiftForm }).amount : amount,

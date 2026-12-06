@@ -368,14 +368,15 @@ export function classAnswersBatch(context) {
       const two = await makeNpc("Plagued Ghoul");
       await one.createEmbeddedDocuments("ActiveEffect", [{
         name: "ZZ Cursed", origin: warlock.uuid,
+        // Laid under 02's old name, before the rename (D-2224): it still counts against the number.
         flags: { "azeroth-rpg": { laidBane: { kind: "all", banes: 1, source: "Curse", lasting: true } } }
       }]);
       await fill(warlock, "mana");
       const mana = poolOf(warlock, "mana").value;
       const said = await warnings(async () => {
-        assert.isNull(await use(warlock, "Curse", { targets: [rowOf(two)] }), "a second Curse past the number was used");
+        assert.isNull(await use(warlock, "Curse of the Nether", { targets: [rowOf(two)] }), "a second Curse past the number was used");
       });
-      assert.include(said.join(" "), game.i18n.format("AZEROTH.Curse.Standing", { name: "Curse", n: 1, max: 1 }));
+      assert.include(said.join(" "), game.i18n.format("AZEROTH.Curse.Standing", { name: "Curse of the Nether", n: 1, max: 1 }));
       assert.equal(poolOf(warlock, "mana").value, mana, "the refused Curse spent Mana");
     });
 

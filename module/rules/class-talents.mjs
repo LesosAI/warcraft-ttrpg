@@ -2753,6 +2753,9 @@ export function featureAims({ name = "", lays = null, attack = false, onUse = nu
   // in the judgement off that creature (the class talent audit, D-1875): from the sheet it was handed
   // nobody, so the chooser never opened (the live pass).
   if (o.martial === "layOnHands") return true;
+  // 02's Blessing names the friendly creature it blesses (the class adjustment pass, D-2227); at Greater
+  // Blessing's rank 2 the judgement gathers every ally within 30 feet itself and the targets are not read.
+  if (o.classPass === "blessing") return true;
   // 02's Death Grip names the one creature it pulls (the Death Knight plan's door 5).
   if (o.deathGrip) return true;
   // The Sovereign's (Phase 5): Hunt Mortal names the creature it marks, The Blood Royal the one it feeds on, and
@@ -3483,12 +3486,14 @@ export function veinsStates(flags = []) {
  *   `states` a Use's standing discounts (Icy Veins), off the caster's effects
  * @returns {{amount: number, by: Array<{name: string, amount: number}>}}
  */
-export function spellDiscountFor(talents = [], { school = null, mana = 0, states = [], pool = null } = {}, rowOf = talentEffect) {
+export function spellDiscountFor(talents = [], { school = null, mana = 0, states = [], pool = null, name = null } = {}, rowOf = talentEffect) {
   const by = [];
   let left = Math.max(0, Math.trunc(Number(mana)) || 0);
-  if (!school || left <= 0) return { amount: 0, by };
+  if ((!school && !name) || left <= 0) return { amount: 0, by };
   for (const { talent, row, rank } of rowsOfKind(talents, "spellCost", rowOf)) {
-    if (!(row.schools ?? []).includes(school)) continue;
+    // **BY THE SPELL'S NAME** (04's Chain Lightning: *At rank 2 it costs 1 less Mana*; the class adjustment
+    // pass, D-2226): a row naming `spells` reaches those spells alone, whatever their school.
+    if (Array.isArray(row.spells) ? !row.spells.includes(name) : !(row.schools ?? []).includes(school)) continue;
     // **FROM A RANK, AND IN ONE POOL** (04's Shadowcraft: *At rank 2 your Shadow spells
     // cost 1 Focus less*; the Legacy branches' B6): `minRank` the rank it begins at, and
     // `pool` the pool the cast must be PAID in - a Shadow spell a Priest-Ranger pays in
@@ -3756,9 +3761,9 @@ export function swappableEffects(effects = [], { caster = null } = {}) {
       const f = e?.flags?.["azeroth-rpg"] ?? {};
       if (f.tick?.source === caster) return true;
       if (f.spell && e.origin === caster) return true;
-      // The Bane a Curse laid (`effects/banes.mjs`): its source the feature's name,
-      // its origin the warlock.
-      return Boolean(f.laidBane) && f.laidBane.source === CURSE.feature && e.origin === caster;
+      // The Bane a Curse laid (`effects/banes.mjs`): its source the feature's name (either
+      // name, `CURSE_SOURCES`, since the rename of D-2224), its origin the warlock.
+      return Boolean(f.laidBane) && CURSE_SOURCES.includes(f.laidBane.source) && e.origin === caster;
     })
     .map(e => e.id)
     .sort();
@@ -3774,7 +3779,14 @@ export function swappableEffects(effects = [], { caster = null } = {}) {
  * feature row's own `onSuccess` price now, the door every *On success, spend* shares
  * (`class-features.mjs#paysOnSuccess`; the B8a2 pass), and no longer by this name.
  */
-export const CURSE = Object.freeze({ feature: "Curse", targets: 1, bane: { kind: "all", banes: 1 }, minutes: 1 });
+export const CURSE = Object.freeze({ feature: "Curse of the Nether", targets: 1, bane: { kind: "all", banes: 1 }, minutes: 1 });
+
+/**
+ * **THE NAMES A CURSE'S BANE HAS BEEN LAID UNDER** (the class adjustment pass, D-2224): 02's Curse was renamed
+ * Curse of the Nether, and a Bane laid before the rename still names `Curse` on the creature for its minute.
+ * Every reader of a standing curse asks this list, the new name first.
+ */
+export const CURSE_SOURCES = Object.freeze([CURSE.feature, "Curse"]);
 
 /**
  * **WHAT A WARLOCK'S CURSE REACHES, AND FOR HOW LONG** (04's Pandemic: *Your Curse
@@ -4066,7 +4078,9 @@ export function resistTalentsOn(talents = [], { spell = null, feature = null, sc
   }
   for (const { talent, row, rank } of rowsOfKind(talents, "resistPenalty", rowOf)) {
     if (damages === true) continue;
-    const named = (spell && (row.spells ?? []).includes(spell)) || (feature && (row.features ?? []).includes(feature));
+    // A card posted before the rename names 02's old Curse (D-2224): read it as Curse of the Nether.
+    const featureName = CURSE_SOURCES.includes(feature) ? CURSE.feature : feature;
+    const named = (spell && (row.spells ?? []).includes(spell)) || (featureName && (row.features ?? []).includes(featureName));
     if (!named) continue;
     const n = at(row.amount ?? "rank", { rank });
     if (n > 0) out.modifiers.push({ label: talent.name, value: -n });

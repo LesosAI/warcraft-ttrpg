@@ -130,7 +130,9 @@ import { blademasterWeaponKey, castingWithAttackTest } from "../rules/blademaste
 import { blademasterReaches, parryReaches, turnMark } from "../rules/class-answers.mjs";
 import { isHiddenFor } from "../effects/stealth.mjs";
 // What a talent adds to a blow's damage, per rank (04, D-711 phase 2).
-import { FORM_LANE, castAsFor, damageChosen, damageLinesFor, damageRowsFor, featureDamageLane, onUseOf, talentEffect } from "../rules/talent-effects.mjs";
+import { FORM_LANE, castAsFor, damageChosen, damageLinesFor, damageRowsFor, featureDamageLane, fixedRungFor, onUseOf, talentEffect } from "../rules/talent-effects.mjs";
+// The class adjustment pass (D-2225): Presence of Mind's line and Arcane Mastery's half price on the cast dialog.
+import { PRESENCE_OF_MIND, arcaneMasteryHeld, arcaneMasteryPrice, presenceOfMind } from "../rules/class-pass.mjs";
 // Celestial Focus's rung (the class talent audit, D-1892).
 import { ALTERNATE_FLAG, alternateFor, eclipseDue } from "../rules/talent-effects.mjs";
 // A class feature's own `onUse` (stage 2B: the Chromatic Champion's Wing Buffet and Dread
@@ -1824,19 +1826,24 @@ export async function castWithDialog(actor, spell, event = null, { targets = nul
   const discountSchool = sys.school ?? null;
   const castAsSchool = bonusSchool({ school: sys.school ?? null, damageSchool: sys.damage?.school ?? null });
   const discount = spellDiscountFor(talentsNow, {
-    school: discountSchool, mana: sys.mana ?? 0, states: veinsStates(flaggedEffects(actor, VEINS_FLAG).map(r => r.flag)),
+    // And the spell's name, for a row that names it (04's Chain Lightning at rank 2; D-2226).
+    school: discountSchool, name: spell.name, mana: sys.mana ?? 0, states: veinsStates(flaggedEffects(actor, VEINS_FLAG).map(r => r.flag)),
     pool: spellPayment(spellPoolFor(talentsNow, { name: spell.name, school: sys.school ?? null }), actor.classItems ?? [], { school: sys.school ?? null, classes: sys.classes ?? null })?.pool ?? null
   });
-  const mana = spellManaCost({ mana: sys.mana ?? 0, name: spell.name, school: discountSchool }, actor.system?.signatureEffects, { next: take.amount, less: discount.amount });
+  const manaFull = spellManaCost({ mana: sys.mana ?? 0, name: spell.name, school: discountSchool }, actor.system?.signatureEffects, { next: take.amount, less: discount.amount });
   // 02's Overchannel Mastery (the class talent audit's C3, D-1890): each point costs the spell's tier
   // in Mana, Overchanneller's rank off each to a minimum of 1; and 04's Clearcasting's free points.
   const mastery = actor.hasFeature?.("Overchannel Mastery") === true;
+  // 04's Curse of Agony's standing Half-Action (D-2224), read the way `castSpell` reads it.
+  const fixedRungNow = fixedRungFor(talentsNow, { action: sys.action ?? null, name: spell.name });
   const promises = [
     ...(mastery ? [game.i18n.format("AZEROTH.Cast.MasteryNote", { n: overchannelPointMana(sys.tier ?? 1, overchannelReliefFor(talentsNow).amount) })] : []),
     ...(take.overchannel > 0 ? [game.i18n.format("AZEROTH.Clearcasting.Note", { name: take.taken.find(e => Number(e.overchannel) > 0)?.name ?? "", n: take.overchannel })] : []),
     ...(take.miracle ? [game.i18n.format("AZEROTH.Miracle.Note", { name: take.miracle.name })] : []),
     ...(take.cast ? [game.i18n.format("AZEROTH.Cast.NextSpellHalfNote", { name: take.cast.name })] : []),
-    ...take.taken.filter(e => Number(e.forcedSl) > 0).map(e => game.i18n.format("AZEROTH.SoulFire.Note", { name: e.name, sl: e.forcedSl, n: e.damage ?? 0 }))
+    ...take.taken.filter(e => Number(e.forcedSl) > 0).map(e => game.i18n.format("AZEROTH.SoulFire.Note", { name: e.name, sl: e.forcedSl, n: e.damage ?? 0 })),
+    // 04's Curse of Agony (the class adjustment pass, D-2224): the spell costs a Half-Action, said in words.
+    ...(fixedRungNow ? [game.i18n.format("AZEROTH.Cast.FixedRungNote", { name: fixedRungNow.name, spell: spell.name })] : [])
   ];
   // **THE DC THE ENTRY STATES, OR A TALENT RESTATES** (07's *Make a Casting Test
   // against DC 26*; 04's Sunfire and Cataclysm; D-775): handed in as the DC, so a
@@ -1859,13 +1866,25 @@ export async function castWithDialog(actor, spell, event = null, { targets = nul
   const swiftLeft = swiftRow?.perRound ? roundMarksLeftOf(actor, swiftRow) : (swiftCounter?.system?.uses?.value ?? 0);
   const swiftLeftNow = swiftRow?.perRound && swiftRow.counted ? Math.min(swiftLeft, swiftCounter?.system?.uses?.value ?? 0) : swiftLeft;
   const swiftJudged = swiftRow ? swiftCast({ row: swiftRow, spellAction: sys.action ?? null, healing: true, usesLeft: swiftLeftNow }) : null;
-  const swift = swiftRow ? {
+  // **02's PRESENCE OF MIND** (the class adjustment pass, D-2225): the same line where no talent can pay for
+  // it, its count the feature's uses, judged by `class-pass.mjs#presenceOfMind` as `castSpell` judges it. The
+  // talent's line comes first; where it is spent or refused and the feature can pay, the feature's line is the
+  // one offered (the review's A), as `castSpell` falls back to it.
+  const pomItem = (swiftRow && swiftJudged?.ok) || fixedRungNow ? null : ((actor.items ?? []).find(i => i.type === "feature" && i.name === PRESENCE_OF_MIND.feature) ?? null);
+  const pomJudged = pomItem ? presenceOfMind({ held: true, usesLeft: pomItem.system?.uses?.value ?? 0, spellAction: sys.action ?? null }) : null;
+  const swift = swiftRow && !pomJudged?.ok ? {
     name: swiftRow.name,
     available: swiftJudged.ok,
     left: swiftLeftNow,
     max: swiftRow.perRound ?? (swiftCounter?.system?.uses?.max ?? 0),
     reason: swiftJudged.reason ? game.i18n.format(swiftJudged.reason, { name: spell.name, talent: swiftRow.name }) : null
-  } : null;
+  } : (pomJudged?.offered ? {
+    name: pomItem.name,
+    available: pomJudged.ok,
+    left: pomItem.system?.uses?.value ?? 0,
+    max: pomItem.system?.uses?.max ?? 0,
+    reason: pomJudged.reason ? game.i18n.format(pomJudged.reason, { name: spell.name, feature: pomItem.name }) : null
+  } : null);
   // **IN A SHAPESHIFT FORM THE PRICE IS FEROCITY** (07, D-769), read through
   // the same `spellPrice` the cast pays by, so the dialog says what it will take.
   // **AND A POOL A TALENT NAMES** (04's Shadowcraft: *paying Focus where 07-MAGIC
@@ -1876,6 +1895,10 @@ export async function castWithDialog(actor, spell, event = null, { targets = nul
   // The class item's own pool where the payment names one (the Demon Hunter's Energy beside a Rogue's).
   const payPool = talentPool ? ((actor.poolSnapshot?.() ?? []).find(p => p.name === talentPool.pool && (talentPool.itemId == null || p.itemId === talentPool.itemId))
     ?? (actor.poolSnapshot?.() ?? []).find(p => p.name === talentPool.pool) ?? null) : null;
+  // **02's ARCANE MASTERY** (the class adjustment pass, D-2225): half the Mana, rounded up, to a minimum of 1,
+  // read the way `castSpell` pays it - only a price paid in Mana, never in a form or another pool.
+  const mana = !inForm && (!talentPool?.pool || talentPool.pool === "mana") && arcaneMasteryHeld(actor.effects ?? []) ? arcaneMasteryPrice(manaFull) : manaFull;
+  if (mana < manaFull) promises.push(game.i18n.format("AZEROTH.ArcaneMastery.Note", { from: manaFull, to: mana }));
   const price = spellPrice(mana, { inShapeshiftForm: inForm, pool: talentPool?.pool ?? null });
   const ferocity = price.pool === "ferocity"
     ? ((actor.poolSnapshot?.() ?? []).find(p => p.kind === "momentum" && p.name === "ferocity") ?? null)

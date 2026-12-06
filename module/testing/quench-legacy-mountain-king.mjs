@@ -393,7 +393,7 @@ export function legacyMountainKingBatch(context) {
       await until(() => poolOf(dwarf, "rage").value === Math.min(poolOf(dwarf, "rage").max, before + gained), "the off hand's Rage on the pool");
     });
 
-    it("UNMOVED: a turn that paid a Move gains nothing at its end, and the next, which moved nowhere, gains 2 Rage", async function () {
+    it("UNMOVED: a turn that paid a Move gains nothing at its end, and the next, which moved nowhere, gains 1 Rage", async function () {
       this.timeout(300000);
       const dwarf = await dwarfWarrior("ZZ LMK Unmoved", { weapons: ["Battleaxe"], ranks: { Unmoved: 1 } });
       const ghoul = await makeNpc("Plagued Ghoul");
@@ -420,7 +420,9 @@ export function legacyMountainKingBatch(context) {
       assert.equal(mine.getFlag("azeroth-rpg", "moveHalves") ?? 0, 0, "the turn paid a Move nobody made");
       const still = poolOf(dwarf, "rage").value;
       await nextTurn(combat);
-      await until(() => poolOf(dwarf, "rage").value === Math.min(poolOf(dwarf, "rage").max, still + 2), "Unmoved's 2 Rage at the end of a turn with no move");
+      // 04 since the class talent audit (T3, D-1870): *When you end your turn without having moved, gain
+      // 1 Rage* (it was 2).
+      await until(() => poolOf(dwarf, "rage").value === Math.min(poolOf(dwarf, "rage").max, still + 1), "Unmoved's 1 Rage at the end of a turn with no move");
     });
 
     it("ROCKSLIDE: Charge holds 1 + the rank's uses, each free Overbear strikes one and gives 1 Rage, and the next pays the maneuver's price", async function () {
@@ -767,24 +769,26 @@ export function legacyMountainKingBatch(context) {
       await until(() => (dwarf.system.ap?.body ?? 0) === ap, "the Armor Points back");
     });
 
-    it("STOUT HEART: Second Wind's card heals the tier plus the rank, and its Apply lands it", async function () {
+    it("STOUT HEART: Second Wind's card heals its own amount plus the rank, and its Apply lands it", async function () {
       this.timeout(180000);
       const dwarf = await dwarfWarrior("ZZ LMK Heart", { weapons: ["Battleaxe"], ranks: { "Stout Heart": 2 } });
       const wind = await until(() => featureNamed(dwarf, "Second Wind"), "Second Wind granted");
       await until(() => (dwarf.items.get(wind.id)?.system?.modifiedBy ?? []).includes("Stout Heart"), "Second Wind naming Stout Heart");
       await setPool(dwarf, "rage", 6);
-      const tier = dwarf.system.tier;
+      // Second Wind's own heal is *twice your tier plus your Constitution modifier* (02, since the class
+      // talent audit, 0.16.2); Stout Heart adds its rank on top.
+      const heal = 2 * dwarf.system.tier + dwarf.system.abilities.con.mod + 2;
       await dwarf.update({ "system.health.value": 1 });
       await until(() => dwarf.system.health.value === 1, "the dwarf at 1 Health");
       const card = await onCombatTab(dwarf, sheet => pressForCard(useControl(sheet, wind), dwarf, 15));
       await until(() => poolOf(dwarf, "rage").value === 0, "Second Wind's 6 Rage");
-      assert.equal(card.flags["azeroth-rpg"].heal, tier + 2, "the heal is not the tier plus the rank");
+      assert.equal(card.flags["azeroth-rpg"].heal, heal, "the heal is not Second Wind's own plus the rank");
       const button = parsed(card).querySelector('[data-action="applyHealing"]');
       assert.ok(button, "the card offers no Apply healing");
       canvas.tokens?.releaseAll?.();
       canvas.tokens?.setTargets?.([]);
       const said = await warnings(async () => { await CARD_ACTIONS.applyHealing(button, game.messages.get(card.id)); });
-      await until(() => dwarf.system.health.value === Math.min(dwarf.system.health.max, 1 + tier + 2), `the heal on the speaker: ${JSON.stringify(said)}`);
+      await until(() => dwarf.system.health.value === Math.min(dwarf.system.health.max, 1 + heal), `the heal on the speaker: ${JSON.stringify(said)}`);
     });
   });
 }

@@ -71,8 +71,9 @@ export const AUDIT_ARCANE_ANIMATIONS = Object.freeze({
       snd("psfx.impacts.magicaleffects.necrotic", { volume: 0.6 })
     ])]
   },
-  // Curse: the Bane laid on the creature named.
-  curse: {
+  // Curse of the Nether (02, renamed by the class adjustment pass, D-2224; its identifier is still `curse`,
+  // and the card's key is the feature's NAME, `featureKeyOf`): the Bane laid on the creature named.
+  "curse-of-the-nether": {
     cues: [cue("use", [
       fx("jb2a.markers.chain.standard.complete.02.red", { place: "target", scale: 0.9, filter: "DARK" }),
       snd("psfx.incantations.masculine.002.demonic.harm.004", { volume: 0.6 })

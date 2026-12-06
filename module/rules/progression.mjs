@@ -368,7 +368,14 @@ export const FEATURE_LADDER = Object.freeze([1, 5, 9, 11, 14, 17, 20]);
  * both against the chapter's own sentence.
  */
 export const EXTRA_FEATURE_LEVELS = Object.freeze({
-  paladin: Object.freeze([15]),
+  // The class adjustment pass (D-2221): Second Wind, Snare, Ward, Presence of Mind and Regrowth at 3,
+  // and the Paladin's new Blessing beside its level 15 Charger's Blessing.
+  warrior: Object.freeze([3]),
+  ranger: Object.freeze([3]),
+  priest: Object.freeze([3]),
+  mage: Object.freeze([3]),
+  druid: Object.freeze([3]),
+  paladin: Object.freeze([3, 15]),
   warlock: Object.freeze([15]),
   rogue: Object.freeze([4]),
   // Breath (02 §7; 02 §6: *the Chromatic Champion one more at level 3*).

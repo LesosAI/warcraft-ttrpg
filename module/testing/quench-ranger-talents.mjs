@@ -231,6 +231,11 @@ export function rangerTalentsBatch(context) {
       await until(() => talentNamed(ranger, "Longshot").system.taken === 2, "Longshot at rank 2");
       const unpin = pinDie(15);
       let card = null;
+      // This case drives the Extra Attack chooser by hand, so the dialog goes to "always": under
+      // "skip" the smoke run answers an Extra Attack dialog itself after 100 ms (smoke.spec.mjs,
+      // the stall of 2026-11-04), and the window was sometimes rolled and gone before
+      // `dialogFor` looked - the flake read "Extra Attack's required choice did not open".
+      await game.settings.set("azeroth-rpg", ROLL_DIALOG_SETTING, "always");
       try {
         const pending = attackWithDialog(ranger, ranger.items.get(bow.id));
         const { dialogFor } = await import("./fixtures.mjs");
@@ -248,6 +253,7 @@ export function rangerTalentsBatch(context) {
         card = await pending;
       } finally {
         unpin();
+        await game.settings.set("azeroth-rpg", ROLL_DIALOG_SETTING, "skip");
       }
       assert.ok(card, "Longshot's 240 feet did not reach 200");
       made.push(card);

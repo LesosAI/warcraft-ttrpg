@@ -72,14 +72,19 @@ export function applyWard(rating, sl, ward = 0, times = 1) {
 }
 
 /**
- * A spell's damage (D-330, D-300): the Rating stands, the Success Level gates
- * riders and never adds, and Ward comes off both the SL and the damage.
- * `applyWard` above is the other lane - magical WEAPON damage, which keeps
- * adding its SL - and the two were one function until 2026-09-02.
+ * A spell's damage (07 §9; D-2219, the lead's ruling 13, superseding D-330's
+ * *the SL gates riders and never adds*): **a spell that deals damage adds its
+ * Casting Test's Success Level to that damage, as a weapon does**, and the Ward
+ * then comes off the total ONCE - the weapon's *Rating + SL - AP*. The SL a
+ * rider reads is still the SL less the Ward (D-300's subtraction off the SL),
+ * which is never added back to the damage, or the Ward would count twice
+ * against it. `applyWard` above is the other lane - magical WEAPON damage,
+ * which keeps D-300's double subtraction.
  */
 export function spellDamage(rating, sl, ward = 0, times = 1) {
   const w = Math.max(0, ward);
-  return { effectiveSL: Math.max(0, sl - w), damage: Math.max(0, times * rating - w) };
+  const added = Math.max(0, Math.trunc(Number(sl)) || 0);
+  return { effectiveSL: Math.max(0, sl - w), damage: Math.max(0, times * (rating + added) - w) };
 }
 
 /**
@@ -97,7 +102,15 @@ export function spellDamage(rating, sl, ward = 0, times = 1) {
  * @param {number} [o.ward]           Ward in the matching school.
  * @param {string[]} [o.immune]       Types the target is Immune to.
  * @param {string[]} [o.vulnerable]   Types the target is Vulnerable to.
- * @param {boolean} [o.slAddsToDamage] False for a spell (D-330); true for a weapon.
+ * @param {boolean} [o.slAddsToDamage] True for a weapon; false for a class feature's,
+ *   a creature ability's or a talent's damage, which adds no Success Level.
+ * @param {boolean} [o.addsCastSl]    **A SPELL'S DAMAGE** (07 §9; D-2219, the lead's
+ *   ruling 13): the Casting Test's Success Level (`sl`, at least 0) adds to the
+ *   damage ONCE, before Armor Points or Ward, in every lane - and the Ward then
+ *   comes off the damage once, as a weapon's Armor Points do. `effectiveSL`
+ *   (the SL less the Ward) is still what a rider reads, and is never added. It
+ *   wins over `slAddsToDamage`, so a spell door may leave that `false`. The
+ *   result carries `slAdded`, the SL it added, which the card names.
  * @param {number} [o.multiplier]     A Signature's damage MULTIPLIER (08 §20,
  *   D-692). Ashbringer: *against undead, its damage is doubled **before Ward
  *   is subtracted***, which is why it cannot be an 08 §6 grant — every one of
@@ -160,6 +173,8 @@ export function resolveDamage({
   immune = [],
   vulnerable = [],
   slAddsToDamage = true,
+  // A spell's Casting Test SL, added once before Armor Points or Ward (07 §9, D-2219).
+  addsCastSl = false,
   multiplier = 1,
   schoolArmor = 0,
   // **A SECOND AMOUNT OF ITS OWN TYPE** (D-777; the lead, 2026-10-03:
@@ -207,7 +222,7 @@ export function resolveDamage({
   const main = resolveOne({
     rating: (Number(rating) || 0) + typed.merged, sl, kind, school, location,
     apByLocation: past ? {} : apByLocation, penetration, ward: past ? 0 : ward,
-    immune: immuneNow, vulnerable, slAddsToDamage, multiplier, schoolArmor: past ? 0 : schoolArmor, halved: halvings, fireTakenBonus,
+    immune: immuneNow, vulnerable, slAddsToDamage, addsCastSl, multiplier, schoolArmor: past ? 0 : schoolArmor, halved: halvings, fireTakenBonus,
     sourceDamageBonus
   });
   const sourced = sourceDamageBonus > 0 ? { ...main, sourceDamageBonus } : main;
@@ -304,6 +319,7 @@ function resolveOne({
   immune = [],
   vulnerable = [],
   slAddsToDamage = true,
+  addsCastSl = false,
   multiplier = 1,
   schoolArmor = 0,
   halved = false,
@@ -313,6 +329,13 @@ function resolveOne({
   // A multiplier under 1 would mean the opposite of itself, and 08 §20 doubles
   // and nothing else; anything smaller is no multiplier at all.
   const times = Number.isFinite(multiplier) && multiplier > 1 ? multiplier : 1;
+  // **A SPELL'S SUCCESS LEVEL, ADDED ONCE** (07 §9; D-2219): the whole SL of the Casting
+  // Test, at least 0, before Armor Points or Ward, in every lane - never the SL left after
+  // the Ward, which would take the Ward off the damage twice. `slAdded` says it on the card.
+  const castSl = addsCastSl === true ? Math.max(0, Math.trunc(Number(sl)) || 0) : 0;
+  const spellMark = addsCastSl === true ? { slAdded: castSl } : {};
+  // What the Success Level adds to a blow's worth on the physical lane and a Vulnerable target.
+  const slWorth = addsCastSl === true ? castSl : (slAddsToDamage ? sl : 0);
   const sourceBonus = Math.max(0, Number(sourceDamageBonus) || 0);
   // The type is the school for magical damage and "physical" otherwise. Both
   // sit in the same keyword space (06 §4).
@@ -349,27 +372,29 @@ function resolveOne({
   // Vulnerable switches mitigation off: "Armor and Ward do not apply."
   // Its 2 is the target's own, added after a halving of the blow's worth (door 25).
   if (isVulnerable) {
-    const worth = worthOf(times * (rating + (slAddsToDamage ? sl : 0) + headBonus) + sourceBonus, halved);
+    const worth = worthOf(times * (rating + slWorth + headBonus) + sourceBonus, halved);
     const bonus = fireBonusFor(type, worth, fireTakenBonus);
     const damage = Math.max(0, worth + bonus + vulnBonus);
     return { damage, effectiveSL: sl, hit: true, immune: false, vulnerable: true, mitigation: 0, ...lane,
-      ...(bonus ? { fireTakenBonus: bonus } : {}) };
+      ...spellMark, ...(bonus ? { fireTakenBonus: bonus } : {}) };
   }
 
   if (kind === "magical") {
     // The Ward off the Success Level first (D-300), then the worth - halved where the
     // source's damage is (door 25) - and the Ward off what is left.
     // `applyWard`'s and `spellDamage`'s own arithmetic, with the worth halved between.
+    // A spell (D-2219) adds its WHOLE SL to the worth and the Ward comes off once; the
+    // SL less the Ward is still what its riders read.
     const w = Math.max(0, ward);
     const effectiveSL = Math.max(0, sl - w);
-    const worth = worthOf(times * (rating + (slAddsToDamage ? effectiveSL : 0)) + sourceBonus, halved);
+    const worth = worthOf(times * (rating + (addsCastSl === true ? castSl : (slAddsToDamage ? effectiveSL : 0))) + sourceBonus, halved);
     const bonus = fireBonusFor(type, worth, fireTakenBonus);
     const damage = Math.max(0, worth + bonus - w);
     // **WHAT THE WARD TOOK OFF THIS BLOW** (D-774): the damage with no Ward less
     // the damage with it, so a door after the die can say whether the Ward
     // prevented anything - 04's Atonement (*When your Ward class feature prevents
     // damage*) and Absorption read it at the one damage door.
-    const bareWorth = worthOf(times * (rating + (slAddsToDamage ? Math.max(0, sl) : 0)) + sourceBonus, halved);
+    const bareWorth = worthOf(times * (rating + (addsCastSl === true ? castSl : (slAddsToDamage ? Math.max(0, sl) : 0))) + sourceBonus, halved);
     const bare = { damage: Math.max(0, bareWorth + fireBonusFor(type, bareWorth, fireTakenBonus)) };
     const wardTook = Math.max(0, bare.damage - damage);
     // An aura's Armor Points come off what the Ward left, and the Success Level
@@ -385,13 +410,14 @@ function resolveOne({
       ...lane,
       schoolArmor: taken,
       wardTook,
+      ...spellMark,
       ...(bonus ? { fireTakenBonus: bonus } : {})
     };
   }
 
-  // A spell's Physical damage (07 §9, D-864) keeps D-330's rule: the SL gates riders and
-  // never adds - `slAddsToDamage: false`, which every weapon blow leaves at its default.
-  const before = worthOf(times * (rating + (slAddsToDamage ? sl : 0) + headBonus) + sourceBonus, halved);
+  // A spell's Physical damage (07 §9, D-864) adds its Casting Test's SL as every spell's does
+  // (D-2219, `addsCastSl`), and meets Armor Points as a weapon's does.
+  const before = worthOf(times * (rating + slWorth + headBonus) + sourceBonus, halved);
   const ap = armorAt(apByLocation, location) ?? 0;
   const effectiveAP = Math.max(0, ap - Math.max(0, penetration));
   return {
@@ -401,7 +427,8 @@ function resolveOne({
     immune: false,
     vulnerable: false,
     mitigation: effectiveAP,
-    ...lane
+    ...lane,
+    ...spellMark
   };
 }
 
@@ -446,9 +473,10 @@ export function explainDamage(result = {}, { rating = 0, sl = 0, slAddsToDamage 
   const withExtras = out => (extras.length ? { ...out, extras } : out);
   if (result.immune) return withExtras({ parts: [], immune: true, vulnerable: false, note: null });
   const parts = [{ n: Math.max(0, Math.trunc(Number(rating)) || 0), sign: "+" }];
-  // A spell's Success Level gates riders and never adds (D-330), so it is not
-  // a part of the sum on that lane.
+  // A weapon's Success Level is a part of the sum; a spell's is the SL the resolver
+  // added (`slAdded`, D-2219), and a feature's or an ability's adds none.
   if (slAddsToDamage) parts.push({ n: Math.trunc(Number(sl)) || 0, sign: "+" });
+  else if (Number(result.slAdded) > 0) parts.push({ n: Math.trunc(Number(result.slAdded)), sign: "+" });
   if (result.sourceDamageBonus > 0) parts.push({ n: result.sourceDamageBonus, sign: "+" });
   if (result.fireTakenBonus > 0) parts.push({ n: result.fireTakenBonus, sign: "+" });
   if (result.vulnerable) {

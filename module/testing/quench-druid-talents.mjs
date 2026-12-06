@@ -28,6 +28,7 @@ import { CARD_ACTIONS } from "../dice/chat.mjs";
 import { leaveShapeControl } from "../applications/combat-actions.mjs";
 import { reactWithDialog } from "../applications/actions.mjs";
 import { AZEROTH } from "../config.mjs";
+import { castSlOf } from "../rules/spell-sl.mjs";
 
 /** Wait for a condition, or say what was being waited for. */
 async function until(fn, what, ms = 15000) {
@@ -233,7 +234,8 @@ export function druidTalentsBatch(context) {
       await cast(druid, "Wrath", { targets: [rowOf(ghoul)] });
       await until(() => druid.getFlag("azeroth-rpg", "alternate") === "arcane", "the Arcane bonus pending");
       const moon = await cast(druid, "Moonfire", { targets: [rowOf(ghoul)] });
-      assert.equal(moon.flags["azeroth-rpg"].damageByTarget[0].damage, 4 + 2, "Moonfire did not take Eclipse's 2");
+      // D-2219: a spell's damage also takes its Casting Test's SL, as a weapon does.
+      assert.equal(moon.flags["azeroth-rpg"].damageByTarget[0].damage, 4 + 2 + castSlOf(moon.flags["azeroth-rpg"].sl), "Moonfire did not take Eclipse's 2");
       await until(() => druid.getFlag("azeroth-rpg", "alternate") === "nature", "the Nature bonus pending");
     });
 

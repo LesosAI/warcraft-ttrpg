@@ -13,18 +13,19 @@
  * (`TokenDocument._onDeleteOperation`, 14.367).
  */
 
-import { cleanup, made, makeCharacter, pinDie, settle, tokenData } from "./fixtures.mjs";
+import { cleanup, made, makeCharacter, pinDie, settle, tokenData, watchTurnStart } from "./fixtures.mjs";
 import { checkText } from "./geometry.mjs";
 // A bound creature's blow, and the card's Apply (the lead's item 24).
 import { npcAttackWithDialog } from "../applications/actions.mjs";
 import { CARD_ACTIONS } from "../dice/chat.mjs";
-import { ELEMENT_COLORS, totemAura } from "../rules/totems.mjs";
+import { ELEMENT_COLORS, TOTEM_CLOCK_FLAG, totemAura } from "../rules/totems.mjs";
 // A totem's five, held a round (O-784): the laid effect's flag and the one aura pass.
 import { AURA_FLAG } from "../rules/auras.mjs";
 import { syncAuras } from "../effects/auras.mjs";
 // Mana Tide's Mana (O-784): the one reading of which pool is Mana.
 import { manaPool } from "../rules/pools.mjs";
 import { pixelsPerFoot } from "../canvas/regions.mjs";
+import { feetApart } from "../canvas/footprints.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 
 const until = async (fn, what, ms = 10000) => {
@@ -102,6 +103,17 @@ const auraOf = (scene, totem) => scene.regions.find(r => r.getFlag("azeroth-rpg"
 
 /** The one token of a bound actor on a scene. */
 const tokenOf = (scene, actor) => scene.tokens.find(t => t.actorId === actor.id) ?? null;
+
+/** Where each actor's token stands and how far it is from the first's, for a failure's words. */
+function layoutOf(scene, actors) {
+  const tokens = actors.map(a => tokenOf(scene, a));
+  return actors.map((a, i) => {
+    const t = tokens[i];
+    const at = t ? `${t.x},${t.y} level ${t._source?.level ?? "-"}` : "no token";
+    const far = tokens[0] && t && i > 0 ? ` ${feetApart(tokens[0], t)} ft` : "";
+    return `${a.name} @ ${at}${far}`;
+  }).join("; ");
+}
 
 export function totemBatch(context) {
   const { describe, it, assert, before, after } = context;
@@ -287,7 +299,7 @@ export function totemBatch(context) {
       assert.lengthOf(boundOf(three, "totem"), 3, "the fourth totem was bound anyway");
     });
 
-    it("a Searing Totem's blow with nothing targeted never falls back onto its own shaman (the lead's item 24)", async function () {
+    it("a Searing Totem's blow with nothing targeted is refused in words, and a totem's card never falls back onto its own shaman (the lead's item 24)", async function () {
       this.timeout(240000);
       const { boundOf } = await B();
       const actor = await shamanOnTheScene("ZZ Searing Shaman", 7, { x: 3400, y: 2400 });
@@ -315,17 +327,26 @@ export function totemBatch(context) {
       } finally {
         unpin();
       }
-      assert.ok(card, "the totem's attack posted no card");
-      made.push(card);
-      // The roll itself says there is nobody to hit, and rolls anyway.
-      assert.ok(rollWarnings.some(w => w.includes(totem.name)),
-        `a bound creature's blow with nothing targeted said nothing: ${rollWarnings.join(" | ")}`);
+      // **A SEARING BLOW NEEDS A TARGET WITHIN 30 FEET** (0.12.32, `effects/searing-totem-range.mjs`):
+      // 02 gives the totem a reach, and a blow at nobody has none to measure, so it is refused in
+      // words and posts no card. Item 24's blow at nothing used to roll anyway.
+      assert.isNull(card, "a Searing Totem's blow with nothing targeted posted a card");
+      assert.include(rollWarnings, game.i18n.localize("AZEROTH.Bound.SearingRange.target"),
+        `the refusal was not said in words: ${rollWarnings.join(" | ")}`);
+      assert.equal(actor.system.health.value, before, "the refused blow touched the shaman");
 
+      // **AND ITS CARD NEVER FALLS BACK ONTO THE SHAMAN** (the lead's item 24, `dice/chat.mjs`): a card
+      // the totem speaks with no target row, Applied while the shaman's token is the one selected.
+      const spoken = await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ token: tokenOf(scene, totem) }),
+        content: '<div class="azeroth azeroth-card"><button type="button" data-action="applyDamage" data-damage="3">Apply</button></div>',
+        flags: { "azeroth-rpg": { kind: "ability", title: "Quench blow", targets: [] } } });
+      made.push(spoken);
       const el = document.createElement("div");
-      el.innerHTML = card.content;
+      el.innerHTML = spoken.content;
       const apply = el.querySelector('[data-action="applyDamage"]:not([data-self])');
       assert.ok(apply, "the card carries no Apply damage button");
       assert.isUndefined(apply.dataset.targetIndex, "the card named a target after all");
+      card = spoken;
 
       try {
         const { warned } = await warningsDuring(() => CARD_ACTIONS.applyDamage(apply, card));
@@ -371,7 +392,9 @@ export function totemBatch(context) {
       await until(() => !scene.regions.get(regionId), "the aura to go with the token", 20000);
     });
 
-    it("takes the totem, its token and its aura away when the encounter ends", async function () {
+    // D-2226: a totem stands for 1 minute or until it is destroyed, no longer until the encounter
+    // ends. The fight's end leaves it standing; its clock carrier on the shaman is what ends it.
+    it("leaves the totem standing when the encounter ends, and takes it, its token and its aura away when its minute ends", async function () {
       this.timeout(180000);
       const actor = await shamanOnTheScene("ZZ Fight Shaman", 7, { x: 3000, y: 1000 });
       const { boundOf, endBoundEncounter } = await B();
@@ -383,7 +406,12 @@ export function totemBatch(context) {
       const ids = { actor: totem.id, token: token.id, region: region.id };
 
       await endBoundEncounter(actor);
-      await until(() => !game.actors.get(ids.actor), "the totem to go with the fight", 20000);
+      await settle();
+      assert.ok(game.actors.get(ids.actor), "the fight's end took a totem that stands for a minute (D-2226)");
+      assert.ok(scene.tokens.get(ids.token), "the fight's end took the totem's token");
+      const clock = await until(() => actor.effects.find(e => e.flags?.["azeroth-rpg"]?.[TOTEM_CLOCK_FLAG]?.totemUuid === totem.uuid) ?? null, "the totem's clock on the shaman");
+      await clock.delete();
+      await until(() => !game.actors.get(ids.actor), "the totem to go with its minute", 20000);
       await until(() => !scene.tokens.get(ids.token), "the totem's token to go with it", 20000);
       await until(() => !scene.regions.get(ids.region), "the aura to go with the token", 20000);
     });
@@ -502,13 +530,14 @@ export function totemBatch(context) {
 
     /* ---- Totem Mastery: four totems in one Half-Action (02 §7, D-710) ---- */
 
-    it("stamps four picks and sixty feet on a level 11 Totem, and one and thirty on a level 7's", async function () {
+    it("stamps four picks and sixty feet on a level 11 Totem, and one and no area on a level 7's", async function () {
       this.timeout(120000);
       const early = await makeCharacter({ name: "ZZ Pre-Mastery Shaman", classes: [["Shaman", 7]] });
       await until(() => featureNamed(early, "Totem"), "the level 7 Totem feature", 20000);
       const before = featureNamed(early, "Totem");
       assert.equal(before.system.picks, 1, "a level 7 Totem places more than one");
-      assert.equal(before.system.area, "A 30 ft radius centered on you", "a level 7 Totem does not hold 02 §7's thirty feet");
+      // 02's Totem holds no leash since the class adjustment pass (D-2226), so a level 7 Totem names no area.
+      assert.equal(before.system.area ?? "", "", "a level 7 Totem names an area 02 §7 does not give it");
       assert.notInclude(before.system.modifiedBy, "Totem Mastery", "Totem Mastery reached a level 7 shaman");
       assert.isNull(featureNamed(early, "Totem Mastery"), "Totem Mastery is held below level 11");
 
@@ -563,7 +592,11 @@ export function totemBatch(context) {
       // fails on, for a fault in core rather than in the fight.
       await fight.activate();
       const [combatant] = await fight.createEmbeddedDocuments("Combatant", [{ tokenId: anchor.id, sceneId: scene.id, actorId: actor.id }]);
+      // The turn's own reset lands after startCombat returns, unqueued (D-761), and writes the
+      // fresh budget back over anything spent before it: wait for it first.
+      const turn = watchTurnStart(fight);
       await fight.startCombat();
+      await turn.opened(combatant);
       await until(() => fight.started && combatant.budget.halfActions === 2, "a fresh budget", 20000);
 
       const mana = actor.poolSnapshot().find(p => p.kind === "power");
@@ -698,7 +731,11 @@ export function totemBatch(context) {
       // combat it is not viewing - see the three-totem test above).
       await fight.activate();
       const [combatant] = await fight.createEmbeddedDocuments("Combatant", [{ tokenId: anchor.id, sceneId: scene.id, actorId: actor.id }]);
+      // The turn's own reset lands after startCombat returns, unqueued (D-761), and writes the
+      // fresh budget back over anything spent before it: wait for it first.
+      const turn = watchTurnStart(fight);
       await fight.startCombat();
+      await turn.opened(combatant);
       await until(() => fight.started && combatant.budget.halfActions === 2, "a fresh budget", 20000);
       await combatant.spendAction("half");
       await combatant.spendAction("half");
@@ -727,7 +764,7 @@ export function totemBatch(context) {
         mana: actor.poolSnapshot().find(p => p.kind === "power").value
       };
       const { result, warned } = await warningsDuring(() => plant(actor, ...names));
-      assert.isNull(result, "a shaman with no Half-Action left still used the feature");
+      assert.isNull(result, `a shaman with no Half-Action left still used the feature (gmOutOfTurn ${game.settings.get("azeroth-rpg", "gmOutOfTurn")}, said: ${warned.join(" | ")})`);
       assert.ok(warned.some(w => /Half-Action/i.test(w)), `the budget refusal was not said: ${warned.join(" | ")}`);
       // THE STATE FIRST, the sentence after: a failure has to name the damage
       // rather than the missing words. Everything back where it was - the bond,
@@ -881,9 +918,16 @@ export function totemBatch(context) {
      */
     async function manaTideBoard(name) {
       const { boundOf } = await B();
+      // OUT OF A FIGHT AN ALLY IS ONE OF THE PARTY (`rules/distance.mjs#countsAsAlly`, D-658, D-752): a
+      // friendly token nobody put in the Party is no ally until a fight puts it on the shaman's side. The
+      // board is planted out of a fight, so all four are the Party; the Warrior and the far Mage are still
+      // refused, for holding no Mana and for standing sixty feet off. Without it the Mage was never an ally
+      // and the test had never passed (the Quench repair pass).
       const shaman = await shamanOnTheScene(`ZZ ${name} Shaman`, 11, { x: 200, y: 2700 });
+      await shaman.setParty(true);
       const placeAlly = async (who, cls, x, y) => {
         const actor = await makeCharacter({ name: `ZZ ${name} ${who}`, classes: [[cls, 5]] });
+        await actor.setParty(true);
         await actor.update({ "prototypeToken.actorLink": true });
         await scene.createEmbeddedDocuments("Token", [await tokenData(actor, { x, y, disposition: CONST.TOKEN_DISPOSITIONS.FRIENDLY })]);
         await until(() => tokenOf(scene, actor), `${who}'s token`);
@@ -903,8 +947,9 @@ export function totemBatch(context) {
 
     it("lays a Mana tick on the shaman and every Mana-holding ally within 30 feet, and none on a Warrior or past reach (O-784)", async function () {
       this.timeout(300000);
-      const { shaman, mage, warrior, farMage } = await manaTideBoard("Tide Reach");
-      const onMage = await until(() => manaTideFrom(mage, shaman), "Mana Tide's tick on the Mage within reach", 20000);
+      const { shaman, mage, warrior, farMage, totem } = await manaTideBoard("Tide Reach");
+      const onMage = await until(() => manaTideFrom(mage, shaman), "Mana Tide's tick on the Mage within reach", 20000)
+        .catch(e => { throw new Error(`${e.message}; ${layoutOf(scene, [totem, shaman, mage, warrior, farMage])}; the Mage holds [${mage.effects.map(x => x.name).join(", ")}]; the shaman holds [${shaman.effects.map(x => x.name).join(", ")}]; viewing ${canvas?.scene?.name}; the Mage's pools ${JSON.stringify((mage.poolSnapshot?.() ?? []).map(p => [p.name, p.kind, p.value, p.max]))}, Mana ${JSON.stringify(manaOf(mage))}, Health ${mage.system.health?.value}/${mage.system.health?.max}, statuses [${[...mage.statuses]}], disposition ${tokenOf(scene, mage)?.disposition} vs ${tokenOf(scene, shaman)?.disposition}, shaman's fight ${shaman.activeFight?.()?.id ?? "none"}, Mage's fight ${mage.activeFight?.()?.id ?? "none"}`); });
       const tick = onMage.flags["azeroth-rpg"].tick;
       assert.equal(tick?.kind, "mana", "the Mage's Mana Tide carries no Mana tick");
       assert.equal(Number(tick.amount), 2, "the Mana tick is not 02's 2");
@@ -945,7 +990,10 @@ export function totemBatch(context) {
       await settle();
       assert.equal(manaOf(mage).value, pool.max, "the Mana Tide gave past the maximum");
       // One door owns it (O-797): Healing Stream's round card (O-799) is never posted for a Mana Tide, so its Mana is never given twice.
-      const offers = game.messages.filter(m => m.flags?.["azeroth-rpg"]?.restorativeTotemOffer?.combatId === fight.id);
+      // Scoped to this Mana Tide's token: the earlier tests' Healing Stream totems still stand on the scene and are
+      // given their own cards, which say nothing about this totem.
+      const offers = game.messages.filter(m => m.flags?.["azeroth-rpg"]?.restorativeTotemOffer?.combatId === fight.id
+        && m.flags["azeroth-rpg"].restorativeTotemOffer.sourceUuid === tokenOf(scene, totem)?.uuid);
       assert.deepEqual(offers.map(m => m.flags["azeroth-rpg"].restorativeTotemOffer.name), [], "a Healing Stream round card was posted for the Mana Tide");
       // A destroyed totem gives nothing: its token's own actor (an unlinked token) at 0 Health
       // centres nothing (`rules/auras.mjs#totemStands`), and the Mage's tick goes.
@@ -956,9 +1004,18 @@ export function totemBatch(context) {
 
     /* ===== O-799: Healing Stream prints a card each new round (the lead: "It should print a card each new round so everyone can use it without finding it in the chat") ===== */
 
-    /** This fight's Healing Stream round cards, by round. */
-    const streamCards = fight => game.messages.filter(m => m.flags?.["azeroth-rpg"]?.restorativeTotemOffer?.combatId === fight.id);
-    const streamCard = (fight, round) => streamCards(fight).find(m => m.flags["azeroth-rpg"].restorativeTotemOffer.round === round) ?? null;
+    /**
+     * This fight's Healing Stream round cards for ONE totem's token, by round. A round posts a card
+     * for every standing Healing Stream Totem on the fight's scenes (`postHealingStreamCards`), and
+     * the earlier tests leave theirs standing on this scene, so a card found by the fight alone was
+     * another totem's, far off, and every press on it was refused as out of reach (the Quench repair
+     * pass, 2026-12).
+     */
+    const streamCards = (fight, totem) => game.messages.filter(m => {
+      const offer = m.flags?.["azeroth-rpg"]?.restorativeTotemOffer;
+      return offer?.combatId === fight.id && offer.sourceUuid === tokenOf(scene, totem)?.uuid;
+    });
+    const streamCard = (fight, round, totem) => streamCards(fight, totem).find(m => m.flags["azeroth-rpg"].restorativeTotemOffer.round === round) ?? null;
 
     /**
      * A level 7 shaman (Healing Stream at rank 0: 1 Health, one creature a round) with a Healing Stream
@@ -996,7 +1053,7 @@ export function totemBatch(context) {
       await fight.startCombat();
       await until(() => fight.started && fight.combatant, "the fight to start", 20000);
       // The round's start runs on the active GM's client and is not awaited by the click (D-627): poll.
-      const first = await until(() => streamCard(fight, 1), "Healing Stream's round 1 card", 20000);
+      const first = await until(() => streamCard(fight, 1, totem), "Healing Stream's round 1 card", 20000);
       made.push(first);
       return { shaman, near, far, totem, fight, first };
     }
@@ -1004,7 +1061,7 @@ export function totemBatch(context) {
     it("posts a public round card, restores one creature on a press, then reads spent; the next round's card expires it (O-799)", async function () {
       this.timeout(300000);
       const { pressHealingStream } = await import("../effects/restorative-totems.mjs");
-      const { near, far, fight, first } = await streamInAFight("Stream Round");
+      const { near, far, fight, first, totem, shaman } = await streamInAFight("Stream Round");
       assert.deepEqual(first.whisper ?? [], [], "the round card is whispered");
       const offer = first.flags["azeroth-rpg"].restorativeTotemOffer;
       assert.include(offer, { name: "Healing Stream", amount: 1, targets: 1, range: 30, expired: false }, "the card's offer is not rank 0's");
@@ -1015,7 +1072,7 @@ export function totemBatch(context) {
       assert.deepEqual(first.flags["azeroth-rpg"].streamTaken, [], "a refused press took a charge");
       const before = near.system.health.value;
       const pressed = await pressHealingStream(first, tokenOf(scene, near).uuid);
-      assert.isTrue(pressed.ok, `the press was refused: ${pressed.reason}`);
+      assert.isTrue(pressed.ok, `the press was refused: ${pressed.reason}; ${layoutOf(scene, [totem, shaman, near, far])}`);
       await until(() => near.system.health.value === before + 1, "the Near Warrior to recover 1 Health", 20000);
       await until(() => !game.messages.get(first.id).content.includes('data-action="restoreTotem"'), "the spent card to drop its button", 20000);
       assert.deepEqual(first.flags["azeroth-rpg"].streamTaken, [near.uuid], "the charge is not recorded on the card");
@@ -1023,13 +1080,13 @@ export function totemBatch(context) {
       assert.equal(again.reason, "AZEROTH.RestorativeTotem.Spent", "a spent card took another press");
       // The next round: a fresh card, and the old one written over as expired with no button.
       await fight.nextRound();
-      const second = await until(() => streamCard(fight, 2), "Healing Stream's round 2 card", 20000);
+      const second = await until(() => streamCard(fight, 2, totem), "Healing Stream's round 2 card", 20000);
       made.push(second);
       await until(() => game.messages.get(first.id).flags["azeroth-rpg"].restorativeTotemOffer.expired === true, "round 1's card to expire", 20000);
       assert.notInclude(game.messages.get(first.id).content, 'data-action="restoreTotem"', "the expired card kept its button");
       const late = await pressHealingStream(first, tokenOf(scene, near).uuid);
       assert.equal(late.reason, "AZEROTH.RestorativeTotem.Expired", "an expired card took a press");
-      assert.equal(streamCards(fight).length, 2, "a round posted more than one card for the one totem");
+      assert.equal(streamCards(fight, totem).length, 2, "a round posted more than one card for the one totem");
     });
 
     it("refuses a creature inside Ice Block on the round card and claims nothing, so the charge stays for another (O-799)", async function () {
@@ -1038,7 +1095,9 @@ export function totemBatch(context) {
       const { iceBlockEffect } = await import("../rules/ice-block.mjs");
       const { untilEndOfNextTurnOrRound } = await import("../effects/durations.mjs");
       const { near, shaman, first } = await streamInAFight("Stream Ice");
-      await near.createEmbeddedDocuments("ActiveEffect", [iceBlockEffect({ ownerUuid: near.uuid, spellUuid: "Item.fixture",
+      // core's `origin` is a DocumentUUIDField, so the spell's uuid must carry a real id: "Item.fixture"
+      // was refused at validation, no Ice Block was laid, and the press then read as out of reach.
+      await near.createEmbeddedDocuments("ActiveEffect", [iceBlockEffect({ ownerUuid: near.uuid, spellUuid: `Item.${foundry.utils.randomID()}`,
         messageUuid: "ChatMessage.fixture", cast: "stream-fixture", timing: untilEndOfNextTurnOrRound(near) })]);
       const refused = await pressHealingStream(first, tokenOf(scene, near).uuid);
       assert.equal(refused.reason, "AZEROTH.RestorativeTotem.Refuse.IceBlock", "Ice Block was not refused in words");

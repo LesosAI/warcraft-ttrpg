@@ -1,6 +1,8 @@
-import { SPELL_LOCK, spellLockEligible, spellLockRefund } from "../rules/spell-lock.mjs";
+import { CAST_REACTORS, SPELL_LOCK, castReactorOf, castReactorRowFits, spellLockEligible, spellLockRefund } from "../rules/spell-lock.mjs";
 import { restore as restoreBudget } from "../rules/initiative.mjs";
 import { feetApart } from "../canvas/footprints.mjs";
+// A world creature cast from the sidebar names one of its unlinked tokens (the Quench repair pass).
+import { tokenSpeaksFor } from "../rules/cast-window.mjs";
 import { realmRefusalFor } from "./spirit-realm.mjs";
 import { endLesserInvisibility } from "./lesser-invisibility.mjs";
 import { claimSpellLock, refundSpellLock, SPELL_LOCK_RECEIPTS } from "./spell-lock-state.mjs";
@@ -28,7 +30,7 @@ export async function collectSpellLockReactions({ actor, source, cast, valid, me
   // An unplaced creature has no measured reaction targets, as with reach.
   if (!source) return [];
   const scene = game.scenes?.get(source.sceneId), casterToken = scene?.tokens?.get(source.tokenId);
-  if (!scene || casterToken?.actor !== actor || !scene.levels?.get(casterToken._source?.level)) return null;
+  if (!scene || !tokenSpeaksFor(casterToken, actor) || !scene.levels?.get(casterToken._source?.level)) return null;
   const tokens = values(scene.tokens), tokenStates = new Map(tokens.map(token => [token, { actor: token.actor, point: point(token) }]));
   const walls = () => JSON.stringify(values(scene.walls).map(wall => wall._source));
   const originalWalls = walls(), worldTime = game.time?.worldTime, casterFight = fightStamp(actor);
@@ -50,36 +52,42 @@ export async function collectSpellLockReactions({ actor, source, cast, valid, me
     const reactor = token.actor;
     if (!reactor || reactor === actor || reacted.has(reactor.uuid)) continue;
     const abilities = reactor.system?.creatureAbilities ?? [];
-    const index = abilities.findIndex(row => row.name === SPELL_LOCK.name);
-    if (index < 0 || abilities.filter(row => row.name === SPELL_LOCK.name).length !== 1) continue;
+    // **THE REACTOR IT HOLDS** (Spell Lock, or the Felguard's Axe Toss): the first it holds exactly once, since a
+    // creature has one Reaction to answer a cast with (`rules/spell-lock.mjs#CAST_REACTORS`).
+    const def = CAST_REACTORS.find(r => abilities.filter(row => row.name === r.name).length === 1) ?? null;
+    if (!def) continue;
+    const index = abilities.findIndex(row => row.name === def.name);
     const originalFight = fightStamp(reactor);
     let reactionPaid = false, usePaid = false, visible = false;
     const eligible = ({ reviewing = false } = {}) => {
       if (!stable() || fromUuidSync(reactor.uuid) !== reactor || fightStamp(reactor) !== originalFight) return false;
       const row = reactor.system?.creatureAbilities?.[index], automation = row?.automation;
-      if ((reactor.system?.creatureAbilities ?? []).filter(entry => entry.name === SPELL_LOCK.name).length !== 1
-        || row?.name !== SPELL_LOCK.name || automation?.kind !== "utility" || automation.action !== "reaction"
-        || automation.dc !== SPELL_LOCK.dc || automation.cost?.amount > 0 || automation.uses?.max !== 1
-        || automation.uses.per !== "short" || automation.uses.value !== (usePaid ? 0 : 1)) return false;
+      if ((reactor.system?.creatureAbilities ?? []).filter(entry => entry.name === def.name).length !== 1
+        || row?.name !== def.name || !castReactorRowFits(def, automation, { usePaid })) return false;
       if (reactor.statuses?.has("stunned") || reactor.statuses?.has("silenced")
         || realmRefusalFor(reactor, "reaction") || turnBudgetRefusal(reactor, reactionPaid ? null : "reaction")) return false;
       return spellLockEligible({ reactorUuid: reactor.uuid, casterUuid: actor.uuid, reactorType: reactor.type,
         health: reactor.system?.health?.value, casterHealth: actor.system?.health?.value,
-        uses: usePaid ? 1 : automation.uses.value, canReact: true, casting: true, visible: reviewing || visible,
+        uses: def.uses === null ? null : (usePaid ? 1 : automation.uses.value), reactor: def, canReact: true, casting: true, visible: reviewing || visible,
         feet: measure(token, casterToken), sameScene: token.parent === scene && casterToken.parent === scene,
         sameLevel: token._source?.level === casterToken._source?.level && !!scene.levels.get(token._source?.level) });
     };
     if (!eligible({ reviewing: true })) continue;
-    const choice = await chooseOption({ id: `${reactor.id}-${cast.id}`, name: SPELL_LOCK.name }, [
-      { key: "decline", name: "Do not react", description: "Keep the Reaction and Short Rest use." },
-      { key: "react", name: "Use Spell Lock", description: "Confirm this creature can see the caster, including walls, blindness and invisibility. Spend one Reaction and one Short Rest use to impose one Bane on this Casting Test." }
-    ], null, { prompt: `GM: Does ${token.name ?? reactor.name} use Spell Lock against ${casterToken.name ?? actor.name}?` });
+    const choice = def.name === SPELL_LOCK.name
+      ? await chooseOption({ id: `${reactor.id}-${cast.id}`, name: SPELL_LOCK.name }, [
+        { key: "decline", name: "Do not react", description: "Keep the Reaction and Short Rest use." },
+        { key: "react", name: "Use Spell Lock", description: "Confirm this creature can see the caster, including walls, blindness and invisibility. Spend one Reaction and one Short Rest use to impose one Bane on this Casting Test." }
+      ], null, { prompt: `GM: Does ${token.name ?? reactor.name} use Spell Lock against ${casterToken.name ?? actor.name}?` })
+      : await chooseOption({ id: `${reactor.id}-${cast.id}`, name: def.name }, [
+        { key: "decline", name: game.i18n.localize("AZEROTH.AxeToss.Decline"), description: game.i18n.localize("AZEROTH.AxeToss.DeclineText") },
+        { key: "react", name: game.i18n.localize("AZEROTH.AxeToss.React"), description: game.i18n.localize("AZEROTH.AxeToss.ReactText") }
+      ], null, { prompt: game.i18n.format("AZEROTH.AxeToss.Prompt", { name: token.name ?? reactor.name, caster: casterToken.name ?? actor.name }) });
     if (!stable()) return null;
     if (!choice || choice.key === "decline") continue;
     if (choice.key !== "react") return null;
     visible = true;
     if (!eligible()) return null;
-    const result = await claimSpellLock({ actor: reactor, cast, validate: eligible, fight: originalFight,
+    const result = await claimSpellLock({ actor: reactor, cast, validate: eligible, fight: originalFight, reactor: def.name,
       payReaction: async () => {
         if (!eligible()) return false;
         const spent = await spendTurnBudget(reactor, "reaction");
@@ -89,6 +97,12 @@ export async function collectSpellLockReactions({ actor, source, cast, valid, me
       },
       payUse: async () => {
         if (!eligible()) return undefined;
+        // Axe Toss costs the Reaction alone: there is no use to mark off.
+        if (def.uses === null) {
+          usePaid = true;
+          await reveal(reactor, { event: "ability" });
+          return eligible() ? true : undefined;
+        }
         const rows = structuredClone(reactor.system.creatureAbilities);
         rows[index].automation.uses.value = 0;
         await reactor.update({ "system.creatureAbilities": rows });
@@ -135,8 +149,11 @@ export async function refundSpellLockReaction({ claim, restore = restoreBudget }
   const reactor = fromUuidSync(claim.reactorUuid);
   if (!reactor) return { ok: false, reason: "reactor" };
   const abilities = reactor.system?.creatureAbilities ?? [];
-  const index = abilities.findIndex(row => row.name === SPELL_LOCK.name);
-  const uses = abilities.filter(row => row.name === SPELL_LOCK.name).length === 1 ? abilities[index]?.automation?.uses : null;
+  const def = castReactorOf(claim.reactor);
+  if (!def) return { ok: false, reason: "claim" };
+  const index = abilities.findIndex(row => row.name === def.name);
+  // Axe Toss spent no use, so only its Reaction can come back.
+  const uses = def.uses !== null && abilities.filter(row => row.name === def.name).length === 1 ? abilities[index]?.automation?.uses : null;
   const fight = reactor.activeFight?.() ?? null;
   const combatant = fight?.started ? (fight.getCombatantsByActor?.(reactor)?.[0] ?? null) : null;
   const verdict = spellLockRefund({ claim, fightThen: claim.fight ?? null, fightNow: fightStamp(reactor),

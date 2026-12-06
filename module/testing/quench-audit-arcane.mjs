@@ -144,6 +144,8 @@ export function auditArcaneBatch(context) {
       const mage = await characterWith("ZZ Arcane Warper", "Mage", { level: 17 });
       const item = await until(() => featureNamed(mage, "Time Warp"), "Time Warp granted");
       assert.equal(item.system.uses?.per, "encounter");
+      // A Half-Action since the class adjustment pass (D-2225).
+      assert.equal(item.system.action, "half");
     });
 
     it("04's Arcane Power: pressed, it costs no action and 4 Mana, and lays the tier on every spell's type until the turn ends", async function () {
@@ -212,7 +214,9 @@ export function auditArcaneBatch(context) {
     it("02's Curse costs 6 on its success, and Ritual of Summoning is DC 20 once a Long Rest (C5)", async function () {
       this.timeout(60000);
       const warlock = await characterWith("ZZ Arcane Ritualist", "Warlock", { level: 20 });
-      const curse = await until(() => featureNamed(warlock, "Curse"), "Curse granted");
+      // 02's Curse is Curse of the Nether since the class adjustment pass (D-2224); its identifier stays `curse`.
+      const curse = await until(() => featureNamed(warlock, "Curse of the Nether"), "Curse of the Nether granted");
+      assert.equal(curse.system.identifier, "curse");
       assert.equal(curse.system.cost?.amount, 6);
       const ritual = await until(() => featureNamed(warlock, "Ritual of Summoning"), "Ritual granted");
       assert.equal(ritual.system.dc, 20);
@@ -265,7 +269,8 @@ export function auditArcaneBatch(context) {
 
     it("02's Hurricane: pressed, its card asks a Reflex Test, halves on a pass and Slows on a failure (C10)", async function () {
       this.timeout(60000);
-      const druid = await characterWith("ZZ Arcane Storm", "Druid", { level: 9 });
+      // Level 14: Hurricane's level since the class adjustment pass (D-2228).
+      const druid = await characterWith("ZZ Arcane Storm", "Druid", { level: 14 });
       await setPool(druid, "mana", 10);
       const card = await press(druid, "Hurricane");
       assert.ok(card, "Hurricane posted no card");

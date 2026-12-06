@@ -155,6 +155,8 @@ import { areaResultWords, areaTestName, recordAreaTest, recordResist, resisterOf
 import { sourceOf } from "../applications/roll-dialog.mjs";
 import { orderedResists, resistLink, resistKey } from "../rules/records.mjs";
 import { potentAreaSeed } from "../rules/essence.mjs";
+// A spell's Casting Test SL a placed area keeps for each creature's first landing (07 §9, D-2219).
+import { castSlAreaFlags } from "../rules/spell-sl.mjs";
 import { bindingOnArea, recordAreaMark, regionsOfCard } from "../effects/empower-areas.mjs";
 // A timed area's span, counted in rounds (D-756).
 import { roundsIn } from "../rules/area-ticks.mjs";
@@ -1535,6 +1537,10 @@ export function regionFlagsFromCard(message, actor, item) {
     // carries the Bane for each creature's first Test, seeded with the creatures that have made
     // the card's own Resist (`effects/empower-areas.mjs`).
     ...empowerAreaFlags(flags),
+    // **THE CAST'S SUCCESS LEVEL, FOR EACH CREATURE'S FIRST LANDING** (07 §9; D-2219): `castSl`
+    // and `slStruck`, seeded with the creatures the cast's own blow struck, where it dealt one
+    // (`rules/spell-sl.mjs#castSlAreaFlags`; `effects/empower-areas.mjs#castSlForStrike` reads it).
+    ...castSlAreaFlags(flags, (Array.isArray(flags.targets) ? flags.targets : []).map(t => targetActorOf(t)?.uuid ?? null)),
     // **THE CREATURES NAMED AT THE CAST** (07's Ring of Fire, Blackout and The Deep; the
     // B9a pass): the ones a check row that spares them lets be (`rules/area-ticks.mjs
     // #checksFor`'s `named`), by uuid, only where the cast named any.
@@ -3922,7 +3928,30 @@ async function applyDamageToTargets(button, message, recordedAttack = false, tra
     const answerer = struckRow ? targetActorOf(struckRow) : null;
     // The creature struck is named for 10 §3's exposure alone (`dealtBy`, D-1729): a creature whose thorns
     // drop its attacker reduced it to 0, and still nothing `by` drives runs on a retaliation.
-    await self.applyDamage(halvedAmount(Number(button.dataset.damage) || 0, dealtHalvedBy(answerer)), { struck: true, attack: false, location: "body", type: button.dataset.damageType || null, messageId: message.id, dealtBy: answerer });
+    //
+    // **IMMOLATION'S BLOW BACK CARRIES THE CAST'S SL ONCE** (07 §9; D-2219): a row naming its cast
+    // (`data-sl-cast`) lands the card's recorded number with the SL where the attacker has not yet taken
+    // the cast's SL from the tick, an entry or an earlier blow back, and the bare number where it has,
+    // asked again here off the Sustain's record (`sustainSlForStrike`); the attacker is recorded
+    // (`recordSustainSl`) once the SL-bearing blow has dealt damage.
+    let amount = Number(button.dataset.damage) || 0;
+    let slMark = null;
+    if (button.dataset.slCast) {
+      const record = (message.flags?.["azeroth-rpg"]?.spellSlRetaliations ?? [])
+        .find(r => r?.cast === button.dataset.slCast && r.index === Number(button.dataset.struckIndex)) ?? null;
+      if (record) {
+        const { recordSustainSl, sustainSlForStrike } = await import("../effects/empower-areas.mjs");
+        const { retaliationSlLanding } = await import("../rules/spell-sl.mjs");
+        const holder = typeof record.casterUuid === "string" ? fromUuidSync(record.casterUuid) : null;
+        const owed = sustainSlForStrike(holder, record.cast, self, { damage: {} }).added > 0;
+        const landing = retaliationSlLanding(record, { owed });
+        amount = landing.amount;
+        if (landing.spend) slMark = () => recordSustainSl(holder, record.cast, self.uuid);
+      }
+    }
+    const outcome = {};
+    await self.applyDamage(halvedAmount(amount, dealtHalvedBy(answerer)), { struck: true, attack: false, location: "body", type: button.dataset.damageType || null, messageId: message.id, dealtBy: answerer, outcome });
+    if (slMark && outcome.dealtDamage === true) await slMark();
     return;
   }
   const index = button.dataset.targetIndex;

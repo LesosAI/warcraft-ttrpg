@@ -841,6 +841,8 @@ export function prepareRoll(actor, given) {
       if (stomach > 0) situational.automatic.push({ id: "iron-stomach", label: "AZEROTH.WhTalent.IronStomach.Line", name: IRON_STOMACH.name, boons: stomach, banes: 0, modifier: 0, checked: true });
     }
   }
+  // **02's BLESSING OF KINGS** is a row of the Test's own modifiers (`workflows.mjs#resilienceModifiers`, the
+  // cleanup's review), so it reaches every Resilience Test from one place and is never a second line here.
   // **04's WEIGHT OF AGES** (*A creature you have Slowed takes a Bane on Attack Tests against
   // you. At rank 2 the Bane applies to its Attack Tests against anyone*; stage 3B): read off
   // who laid the attacker's Slowed, an automatic line, named.

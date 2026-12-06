@@ -24,6 +24,8 @@ import { layPlague } from "../effects/death-knight.mjs";
 import { corpseQueryHandler, raiseQueryHandler } from "../effects/death-knight-necromancy.mjs";
 import { targetSnapshots } from "../applications/roll-dialog.mjs";
 import { CARD_ACTIONS } from "../dice/chat.mjs";
+// A spell adds its Casting Test SL to its damage (07 §9, D-2219).
+import { castSlOf } from "../rules/spell-sl.mjs";
 
 /** A card's own button, parsed off its content, pressed through the card's own action. */
 async function applyOn(message, index = 0) {
@@ -553,7 +555,8 @@ export function deathKnightTalentsBatch(context) {
         // The Kobold holds no Ward against Frost: what lands is the Rating.
         const f = card.flags[SCOPE];
         const dealt = f.damageByTarget?.[0]?.damage ?? null;
-        assert.equal(dealt, 7, `5 and half of +4 (card: ${JSON.stringify({ byTarget: f.damageByTarget, targets: (f.targets ?? []).length, success: f.success }).slice(0, 400)})`);
+        // D-2219: and the cast's Success Level.
+        assert.equal(dealt, 7 + castSlOf(f.sl), `5 and half of +4 and the SL (card: ${JSON.stringify({ byTarget: f.damageByTarget, targets: (f.targets ?? []).length, success: f.success }).slice(0, 400)})`);
       });
     });
 

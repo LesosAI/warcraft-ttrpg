@@ -267,15 +267,16 @@ export function warlockTalentsBatch(context) {
       for (let i = 0; i < 4; i++) ghouls.push(await makeNpc("Plagued Ghoul"));
       const full = (await fill(warlock, "mana")).value;
       const said = await warnings(async () => {
-        assert.isNull(await use(warlock, "Curse", { targets: ghouls.map(g => rowOf(g)) }), "four creatures were cursed");
+        // Curse of the Nether since the class adjustment pass (D-2224).
+        assert.isNull(await use(warlock, "Curse of the Nether", { targets: ghouls.map(g => rowOf(g)) }), "four creatures were cursed");
       });
-      assert.include(said.join(" "), game.i18n.format("AZEROTH.Curse.TooMany", { name: "Curse", max: 3 }));
+      assert.include(said.join(" "), game.i18n.format("AZEROTH.Curse.TooMany", { name: "Curse of the Nether", max: 3 }));
       assert.equal(poolOf(warlock, "mana").value, full, "the refusal cost Mana");
-      const failed = await use(warlock, "Curse", { targets: ghouls.slice(0, 3).map(g => rowOf(g)), face: 2, dc: 25 });
+      const failed = await use(warlock, "Curse of the Nether", { targets: ghouls.slice(0, 3).map(g => rowOf(g)), face: 2, dc: 25 });
       assert.isFalse(failed.flags["azeroth-rpg"].success ?? true);
       assert.equal(poolOf(warlock, "mana").value, full, "a failed Curse spent Mana");
       assert.isNull(parsed(failed).querySelector('[data-action="resistTest"]'), "a failed Curse forced a Resist");
-      const card = await use(warlock, "Curse", { targets: ghouls.slice(0, 3).map(g => rowOf(g)), face: 18, dc: 10 });
+      const card = await use(warlock, "Curse of the Nether", { targets: ghouls.slice(0, 3).map(g => rowOf(g)), face: 18, dc: 10 });
       // 02's Curse costs 6 Mana on its success since the class talent audit (C5, D-1894).
       await until(() => poolOf(warlock, "mana").value === full - 6, "6 Mana on the success");
       assert.ok(parsed(card).querySelector('[data-action="resistTest"]'), "the success forced no Resist");
@@ -286,13 +287,13 @@ export function warlockTalentsBatch(context) {
       const warlock = await warlockWith("ZZ WlT Curse", { ranks: { Malediction: 1 } });
       const ghoul = await makeNpc("Plagued Ghoul");
       await fill(warlock, "mana");
-      const card = await use(warlock, "Curse", { targets: [rowOf(ghoul)], face: 18, dc: 10 });
+      const card = await use(warlock, "Curse of the Nether", { targets: [rowOf(ghoul)], face: 18, dc: 10 });
       // Malediction adds no minute since the class talent audit (D-1891): 02's Curse lasts its 1 minute.
       assert.equal(card.flags["azeroth-rpg"].curse?.minutes, 1, "the Curse's minute is not on the card");
       const button = parsed(card).querySelector('[data-action="resistTest"]');
       const unpin = pinDie(1);
       try { await CARD_ACTIONS.resistTest(button, card); } finally { unpin(); }
-      await until(() => ghoul.effects.some(e => e.getFlag("azeroth-rpg", "laidBane")?.source === "Curse"), "the Curse's Bane laid");
+      await until(() => ghoul.effects.some(e => e.getFlag("azeroth-rpg", "laidBane")?.source === "Curse of the Nether"), "the Curse's Bane laid");
     });
 
     it("SOUL SWAP: every ongoing effect of the warlock's moves from the first creature to the second, whole", async function () {

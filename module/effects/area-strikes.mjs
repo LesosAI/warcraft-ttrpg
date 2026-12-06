@@ -6,7 +6,8 @@
  * - **`strikeFromArea`** is the ONE door an area's damage and healing land
  *   through: the start-of-turn tick (`AzerothCombat#_areaTicks`), the damage on
  *   entering, and a failed Test's damage. Damage goes through `resolveDamage`
- *   at SL 0 - Ward, Immune, Vulnerable and an ally's aura after the Ward
+ *   at SL 0, or at the cast's SL on a spell's first landing on the creature
+ *   (07 §9, D-2219) - Ward, Immune, Vulnerable and an ally's aura after the Ward
  *   (D-755) - with what the caster STANDS on added (`standingSpellBonus`), then
  *   `applyDamage` as a blow of that type and never as an ATTACK (the review,
  *   S1). Healing goes through `applyHealing` from the caster, as a spell's.
@@ -25,7 +26,7 @@
 import { AZEROTH } from "../config.mjs";
 import {heldSpellRetaliations} from './spell-retaliation-sources.mjs';
 import { areaTransferRefusal } from "./pending-area-transfer.mjs";
-import { bindingOnArea, potentForStrike, recordAreaMark, strikeLanded } from "./empower-areas.mjs";
+import { bindingOnArea, castSlForStrike, potentForStrike, recordAreaMark, strikeLanded, sustainSlForStrike } from "./empower-areas.mjs";
 import { sustainEntryTransferPending } from "../rules/sustain-entry-transfer.mjs";
 import {
   areaLapsed, checkOutcome, checksFor, enterFor, hasAreaTick, relationOf, tickFor
@@ -35,6 +36,8 @@ import { placeTestTargets } from "../rules/area-place.mjs";
 import { creatureSnapshot, kindsOf } from "../rules/creature-kinds.mjs";
 import { resolveDamage } from "../rules/mitigation.mjs";
 import { resolveRecordedDamage } from "../rules/damage-record.mjs";
+// A spell's Casting Test SL on its first landing (07 §9, D-2219).
+import { castSlOf } from "../rules/spell-sl.mjs";
 // A sand spell's Physical damage meets Armor Points at the Body, never a Ward (07 §9, D-864).
 import { PHYSICAL, spellDamageLane } from "../rules/spell-damage-type.mjs";
 import { bonusSchool } from "../rules/schools.mjs";
@@ -114,12 +117,13 @@ export function relationTo({ caster = null, casterToken = null, actor, token = n
 /**
  * **WHAT AN AREA'S DAMAGE COMES TO ON ONE CREATURE**, written nowhere: the
  * entry's Rating with what the caster STANDS on added (`standingSpellBonus`,
- * read now), through `resolveDamage` at SL 0 - Ward, Immune, Vulnerable and an
+ * read now), through `resolveDamage` at SL 0 - or at `damage.sl`, the cast's SL, where
+ * this is the spell's first landing on the creature (07 §9, D-2219) - Ward, Immune, Vulnerable and an
  * ally's aura after the Ward (D-755). `strikeFromArea` lands it; Immolation's
  * retaliation prints it on the attacker's card (`applications/actions.mjs`).
  *
  * @param {{actor: Actor, caster?: Actor|null, spell?: {name?: string, school?: string|null,
- *   takesSpellpower?: boolean}, damage: {rating: number, school: string|null}}} o
+ *   takesSpellpower?: boolean}, damage: {rating: number, school: string|null, sl?: number}}} o
  * @returns {ReturnType<typeof resolveDamage>}
  */
 export function areaDamageOn({ actor, caster = null, spell = {}, damage, signatureExtras = [] } = {}) {
@@ -165,8 +169,14 @@ export function areaDamageOn({ actor, caster = null, spell = {}, damage, signatu
   // **THE RESOLVER'S INPUTS TRAVEL WITH THE RESULT** (the F4a review, S1): `mitigationSource` is
   // what a halving BEFORE Armor Points and Ward (04's Icebound Fortitude, the lead: *"before AP
   // or ward"*) resolves again at the damage door, as the card's Apply already hands it.
+  // **THE CAST'S SUCCESS LEVEL, WHERE THIS LANDING CARRIES IT** (07 §9; D-2219): `damage.sl`,
+  // handed in by the door that judged this the spell's first landing on the creature - the
+  // area's own record (`empower-areas.mjs#castSlForStrike`) or a laid tick's
+  // (`rules/spell-sl.mjs#tickSlLanding`). A SPELL's blow alone: a feature's, an ability's and
+  // an item's tick add no Success Level.
+  const castSl = spellBlowOf(spell) && spell?.item !== true ? castSlOf(damage?.sl) : 0;
   return resolveRecordedDamage({
-    rating: (Number(damage?.rating) || 0) + bonus, sl: 0, kind: "magical", school,
+    rating: (Number(damage?.rating) || 0) + bonus, sl: castSl, kind: "magical", school,
     // 07 §9's Physical lane over the magical one for a sand spell (D-864).
     ...(physical ? { kind: lane.kind, school: lane.school, location: lane.location, apByLocation: lane.apByLocation } : {}),
     fireTakenBonus: buffetStacks([...(actor?.effects ?? [])], game.time?.worldTime),
@@ -174,6 +184,7 @@ export function areaDamageOn({ actor, caster = null, spell = {}, damage, signatu
     schoolArmor: physical ? 0 : (schoolArmorBySchool(s.schoolArmor)[school] ?? 0),
     immune: read.immune, vulnerable: s.vulnerable ?? [],
     slAddsToDamage: false,
+    addsCastSl: castSl > 0,
     extras: [...typed, ...signatureExtras], wardBySchool: wardBySchool(s.ward), schoolArmorBySchool: schoolArmorBySchool(s.schoolArmor),
     // 04's Drawn Across on the caster (*the damage it deals is halved*; door 25).
     dealtHalved: dealtHalvedBy(caster),
@@ -324,7 +335,13 @@ export function retaliationRows(holder, attacker) {
     if (!payload?.damage) continue;
     const spell = entry.tickSpell ?? { name: entry.name ?? item?.name ?? "", school: item?.system?.school ?? null, takesSpellpower: item?.system?.takesSpellpower === true };
     const school = payload.damage.school ?? null;
-    const result = areaDamageOn({ actor: attacker, caster: holder, spell, damage: payload.damage });
+    // **THE CAST'S SUCCESS LEVEL** (07 §9; D-2219): the blow back is a landing of the cast's damage,
+    // so where it is this creature's first from the cast it carries the SL, shared with the tick and
+    // an entry off the Sustain entry (`sustainSlForStrike`). The row keeps both numbers and the cast
+    // (`spellSl`): the Apply asks again which one lands and records the creature once it has.
+    const withSl = sustainSlForStrike(holder, entry.cast ?? null, attacker, { damage: payload.damage });
+    const result = areaDamageOn({ actor: attacker, caster: holder, spell, damage: withSl.damage });
+    const bare = withSl.added > 0 ? areaDamageOn({ actor: attacker, caster: holder, spell, damage: payload.damage }) : null;
     out.push({
       name: spell.name ?? "",
       text: game.i18n.format(result.immune ? "AZEROTH.Card.AreaRetaliateImmune" : "AZEROTH.Card.AreaRetaliate", {
@@ -333,6 +350,7 @@ export function retaliationRows(holder, attacker) {
       }),
       melee: true,
       ...(entry.signatureDamageCast===entry.cast&&entry.cast ? {signatureRetaliation:{cast:entry.cast,casterUuid:holder.uuid,spellUuid:entry.uuid??null}} : {}),
+      ...(bare && entry.cast ? { spellSl: { cast: entry.cast, casterUuid: holder.uuid, sl: withSl.added, bare: bare.immune ? null : bare.damage } } : {}),
       damage: { amount: result.immune ? null : result.damage, type: school },
       condition: {}
     });
@@ -682,9 +700,12 @@ export async function areaTestOutcome({ actor, message, result } = {}) {
   if (outcome.damage && !area.signatureDamageCast) {
     const region = area.regionId ? game.scenes?.get(area.sceneId ?? "")?.regions?.get(area.regionId) ?? null : null;
     const rise = potentForStrike(region, actor, { damage: outcome.damage });
+    // **AND THE CAST'S SUCCESS LEVEL** on this creature's first landing from the area (07 §9; D-2219).
+    const withSl = castSlForStrike(region, actor, { damage: rise.damage });
     const damageOutcome = {};
-    lines.push(...await strikeFromArea({ actor, caster, spell: area.spell ?? {}, damage: rise.damage, damageOutcome }));
+    lines.push(...await strikeFromArea({ actor, caster, spell: area.spell ?? {}, damage: withSl.damage, damageOutcome }));
     if (rise.rose > 0 && strikeLanded({ damageOutcome })) await recordAreaMark(region, "potentStruck", actor.uuid);
+    if (withSl.added > 0 && damageOutcome.dealtDamage === true) await recordAreaMark(region, "slStruck", actor.uuid);
   }
   if (areaTransferRefusal(area)) return interrupted();
   // **THE ESCAPE A CHECK'S FAILURE CARRIES** (04's Anchor of Ages; the 3B review, M2): a
@@ -1037,22 +1058,28 @@ export async function enterAreas(document, movement, operation = {}) {
           // **02 §7's POTENT** rides the entry's strike too (the 4a review's MUST-FIX 2; O-413), and
           // the Region records the creature once the Signature's delivery has landed it.
           const rise = potentForStrike(region, actor, { damage });
+          // And the cast's Success Level on the creature's first landing (07 §9; D-2219).
+          const withSl = castSlForStrike(region, actor, { damage: rise.damage });
           const result = message && eventId && message.flags?.[SCOPE]?.cast === f.signatureDamageCast
             && f.signatureDamageCast === f.cast
             ? await deliverSignatureAreaDamage({ message, caster, actor, token: document,
-              spell: f.spell ?? {}, damage: rise.damage, event: `areaEnter:${f.cast}:${document.uuid}:${eventId}`, validate: valid })
+              spell: f.spell ?? {}, damage: withSl.damage, event: `areaEnter:${f.cast}:${document.uuid}:${eventId}`, validate: valid })
             : { ok: false, reason: 'context' };
           if (result.ok) {
             if (rise.rose > 0) await recordAreaMark(region, "potentStruck", actor.uuid);
+            if (withSl.added > 0) await recordAreaMark(region, "slStruck", actor.uuid);
             if (tokenInWorld(document) && regionInWorld(region) && actorInWorld(actor)) await postLines(actor, result.lines);
           } else console.warn('azeroth-rpg | signature area entry unresolved', result.reason);
         } else {
           // **02 §7's POTENT ON AN AREA'S ENTRY** (the 4a review's MUST-FIX 2): the first strike on
           // this creature, by whichever door, rises; recorded once it has landed.
           const rise = potentForStrike(region, actor, { damage });
+          // And the cast's Success Level on the creature's first landing (07 §9; D-2219).
+          const withSl = castSlForStrike(region, actor, { damage: rise.damage });
           const damageOutcome = {};
-          const lines = await strikeFromArea({ actor, caster, spell: f.spell ?? {}, damage: rise.damage, damageOutcome });
+          const lines = await strikeFromArea({ actor, caster, spell: f.spell ?? {}, damage: withSl.damage, damageOutcome });
           if (rise.rose > 0 && strikeLanded({ damageOutcome })) await recordAreaMark(region, "potentStruck", actor.uuid);
+          if (withSl.added > 0 && damageOutcome.dealtDamage === true) await recordAreaMark(region, "slStruck", actor.uuid);
           if (tokenInWorld(document) && regionInWorld(region) && actorInWorld(actor)) await postLines(actor, lines);
         }
       }

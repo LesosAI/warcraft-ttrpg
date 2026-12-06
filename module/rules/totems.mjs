@@ -208,9 +208,15 @@ const PAYLOAD_READERS = Object.freeze({
     return m && Number(m[1]) > 0 ? { armor: Number(m[1]) } : null;
   },
   // *add 1 to their weapon Attack Tests*: the standing `+N Attack` (the `attackTest` payload).
-  attackTest: text => {
-    const m = /\badds?\s+(\d+)\s+to\s+(?:their|its|your)\s+weapon\s+Attack\s+Tests\b/i.exec(text);
-    return m && Number(m[1]) > 0 ? { attackTest: Number(m[1]) } : null;
+  // **OR HALF THE SHAMAN'S TIER, ROUNDED UP** (the class adjustment pass, ruling 6: *Up to 5
+  // targets within 15 feet add half your tier, rounded up, to their weapon Attack Tests*; 14's
+  // block says *half the shaman's tier*): the number is the holder's tier through `halfTierUp`,
+  // the shaman being the aura's holder (`effects/auras.mjs#totemAuraSources`).
+  attackTest: (text, { tier = 1 } = {}) => {
+    const m = /\badds?\s+(\d+|half\s+(?:the\s+shaman's|your)\s+tier,?\s+rounded\s+up,?)\s+to\s+(?:their|its|your)\s+weapon\s+Attack\s+Tests\b/i.exec(text);
+    if (!m) return null;
+    const n = /^\d+$/.test(m[1]) ? Number(m[1]) : halfTierUp(tier);
+    return n > 0 ? { attackTest: n } : null;
   },
   // *gain a Boon on Resilience (Spirit) Tests*: a Boon flag on that Resilience alone.
   boon: text => {
@@ -262,13 +268,13 @@ export function totemAuraGroup(name = "") {
  * @param {{name: string, description: string}} row  02's row, or the totem block's ability
  * @returns {Readonly<object>|null}
  */
-export function totemAuraOf({ name = "", description = "" } = {}) {
+export function totemAuraOf({ name = "", description = "" } = {}, { tier = 1 } = {}) {
   const bare = bareName(name);
   const entry = TOTEM_EFFECTS[bare] ?? null;
   if (!entry || entry.door !== "aura") return null;
   const text = plainWords(description);
   const feet = radiusOf(text);
-  const payload = PAYLOAD_READERS[entry.payload]?.(text) ?? null;
+  const payload = PAYLOAD_READERS[entry.payload]?.(text, { tier }) ?? null;
   if (!feet || !payload) return null;
   return aura({
     feet, targets: "allies", centre: `boundTotem:${bare}`, spareTotems: true,
@@ -308,8 +314,8 @@ export function manaTideRank(talents = []) {
  * @param {{talents?: Array<object>}} [o]  the shaman's `takenTalents()`
  * @returns {Readonly<object>|null}
  */
-export function totemAuraFor(row = {}, { talents = [] } = {}) {
-  const base = totemAuraOf(row);
+export function totemAuraFor(row = {}, { talents = [], tier = 1 } = {}) {
+  const base = totemAuraOf(row, { tier });
   if (!base || bareName(row?.name) !== "Mana Tide" || !base.tick?.mana) return base;
   const adds = manaTideRank(talents);
   if (!adds.rank) return base;
@@ -330,4 +336,89 @@ export function totemRowOf(abilities = []) {
     }
   }
   return null;
+}
+
+/**
+ * **HALF THE TIER, ROUNDED UP** (the class adjustment pass, ruling 6): +1 at tiers 1 and 2, +2 at
+ * tiers 3 and 4. A tier that is not a positive number reads as tier 1.
+ *
+ * @param {number} tier
+ * @returns {number}
+ */
+export function halfTierUp(tier = 1) {
+  const t = Math.max(1, Math.trunc(Number(tier)) || 1);
+  return Math.ceil(t / 2);
+}
+
+/**
+ * **A TOTEM STANDS FOR 1 MINUTE OR UNTIL IT IS DESTROYED** (02 §7 after the class adjustment pass:
+ * *stands for 1 minute or until it is destroyed*). The span is `effects/durations.mjs#minuteSpan`'s,
+ * laid on the SHAMAN as one carrier per planted totem (`TOTEM_CLOCK_FLAG`), because a span on a
+ * character is one core already counts down in a fight and out of one; the carrier's deletion -
+ * its minute out, a hand, the totem's own deletion - takes the totem off the board
+ * (`documents/bound.mjs#registerBoundHooks`). The minutes are this constant, never typed twice.
+ */
+export const TOTEM_MINUTES = 1;
+
+/** The flag a totem's clock carrier wears on the shaman (`totemClockFlag`). */
+export const TOTEM_CLOCK_FLAG = "totemClock";
+
+/**
+ * The carrier's flag: which totem it times, by uuid and name, and whether **Totem Mastery** placed
+ * it (the 60-foot hold, `MASTERY_HOLD_FEET`). No `source` key, so the animation reader names no
+ * state off it (`rules/animation-records.mjs#stateEntriesOf`): the totem's own expiry cue is read
+ * off the token delete (`TOTEM_FALL_OPTION`).
+ *
+ * @param {{totemUuid: string, totemName?: string, mastery?: boolean}} o
+ * @returns {{totemUuid: string, totemName: string, mastery: boolean}|null}
+ */
+export function totemClockFlag({ totemUuid = null, totemName = "", mastery = false } = {}) {
+  if (typeof totemUuid !== "string" || !totemUuid) return null;
+  return { totemUuid, totemName: String(totemName ?? ""), mastery: mastery === true };
+}
+
+/**
+ * **TOTEM MASTERY'S HOLD** (02 §7, the class adjustment pass: *Totems you place with **Totem Mastery**
+ * hold only while you stay within 60 feet of them*). Every other totem stands wherever the shaman
+ * goes (the 30-foot hold is gone). Measured footprint to footprint (`canvas/footprints.mjs`).
+ */
+export const MASTERY_HOLD_FEET = 60;
+
+/**
+ * Which of a shaman's planted totems drop on a move: those **Totem Mastery** placed whose measured
+ * distance is past `MASTERY_HOLD_FEET`. A distance not measured (a totem on another scene, no
+ * token) drops nothing, because a hold the board cannot measure is not judged (D-669).
+ *
+ * @param {Array<{totemUuid: string, mastery: boolean, feet: number|null}>} totems
+ * @returns {string[]} the totem uuids that drop, sorted
+ */
+export function masteryHoldDrops(totems = []) {
+  return (totems ?? [])
+    .filter(t => t && t.mastery === true && typeof t.totemUuid === "string" && Number.isFinite(t.feet) && t.feet > MASTERY_HOLD_FEET)
+    .map(t => t.totemUuid)
+    .sort();
+}
+
+/**
+ * **A TOTEM WHOSE EFFECT HAPPENS ON A TURN WORKS ONLY IN A FIGHT** (02 §7 after the class adjustment
+ * pass). Healing Stream's charge is offered on a card posted at each new round
+ * (`effects/restorative-totem-offers.mjs#postHealingStreamCards`, called from
+ * `AzerothCombat#_onStartRound` alone) and Mana Tide's laid Mana lands at the start of an ally's
+ * turn (`effects/ticks.mjs#landTicks`, called from `AzerothCombat` alone): both doors are turns,
+ * so out of a fight neither does anything, and the card that plants one says so in words
+ * (`turnTotemGate`). Searing's attack is an attack the table makes and is not gated (MY READING).
+ */
+export const TURN_TOTEMS = Object.freeze(["Healing Stream", "Mana Tide"]);
+
+/**
+ * Whether a totem's effect works now: a turn totem out of a started fight does not, with the
+ * reason's key; every other totem does.
+ *
+ * @param {string} name  the totem's name, with or without *Totem*
+ * @param {{inFight?: boolean}} [o]
+ * @returns {{works: boolean, reason: string|null}}
+ */
+export function turnTotemGate(name = "", { inFight = false } = {}) {
+  if (!TURN_TOTEMS.includes(bareName(name))) return { works: true, reason: null };
+  return inFight === true ? { works: true, reason: null } : { works: false, reason: "OutOfFight" };
 }

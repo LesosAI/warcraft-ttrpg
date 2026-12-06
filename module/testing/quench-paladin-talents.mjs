@@ -9,8 +9,8 @@
  *   the GM's query for a holder another user owns (the architect's review);
  *   Fanaticism's Zeal kept and begun at 3; Wrath of the Light at the weapon's
  *   Rating.
- * - Benediction (rebuilt by the class talent audit, D-1875): Blessing's lasting
- *   Boon on one friend and on two at rank 2; Healing Hands on Lay on Hands;
+ * - Benediction (rebuilt by the class talent audit, D-1875): Healing Hands on Lay on Hands
+ *   (Greater Blessing, which replaced Blessing in D-2227, is `azeroth-rpg.class-pass`'s);
  *   Mending Word with Twofold Light's half; Illumination's Mana back; Divine
  *   Favor's counter, and no Mana waived any more. Beacon of Hope and Mercy of
  *   Uther are `azeroth-rpg.audit-martial`'s.
@@ -276,8 +276,9 @@ export function paladinTalentsBatch(context) {
       assert.equal(hammer.flags["azeroth-rpg"].targets?.[0]?.actorId, ghoul.id, "the Hammer fell on another creature");
       assert.equal(poolOf(paladin, "mana")?.value ?? null, mana, "the free cast spent Mana");
       assert.equal(mine.budget.halfActions, 1, "the free cast spent a Half-Action beside Judgement's");
-      // Rank 1's refund stands beside it: 6 paid, 2 back.
-      assert.equal(poolOf(paladin, "zeal").value, 2);
+      // The refund stands beside it: Judgement costs 5 Zeal since the class adjustment pass (D-2227), so
+      // 6 held, 5 paid, 2 back (1 a rank).
+      assert.equal(poolOf(paladin, "zeal").value, 3);
     });
 
     it("VENGEANCE: a friendly creature dropping to 0 within 20 feet promises the tier a rank to the next attack this encounter", async function () {
@@ -355,30 +356,8 @@ export function paladinTalentsBatch(context) {
 
     /* ---- Benediction --------------------------------------------------- */
 
-    // Until the start of the Paladin's next turn, and two friends at rank 2, since the class talent audit (D-1874).
-    it("BLESSING: rank 1 lays a lasting Boon no Test spends; rank 2 lays one on each of two friends", async function () {
-      this.timeout(300000);
-      const paladin = await paladinWith("ZZ PT Blessing", { ranks: { Blessing: 1 } });
-      const friend = await makeCharacter({ name: "ZZ PT Blessed", classes: [["Warrior", 3]] });
-      const other = await makeCharacter({ name: "ZZ PT Blessed Too", classes: [["Warrior", 3]] });
-      await fill(paladin, "mana");
-      await use(paladin, "Blessing", { targets: [rowOf(friend)] });
-      const laid = await until(() => friend.effects.find(e => e.getFlag("azeroth-rpg", "laidBoon")?.lasting === true), "the lasting Boon on the friend");
-      assert.equal(laid.duration?.units, "seconds", "out of a fight it does not run a round of the world's clock");
-      const unpin = pinDie(10);
-      try {
-        const test = await workflows().rollTest({ actor: friend, kind: "skill", dc: 10, title: "Athletics" });
-        made.push(test);
-      } finally {
-        unpin();
-      }
-      assert.ok(friend.effects.get(laid.id), "a Test spent the lasting Boon");
-      await talentNamed(paladin, "Blessing").update({ "system.taken": 2 });
-      await until(() => talentNamed(paladin, "Blessing").system.taken === 2, "rank 2");
-      await fill(paladin, "mana");
-      await use(paladin, "Blessing", { targets: [rowOf(friend), rowOf(other)] });
-      await until(() => other.effects.some(e => e.getFlag("azeroth-rpg", "laidBoon")?.lasting === true), "the Boon on the second friend");
-    });
+    // The Blessing talent left 04 with the class adjustment pass (D-2227): Blessing is 02's level 3 Paladin
+    // feature and Greater Blessing the talent that strengthens it, both held live by `azeroth-rpg.class-pass`.
 
     // Devotion and Holy Guidance left 04 with the class talent audit's Benediction (D-1875); Healing Hands adds its
     // rank, to no more than the tier, where the heal lands.

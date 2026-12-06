@@ -7,6 +7,7 @@
 import { ADOPT_QUERY, BIND_QUERY, DISMISS_QUERY, UNBIND_QUERY, RELEASE_COMMAND_QUERY, adoptQueryHandler, bindQueryHandler, dismissQueryHandler, unbindQueryHandler, releaseCommandQueryHandler } from "./documents/bound.mjs";
 import { SUMMON_QUERY, summonQueryHandler } from "./documents/summon.mjs";
 import { MARTIAL_ASK_QUERY, MARTIAL_QUERY, martialAskHandler, martialQueryHandler } from "./effects/audit-martial.mjs";
+import { BLESSING_QUERY, blessingQueryHandler } from "./effects/class-pass.mjs";
 import { BLOOD_FILL_QUERY, BLOOD_UNIT_QUERY, bloodFillQueryHandler, bloodUnitQueryHandler } from "./effects/blood.mjs";
 import { ROCKET_JUMP_QUERY, rocketJumpHandler } from "./effects/rocket-jump-use.mjs";
 import { SEARING_USE_QUERY, searingUseHandler } from "./effects/searing-totem-use.mjs";
@@ -38,6 +39,8 @@ import { CRUSHRIDGE_ATTACK_QUERY, crushridgeExtraAttackQueryHandler } from "./ef
 import { DEATH_SINGER_SCREECH_QUERY, deathSingerScreechQueryHandler } from "./effects/death-singer-screech-use.mjs";
 import { ANTI_MAGIC_SHIELD_QUERY, antiMagicShieldQueryHandler } from "./effects/anti-magic-shield-use.mjs";
 import { PLANT_TOTEM_QUERY, plantTotemQueryHandler } from "./documents/totems.mjs";
+// A Doomguard that failed its binding, turned loose on the GM's client (02's Greater Demon, D-2222).
+import { DOOMGUARD_LOOSE_QUERY, doomguardLooseQueryHandler } from "./effects/doomguard-binding.mjs";
 import { LAY_BANE_QUERY, LAY_BOON_QUERY, layBaneQueryHandler, layBoonQueryHandler } from "./effects/banes.mjs";
 import { NO_HEALING_QUERY, noHealingQueryHandler } from "./effects/no-healing.mjs";
 import { WEAPON_CUT_QUERY, weaponCutQueryHandler } from "./effects/weapon-cut.mjs";
@@ -537,6 +540,9 @@ export function registerQueries() {
   // D-708): `TOKEN_CREATE` is an ASSISTANT permission, so a player's totem
   // is placed here.
   CONFIG.queries[PLANT_TOTEM_QUERY] = plantTotemQueryHandler;
+  // A Doomguard that failed its binding Test (02's Greater Demon, D-2222): its bond off, its token
+  // hostile beside the warlock - a write on a creature's ownership and a token a player cannot make.
+  CONFIG.queries[DOOMGUARD_LOOSE_QUERY] = doomguardLooseQueryHandler;
   // A Bane laid on somebody else's creature (06 §6's Pummel, D-693): a player
   // cannot write an effect on the GM's caster, and this is the door.
   CONFIG.queries[LAY_BANE_QUERY] = layBaneQueryHandler;
@@ -717,4 +723,7 @@ export function registerQueries() {
   // (`MARTIAL_ASK_QUERY`, an owning player or the GM), never the client that wrote the first heal.
   CONFIG.queries[MARTIAL_QUERY] = martialQueryHandler;
   CONFIG.queries[MARTIAL_ASK_QUERY] = martialAskHandler;
+  // 02's Blessing (the class adjustment pass, D-2227): a blessing on a creature the Paladin's client does not
+  // own, judged again here against the Use's record, and the Paladin's Long Rest's sweep.
+  CONFIG.queries[BLESSING_QUERY] = blessingQueryHandler;
 }

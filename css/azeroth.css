@@ -5447,10 +5447,12 @@
     border-radius: 1px;
     object-fit: cover;
   }
-  .azeroth.sheet.actor.character .azeroth-talent--locked .azeroth-talent-icon, .azeroth.azeroth-creator .azeroth-talent--locked .azeroth-talent-icon {
+  .azeroth.sheet.actor.character .azeroth-talent--locked .azeroth-talent-icon,
+  .azeroth.sheet.actor.character .azeroth-talent--unheld .azeroth-talent-icon, .azeroth.azeroth-creator .azeroth-talent--locked .azeroth-talent-icon,
+  .azeroth.azeroth-creator .azeroth-talent--unheld .azeroth-talent-icon {
     filter: grayscale(1) brightness(0.75);
   }
-  .azeroth.sheet.actor.character .azeroth-talent:not(.azeroth-talent--locked) > .azeroth-talent-socket:hover .azeroth-talent-icon, .azeroth.azeroth-creator .azeroth-talent:not(.azeroth-talent--locked) > .azeroth-talent-socket:hover .azeroth-talent-icon {
+  .azeroth.sheet.actor.character .azeroth-talent:not(.azeroth-talent--locked):not(.azeroth-talent--unheld) > .azeroth-talent-socket:hover .azeroth-talent-icon, .azeroth.azeroth-creator .azeroth-talent:not(.azeroth-talent--locked):not(.azeroth-talent--unheld) > .azeroth-talent-socket:hover .azeroth-talent-icon {
     filter: brightness(1.15);
   }
   .azeroth.sheet.actor.character .azeroth-talent-rank, .azeroth.azeroth-creator .azeroth-talent-rank {
@@ -8256,7 +8258,7 @@
   }
   .azeroth-generator .azeroth-generator-hint {
     font-size: 13px;
-    line-height: 1.3;
+    line-height: 1.4;
     color: var(--azeroth-ink);
   }
   .azeroth-generator p.azeroth-generator-hint {

@@ -432,15 +432,17 @@ function withHealingPatches(descriptor, taken) {
  * mechanics the sheet and the workflow read off the item alone. `uses.value`
  * and `known` are the two fields play changes, and the sync keeps them.
  */
-function featureStamp(cls, f, { tier = 1, level = 1, int = 0 } = {}) {
+function featureStamp(cls, f, { tier = 1, level = 1, int = 0, cha = 0 } = {}) {
   // A talent's grant scales its uses by the rank taken (D-642), and a counter
   // *equal to your tier* by the tier (D-768): the scope used to be the rank
   // alone, so Survival Instincts and Lava Burst read tier 1 at every level. A
   // patched class feature's `"rank"` arrives already bound (`bindRank`).
   const rank = f.rank ?? 1;
-  const usesMax = usesMaxFor(f.uses, { rank, tier, level, int });
+  // `cha` for 02's Blessing (*equal to your Charisma modifier, at least 1*; the class adjustment pass, D-2227).
+  const usesMax = usesMaxFor(f.uses, { rank, tier, level, int, cha });
   return {
-    identifier: f.name.slugify(),
+    // A renamed feature keeps the identifier it was stamped with (02's Curse of the Nether is `curse`; D-2224).
+    identifier: typeof f.featureIdentifier === "string" && f.featureIdentifier ? f.featureIdentifier : f.name.slugify(),
     description: f.description,
     source: f.source ?? { document: "02-CHARACTER-OPTIONS", section: cls.name },
     className: cls.name,
@@ -1694,7 +1696,7 @@ export class AzerothActor extends Actor {
     // the counter follows it.
     const tier = this.system?.tier ?? 1;
     for (const [key, { cls, f, talentId = null, rank = null, gadget = null }] of wanted) {
-      const stamp = featureStamp(cls, f, { tier, level, int: Math.trunc(Number(this.system?.abilities?.int?.mod)) || 0 });
+      const stamp = featureStamp(cls, f, { tier, level, int: Math.trunc(Number(this.system?.abilities?.int?.mod)) || 0, cha: Math.trunc(Number(this.system?.abilities?.cha?.mod)) || 0 });
       const item = held.get(key);
       // A gadget's feature names its gadget (door 7): `useFeature` reads its Use off
       // 04's Gadgets table by that key, never off the talent that granted it.
@@ -2664,6 +2666,11 @@ export class AzerothActor extends Actor {
     // branch became the else of the dressing check and ran on a character.
     if (this.getFlag("azeroth-rpg", "dressed")) await this.unsetFlag("azeroth-rpg", "dressed");
     await this.clearCoatings();
+    // **02's BLESSING OF WISDOM** (*when the target finishes a Short Rest, it regains Mana equal to twice your
+    // tier, and a target with no Mana regains that much of its Power instead*; the class adjustment pass,
+    // D-2227): a delta through `adjustPool`, after the rest's own pools are written, so nothing writes over it.
+    await import("../effects/class-pass.mjs").then(async m => r.gains.push(...await m.wisdomAtShortRest(this)))
+      .catch(err => console.warn("azeroth-rpg | Blessing of Wisdom at the rest", err));
     // **04's SYMBIOSIS SHARES A REST'S RECOVERY** (the lead, 2026-10-03, on O-169:
     // *"Yes"*; D-779): what the rest restored, the bond's other half restores half of.
     await this._shareRest(restBefore);
@@ -2783,6 +2790,14 @@ export class AzerothActor extends Actor {
     // next Long Rest*, and one Demonic Sacrifice dismissed *cannot be summoned
     // again until your next Long Rest*.
     if (this.type === "character") await releaseAtLongRest(this);
+    // **02's BLESSING ENDS WITH THE PALADIN'S LONG REST** (*It lasts until your next Long Rest*; the class
+    // adjustment pass, D-2227): every blessing this character gave, here or on the GM's client.
+    if (this.type === "character") {
+      const swept = await import("../effects/class-pass.mjs").then(m => m.endBlessingsGivenBy(this))
+        .catch(err => { console.warn("azeroth-rpg | Blessings at the Long Rest", err); return null; });
+      if (swept?.ended > 0) r.gains.push({ kind: "blessingsEnded", amount: swept.ended });
+      if (swept?.stranded) r.gains.push({ kind: "blessingsStranded" });
+    }
     // **02 §7's UNHOLY PRESENCE ENDS WITH THE REST, AND A DRACOLICH COLLAPSES** (doors 10 and the
     // raises: *until you end it, you drop to 0 Health or you finish a Long Rest*; 07 §17's *It
     // collapses when you finish a Long Rest*): the presence's effect, and every raise carrier the

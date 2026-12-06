@@ -12,11 +12,12 @@
 import { cleanup, give, made, makeCharacter, quietScrollingText, settle, warnings } from "./fixtures.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 import { chooser, fightWith, pick, pressCard, sceneWith, tokenOf, turnForward, until, viewFight } from "./quench-chronomancer-common.mjs";
-import { bankMana, board, castOk, creature, resist } from "./quench-necromancer-spells.mjs";
+import { bankMana, board, cast, castOk, creature, resist } from "./quench-necromancer-spells.mjs";
 import {
   AGILITY_FLAG, AURA_LIGHT_FLAG, AWAY_FLAG, BRAND_FLAG, GAZE_FLAG, HUNTING_FLAG, SHEAR_FLAG, SNARE_FLAG, TORMENT_FLAG
 } from "../rules/demon-hunter-spells.mjs";
 import { dhSparesOpportunity } from "../effects/demon-hunter-sight.mjs";
+import { castSlOf } from "../rules/spell-sl.mjs";
 
 const SCOPE = "azeroth-rpg";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -73,6 +74,18 @@ const acceptChooser = async spell => {
 };
 const choose = name => async spell => pick(await chooser(spell, 15000), name);
 
+/**
+ * **DECLINE THE FELGUARD'S AXE TOSS** (14's Felguard after the class adjustment pass, D-2223: *As a Reaction,
+ * when a creature within 30 feet makes a Casting Test, that Test takes a Bane*). A hostile Felguard within 30
+ * feet is asked through the one chooser before the cast is paid (`effects/spell-lock-reactions.mjs`), so a test
+ * that casts beside one answers it - here *no*, which keeps the Test as the test pins it.
+ */
+const declineAxeToss = reactor => async () => {
+  const app = await until(() => [...foundry.applications.instances.values()]
+    .find(a => a.rendered && String(a.id ?? "").startsWith(`azeroth-choose-${reactor.id}-`)) ?? null, "the Felguard's Axe Toss question", 15000);
+  await pick(app, game.i18n.localize("AZEROTH.AxeToss.Decline"));
+};
+
 export function demonHunterSpellsBatch(context) {
   const { describe, it, assert, before, after } = context;
 
@@ -111,7 +124,7 @@ export function demonHunterSpellsBatch(context) {
       const demon = await creature("Felguard", "Brand Felguard", { hp: 40 });
       await sceneWith([{ actor: dh, x: 1000, y: 1000 }, { actor: demon, x: 1000, y: 600, side: "hostile" }]);
       const tracked = nextCard(m => m.flags?.[SCOPE]?.dhCard?.press === "track");
-      const card = await castOk(dh, "Hunter's Brand", { targets: [demon] });
+      const card = await castOk(dh, "Hunter's Brand", { targets: [demon], steps: [declineAxeToss(demon)] });
       assert.ok(card.flags[SCOPE].demonHunterSpell, "the card carries the Demon Hunter's plan");
       const brand = await until(() => flagged(demon, BRAND_FLAG), "the brand on the demon");
       assert.equal(brand.flags[SCOPE][BRAND_FLAG].by, dh.uuid, "the brand is this hunter's");
@@ -175,23 +188,31 @@ export function demonHunterSpellsBatch(context) {
       const foe = await creature("Alliance Footman", "Aura Footman", { hp: 40 });
       await sceneWith([{ actor: dh, x: 1000, y: 1000 }, { actor: foe, x: 1500, y: 1000, side: "hostile" }]);
       const combat = await fightWith([dh, foe]);
-      await castOk(dh, "Immolation Aura");
+      const auraCard = await castOk(dh, "Immolation Aura");
+      // D-2219: the entering strike shares the Sustain entry's SL, on the footman's first landing from the cast.
+      const auraSl = castSlOf(auraCard.flags[SCOPE].sl);
       await until(() => (dh.getFlag(SCOPE, "sustaining") ?? []).some(e => e.identifier === "immolation-aura"), "the Sustain held");
       const own = tokenOf(dh).document;
       await until(() => own.light?.bright === 20 && own.getFlag(SCOPE, AURA_LIGHT_FLAG), "the bright light at 20 ft");
       // The footman's turn: it walks in beside the hunter.
       const fc = combat.combatants.find(c => c.actor?.id === foe.id || c.actorId === foe.id);
+      // The footman's turn start runs unawaited on the GM's client (D-627); a move made before it
+      // finished met its late work, and the footman lost 4 more Health than the once-a-turn strike
+      // allows in one of the Quench repair pass's two runs. Wait for the turn's start to finish.
+      const { watchTurnStart } = await import("./fixtures.mjs");
+      const turnStart = watchTurnStart(combat);
       await combat.update({ turn: combat.turns.findIndex(c => c.id === fc.id) });
       await until(() => combat.combatant?.id === fc.id, "the footman's turn");
+      await turnStart.opened(fc);
       const top = health(foe);
       await tokenOf(foe).document.move({ x: 1100, y: 1000, action: "walk" });
-      await until(() => health(foe) === top - 2, "2 Fel on entering", 20000);
+      await until(() => health(foe) === top - 2 - auraSl, "2 Fel on entering", 20000);
       // Away and back in on the same turn: once a turn.
       await tokenOf(foe).document.move({ x: 1400, y: 1000, action: "walk" });
       await sleep(600);
       await tokenOf(foe).document.move({ x: 1100, y: 1000, action: "walk" });
       await sleep(1500);
-      assert.equal(health(foe), top - 2, "struck once a turn");
+      assert.equal(health(foe), top - 2 - auraSl, "struck once a turn");
       // The Sustain dropped: the light goes back.
       await game.system.azeroth.workflows.endSustain({ actor: dh, cast: (dh.getFlag(SCOPE, "sustaining") ?? []).find(e => e.identifier === "immolation-aura")?.cast });
       await until(() => !own.getFlag(SCOPE, AURA_LIGHT_FLAG), "the token's own light back");
@@ -284,7 +305,7 @@ export function demonHunterSpellsBatch(context) {
       const dh = await hunter("ZZ DH Snare", { level: 5, spells: ["Nether Snare"] });
       const demon = await creature("Felguard", "Snare Felguard", { hp: 40 });
       await sceneWith([{ actor: dh, x: 1000, y: 1000 }, { actor: demon, x: 1300, y: 1000, side: "hostile" }]);
-      const card = await castOk(dh, "Nether Snare", { targets: [demon] });
+      const card = await castOk(dh, "Nether Snare", { targets: [demon], steps: [declineAxeToss(demon)] });
       await resist(card, 0, 1);
       await until(() => flagged(demon, SNARE_FLAG), "the snare laid");
       const turned = await demon.toggleStatusEffect("invisible", { active: true });
@@ -340,7 +361,7 @@ export function demonHunterSpellsBatch(context) {
     });
 
     it("Devour the Spell at a creature's turn start (D-1717, D-1726): asked before its upkeep, cast with the claim, its failed Spirit Test ends the Sustain for tier plus 2 Hatred", async function () {
-      this.timeout(240000);
+      this.timeout(360000);
       const dh = await hunter("ZZ DH Devour", { level: 17, spells: ["Devour the Spell", "Immolation Aura"] });
       const warlock = await makeCharacter({ name: "ZZ DH Devour Warlock", classes: [["Warlock", 1]], race: "Human", spells: ["Felstep"] });
       await sceneWith([{ actor: dh, x: 1000, y: 1000 }, { actor: warlock, x: 1300, y: 1000, side: "hostile" }]);
@@ -349,9 +370,16 @@ export function demonHunterSpellsBatch(context) {
       await until(() => (warlock.getFlag(SCOPE, "sustaining") ?? []).some(e => e.identifier === "felstep"), "Felstep sustained");
       // Cast from the sheet, outside its trigger: refused in words, nothing spent.
       const energyBefore = energyOf(dh).value;
+      // The refused cast is AWAITED whole, with its own short wait for a card. It raced a 4 s sleep before, and
+      // the abandoned `cast` went on waiting its default 45 s for a card that never came and then ran its
+      // `finally`: `unpin()` put the real die back under the pins below, so the devour's Casting Test and the
+      // warlock's Spirit Test rolled at random (the Quench repair pass saw the Spirit Test pass on a 21 with
+      // the die pinned to a natural 1), and the Sustain held for its upkeep.
+      let refusedCard = null;
       const refused = await warnings(async () => {
-        await Promise.race([castOk(dh, "Devour the Spell").catch(() => null), sleep(4000)]);
+        refusedCard = await cast(dh, "Devour the Spell", { ms: 6000 });
       });
+      assert.notOk(refusedCard?.flags, "the cast outside its trigger posted a card");
       assert.ok(refused.some(w => /start of the turn of a creature/.test(w)), `cast outside its trigger is refused in words: ${refused.join(" | ")}`);
       assert.equal(energyOf(dh).value, energyBefore, "nothing spent");
       // The turn start: the hunter answers yes (the batch's seam), the Casting Test succeeds (a natural 20), then the
@@ -371,12 +399,18 @@ export function demonHunterSpellsBatch(context) {
         await viewFight(combat);
         if (combat.combatant?.actor?.id !== warlock.id) await turnForward(combat, warlock);
         // Seen once in four runs (the animations rerun, 2026-11-22): the Sustain still held after 60 s. A turn start
-        // with a devour measured 66 s on this world (`_turnTicks` alone 13 s), so the failure says what it saw.
+        // with a devour measured 66 s on this world (`_turnTicks` alone 13 s), so the failure says what it saw. The wait
+        // was 60 s, under that measured 66 s, which is the flake the Quench repair pass found (the hunter's Reaction
+        // already spent when it gave up): it waits 150 s now, and the test's own ceiling rose to 360 s around it.
         try {
-          await until(() => !(warlock.getFlag(SCOPE, "sustaining") ?? []).some(e => e.identifier === "felstep"), "the Sustain devoured before its upkeep", 60000);
+          await until(() => !(warlock.getFlag(SCOPE, "sustaining") ?? []).some(e => e.identifier === "felstep"), "the Sustain devoured before its upkeep", 150000);
         } catch (err) {
           const refusal = game.system.azeroth.workflows.turnBudgetRefusal?.(dh, "reaction") ?? null;
-          throw new Error(`${err.message} (asked: ${JSON.stringify(asked)}; turn: ${combat.combatant?.name ?? "none"}; energy ${energyOf(dh)?.value}; reaction: ${refusal?.reason ?? "left"})`);
+          // What the devour left on the log: its cast card's verdict and its Spirit Test's, newest first.
+          const recent = game.messages.contents.slice(-12).reverse()
+            .filter(m => m.flags?.[SCOPE]?.identifier === "devour-the-spell")
+            .map(m => `${m.flags[SCOPE].kind}:${m.flags[SCOPE].kind === "devourTest" ? (m.flags[SCOPE].failed ? "failed" : "passed") : (m.flags[SCOPE].success ?? "?")}:${m.rolls?.[0]?.total ?? "-"}`);
+          throw new Error(`${err.message} (asked: ${JSON.stringify(asked)}; turn: ${combat.combatant?.name ?? "none"}; energy ${energyOf(dh)?.value}; reaction: ${refusal?.reason ?? "left"}; cards ${JSON.stringify(recent)}; sustaining ${JSON.stringify((warlock.getFlag(SCOPE, "sustaining") ?? []).map(e => e.identifier))})`);
         }
         assert.deepEqual(asked, [warlock.uuid], "the hunter was asked once, at the warlock's turn start");
         // The cast's own 1 + 3 and the devoured tier 1's 1 + 2, capped at the pool's top.
@@ -407,10 +441,19 @@ export function demonHunterSpellsBatch(context) {
       await glaive(dh, "Short warglaive");
       const attacks = [];
       const id = Hooks.on("createChatMessage", m => { if (m.speaker?.actor === dh.id && m.flags?.[SCOPE]?.kind === "attack") { attacks.push(m); made.push(m); } });
+      // The strikes follow the cast's card, after `cast` has put the roll dialog setting back, so each one asks
+      // the setting itself: "skip" for the whole test, or the attack dialogs wait on a Roll nobody presses. This
+      // test passed only on the "skip" the Devour test above leaked while its refused cast was still in flight
+      // (the Quench repair pass fixed that leak and this test went red behind it).
+      const priorDialog = game.settings.get(SCOPE, ROLL_DIALOG_SETTING);
+      await game.settings.set(SCOPE, ROLL_DIALOG_SETTING, "skip");
       try {
         await castOk(dh, "Glaive Tempest");
         await until(() => attacks.length === 2, "two attack cards", 30000);
-      } finally { Hooks.off("createChatMessage", id); }
+      } finally {
+        Hooks.off("createChatMessage", id);
+        await game.settings.set(SCOPE, ROLL_DIALOG_SETTING, priorDialog);
+      }
       await until(() => (dh.system.damageBonus?.typed?.attack?.fel ?? 0) === 0, "the 2 Fel lifted after the last attack");
     });
 

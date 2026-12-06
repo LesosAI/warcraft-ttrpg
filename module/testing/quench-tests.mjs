@@ -93,6 +93,9 @@ import { witchHunterCoverageBatch } from "./quench-witch-hunter-coverage.mjs";
 import { classItemsBatch } from "./quench-class-items.mjs";
 import { enchanterSignaturesBatch } from "./quench-enchanter-signatures.mjs";
 import { chainLightningFinishBatch } from "./quench-chain-lightning-finish.mjs";
+// The class adjustment pass (D-2221 to D-2229): its doors and its pictures, live.
+import { classPassAnimationsBatch, classPassBatch } from "./quench-class-pass.mjs";
+import { classPassCreaturesBatch } from "./quench-class-pass-creatures.mjs";
 import { reactionBatch } from "./quench-reactions.mjs";
 import { creatureGearBatch } from "./quench-npc-gear.mjs";
 import { creatureSwingBatch } from "./quench-npc-swing.mjs";
@@ -523,6 +526,15 @@ export function registerQuenchTests() {
     });
     quench.registerBatch("azeroth-rpg.chain-lightning-finish", chainLightningFinishBatch, {
       displayName: "AZEROTH: Chain Lightning's review window - Finish cast closes a finished cast against its card, through the banner's control (D-2174)"
+    });
+    quench.registerBatch("azeroth-rpg.class-pass", classPassBatch, {
+      displayName: "AZEROTH: The class adjustment pass - level 3 features, Presence of Mind, Arcane Mastery, Blessing, Judgement, Curse of Agony, Chain Lightning and the Quarry through the real doors (D-2221 to D-2229)"
+    });
+    quench.registerBatch("azeroth-rpg.class-pass-animations", classPassAnimationsBatch, {
+      displayName: "AZEROTH: The class adjustment pass's pictures - Presence of Mind, Arcane Mastery, Blessing and Greater Blessing - read back off the real doors (D-2225, D-2227)"
+    });
+    quench.registerBatch("azeroth-rpg.class-pass-creatures", classPassCreaturesBatch, {
+      displayName: "AZEROTH: The class adjustment pass's demons and totems - a totem's minute and Totem Mastery's 60 feet, Windfury's wind, the loose Doomguard, Felstorm, Axe Toss and the Infernal - read back off the recorder (D-2222, D-2223, D-2226)"
     });
     quench.registerBatch("azeroth-rpg.move-through", moveThroughBatch, {
       displayName: "AZEROTH: 05's Moving through a space at the move door, with Veil of Mist, Underfoot and the GM's drag (FIXC, O-476)"
@@ -1074,7 +1086,8 @@ function itemDataBatch(context) {
       for (const field of order) {
         assert.property(spell.system, field, `spell is missing the ${field} field`);
       }
-      assert.isFalse(spell.system.takesSpellpower, "Spellpower starts at tier 3");
+      // D-2220 (the lead's ruling 13) struck 07 §9's *from tier 3 up*: a tier 1 damage spell takes it.
+      assert.isTrue(spell.system.takesSpellpower, "Spellpower works at every tier (D-2220)");
     });
   });
 

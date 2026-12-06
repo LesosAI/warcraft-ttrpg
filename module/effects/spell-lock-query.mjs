@@ -2,7 +2,7 @@ import { openSpellLockWindow, finishSpellLockWindow, cancelSpellLockWindow, SPEL
 import { collectSpellLockReactions } from "./spell-lock-reactions.mjs";
 import { postSpellLockResult } from "./spell-lock-feedback.mjs";
 import { VITAE_TO_ZERO_FLAG, paidItselfToZero } from "../rules/vitae.mjs";
-import { SPELL_LOCK_REQUEST_MS, SPELL_LOCK_REQUEST_LIFETIME_MS } from "../rules/cast-window.mjs";
+import { SPELL_LOCK_REQUEST_MS, SPELL_LOCK_REQUEST_LIFETIME_MS, tokenSpeaksFor } from "../rules/cast-window.mjs";
 
 export const SPELL_LOCK_QUERY = "azeroth-rpg.spellLock";
 const gmHere = () => globalThis.game?.user?.isGM === true && game.users?.activeGM?.id === game.user.id;
@@ -69,7 +69,7 @@ export async function spellLockQueryHandler(data = {}, { user } = {}) {
     const licensed = paidItselfToZero({ health: actor.system?.health?.value ?? 0, at: actor.getFlag?.("azeroth-rpg", VITAE_TO_ZERO_FLAG), now: Number(game.time?.serverTime) || Date.now() });
     const standing = () => actor.system?.health?.value > 0 || licensed;
     const valid = () => owner() && standing() && testExists(actor, test)
-      && (!source || (origin?.actor === actor && game.scenes?.get(source.sceneId)?.tokens?.get(source.tokenId) === origin));
+      && (!source || (tokenSpeaksFor(origin, actor) && game.scenes?.get(source.sceneId)?.tokens?.get(source.tokenId) === origin));
     if (!valid()) return refuse("testOrSource");
     if (licensed) await actor.unsetFlag("azeroth-rpg", VITAE_TO_ZERO_FLAG);
     return openSpellLockWindow({ actor, castId, requesterId: user.id, validate: valid,
@@ -82,7 +82,7 @@ export async function spellLockQueryHandler(data = {}, { user } = {}) {
   const valid = () => owner() && completed(actor, castId, message, user);
   if (!valid()) return refuse("completion");
   const result = await finishSpellLockWindow({ actor, castId, requesterId: user.id, validate: valid });
-  if (result.ok && result.aftermath?.length) {
+  if (result.ok && result.aftermath?.some(row => !row.none)) {
     try {
       if (!await postSpellLockResult({ actor, castId })) throw new Error("Missing result feedback");
     } catch {

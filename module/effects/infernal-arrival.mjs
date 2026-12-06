@@ -4,6 +4,10 @@ import { projectionRefusal } from "../rules/image-projection.mjs";
 import { realmRefusalFor } from "./spirit-realm.mjs";
 import { dealtHalvedBy } from "../rules/legacy-uses.mjs";
 import { inflictCondition } from "./inflict.mjs";
+import { postFeatureEvent } from "./feature-events.mjs";
+
+/** The key the Arrival's cue is filed under (`rules/class-pass-creature-animations.mjs`). */
+export const INFERNAL_ARRIVAL_CUE = "ability:infernal-arrival";
 
 export const INFERNAL_ARRIVALS = "infernalArrivals";
 const queues = new Map();
@@ -75,6 +79,21 @@ async function resolveArrivals(combat, combatants) {
     for (const entry of entries) {
       const { actor, token, scene, plan } = entry;
       const change = async patch => save(expected.map(row => row.key === plan.key ? { ...row, ...patch } : row));
+      // **THE LANDING PLAYS AS IT LANDS, BEFORE THE REFLEX TESTS** (the cleanup's review): one public card
+      // carrying the Arrival's cue, posted once the ledger holds this landing - a rerun meets the record and
+      // refuses (`reconcile`), so the picture is never posted twice - and at the landing the plan captured. A
+      // card that cannot be written is a warning in the console and never stops the Tests
+      // (`postFeatureEvent` answers null), and the result card below carries no cue of its own. **Only where
+      // the Infernal still stands where the plan captured it**: a token moved off the landing plays nothing,
+      // so the picture is never drawn in the wrong place.
+      const landedHere = scene.tokens.get(token.id) === token && token.actor === actor
+        && token.x === plan.landing.x && token.y === plan.landing.y && token.elevation === plan.landing.elevation
+        && token._source?.level === plan.levelId ? { sceneId: scene.id, tokenId: token.id } : null;
+      if (landedHere) await postFeatureEvent({
+        actor, token, featureKey: INFERNAL_ARRIVAL_CUE,
+        lines: [game.i18n.format("AZEROTH.Infernal.ArrivalLands", { name: foundry.utils.escapeHTML(token.name ?? "") })],
+        targets: plan.targets.map(target => entry.targets.get(target.tokenUuid)?.token).filter(Boolean)
+      });
       const targetResults = [];
       for (const target of plan.targets) {
         const victim = entry.targets.get(target.tokenUuid);
@@ -113,14 +132,12 @@ async function resolveArrivals(combat, combatants) {
         { name: result.name, damage: result.damage }) + (result.resisted ? "" : ` ${game.i18n.localize(result.prone?.landed
           ? "AZEROTH.Infernal.ArrivalProne" : result.prone?.reason === "immune"
             ? "AZEROTH.Infernal.ArrivalProneImmune" : "AZEROTH.Infernal.ArrivalProneRefused")}`));
-        const cueSource = scene.tokens.get(token.id) === token && token.actor === actor
-          && token.x === plan.landing.x && token.y === plan.landing.y && token.elevation === plan.landing.elevation
-          && token._source?.level === plan.levelId ? { sceneId: scene.id, tokenId: token.id } : null;
+        // The landing's cue played from its own card before the Tests; this one records the results alone.
         await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }),
           content: `<p><strong>${escape(game.i18n.localize("AZEROTH.Infernal.Arrival"))}</strong></p>${lines.map(line => `<p>${escape(line)}</p>`).join("")}`,
           flags: { "azeroth-rpg": { kind: "ability", infernalArrival: plan.key,
-            featureKey: cueSource ? "ability:infernal-arrival" : null,
-            source: cueSource ?? null,
+            featureKey: null,
+            source: landedHere ?? null,
             casting: false, success: true,
             targets: targetResults.map(result => ({ actorUuid: result.actorUuid, sceneId: scene.id,
               tokenId: entry.targets.get(result.tokenUuid).token.id, name: result.name })), results: targetResults } } });

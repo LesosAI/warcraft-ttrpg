@@ -25,6 +25,8 @@
 
 import { give, made, untilHook, warnings } from "./fixtures.mjs";
 import { DECAY_FLAG } from "../rules/decay.mjs";
+// A spell adds its Casting Test SL to its damage (07 §9, D-2219).
+import { castSlOf } from "../rules/spell-sl.mjs";
 import { SPELL_USES_FLAG } from "../rules/spell-limits.mjs";
 import { LIFE_COUNT_FLAG } from "../rules/sand-spells.mjs";
 import { castFromSheet, chronoInFight, freshTurn, halvesOf, manaOf, nextTurnUntil, textOf, tokenOf, until } from "./quench-chronomancer-common.mjs";
@@ -167,7 +169,8 @@ export function chronomancerSweepTier3Batch(context) {
         const row = f.damageByTarget?.[0] ?? {};
         sw.check(row.type === "physical", "the row is Physical", row);
         sw.check(row.ward === null || row.ward === undefined || row.ward === 0, "no Ward comes off a Physical spell", row);
-        sw.check(row.damage === Math.max(0, 12 + 2 - body), `12 plus the Arcane Spellpower 2 (tier 3, 07 §9) less Body AP ${body}; SL adds nothing`, row);
+        // D-2219: the cast's SL rides the Rating now, beside the Spellpower.
+        sw.check(row.damage === Math.max(0, 12 + 2 + castSlOf(f.sl) - body), `12 plus the Arcane Spellpower 2 and SL ${castSlOf(f.sl)} (07 §9) less Body AP ${body}`, row);
         const decay = await sw.wait(() => decayOf(raptor.actor), "Decay laid at SL 2");
         if (decay) {
           const flag = decay.flags["azeroth-rpg"][DECAY_FLAG];
@@ -198,7 +201,8 @@ export function chronomancerSweepTier3Batch(context) {
         const again = await castFromSheet(c, "Hour of Dust", { targets: [raptor.doc.object], face: 20 });
         if (sw.check(Boolean(again), "a second Hour of Dust at the Decayed Raptor posted a card")) {
           const ar = flagsOf(again).damageByTarget?.[0] ?? {};
-          sw.check(ar.damage === Math.max(0, 12 + 2 - apNow), `O-295: the later cast meets the Decay already applied: 14 less Body AP ${apNow}`, ar);
+          const againSl = castSlOf(flagsOf(again).sl);
+          sw.check(ar.damage === Math.max(0, 12 + 2 + againSl - apNow), `O-295: the later cast meets the Decay already applied: 14 and SL ${againSl} less Body AP ${apNow}`, ar);
           await applyDamageRow(sw, again, 0, raptor.actor);
         }
         // Below SL 2: the other Raptor takes the damage and no Decay.
@@ -499,11 +503,13 @@ export function chronomancerSweepTier3Batch(context) {
         const hpB = b.actor.system.health.value;
         sw.log("rows after the Tests", flagsOf(card).damageByTarget);
         await applyDamageRow(sw, card, 0, a.actor);
-        sw.check(hpA - a.actor.system.health.value === Math.max(0, 6 - apA), `the failure took 6 less Body AP ${apA}`, { hpA, now: a.actor.system.health.value });
+        // D-2219: 6 and the cast's SL on a failure, half of both on a success.
+        const worth = 6 + castSlOf(f.sl);
+        sw.check(hpA - a.actor.system.health.value === Math.max(0, worth - apA), `the failure took ${worth} less Body AP ${apA}`, { hpA, now: a.actor.system.health.value });
         const pb = await press(sw, card, 'button[data-action="applyDamage"][data-target-index="1"]:not([data-rider])');
         if (pb) await pb.release();
         await sleep(6000);
-        sw.check(hpB - b.actor.system.health.value === Math.max(0, Math.floor(6 / 2) - apB), `the success took half of 6 less Body AP ${apB}`, { hpB, now: b.actor.system.health.value, row: flagsOf(card).damageByTarget?.[1] });
+        sw.check(hpB - b.actor.system.health.value === Math.max(0, Math.floor(worth / 2) - apB), `the success took half of ${worth} less Body AP ${apB}`, { hpB, now: b.actor.system.health.value, row: flagsOf(card).damageByTarget?.[1] });
         await checkAnimation(sw, card, true);
         // The ground lasts 1 minute: ten of the fight's rounds.
         const laid = combat.round;
@@ -760,7 +766,8 @@ export function chronomancerSweepTier45Batch(context) {
         sw.log("body AP", { before: ap0.body, now: raptor.actor.system.ap.body, row });
         // **O-295** (the lead: *"Yes, decay AP reduction only counts if it's already applied."*):
         // the Decay 1 already on the Raptor counts; the Decay 2 this cast lays does not.
-        sw.check(row.damage === Math.max(0, 11 - Math.max(0, ap0.body - 1)), `O-295: 11 less the Body AP with the standing Decay 1 (${Math.max(0, ap0.body - 1)}), never with the Decay 2 it lays (${Math.max(0, ap0.body - 2)})`, row);
+        // D-2219: 11 and the cast's SL.
+        sw.check(row.damage === Math.max(0, 11 + castSlOf(f.sl) - Math.max(0, ap0.body - 1)), `O-295: 11 and the SL less the Body AP with the standing Decay 1 (${Math.max(0, ap0.body - 1)}), never with the Decay 2 it lays (${Math.max(0, ap0.body - 2)})`, row);
         const r = await resistRow(sw, card, 0, 1);
         sw.check(r?.success === false, "the Spirit Test failed", r);
         await sw.wait(() => raptor.actor.statuses.has("stunned"), "Stunned");
@@ -972,10 +979,12 @@ export function chronomancerSweepTier45Batch(context) {
         const hpA = a.actor.system.health.value;
         const hpB = b.actor.system.health.value;
         await applyDamageRow(sw, card, 0, a.actor);
-        sw.check(hpA - a.actor.system.health.value === Math.max(0, 10 - apA), `the failure took 10 less Body AP ${apA} (the AP before its Decay)`, { hpA, now: a.actor.system.health.value });
+        // D-2219: 10 and the cast's SL, the same for every creature caught.
+        const worth = 10 + castSlOf(f.sl);
+        sw.check(hpA - a.actor.system.health.value === Math.max(0, worth - apA), `the failure took ${worth} less Body AP ${apA} (the AP before its Decay)`, { hpA, now: a.actor.system.health.value });
         const pb = await press(sw, card, 'button[data-action="applyDamage"][data-target-index="1"]:not([data-rider])');
         if (pb) await pb.release();
-        await sw.wait(() => hpB - b.actor.system.health.value === Math.max(0, 10 - apB), `the success took the whole 10 less Body AP ${apB}: no half on a pass`, 30000);
+        await sw.wait(() => hpB - b.actor.system.health.value === Math.max(0, worth - apB), `the success took the whole ${worth} less Body AP ${apB}: no half on a pass`, 30000);
         await checkAnimation(sw, card, true);
         // Its turn's end: the repeat Test, a success ends the Slowed and keeps the Decay.
         const prompt = escapePrompt(slowed?.id);

@@ -1,6 +1,7 @@
 import { starfallContexts } from "./starfall-context.mjs";
 import { createStarfallDelivery } from "./starfall-delivery.mjs";
 import { strikeFromArea } from "./area-strikes.mjs";
+import { castSlForStrike, recordAreaMark } from "./empower-areas.mjs";
 import { STARFALL_START } from "./starfall-turn.mjs";
 import { refreshStarfallOffers } from "./starfall-offers.mjs";
 import { starweaveDoubles } from "./starweave-context.mjs";
@@ -73,7 +74,13 @@ export function deliverStarfall(payload = {}, { user = game.user } = {}) {
         if (!now?.candidates.includes(uuid)) throw Error("Starfall target changed");
         const actor = fromUuidSync(uuid);
         if (actor?.documentName !== "Actor") throw Error("Starfall target missing");
-        await strikeFromArea({ actor, caster, spell: region.flags?.[scope]?.spell ?? { name: "Starfall", school: "arcane" }, damage });
+        // **THE CAST'S SUCCESS LEVEL** (07 §9; D-2219: *adds the Success Level once, when its damage
+        // first lands*): the Region keeps the cast's SL and rides it on each creature's first star,
+        // recorded once that star dealt damage, as an area's tick does (`castSlForStrike`).
+        const withSl = castSlForStrike(region, actor, { damage });
+        const damageOutcome = {};
+        await strikeFromArea({ actor, caster, spell: region.flags?.[scope]?.spell ?? { name: "Starfall", school: "arcane" }, damage: withSl.damage, damageOutcome });
+        if (withSl.added > 0 && damageOutcome.dealtDamage === true) await recordAreaMark(region, "slStruck", actor.uuid);
       }
     });
     return engine(request.targets);

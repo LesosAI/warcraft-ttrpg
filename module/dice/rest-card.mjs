@@ -95,6 +95,11 @@ export async function restCard({
     // gave is said beside it; the Fel's own card follows from the unresisted door.
     else if (g.kind === "hatredEmptied") lines.push({ label: game.i18n.localize("AZEROTH.Pool.Hatred"), value: `\u2212${Math.abs(g.amount)}` });
     else if (g.kind === "hatredFel") flags.push(game.i18n.format("AZEROTH.Rest.HatredFel", { n: g.held ?? 0, fel: g.fel ?? 0 }));
+    // 02's Blessing (the class adjustment pass, D-2227): Wisdom's Mana or Power at a Short Rest, and the
+    // blessings a Paladin's Long Rest ended - or could not reach, with no GM to write them.
+    else if (g.kind === "blessingWisdom") flags.push(game.i18n.format("AZEROTH.Rest.BlessingWisdom", { name: g.name ?? "", n: g.amount ?? 0, pool: game.i18n.localize(AZEROTH.poolTypes[g.pool] ?? g.pool ?? "") }));
+    else if (g.kind === "blessingsEnded") flags.push(game.i18n.format("AZEROTH.Rest.BlessingsEnded", { n: g.amount ?? 0 }));
+    else if (g.kind === "blessingsStranded") flags.push(game.i18n.localize("AZEROTH.Rest.BlessingsStranded"));
     // A character who does not eat or drink recovered with neither (D-946), said so the
     // rest does not read as a meal forgotten.
     else if (g.kind === "needsNoFood") flags.push(game.i18n.localize("AZEROTH.Rest.NeedsNoFood"));

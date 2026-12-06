@@ -44,6 +44,8 @@ import { sovereignCoreRecords } from "../rules/sovereign-core-animations.mjs";
 import { sovereignAnimationRecords } from "../rules/sovereign-animations.mjs";
 // The Witch Hunter's Tempo rising and falling, read off the pool write's options (wave 3, D-2097).
 import { tempoRecords } from "../rules/witch-hunter-animations.mjs";
+// A totem falling, read off its Token delete (the class adjustment pass, D-2226).
+import { doomguardReturnRecords, totemFallRecords } from "../rules/class-pass-creature-animations.mjs";
 import { SequencerPlayer, warn } from "./player.mjs";
 import {
   cardPrivacyKey, cardRecord, cardRecords, effectRecord, effectRecords, effectUpdateRecords, factsFor, featureCardSeen,
@@ -538,6 +540,15 @@ const pruneSoon = foundry.utils.debounce(() => pruneAnimationKeys(), 4000);
 /* ------------------------------------------------------------------ */
 
 /** Wrap a handler so a fault in it can never reach the console as an error. */
+/**
+ * The bond kind of a deleted token's creature (`documents/bound.mjs`'s `bond` flag), read off the token's actor
+ * or the world actor it names; null where neither is left.
+ */
+function bondKindOfToken(token) {
+  const actor = token?.actor ?? game.actors?.get?.(token?.actorId) ?? null;
+  return actor?.getFlag?.("azeroth-rpg", "bond")?.kind ?? null;
+}
+
 function guarded(name, handler) {
   return (...args) => {
     try {
@@ -625,6 +636,14 @@ export function registerAnimationHooks() {
   // **A RAISED DEAD COLLAPSING** (the animation contract's section 3): the collapse door writes the
   // bodies on the Token delete that removes them, which reaches every client's hook.
   Hooks.on("deleteToken", guarded("horde-collapse", (token, options) => playCuesFor(collapseRecords(token, options))));
+  // **A TOTEM FALLING** (02 §7 after the class adjustment pass): `documents/totems.mjs#fellTotem` writes where each
+  // totem stood on the Token delete that removes it (its minute over, or the 60-foot hold broken), the collapse's way.
+  // **A totem destroyed or released by hand** carries no fall on its delete, so the token's own place is read
+  // where its actor is a totem's (the cleanup's review): one fall for every way a totem leaves the board.
+  Hooks.on("deleteToken", guarded("totem-fall", (token, options) => playCuesFor(totemFallRecords(token, options, { totem: bondKindOfToken(token) === "totem" }))));
+  // **A LOOSE DOOMGUARD BACK TO THE NETHER** (`effects/doomguard-binding.mjs#returnToNether`): its last place is
+  // written on the Token delete, the fall's way, and every client plays the fel smoke there.
+  Hooks.on("deleteToken", guarded("doomguard-return", (token, options) => playCuesFor(doomguardReturnRecords(token, options))));
   // **A FORCED MOVE** (02's Death Grip, D-1015; every push and pull, O-397): the one forced-movement
   // door writes the move on the token's own displacement, which reaches every client's hook, so each
   // plays the `arrive` cue for itself. Any other token update implies nothing.

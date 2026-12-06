@@ -485,13 +485,16 @@ export function blademasterReaches({ holds = false, type = null } = {}) {
  * @param {string} [feature]  the Bane's source, 02's Curse
  * @returns {string[]}  the creatures' uuids, sorted
  */
-export function standingCurses(creatures = [], warlock = null, feature = "Curse") {
+export function standingCurses(creatures = [], warlock = null, feature = "Curse of the Nether") {
   if (!warlock) return [];
+  // The feature was 02's Curse until the class adjustment pass (D-2224): a Bane laid under the old name in
+  // its minute still counts, whichever name the caller hands in.
+  const sources = new Set([feature, "Curse of the Nether", "Curse"].filter(Boolean));
   const out = new Set();
   for (const c of creatures ?? []) {
     if (!c?.uuid) continue;
     const cursed = (c.effects ?? []).some(e => e?.active !== false && e?.origin === warlock
-      && e?.flags?.["azeroth-rpg"]?.laidBane?.source === feature);
+      && sources.has(e?.flags?.["azeroth-rpg"]?.laidBane?.source));
     if (cursed) out.add(c.uuid);
   }
   return [...out].sort();

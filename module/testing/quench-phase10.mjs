@@ -11,6 +11,8 @@ import { checkText } from "./geometry.mjs";
 // A pool's count is an input on an editable sheet (2026-09-13).
 import { poolCount } from "./expectations.mjs";
 import { AZEROTH } from "../config.mjs";
+// A spell adds its Casting Test SL to its damage (07 §9, D-2219).
+import { castSlOf } from "../rules/spell-sl.mjs";
 
 const change = el => el.dispatchEvent(new Event("change", { bubbles: true }));
 
@@ -267,7 +269,8 @@ export function generatorBatch(context) {
       const card = await cardOf("spell", caster, { spell, face: 20, args: { targets: [snap] } });
       assert.ok(card.message, "the cast posted no card");
       const flags = card.message.flags["azeroth-rpg"];
-      assert.equal(flags.damageByTarget?.[0]?.damage, spell.system.damage.rating + 2, "the creature's Spellpower did not reach the damage");
+      // D-2219: and the cast's Success Level, before the (absent) Ward - a creature's named spell takes it too.
+      assert.equal(flags.damageByTarget?.[0]?.damage, spell.system.damage.rating + 2 + castSlOf(flags.sl), "the creature's Spellpower did not reach the damage");
       const label = game.i18n.localize("AZEROTH.Card.Spellpower");
       const rows = [...(card.element?.querySelectorAll(".azeroth-provenance li") ?? [])].map(li => li.textContent.replace(/\s+/g, " ").trim());
       assert.ok(rows.some(r => r.startsWith(label) && /\+2$/.test(r)), `the card names no Spellpower +2: ${rows.join(" | ")}`);
@@ -759,13 +762,16 @@ export function generatorBatch(context) {
       const state = generator.state;
       assert.equal(state.name, "Plagued Ghoul");
       assert.equal(state.from, "Plagued Ghoul");
-      assert.equal(state.numbers.health, 12);
+      // The entry's own Health, read off the pack: 0.16.2.4 raised the bestiary's Health a quarter
+      // (D-1900, the lead: *"Raise the bestiary Health bands 25%"*), and a constant here went stale.
+      const entryHealth = (await fromPack("azeroth-rpg.bestiary", "Plagued Ghoul")).system.health.max;
+      assert.equal(state.numbers.health, entryHealth, "the loaded entry's Health is not the pack's");
       assert.include(state.touched, "numbers.health");
       const tier = generator.element.querySelector("select[name=tier]");
       tier.value = "3";
       change(tier);
       await settle();
-      assert.equal(generator.state.numbers.health, 12, "a loaded entry's Health moved with the tier");
+      assert.equal(generator.state.numbers.health, entryHealth, "a loaded entry's Health moved with the tier");
       // A trait is picked off the attack's own list, inside the window, and appended.
       const search = generator.element.querySelector("input[name=attack-trait-search-0]");
       assert.ok(search, "no trait picker on the first attack");

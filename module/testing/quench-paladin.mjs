@@ -22,6 +22,8 @@ import { pixelsPerFoot, placeArea } from "../canvas/regions.mjs";
 import { sweepAreas } from "../canvas/sustained-areas.mjs";
 import { targetSnapshots } from "../applications/roll-dialog.mjs";
 import { VULNERABLE_DAMAGE_BONUS } from "../rules/mitigation.mjs";
+// A spell adds its Casting Test SL to its damage (07 §9, D-2219).
+import { castSlOf } from "../rules/spell-sl.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 
 /** Wait for a condition, or say what was being waited for. */
@@ -327,14 +329,18 @@ export function paladinBatch(context) {
 
         // 07: *an undead creature takes 3 instead* - and the Plagued Ghoul is
         // Vulnerable (Holy), so 06's +2 lands and no Ward applies.
-        await until(() => health(ghoul) === before.ghoul - (3 + VULNERABLE_DAMAGE_BONUS), "the ghoul's tick");
-        await until(() => health(bandit) === before.bandit - 2, "the bandit's tick");
+        // D-2219: the cast dealt nothing of its own, so each creature's FIRST tick carries its SL.
+        const castSl = castSlOf(flags.sl);
+        await until(() => health(ghoul) === before.ghoul - (3 + castSl + VULNERABLE_DAMAGE_BONUS), "the ghoul's tick");
+        // A Bandit holds 4 Health, so 2 plus an SL of 2 or more stops at 0 (05: Health never goes below 0).
+        await until(() => health(bandit) === Math.max(0, before.bandit - 2 - castSl), "the bandit's tick");
         assert.equal(health(ally), before.ally, "Consecration struck an ally");
         assert.equal(health(outsider), before.outsider, "Consecration struck a bandit outside it");
         const lines = tickLines(since, "Consecration");
-        assert.ok(lines.some(m => m.content.includes(ghoul.name) && m.content.includes(String(3 + VULNERABLE_DAMAGE_BONUS))
+        // D-2219: the line names what landed, the first tick's SL included.
+        assert.ok(lines.some(m => m.content.includes(ghoul.name) && m.content.includes(String(3 + castSl + VULNERABLE_DAMAGE_BONUS))
           && m.content.includes("Vulnerable")), "no tick line names the ghoul's damage");
-        assert.ok(lines.some(m => m.content.includes(bandit.name) && m.content.includes("2")), "no tick line names the bandit's damage");
+        assert.ok(lines.some(m => m.content.includes(bandit.name) && m.content.includes(String(2 + castSl))), "no tick line names the bandit's damage");
 
         // THE SUSTAIN ENDS AND THE AREA GOES WITH IT, on the GM's client.
         await w.endSustain({ actor: paladin, spellId: spell.id });
@@ -395,11 +401,13 @@ export function paladinBatch(context) {
         for (let i = 1; i < combat.turns.length; i++) await nextTurn(combat);
 
         // The ally: 2 Fire from Rain of Fire (*a creature*) and 3 from the Healing Rain (*an ally*).
-        await until(() => health(ally) === before.ally - 2 + 3, "the ally's two ticks");
+        // D-2219: Rain of Fire's first tick carries its cast's SL; a heal gains none.
+        const rainSl = castSlOf(rainCard.flags["azeroth-rpg"].sl);
+        await until(() => health(ally) === before.ally - 2 - rainSl + 3, "the ally's two ticks");
         // The druid is in the fire too, and standing in their own rain is *an
         // ally* of it (the lead, 2026-09-26: a Paladin in their own Hallowed
         // Ground regains 2), so the rain mends them as well.
-        await until(() => health(druid) === before.druid - 2 + 3, "the druid's Rain of Fire and Healing Rain ticks");
+        await until(() => health(druid) === before.druid - 2 - rainSl + 3, "the druid's Rain of Fire and Healing Rain ticks");
         const lines = [...tickLines(since, "Rain of Fire"), ...tickLines(since, "Healing Rain")];
         assert.ok(lines.some(m => m.content.includes(ally.name) && m.content.includes("Rain of Fire")), "no line for the ally's burn");
         assert.ok(lines.some(m => m.content.includes(ally.name) && m.content.includes("Healing Rain")), "no line for the ally's mending");
@@ -422,13 +430,14 @@ export function paladinBatch(context) {
       made.push(card);
       assert.equal(card.flags["azeroth-rpg"].widen, 10);
       assert.equal(card.flags["azeroth-rpg"].area?.distanceFt, 30);
-      assert.deepEqual(card.flags["azeroth-rpg"].ground, { difficult: ["undead", "fel"], who: "enemy" });
+      // D-2227: Consecrated Ground slows the undead and demons, no longer "fel".
+      assert.deepEqual(card.flags["azeroth-rpg"].ground, { difficult: ["undead", "demon"], who: "enemy" });
       assert.include(card.content, "30 ft circle", "the card's Place area does not say 30 ft");
       const region = await placeArea({ item: spell, scene, origin: { x: 1500, y: 1000 }, flags: regionFlagsFromCard(card, paladin, spell), widenFt: card.flags["azeroth-rpg"].widen });
       try {
         assert.equal(region.shapes[0].radius, 30 * pixelsPerFoot(scene), "the Region is not 30 feet");
         assert.include(region.name, "(30 ft circle)");
-        assert.deepEqual(region.flags["azeroth-rpg"].ground, { difficult: ["undead", "fel"], who: "enemy" });
+        assert.deepEqual(region.flags["azeroth-rpg"].ground, { difficult: ["undead", "demon"], who: "enemy" });
       } finally {
         // The Sustain's end takes the Region with it; a second delete of our
         // own would race the sweep and core would say so as an error.
@@ -500,7 +509,10 @@ export function paladinBatch(context) {
         combat = await fightOver(scene, [ally, sorceress, pyre]);
         assert.equal(combat.combatant?.actorId, ally.id, "the ally does not lead the fight");
         // 2 Frost from Blizzard (*a creature*) and 2 Fire from Immolation (*within 5 feet*).
-        await until(() => health(ally) === full - 4, "the ally's Blizzard and Immolation ticks");
+        // D-2219: each first tick carries its cast's SL. Blizzard's rides its Region; Immolation is
+        // centred on the creature and keeps it on the Sustain entry (`spell-sl.mjs#selfAreaSl`).
+        const slOf = c => castSlOf(c.flags["azeroth-rpg"].sl);
+        await until(() => health(ally) === Math.max(0, full - 4 - slOf(card) - slOf(burning)), "the ally's Blizzard and Immolation ticks");
         assert.ok(tickLines(since, "Blizzard").some(m => m.content.includes(ally.name)), "no Blizzard line");
         assert.ok(tickLines(since, "Immolation").some(m => m.content.includes(ally.name)), "no Immolation line");
 
@@ -563,15 +575,18 @@ export function paladinBatch(context) {
         await marked.setFlag("azeroth-rpg", "mitigate", { name: "Battlegear of Wrath", halve: true });
 
         // The ground is no attack (S1): the full 2 lands and the mark stands.
+        // D-2219: the cast dealt nothing of its own, so this first tick also carries its SL; a
+        // Bandit holds 4 Health, so the sum stops at 0.
+        const castSl = castSlOf(card.flags["azeroth-rpg"].sl);
         const was = health(marked);
         const lines = await combat._areaTicks(combatantOf(marked));
-        assert.equal(health(marked), was - 2, "Consecration's tick was halved by a mark meant for an attack");
+        assert.equal(health(marked), Math.max(0, was - 2 - castSl), "Consecration's tick was halved by a mark meant for an attack");
         assert.ok(lines.some(l => l.includes(marked.name)), "no line for the braced bandit");
         assert.ok(marked.getFlag("azeroth-rpg", "mitigate"), "a tick spent the one-attack mark");
         // A hidden enemy is still an enemy: 3 to an undead, and 06's 2 for its Vulnerable (Holy).
         const hid = health(lurker);
         await combat._areaTicks(combatantOf(lurker));
-        assert.equal(health(lurker), hid - (3 + VULNERABLE_DAMAGE_BONUS), "a hidden ghoul was not struck");
+        assert.equal(health(lurker), Math.max(0, hid - (3 + castSl + VULNERABLE_DAMAGE_BONUS)), "a hidden ghoul was not struck");
         // Nobody out of the fight is ticked: damage to the dead is noise.
         const beatenWas = health(beaten);
         assert.lengthOf(await combat._areaTicks(combatantOf(beaten)), 0, "a defeated combatant was ticked");
@@ -612,7 +627,9 @@ export function paladinBatch(context) {
       try {
         assert.isFalse(token.actorLink, "the token is linked, so this proves nothing");
         // Cast from the WORLD actor, as the sidebar sheet does.
-        const card = await cast(sorceress, owned);
+        let card = null;
+        const refused = await warnings(async () => { card = await cast(sorceress, owned); });
+        assert.ok(card, `the world Sorceress's Blizzard was refused: ${refused.join(" | ")}`);
         made.push(card);
         const speaker = ChatMessage.getSpeakerActor(card.speaker);
         assert.notEqual(speaker?.uuid, sorceress.uuid, "the speaker is the world actor, so this proves nothing");

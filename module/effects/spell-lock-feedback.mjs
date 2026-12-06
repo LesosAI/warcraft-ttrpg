@@ -1,3 +1,4 @@
+import { AXE_TOSS, castReactorOf } from "../rules/spell-lock.mjs";
 import { SPELL_LOCK_RECEIPTS } from "./spell-lock-state.mjs";
 import { SPELL_LOCK_WINDOWS } from "./spell-lock-window.mjs";
 
@@ -27,6 +28,18 @@ export async function postSpellLockReaction({ actor, caster, claim, source, targ
   if (busy.has(key)) return null;
   busy.add(key);
   try {
+    // **AXE TOSS** (14 section 11's Felguard): the Reaction alone, one Bane on this Test, nothing after it.
+    if (castReactorOf(claim.reactor)?.name === AXE_TOSS.name) {
+      return await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }),
+        content: `<p><strong>${escape(game.i18n.localize("AZEROTH.AxeToss.Title"))}</strong></p><p>${escape(game.i18n.format("AZEROTH.AxeToss.Card", { name: actor.name, caster: caster.name }))}</p>`,
+        flags: { "azeroth-rpg": { kind: "ability",
+          featureKey: AXE_TOSS.featureKey,
+          casting: false, success: true,
+          source: source ?? null,
+          targets: [target],
+          spellLockReaction: { castId: claim.castId, reactorUuid: actor.uuid, casterUuid: caster.uuid } } }
+      });
+    }
     return await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }),
       content: `<p><strong>Spell Lock</strong></p><p>${escape(actor.name)} spent one Reaction and one Short Rest use. ${escape(caster.name)} takes one Bane on this Casting Test. After the cast resolves, it makes a Spirit Resilience Test at DC 14 to resist Silence.</p>`,
       flags: { "azeroth-rpg": { kind: "ability",
@@ -44,8 +57,10 @@ export async function postSpellLockResult({ actor, castId } = {}) {
   if (!gmHere() || !actor?.uuid || fromUuidSync(actor.uuid) !== actor) return null;
   const windows = actor.getFlag("azeroth-rpg", SPELL_LOCK_WINDOWS);
   const record = Array.isArray(windows) ? windows.find(row => row.castId === castId && row.casterUuid === actor.uuid) : null;
-  if (record?.stage !== "complete" || !record.aftermath?.length
-    || record.aftermath.some(row => row.stage !== "complete" || typeof row.resistancePassed !== "boolean" || typeof row.silenceImmune !== "boolean")) return null;
+  // An Axe Toss row lays nothing after the cast (`none`), so the result reports the Spell Lock rows alone.
+  const told = (record?.aftermath ?? []).filter(row => !row.none);
+  if (record?.stage !== "complete" || !told.length
+    || told.some(row => row.stage !== "complete" || typeof row.resistancePassed !== "boolean" || typeof row.silenceImmune !== "boolean")) return null;
   const existing = values(game.messages).find(message => {
     const mark = message.flags?.["azeroth-rpg"]?.spellLockResult;
     return mark?.castId === castId && mark.casterUuid === actor.uuid;
@@ -55,7 +70,7 @@ export async function postSpellLockResult({ actor, castId } = {}) {
   if (busy.has(key)) return null;
   busy.add(key);
   try {
-    const lines = record.aftermath.map(row => {
+    const lines = told.map(row => {
       const from = escape(fromUuidSync(row.reactorUuid)?.name ?? "Felhunter");
       const result = row.resistancePassed ? "resisted Spell Lock; no Silence was applied."
         : row.silenceImmune ? "is immune to Silence. The Bane already applied to the cast is unchanged."
