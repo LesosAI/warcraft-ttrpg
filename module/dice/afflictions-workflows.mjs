@@ -314,6 +314,50 @@ export async function exposeAffliction({ actor, key, kind, dc = null, event = nu
   }, event);
 }
 
+/**
+ * The same Expose with NO dialog, for a GM macro that exposes a whole table at once
+ * (`tools/macros/exposure-test.js`). The Test, the lay-on-failure and the card are
+ * `exposeRun`'s; only the dialog's choice is replaced by the caller's `boons` and `banes`.
+ * @returns {Promise<ChatMessage|null>}
+ */
+export async function exposeAfflictionNow({ actor, key, kind, dc = null, boons = 0, banes = 0 } = {}) {
+  if (!game.user?.isGM) { ui.notifications?.warn(t("AZEROTH.Afflictions.GMOnly")); return null; }
+  const entry = await entryFor(kind, key);
+  if (!actor || !entry) return null;
+  return exposeRun({
+    actor, dc: dc ?? entry.dc ?? 12, boons, banes,
+    modifiers: game.system.azeroth.workflows.resilienceModifiers(actor, "body"),
+    afflictionCtx: { kind, key }
+  });
+}
+
+/**
+ * **THE GM'S PROMPT TO ROLL** (`effects/exposure-prompt.mjs`; the lead, 2026-12-05): the same
+ * Body Resilience Test as `exposeAffliction`, opened on the client that answers for the creature
+ * - a player's own, so the roll dialog lists THEIR Boons, Banes and class and race lines - with
+ * the GM's DC locked and the dialog opened whatever the skip setting says. It carries no GM
+ * guard of its own: the handler that calls it has judged that the asker is a GM and that this
+ * client answers for the creature. `wrap` takes `exposeRun` and answers the workflow the dialog
+ * runs, so the GM's own Boons and Banes and the closing of the window ride the Roll.
+ * @returns {Promise<ChatMessage|null>}
+ */
+export async function exposeAfflictionPrompted({ actor, key, kind, dc = null, titleNote = "", wrap = null } = {}) {
+  const entry = await entryFor(kind, key);
+  if (!actor || !entry) return null;
+  const { rollWithDialog } = await import("../applications/actions.mjs");
+  return rollWithDialog(actor, {
+    kind: "resilience",
+    resilience: "body",
+    title: `${t("AZEROTH.Afflictions.Expose.Title", { affliction: entry.name })}${titleNote ? ` ${titleNote}` : ""}`,
+    modifiers: game.system.azeroth.workflows.resilienceModifiers(actor, "body"),
+    dc: dc ?? entry.dc ?? 12,
+    dcLocked: true,
+    alwaysPrompt: true,
+    afflictionCtx: { kind, key },
+    run: typeof wrap === "function" ? wrap(exposeRun) : exposeRun
+  }, null);
+}
+
 async function exposeRun({ actor, dc = 12, boons = 0, banes = 0, modifiers = [], provenanceExtra = [], afflictionCtx = null, chosen = null } = {}) {
   const entry = afflictionCtx ? await entryFor(afflictionCtx.kind, afflictionCtx.key) : null;
   if (!entry) return null;

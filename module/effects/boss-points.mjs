@@ -23,6 +23,8 @@
 
 import { bossPressJudgement, bossTurnKey } from "../rules/boss-actions.mjs";
 import { gmAbsentFor } from "../rules/gm-writes.mjs";
+// A Boss Action that reloads a row as well, by its label (O-792).
+import { bossActionReloadOf } from "../rules/boss-reloads.mjs";
 
 export const BOSS_POINTS_QUERY = "azeroth-rpg.bossPoints";
 /** The actor flag the last press is recorded under. */
@@ -69,13 +71,62 @@ async function claimHere(actor, { cost = 1, pressId = null } = {}) {
 }
 
 /**
+ * The turn the fight stands on and the turn of the creature's last press: what
+ * `bossPressJudgement` reads for *one a turn*. Read here, beside the claim, so a door
+ * that judges a Boss Action before it claims one (the reload, 14 §1) reads it the
+ * same way the claim does.
+ *
+ * @param {Actor} actor
+ * @returns {{turnKey: string|null, lastTurnKey: string|null}}
+ */
+export function bossTurnFacts(actor) {
+  return {
+    turnKey: bossTurnKey(fightOf(actor)),
+    lastTurnKey: actor?.getFlag?.("azeroth-rpg", BOSS_PRESS_FLAG)?.turnKey ?? null
+  };
+}
+
+/**
+ * **A BOSS ACTION SPENT WHERE THE WRITE IS ALREADY HELD** (14 §1's reload): the
+ * active GM's reload door claims one point inside its own lock, through the same
+ * queue, judgement and record as every press, and says nothing itself - the reload
+ * door words the refusal. The caller has established that this client may write the
+ * creature.
+ *
+ * @param {Actor} actor
+ * @param {{cost?: number, pressId?: string|null}} [o]
+ */
+export function claimBossPointsHere(actor, { cost = 1, pressId = null } = {}) {
+  return claimHere(actor, { cost, pressId });
+}
+
+/**
+ * **THE PRESS'S OWN CLAIM, AND WHAT IT CARRIES** (O-792): a Boss Action whose label reloads a row
+ * (`rules/boss-reloads.mjs#BOSS_ACTION_RELOADS`, the Southsea Captain's Cut and Reload) is judged
+ * and paid through the weapon door here, its ONE point the reload's payment
+ * (`effects/boss-press-reload.mjs`); every other label is the plain claim. `name` is only a label
+ * the door checks against the creature's own Boss Actions, never a record that anything was paid.
+ *
+ * @param {Actor} actor
+ * @param {{cost?: number, pressId?: string|null, name?: string|null, user?: User|null}} [o]
+ */
+async function claimPress(actor, { cost = 1, pressId = null, name = null, user = null } = {}) {
+  if (!bossActionReloadOf(name)) return claimHere(actor, { cost, pressId });
+  const { claimPressWithReload } = await import("./boss-press-reload.mjs");
+  return claimPressWithReload(actor, {
+    cost, pressId, name, user, claim: o => claimHere(actor, o), turnFacts: bossTurnFacts,
+    prior: actor.getFlag("azeroth-rpg", BOSS_PRESS_FLAG) ?? null
+  });
+}
+
+/**
  * The GM-side handler. Throws with the reason, which travels back as the refusal.
  */
-export async function bossPointsQueryHandler({ actorUuid = null, cost = 1, pressId = null } = {}, { user = null } = {}) {
+export async function bossPointsQueryHandler({ actorUuid = null, cost = 1, pressId = null, name = null } = {}, { user = null } = {}) {
   const actor = actorUuid ? await fromUuid(actorUuid) : null;
   if (!actor || actor.documentName !== "Actor") throw new Error(game.i18n.localize("AZEROTH.Card.ActorGone"));
   if (user && !actor.testUserPermission(user, "OWNER")) throw new Error(game.i18n.format("AZEROTH.Reaction.Refuse.NotYours", { name: actor.name }));
-  return claimHere(actor, { cost, pressId });
+  return claimPress(actor, { cost, pressId, name: typeof name === "string" ? name : null, user });
 }
 
 /**
@@ -87,7 +138,10 @@ export async function bossPointsQueryHandler({ actorUuid = null, cost = 1, press
  */
 export function bossRefusalWords(actor, row, verdict) {
   const key = verdict.reason === "none" ? "AZEROTH.Boss.NoPoints"
-    : verdict.reason === "turnTaken" ? "AZEROTH.Boss.TurnTaken" : "AZEROTH.Boss.Short";
+    : verdict.reason === "turnTaken" ? "AZEROTH.Boss.TurnTaken"
+    // A press that reloads (O-792): a Review waiting, or no GM to hold the weapon's lock.
+    : verdict.reason === "reloadPending" ? "AZEROTH.Boss.ReloadPending"
+    : verdict.reason === "noGM" ? "AZEROTH.Boss.ReloadNoGM" : "AZEROTH.Boss.Short";
   return game.i18n.format(key, { name: row?.name ?? "", boss: actor?.name ?? "", cost: verdict.cost ?? row?.cost ?? 1, held: verdict.held ?? 0 });
 }
 
@@ -109,15 +163,19 @@ export async function claimBossPoints(actor, row, { pressId = foundry.utils.rand
   };
   try {
     const gm = game.users?.activeGM ?? null;
+    const name = typeof row?.name === "string" ? row.name : null;
+    // A press that reloads is the active GM's to judge and write, a second GM's included (O-792):
+    // only that client holds the weapon's lock.
+    const local = !gm || gm === game.user || (game.user?.isGM && !bossActionReloadOf(name));
     let verdict;
-    if (game.user?.isGM || !gm) {
+    if (local) {
       if (gmAbsentFor({ owned: [actor?.isOwner === true], isGM: game.user?.isGM === true, gmActive: Boolean(gm) })) {
         ui.notifications?.warn(game.i18n.localize("AZEROTH.Boss.NoGM"));
         return { ok: false, reason: "noGM", held: 0, left: 0, cost };
       }
-      verdict = await claimHere(actor, { cost, pressId });
+      verdict = await claimPress(actor, { cost, pressId, name, user: game.user });
     } else {
-      verdict = await gm.query(BOSS_POINTS_QUERY, { actorUuid: actor.uuid, cost, pressId }, { timeout: 15000 });
+      verdict = await gm.query(BOSS_POINTS_QUERY, { actorUuid: actor.uuid, cost, pressId, name }, { timeout: 15000 });
     }
     return verdict?.ok ? verdict : refuse(verdict ?? { reason: "none", held: 0, cost });
   } catch (err) {

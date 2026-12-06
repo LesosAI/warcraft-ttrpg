@@ -1414,7 +1414,8 @@ AZEROTH.SL_CAP = 10;
 // it. Never a world setting - the number is the book's.
 AZEROTH.STANDARD_DC = { 1: 12, 2: 16, 3: 20, 4: 24 };
 // 05 SS3's Easy column: a Craft Test's DC at the item's effective tier (D-1935,
-// the lead's craft pacing). Gathering and Disenchant keep the Standard column.
+// the lead's craft pacing). Gathering and Disenchant read `gathering.mjs#GATHER_DC`:
+// the Standard column at tiers 1 to 3 and 30 at tier 4.
 AZEROTH.EASY_DC = { 1: 8, 2: 12, 3: 16, 4: 20 };
 
 // 05: the Fatigue rungs that reach a Test. 3 is a Bane on Skill and Attack

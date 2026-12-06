@@ -4,7 +4,7 @@
  * under the system's prefix. Nothing here uses `game.socket` directly.
  */
 
-import { ADOPT_QUERY, BIND_QUERY, UNBIND_QUERY, RELEASE_COMMAND_QUERY, adoptQueryHandler, bindQueryHandler, unbindQueryHandler, releaseCommandQueryHandler } from "./documents/bound.mjs";
+import { ADOPT_QUERY, BIND_QUERY, DISMISS_QUERY, UNBIND_QUERY, RELEASE_COMMAND_QUERY, adoptQueryHandler, bindQueryHandler, dismissQueryHandler, unbindQueryHandler, releaseCommandQueryHandler } from "./documents/bound.mjs";
 import { SUMMON_QUERY, summonQueryHandler } from "./documents/summon.mjs";
 import { MARTIAL_ASK_QUERY, MARTIAL_QUERY, martialAskHandler, martialQueryHandler } from "./effects/audit-martial.mjs";
 import { BLOOD_FILL_QUERY, BLOOD_UNIT_QUERY, bloodFillQueryHandler, bloodUnitQueryHandler } from "./effects/blood.mjs";
@@ -220,9 +220,12 @@ import { DOMINATION_QUERY, dominationDeliveryHandler } from './effects/dominatio
 import { MILITIA_CLAIM_QUERY, MILITIA_TRAIN_QUERY, militiaClaimHandler, militiaTrainHandler } from "./effects/militia-drill.mjs";
 import { RELOAD_QUERY, RELOAD_REVIEW_QUERY, reloadQueryHandler, reloadReviewQueryHandler } from "./effects/reload-query.mjs";
 import { RESERVE_SHOT_QUERY, FINISH_SHOT_QUERY, reserveReloadShotHandler, finishReloadShotHandler } from "./effects/reload-shot-query.mjs";
+// Covering Fire's shot, marked on the active GM's client (O-792).
+import { COVERING_FIRE_QUERY, coveringFireShotHandler } from "./effects/covering-fire.mjs";
 import { CHAIN_LIGHTNING_CAST_QUERY, CHAIN_LIGHTNING_REVIEW_QUERY, chainLightningCastHandler, chainLightningReviewHandler } from "./effects/chain-lightning-cast.mjs";
 import { ATTACK_BLOCK_QUERY, attackBlockQueryHandler } from "./effects/attack-block.mjs";
 import { PARRY_QUERY, PARRY_PERFORM_QUERY, PARRY_PAY_QUERY, attackParryQueryHandler, performParryQueryHandler, parryPayQueryHandler } from "./effects/attack-parry.mjs";
+import { EXPOSURE_PROMPT_QUERY, exposurePromptHandler } from "./effects/exposure-prompt.mjs";
 import { PHASE_SHIFT_QUERY, phaseShiftQueryHandler } from "./effects/phase-shift-use.mjs";
 import { WALKING_BOMB_QUERY, walkingBombQueryHandler } from "./effects/walking-bomb-query.mjs";
 import { ANNIHILATOR_RESERVATION_QUERY, annihilatorReservationQueryHandler } from "./effects/lava-annihilator-reservation.mjs";
@@ -381,12 +384,15 @@ export function registerQueries() {
   CONFIG.queries[RELOAD_REVIEW_QUERY] = reloadReviewQueryHandler;
   CONFIG.queries[RESERVE_SHOT_QUERY] = reserveReloadShotHandler;
   CONFIG.queries[FINISH_SHOT_QUERY] = finishReloadShotHandler;
+  CONFIG.queries[COVERING_FIRE_QUERY] = coveringFireShotHandler;
   CONFIG.queries[CHAIN_LIGHTNING_CAST_QUERY] = chainLightningCastHandler;
   CONFIG.queries[CHAIN_LIGHTNING_REVIEW_QUERY] = chainLightningReviewHandler;
   CONFIG.queries[ATTACK_BLOCK_QUERY] = attackBlockQueryHandler;
   CONFIG.queries[PARRY_QUERY] = attackParryQueryHandler;
   CONFIG.queries[PARRY_PERFORM_QUERY] = performParryQueryHandler;
   CONFIG.queries[PARRY_PAY_QUERY] = parryPayQueryHandler;
+  // The GM's exposure macro asks the player who answers for each character to roll (2026-12-05).
+  CONFIG.queries[EXPOSURE_PROMPT_QUERY] = exposurePromptHandler;
   CONFIG.queries[PHASE_SHIFT_QUERY] = phaseShiftQueryHandler;
   CONFIG.queries[NULLIFY_MANA_QUERY] = nullifyManaQueryHandler;
   CONFIG.queries[DIRE_GROWL_QUERY] = direGrowlQueryHandler;
@@ -502,6 +508,8 @@ export function registerQueries() {
   CONFIG.queries[STABILIZER_QUERY] = stabilizerQueryHandler;
   CONFIG.queries[BIND_QUERY] = bindQueryHandler;
   CONFIG.queries[UNBIND_QUERY] = unbindQueryHandler;
+  // A held demon dismissed (02's Bound Demon; O-789): its tokens taken off, the bond kept.
+  CONFIG.queries[DISMISS_QUERY] = dismissQueryHandler;
   // What a creature's ability calls up (D-691): the tokens are the GM's to
   // create, whoever pressed the card's button.
   CONFIG.queries[SUMMON_QUERY] = summonQueryHandler;

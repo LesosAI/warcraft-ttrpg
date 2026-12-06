@@ -2095,9 +2095,11 @@ export const TALENT_EFFECTS = Object.freeze({
     // HIT, once a round on the round's record (`EARTHLIVING_ROUND`); nobody turns the
     // Health down, so it lands with the hit.
     "earthliving": { earthliving: { heal: "floor(tier/2)+rank", melee: true, hit: true, once: "round" } },
-    // *Your Mana Tide totem returns 1 more Mana per rank ...*
-    "mana-tide-totem": { restorativeTotem: "Mana Tide",
-      reason: "rules/restorative-totems.mjs adds Mana and range by rank; each recipient chooses a Mana pool on their turn" },
+    // *Your Mana Tide totem returns 1 more Mana per rank, and reaches 10 feet further per rank*:
+    // the numbers a rank adds, to rank 2, read by `rules/totems.mjs#manaTideRank` and laid on the
+    // Mana Tide's Mana tick and its reach (O-784). The turn offer no longer carries Mana Tide (O-797).
+    "mana-tide-totem": { manaTide: { mana: 1, feet: 10, maxRank: 2 },
+      reason: "rules/totems.mjs#totemAuraFor raises the Mana Tide's laid Mana tick and its reach by the rank (O-784, O-797)" },
     // *You may cast Healing Wave as a Half-Action once a round, or twice a round at
     // rank 2* (D-774): Nature's Swiftness's line (D-771), its clock the round's record.
     "riptide": { spell: { names: ["Healing Wave"] }, castAs: { action: "half", from: "action", spells: ["Healing Wave"], perRound: "rank" } },

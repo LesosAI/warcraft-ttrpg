@@ -19,6 +19,11 @@ import { checkText } from "./geometry.mjs";
 import { npcAttackWithDialog } from "../applications/actions.mjs";
 import { CARD_ACTIONS } from "../dice/chat.mjs";
 import { ELEMENT_COLORS, totemAura } from "../rules/totems.mjs";
+// A totem's five, held a round (O-784): the laid effect's flag and the one aura pass.
+import { AURA_FLAG } from "../rules/auras.mjs";
+import { syncAuras } from "../effects/auras.mjs";
+// Mana Tide's Mana (O-784): the one reading of which pool is Mana.
+import { manaPool } from "../rules/pools.mjs";
 import { pixelsPerFoot } from "../canvas/regions.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 
@@ -777,6 +782,288 @@ export function totemBatch(context) {
       el.innerHTML = card.content;
       assert.lengthOf([...el.querySelectorAll(".azeroth-card-line")].map(p => p.textContent).filter(t => /stands within 5 feet/.test(t)), 4,
         "the card does not say where all four stand");
+    });
+
+    /* ===== O-784: the five are judged once a round (the lead: "have it check once per round") ===== */
+
+    /** The Stoneskin aura this shaman's totem laid on an actor, by its key, or null. */
+    const stoneskinFrom = (actor, shaman) => actor.effects.find(e => e.flags?.["azeroth-rpg"]?.[AURA_FLAG]?.key === `${shaman.uuid}:totem:stoneskin`) ?? null;
+
+    /** Let every owed aura pass run: two awaited passes after a frame (quench-auras' `aurasSettled`). */
+    async function aurasSettled() {
+      await settle();
+      await syncAuras(canvas?.scene ?? null);
+      await syncAuras(canvas?.scene ?? null);
+      await settle();
+    }
+
+    /**
+     * A shaman and a friendly ally ten feet apart in a started fight on the shaman's turn, and a
+     * Stoneskin planted in it: the five judged as the totem lands. The corner (3300-3900, 2100-2900)
+     * is clear of every other test's Stoneskin by more than its thirty feet.
+     */
+    async function stoneskinInAFight(name) {
+      const { boundOf } = await B();
+      const shaman = await shamanOnTheScene(`ZZ ${name} Shaman`, 7, { x: 3300, y: 2800 });
+      const ally = await makeCharacter({ name: `ZZ ${name} Ally`, classes: [["Warrior", 3]] });
+      await ally.update({ "prototypeToken.actorLink": true });
+      await scene.createEmbeddedDocuments("Token", [await tokenData(ally, { x: 3500, y: 2800, disposition: CONST.TOKEN_DISPOSITIONS.FRIENDLY })]);
+      const allyToken = await until(() => tokenOf(scene, ally), "the ally's token");
+      const fight = await Combat.create({ scene: scene.id });
+      made.push(fight);
+      await fight.activate();
+      await fight.createEmbeddedDocuments("Combatant", [
+        { tokenId: tokenOf(scene, shaman).id, sceneId: scene.id, actorId: shaman.id },
+        { tokenId: allyToken.id, sceneId: scene.id, actorId: ally.id }
+      ]);
+      await fight.startCombat();
+      await until(() => fight.started && fight.combatant, "the fight to start", 20000);
+      // The plant spends the shaman's Half-Action, so it is the shaman's turn.
+      for (let i = 0; i < 2 && fight.combatant?.actorId !== shaman.id; i++) await fight.nextTurn();
+      assert.equal(fight.combatant?.actorId, shaman.id, "the fight never came to the shaman's turn");
+      const round = fight.round;
+      const card = await plant(shaman, "Stoneskin");
+      assert.ok(card, "Use on Totem posted no card");
+      const totem = await until(() => boundOf(shaman, "totem").find(b => b.name.startsWith("Stoneskin")) ?? null, "the Stoneskin Totem");
+      made.push(totem);
+      await until(() => tokenOf(scene, totem), "the totem's token");
+      const laid = await until(() => stoneskinFrom(ally, shaman), "Stoneskin's aura on the ally as the totem is planted", 20000);
+      assert.equal(laid.flags["azeroth-rpg"][AURA_FLAG].round, `fight:${fight.id}:${round}`, "the aura does not carry the round its five were chosen in");
+      return { shaman, ally, allyToken, fight, round, laid };
+    }
+
+    it("keeps Stoneskin on an ally who walks out of reach mid-round, until the next round (O-784)", async function () {
+      this.timeout(300000);
+      const { shaman, ally, allyToken, fight, round, laid } = await stoneskinInAFight("Held Round");
+      // Thirty-five feet and more from the totem: a displacement, so no turn's budget judges it.
+      const to = { x: 3800, y: 2100 };
+      await allyToken.move({ ...to, action: "displace" });
+      await until(() => allyToken.x === to.x && allyToken.y === to.y, "the ally to arrive out of reach", 20000);
+      await aurasSettled();
+      assert.equal(fight.round, round, "the round moved under the test");
+      const still = stoneskinFrom(ally, shaman);
+      assert.ok(still, "the ally lost Stoneskin mid-round for walking out of reach");
+      assert.equal(still.id, laid.id, "the held aura was deleted and made again mid-round");
+      assert.ok(stoneskinFrom(shaman, shaman), "the shaman lost their own Stoneskin");
+    });
+
+    it("judges the five again at the next round, and the ally out of reach loses it (O-784)", async function () {
+      this.timeout(300000);
+      const { shaman, ally, allyToken, fight, round } = await stoneskinInAFight("Next Round");
+      const kept = stoneskinFrom(shaman, shaman);
+      assert.ok(kept, "the shaman holds no Stoneskin to keep");
+      const to = { x: 3800, y: 2100 };
+      await allyToken.move({ ...to, action: "displace" });
+      await until(() => allyToken.x === to.x && allyToken.y === to.y, "the ally to arrive out of reach", 20000);
+      await aurasSettled();
+      assert.ok(stoneskinFrom(ally, shaman), "the ally lost Stoneskin before the round moved");
+      await fight.nextRound();
+      await until(() => fight.round === round + 1, "the next round", 20000);
+      await until(() => !stoneskinFrom(ally, shaman), "Stoneskin to leave the ally out of reach at the next round", 20000);
+      // The shaman is still the nearest: kept in place and restamped, never deleted and made again.
+      const stamp = `fight:${fight.id}:${round + 1}`;
+      const restamped = await until(() => stoneskinFrom(shaman, shaman)?.flags["azeroth-rpg"][AURA_FLAG].round === stamp && stoneskinFrom(shaman, shaman), "the shaman's Stoneskin restamped for the new round", 20000);
+      assert.equal(restamped.id, kept.id, "the shaman's kept Stoneskin was deleted and made again at the new round");
+    });
+
+    /* ===== O-784: Mana Tide gives its Mana (the lead: "I agree with all other directions, let's get them built and fixed") ===== */
+
+    /** The Mana Tide aura this shaman's totem laid on an actor, by its key, or null. */
+    const manaTideFrom = (actor, shaman) => actor.effects.find(e => e.flags?.["azeroth-rpg"]?.[AURA_FLAG]?.key === `${shaman.uuid}:totem:mana-tide`) ?? null;
+
+    /** A creature's Mana pool, by the one reading of which pool is Mana. */
+    const manaOf = actor => manaPool(actor.poolSnapshot?.() ?? []);
+
+    /**
+     * A level 11 shaman in the bottom-left corner (x 200-900, y 2300-2900, clear of every other
+     * test's totem by more than thirty feet), a Mage fifteen feet off, a Warrior ten feet off and a
+     * second Mage sixty feet off, all friendly; Mana Tide planted out of a fight.
+     */
+    async function manaTideBoard(name) {
+      const { boundOf } = await B();
+      const shaman = await shamanOnTheScene(`ZZ ${name} Shaman`, 11, { x: 200, y: 2700 });
+      const placeAlly = async (who, cls, x, y) => {
+        const actor = await makeCharacter({ name: `ZZ ${name} ${who}`, classes: [[cls, 5]] });
+        await actor.update({ "prototypeToken.actorLink": true });
+        await scene.createEmbeddedDocuments("Token", [await tokenData(actor, { x, y, disposition: CONST.TOKEN_DISPOSITIONS.FRIENDLY })]);
+        await until(() => tokenOf(scene, actor), `${who}'s token`);
+        return actor;
+      };
+      const mage = await placeAlly("Mage", "Mage", 500, 2700);
+      const warrior = await placeAlly("Warrior", "Warrior", 200, 2500);
+      const farMage = await placeAlly("Far Mage", "Mage", 200 + 1300, 2700);
+      const card = await plant(shaman, "Mana Tide");
+      assert.ok(card, "Use on Totem posted no card for Mana Tide");
+      const totem = await until(() => boundOf(shaman, "totem").find(b => b.name.startsWith("Mana Tide")) ?? null, "the Mana Tide Totem");
+      made.push(totem);
+      await until(() => tokenOf(scene, totem), "the Mana Tide Totem's token");
+      await aurasSettled();
+      return { shaman, mage, warrior, farMage, totem };
+    }
+
+    it("lays a Mana tick on the shaman and every Mana-holding ally within 30 feet, and none on a Warrior or past reach (O-784)", async function () {
+      this.timeout(300000);
+      const { shaman, mage, warrior, farMage } = await manaTideBoard("Tide Reach");
+      const onMage = await until(() => manaTideFrom(mage, shaman), "Mana Tide's tick on the Mage within reach", 20000);
+      const tick = onMage.flags["azeroth-rpg"].tick;
+      assert.equal(tick?.kind, "mana", "the Mage's Mana Tide carries no Mana tick");
+      assert.equal(Number(tick.amount), 2, "the Mana tick is not 02's 2");
+      assert.isNull(tick.rounds ?? null, "the Mana tick carries a count; the aura's own diff ends it");
+      assert.ok(manaTideFrom(shaman, shaman), "the shaman, an ally of their own totem, holds no Mana tick");
+      assert.isNull(manaTideFrom(warrior, shaman), "a Warrior with no Mana pool took a Mana tick");
+      assert.isNull(manaOf(warrior), "the Warrior fixture holds a Mana pool after all");
+      assert.isNull(manaTideFrom(farMage, shaman), "a Mage sixty feet off took a Mana tick");
+      // *Any number of allies*: no five and no round stamp.
+      assert.isUndefined(onMage.flags["azeroth-rpg"][AURA_FLAG].round, "Mana Tide's aura carries a round stamp, as a counted five would");
+    });
+
+    it("gives the Mage 2 Mana at the start of its turn, then stops at its maximum, and nothing once the totem is destroyed (O-784)", async function () {
+      this.timeout(300000);
+      const { shaman, mage, totem } = await manaTideBoard("Tide Turn");
+      await until(() => manaTideFrom(mage, shaman), "Mana Tide's tick on the Mage", 20000);
+      const pool = manaOf(mage);
+      assert.ok(pool && pool.max >= 4, "the Mage fixture holds too little Mana to test");
+      await mage.updatePool({ itemId: pool.itemId, kind: "power", value: pool.max - 3 });
+      await until(() => manaOf(mage).value === pool.max - 3, "the Mage's Mana set three short");
+      const fight = await Combat.create({ scene: scene.id });
+      made.push(fight);
+      await fight.activate();
+      await fight.createEmbeddedDocuments("Combatant", [
+        { tokenId: tokenOf(scene, shaman).id, sceneId: scene.id, actorId: shaman.id },
+        { tokenId: tokenOf(scene, mage).id, sceneId: scene.id, actorId: mage.id }
+      ]);
+      await fight.startCombat();
+      await until(() => fight.started && fight.combatant, "the fight to start", 20000);
+      for (let i = 0; i < 2 && fight.combatant?.actorId !== mage.id; i++) await fight.nextTurn();
+      assert.equal(fight.combatant?.actorId, mage.id, "the fight never came to the Mage's turn");
+      // The turn's work runs on the active GM's client and is not awaited (D-627): poll.
+      await until(() => manaOf(mage).value === pool.max - 1, "2 Mana at the start of the Mage's turn", 20000);
+      // To the maximum: one short, and the next turn start gives 1.
+      await fight.nextRound();
+      for (let i = 0; i < 2 && fight.combatant?.actorId !== mage.id; i++) await fight.nextTurn();
+      await until(() => manaOf(mage).value === pool.max, "the Mana Tide to stop at the Mage's maximum", 20000);
+      await settle();
+      assert.equal(manaOf(mage).value, pool.max, "the Mana Tide gave past the maximum");
+      // One door owns it (O-797): Healing Stream's round card (O-799) is never posted for a Mana Tide, so its Mana is never given twice.
+      const offers = game.messages.filter(m => m.flags?.["azeroth-rpg"]?.restorativeTotemOffer?.combatId === fight.id);
+      assert.deepEqual(offers.map(m => m.flags["azeroth-rpg"].restorativeTotemOffer.name), [], "a Healing Stream round card was posted for the Mana Tide");
+      // A destroyed totem gives nothing: its token's own actor (an unlinked token) at 0 Health
+      // centres nothing (`rules/auras.mjs#totemStands`), and the Mage's tick goes.
+      await tokenOf(scene, totem).actor.update({ "system.health.value": 0 });
+      await aurasSettled();
+      await until(() => !manaTideFrom(mage, shaman), "Mana Tide's tick to leave the Mage once the totem is destroyed", 20000);
+    });
+
+    /* ===== O-799: Healing Stream prints a card each new round (the lead: "It should print a card each new round so everyone can use it without finding it in the chat") ===== */
+
+    /** This fight's Healing Stream round cards, by round. */
+    const streamCards = fight => game.messages.filter(m => m.flags?.["azeroth-rpg"]?.restorativeTotemOffer?.combatId === fight.id);
+    const streamCard = (fight, round) => streamCards(fight).find(m => m.flags["azeroth-rpg"].restorativeTotemOffer.round === round) ?? null;
+
+    /**
+     * A level 7 shaman (Healing Stream at rank 0: 1 Health, one creature a round) with a Healing Stream
+     * Totem planted out of a fight, a hurt Warrior ten feet off and a hurt Warrior sixty feet off, all
+     * friendly, then a fight started with the three: the round card stands for round 1. The corner
+     * (1900-3300, 400-1000) is clear of every other test's totem by more than thirty feet.
+     */
+    async function streamInAFight(name) {
+      const { boundOf } = await B();
+      const shaman = await shamanOnTheScene(`ZZ ${name} Shaman`, 7, { x: 2000, y: 700 });
+      const place = async (who, x) => {
+        const actor = await makeCharacter({ name: `ZZ ${name} ${who}`, classes: [["Warrior", 3]] });
+        await actor.update({ "prototypeToken.actorLink": true });
+        await scene.createEmbeddedDocuments("Token", [await tokenData(actor, { x, y: 700, disposition: CONST.TOKEN_DISPOSITIONS.FRIENDLY })]);
+        await until(() => tokenOf(scene, actor), `${who}'s token`);
+        await actor.update({ "system.health.value": Math.max(1, actor.system.health.max - 5) });
+        return actor;
+      };
+      const near = await place("Near", 2200);
+      const far = await place("Far", 2000 + 1300);
+      const card = await plant(shaman, "Healing Stream");
+      assert.ok(card, "Use on Totem posted no card for Healing Stream");
+      const totem = await until(() => boundOf(shaman, "totem").find(b => b.name.startsWith("Healing Stream")) ?? null, "the Healing Stream Totem");
+      made.push(totem);
+      assert.equal(totem.getFlag("azeroth-rpg", "bond")?.entryName, "Healing Stream Totem", "the bind no longer records the entry's own name");
+      await until(() => tokenOf(scene, totem), "the Healing Stream Totem's token");
+      const fight = await Combat.create({ scene: scene.id });
+      made.push(fight);
+      await fight.activate();
+      await fight.createEmbeddedDocuments("Combatant", [
+        { tokenId: tokenOf(scene, shaman).id, sceneId: scene.id, actorId: shaman.id },
+        { tokenId: tokenOf(scene, near).id, sceneId: scene.id, actorId: near.id },
+        { tokenId: tokenOf(scene, far).id, sceneId: scene.id, actorId: far.id }
+      ]);
+      await fight.startCombat();
+      await until(() => fight.started && fight.combatant, "the fight to start", 20000);
+      // The round's start runs on the active GM's client and is not awaited by the click (D-627): poll.
+      const first = await until(() => streamCard(fight, 1), "Healing Stream's round 1 card", 20000);
+      made.push(first);
+      return { shaman, near, far, totem, fight, first };
+    }
+
+    it("posts a public round card, restores one creature on a press, then reads spent; the next round's card expires it (O-799)", async function () {
+      this.timeout(300000);
+      const { pressHealingStream } = await import("../effects/restorative-totems.mjs");
+      const { near, far, fight, first } = await streamInAFight("Stream Round");
+      assert.deepEqual(first.whisper ?? [], [], "the round card is whispered");
+      const offer = first.flags["azeroth-rpg"].restorativeTotemOffer;
+      assert.include(offer, { name: "Healing Stream", amount: 1, targets: 1, range: 30, expired: false }, "the card's offer is not rank 0's");
+      assert.ok(first.content.includes('data-open-to="all"') && first.content.includes('data-action="restoreTotem"'), "the fresh card carries no button for everyone");
+      // Out of reach: refused in words, nothing claimed.
+      const refused = await pressHealingStream(first, tokenOf(scene, far).uuid);
+      assert.equal(refused.reason, "AZEROTH.RestorativeTotem.Refuse.Range", "a creature sixty feet off was not refused for reach");
+      assert.deepEqual(first.flags["azeroth-rpg"].streamTaken, [], "a refused press took a charge");
+      const before = near.system.health.value;
+      const pressed = await pressHealingStream(first, tokenOf(scene, near).uuid);
+      assert.isTrue(pressed.ok, `the press was refused: ${pressed.reason}`);
+      await until(() => near.system.health.value === before + 1, "the Near Warrior to recover 1 Health", 20000);
+      await until(() => !game.messages.get(first.id).content.includes('data-action="restoreTotem"'), "the spent card to drop its button", 20000);
+      assert.deepEqual(first.flags["azeroth-rpg"].streamTaken, [near.uuid], "the charge is not recorded on the card");
+      const again = await pressHealingStream(first, tokenOf(scene, near).uuid);
+      assert.equal(again.reason, "AZEROTH.RestorativeTotem.Spent", "a spent card took another press");
+      // The next round: a fresh card, and the old one written over as expired with no button.
+      await fight.nextRound();
+      const second = await until(() => streamCard(fight, 2), "Healing Stream's round 2 card", 20000);
+      made.push(second);
+      await until(() => game.messages.get(first.id).flags["azeroth-rpg"].restorativeTotemOffer.expired === true, "round 1's card to expire", 20000);
+      assert.notInclude(game.messages.get(first.id).content, 'data-action="restoreTotem"', "the expired card kept its button");
+      const late = await pressHealingStream(first, tokenOf(scene, near).uuid);
+      assert.equal(late.reason, "AZEROTH.RestorativeTotem.Expired", "an expired card took a press");
+      assert.equal(streamCards(fight).length, 2, "a round posted more than one card for the one totem");
+    });
+
+    it("refuses a creature inside Ice Block on the round card and claims nothing, so the charge stays for another (O-799)", async function () {
+      this.timeout(300000);
+      const { pressHealingStream } = await import("../effects/restorative-totems.mjs");
+      const { iceBlockEffect } = await import("../rules/ice-block.mjs");
+      const { untilEndOfNextTurnOrRound } = await import("../effects/durations.mjs");
+      const { near, shaman, first } = await streamInAFight("Stream Ice");
+      await near.createEmbeddedDocuments("ActiveEffect", [iceBlockEffect({ ownerUuid: near.uuid, spellUuid: "Item.fixture",
+        messageUuid: "ChatMessage.fixture", cast: "stream-fixture", timing: untilEndOfNextTurnOrRound(near) })]);
+      const refused = await pressHealingStream(first, tokenOf(scene, near).uuid);
+      assert.equal(refused.reason, "AZEROTH.RestorativeTotem.Refuse.IceBlock", "Ice Block was not refused in words");
+      assert.deepEqual(first.flags["azeroth-rpg"].streamTaken, [], "the Ice Block refusal took a charge");
+      await shaman.update({ "system.health.value": Math.max(1, shaman.system.health.max - 3) });
+      const before = shaman.system.health.value;
+      const pressed = await pressHealingStream(first, tokenOf(scene, shaman).uuid);
+      assert.isTrue(pressed.ok, `the shaman's press was refused: ${pressed.reason}`);
+      await until(() => shaman.system.health.value === before + 1, "the shaman to recover 1 Health", 20000);
+    });
+
+    it("sends a Use of the block's own Healing Stream through the round card, so it shares the round's charge (O-799)", async function () {
+      this.timeout(300000);
+      const { pressHealingStream } = await import("../effects/restorative-totems.mjs");
+      const { near, totem, first } = await streamInAFight("Stream Use");
+      assert.isTrue((await pressHealingStream(first, tokenOf(scene, near).uuid)).ok, "the round card's press was refused");
+      const after = await until(() => near.system.health.value, "the Near Warrior's Health");
+      // The ability card a Use posts (`useAbility`'s flags: kind, title, heal), spoken by the totem's token.
+      const use = await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ token: tokenOf(scene, totem) }),
+        content: '<div class="azeroth azeroth-card"></div>', flags: { "azeroth-rpg": { kind: "ability", title: "Healing Stream", heal: 1, targets: [] } } });
+      made.push(use);
+      const { warned } = await warningsDuring(() => CARD_ACTIONS.applyHealing({ dataset: { heal: "1" } }, use));
+      assert.include(warned.join(" | "), game.i18n.localize("AZEROTH.RestorativeTotem.Spent"), "the Use's Apply did not refuse the spent round");
+      await settle();
+      assert.equal(near.system.health.value, after, "the Use's Apply healed past the round's charge");
     });
   });
 }

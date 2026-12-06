@@ -7,8 +7,10 @@
  * is picked, the materials of the profession's family found there are listed
  * at the tier and below (nothing above it is drawn, D-1927). A Gathering Test
  * is d20 + the gathering skill's ability modifier + that skill's Rank + the
- * tool's rarity bonus, never Proficiency (D-1926), against the material tier's
- * Standard DC, and yields 1 + SL on a success. On a defeated creature Skin,
+ * profession's own Rank (O-782) + the tool's rarity bonus, never Proficiency
+ * (D-1926; `profession-door.mjs#gatherInputs` reads them), against the material tier's
+ * Gathering DC (`GATHER_DC`: 05's Standard column, 30 at tier 4), and yields 1 + SL
+ * on a success. On a defeated creature Skin,
  * Butcher and Salvage are the same Test; Enchanting's essence comes from
  * Disenchant on an Uncommon or better item, with Arcana, and takes no biome.
  *
@@ -34,9 +36,22 @@ export const GATHER_SKILL = Object.freeze({
   essence: "arcana"
 });
 
-/** A material's Gathering DC: 05 §3's Standard DC at its tier. */
+/**
+ * **A Gathering Test's DC by tier** (11 §11): 05 §3's Standard column at tiers
+ * 1 to 3, and 30 at tier 4 (the lead, 2026-12-05: *"Move tier 4 DC to 30. If a
+ * player invests their xp heavily into professions and buys the higher level
+ * tool, they should be rewarded with success"*; 30 is 05's Very Hard DC at tier
+ * 4). The one table every Gathering Test reads: a node, a harvest on a creature
+ * and Disenchant. The config's STANDARD_DC stays 05's own row, the DC of every
+ * Test that names none.
+ */
+export const GATHER_DC = Object.freeze({
+  1: AZEROTH.STANDARD_DC[1], 2: AZEROTH.STANDARD_DC[2], 3: AZEROTH.STANDARD_DC[3], 4: 30
+});
+
+/** A material's Gathering DC at its tier (`GATHER_DC`). */
 export function gatherDC(tier) {
-  return AZEROTH.STANDARD_DC[clampTier(tier)];
+  return GATHER_DC[clampTier(tier)];
 }
 
 const STONE = /stone$/;
@@ -101,7 +116,7 @@ export const HARVEST = Object.freeze({
 
 /**
  * The harvests a profession may press on a creature (D-1915): `[{kind,
- * skill, dc, tier}]`, the DC the creature tier's Standard DC. Nothing for a
+ * skill, dc, tier}]`, the DC the creature tier's Gathering DC. Nothing for a
  * creature not yet defeated, one already harvested, or the wrong type.
  *
  * @param {{type?: string, tier?: number, defeated?: boolean, harvested?: boolean}} creature
@@ -155,8 +170,12 @@ export function harvestMaterial(kind, tier = 1, materials = {}, named = null) {
 /*  Disenchant                                   */
 /* -------------------------------------------- */
 
-/** Disenchant's DC by the item's rarity (the mockup's `DIS_DC`). */
-export const DISENCHANT_DC = Object.freeze({ uncommon: 16, rare: 20, epic: 24 });
+/**
+ * Disenchant's DC by the item's rarity (11 §11's table, the mockup's `DIS_DC`):
+ * a Gathering Test, so Uncommon, Rare and Epic read `GATHER_DC` at tiers 2, 3
+ * and 4, and an Epic item takes the tier 4 DC of 30.
+ */
+export const DISENCHANT_DC = Object.freeze({ uncommon: GATHER_DC[2], rare: GATHER_DC[3], epic: GATHER_DC[4] });
 
 /** What it yields by rarity, 1 + SL of it on a success. */
 export const DISENCHANT_YIELD = Object.freeze({ uncommon: "arcane-dust", rare: "lesser-magic-essence", epic: "greater-magic-essence" });

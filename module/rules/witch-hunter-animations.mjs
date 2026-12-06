@@ -351,7 +351,8 @@ export const WH_FEATURE_ANIMATIONS = Object.freeze({
   "gale-sign": {
     cues: [
       cue("use", sigil(RUNE_AIR, GUST, "AIR")),
-      cue("region", [fx("jb2a.breath_weapons.cold.cone.blue", { place: "region-cone", travel: "stretch", filter: "AIR", opacity: 0.85 }), snd(GUST, { volume: 0.55 })]),
+      // A 9 s breath clip on the ground: under the tokens (O-794).
+      cue("region", [fx("jb2a.breath_weapons.cold.cone.blue", { place: "region-cone", travel: "stretch", filter: "AIR", opacity: 0.85, below: true }), snd(GUST, { volume: 0.55 })]),
       empoweredCue()
     ]
   },
@@ -360,7 +361,8 @@ export const WH_FEATURE_ANIMATIONS = Object.freeze({
   "ember-sign": {
     cues: [
       cue("use", sigil(RUNE_FIRE, CAST_FIRE)),
-      cue("region", [fx("jb2a.breath_weapons.fire.cone.orange.01", { place: "region-cone", travel: "stretch" }), snd(FIRE, { volume: 0.55 })]),
+      // An 8.5 s breath clip on the ground: under the tokens (O-794).
+      cue("region", [fx("jb2a.breath_weapons.fire.cone.orange.01", { place: "region-cone", travel: "stretch", below: true }), snd(FIRE, { volume: 0.55 })]),
       empoweredCue()
     ]
   },
@@ -486,8 +488,9 @@ export const WH_TALENT_ANIMATIONS = Object.freeze({
   // Firestream: flame bursting up along the Ember Sign's cone where it stays alight, and fire burning in it for as
   // long as the Region stands.
   firestream: {
-    cues: [cue("region", [fx("jb2a.breath_weapons.fire.cone.orange.01", { place: "region-cone", travel: "stretch", opacity: 0.8 }), snd(FIRE, { volume: 0.45 })])],
-    loop: loop("region", [fx("jb2a.flames.01.orange", { place: "region-scatter", area: [0.15, 0.25], opacity: 0.7, count: 4 })])
+    // An 8.5 s breath clip on the ground: under the tokens (O-794).
+    cues: [cue("region", [fx("jb2a.breath_weapons.fire.cone.orange.01", { place: "region-cone", travel: "stretch", opacity: 0.8, below: true }), snd(FIRE, { volume: 0.45 })])],
+    loop: loop("region", [fx("jb2a.flames.01.orange", { place: "region-scatter", below: true, area: [0.15, 0.25], opacity: 0.7, count: 4 })])
   },
   // Bursting Rowan: an amber burst on the creature warded, and a flare on each enemy beside it.
   "bursting-rowan": {

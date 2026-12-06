@@ -121,6 +121,7 @@ import { registerDecayHooks } from "./effects/decay.mjs";
 import { registerSandAuraHooks } from "./effects/sand-auras.mjs";
 // The hotbar (the lead, 2026-09-13): the system had no macro code at all.
 import * as macros from "./macros.mjs";
+import { promptExposure } from "./effects/exposure-prompt.mjs";
 import { registerHotbarDrop } from "./macros.mjs";
 import { attackWithDialog, castWithDialog, npcAttackWithDialog } from "./applications/actions.mjs";
 import * as affixes from "./rules/affixes.mjs";
@@ -164,6 +165,8 @@ import { registerRulesJournalsButton } from "./applications/rules-journals-butto
 import * as bestiary from "./rules/bestiary.mjs";
 import { runMigrations } from "./migrations/index.mjs";
 import { registerSettings } from "./settings.mjs";
+// A player's request answered on this client is never the GM's own action (O-787).
+import { playerWatchStanding, watchPlayerRequests } from "./helpers/player-requests.mjs";
 import { AzerothCombatTracker } from "./applications/combat-tracker.mjs";
 import { registerPauseVideo } from "./applications/pause-video.mjs";
 import { registerQuenchTests } from "./testing/quench-tests.mjs";
@@ -367,6 +370,10 @@ Hooks.once("init", () => {
     // waiting is announced on `azerothPickState`, read by `pickState()`, and
     // cancelled as Escape cancels it by `cancelPick()` (D-767).
     canvas: { registerPickSurface, pickState, cancelPick },
+    // The GM's exposure macro (`tools/macros/exposure-test.js`): asks the player who answers for each
+    // ticked character to make the Test, so the roll dialog lists that player's own Boons, Banes and
+    // class and race lines (2026-12-05).
+    exposure: { prompt: promptExposure },
     // The animation layer (D-729): the law, the tables, the records, the
     // reconciler and the stop door. `director.setPlayer` is how a batch swaps
     // the real Sequencer player for `testing/animation-recorder.mjs`.
@@ -554,6 +561,13 @@ function warmDamagePath() {
 
 Hooks.once("ready", async () => {
   warmDamagePath();
+  // **BEFORE ANY AWAIT** (O-787): core activates the `userQuery` listener just before it calls the ready
+  // hooks, in the same tick, so no request is dispatched before the watch stands.
+  watchPlayerRequests(game.socket, () => game.users);
+  // Without the watch the GM's out-of-turn pass stays shut (it is closed by default), so say why.
+  if (game.user?.isGM && !playerWatchStanding()) {
+    console.warn("azeroth-rpg | Could not watch core's userQuery listener: the GM's free pass out of turn is off until Foundry's listener is found again.");
+  }
   // **`game.ready` IS TRUE BEFORE THIS WORK IS DONE**: core calls the ready
   // hooks without awaiting them, so the migration chain and the feature sync
   // below run on after the world reports ready. `readyWorkDone` says when they

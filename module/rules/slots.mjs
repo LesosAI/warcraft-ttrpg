@@ -170,7 +170,11 @@ export const REFUSALS = Object.freeze({
   /** Two things dropped on one another that will not fit in each other's wells. */
   noSwap: "AZEROTH.Bags.Refused.NoSwap",
   /** A well named by a drop that would push something out of the bag. */
-  noRoomHere: "AZEROTH.Bags.Refused.NoRoomHere"
+  noRoomHere: "AZEROTH.Bags.Refused.NoRoomHere",
+  /** A GM's `bagSlotsEach` that would push something out of the bag. */
+  noRoomAtSize: "AZEROTH.Bags.Refused.NoRoomAtSize",
+  /** A player who wrote `bagSlotsEach`: only a GM sets what a thing takes. */
+  slotsGmOnly: "AZEROTH.Bags.Refused.SlotsGmOnly"
 });
 
 /** Why a thing that looks like a holder adds nothing. Not localised: a `reason` is read by the caller. */
@@ -301,16 +305,80 @@ export function unitsOf(item) {
 }
 
 /**
+ * The least and the most bag slots a GM may say ONE of a thing takes (`bagSlotsEach`). **A GM may say
+ * none** (the lead, 2026-12-05, O-783: *"Yes"* to *takes none*): 0 is a thing the GM has set to be
+ * carried free, and the ledger draws it with what is worn and held.
+ */
+export const BAG_SLOTS_EACH_MIN = 0;
+export const BAG_SLOTS_EACH_MAX = 40;
+
+/**
+ * **THE GM'S OVERRIDE OF WHAT ONE OF A THING TAKES** (the lead's playtest: *"The GM should be able to
+ * change the number of bag slots any item takes up"*). `system.bagSlotsEach` on a weapon, a suit or a
+ * gear item: null reads the weight through 08 §11's ladder, a whole number from 0 to 40 is what ONE of
+ * the thing takes, and 0 takes none (it is carried free, like what is worn). Anything else is null
+ * rather than a refused document (CLAUDE.md §15). The ladder never gives less than one; only a GM's
+ * number does, and the packs never emit it.
+ */
+export function cleanBagSlotsEach(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  const whole = Math.trunc(n);
+  return whole >= BAG_SLOTS_EACH_MIN && whole <= BAG_SLOTS_EACH_MAX ? whole : null;
+}
+
+/** The override a thing carries, made valid, or null for *read the weight*. */
+export function bagSlotsEachOf(item) {
+  return cleanBagSlotsEach(sysOf(item).bagSlotsEach);
+}
+
+/**
+ * **ONLY A GM SETS WHAT A THING TAKES.** The refusal key for an update that would MOVE a thing's
+ * `bagSlotsEach` when the writer is not a GM, or null. A write that names the field with the value it
+ * already holds moves nothing and passes, so a player's write of a whole `system` copy is never
+ * refused for carrying the GM's number along. Reads the update expanded (`{system: {bagSlotsEach}}`)
+ * or dotted (`"system.bagSlotsEach"`).
+ *
+ * @param {object} current  the thing's stored system
+ * @param {object} changes  the update
+ * @param {{isGM?: boolean}} [writer]
+ * @returns {string|null}
+ */
+export function bagSlotsEachRefusal(current, changes, { isGM = false } = {}) {
+  if (isGM) return null;
+  const sys = changes?.system;
+  let named = false;
+  let value;
+  if (sys && typeof sys === "object" && Object.prototype.hasOwnProperty.call(sys, "bagSlotsEach")) {
+    named = true;
+    value = sys.bagSlotsEach;
+  }
+  if (changes && Object.prototype.hasOwnProperty.call(changes, "system.bagSlotsEach")) {
+    named = true;
+    value = changes["system.bagSlotsEach"];
+  }
+  if (!named) return null;
+  return cleanBagSlotsEach(value) === bagSlotsEachOf(current ?? {}) ? null : REFUSALS.slotsGmOnly;
+}
+
+/**
  * The bag slots a thing takes in an ordinary bag: *three torches take three*,
  * and twenty arrows share one.
  *
  * A mount, a vehicle and a working animal are **not carried at all** and take
  * none. Whether the thing is worn or held is the LEDGER's question, not this
  * one: this answers what it would cost if it were in a bag.
+ *
+ * **A GM's `bagSlotsEach` is read first**, and it is what ONE of the thing takes, so a stack multiplies
+ * it as a heavy stack multiplies its size: three torches the GM set to 2 take six. A thing with an
+ * override does not share a slot twenty to one: the GM has said what one takes. A mount stays at none.
  */
 export function bagSlotsOf(item) {
   if (isMount(item)) return 0;
   const units = unitsOf(item);
+  const each = bagSlotsEachOf(item);
+  if (each !== null) return each * units;
   const weight = sysOf(item).weight;
   return isLight(weight) ? Math.ceil(units / STACK) : sizeOf(weight) * units;
 }
@@ -694,6 +762,10 @@ export function ledger(items, base = BASE_SLOTS) {
     const id = idOf(item);
     if (id === mountId || barIds.has(id)) continue;
     if (isMount(item)) continue;
+    // **A THING A GM SIZED AT NONE IS CARRIED FREE** (O-783): it takes no well in any panel, so it
+    // is drawn with what is worn and held and never counts toward `used`, `over` or Encumbered.
+    // A holder in the bar is already past this line; a holder that is not worn is free the same way.
+    if (bagSlotsEachOf(item) === 0) { worn.push(id); continue; }
     // **A HOLDER IS NEVER WORN IN THIS SENSE.** It is in the bar or it counts
     // as unequipped, and a fifth container, a second quiver and Saddlebags
     // with no mount all reach here still carrying `equipped: true` - so
@@ -943,7 +1015,8 @@ export function admit(items, base, newcomers, { kindFirst = true } = {}) {
         if (!held.of && general < MAX_CONTAINERS) { general += 1; free(null, "bar"); continue; }
       }
       // No place for it: it is a thing again, and it pays its own weight.
-    } else if (isWorn(source)) {
+    } else if (isWorn(source) || bagSlotsEachOf(source) === 0) {
+      // Worn, or sized at none by a GM (O-783): neither takes a well, so neither is housed.
       free(null, "worn");
       continue;
     }
@@ -980,7 +1053,7 @@ export function admit(items, base, newcomers, { kindFirst = true } = {}) {
  * reader could put a rope where it does not lie and push something out of the
  * bag in silence.
  */
-const JUDGED_KEYS = Object.freeze(["container", "equipped", "quantity", "weight", "well"]);
+const JUDGED_KEYS = Object.freeze(["container", "equipped", "quantity", "weight", "well", "bagSlotsEach"]);
 
 /** The `system` half of one update, whether it arrived dotted or expanded. */
 function systemChange(update) {
@@ -1241,6 +1314,12 @@ export function judge(items, base, updates = []) {
     if (n <= (wasOver.get(key) ?? 0)) continue;
     const onlyCounts = changes.every(c => c.container === undefined
       && c.equipped === undefined && c.well === undefined);
+    // A GM's `bagSlotsEach` that grew past the room says so with the thing's name, never *any more of it*.
+    const resized = list.findIndex((u, i) => changes[i].bagSlotsEach !== undefined);
+    if (onlyCounts && resized >= 0) {
+      const id = list[resized]?._id ?? list[resized]?.id ?? null;
+      return refuse(REFUSALS.noRoomAtSize, { name: (id ? byId.get(id)?.name : null) ?? "" });
+    }
     return refuse(onlyCounts ? REFUSALS.noRoomForMore : REFUSALS.noRoom);
   }
   return pass;
@@ -1513,6 +1592,9 @@ export function stackKey(item) {
 
   const rest = {};
   for (const [k, v] of Object.entries(sys)) if (!STACK_IGNORES_SYSTEM.includes(k)) rest[k] = v;
+  // **WHAT ONE TAKES IS PART OF WHAT A THING IS**: two torches a GM sized apart are two things, so the
+  // override is compared, and an absent override (a pack copy, a bare row) reads as the null it means.
+  rest.bagSlotsEach = bagSlotsEachOf(item);
   const doc = {};
   for (const [k, v] of Object.entries(item)) {
     if (STACK_IGNORES_DOC.includes(k) || k === "system") continue;

@@ -25,6 +25,8 @@ export const MAP_STATE_SETTING = "worldMap";
 export const MAP_AT_LOGIN_SETTING = "worldMapAtLogin";
 /** Whether a drag is held to what the turn's Half-Actions pay for (D-718). */
 export const MOVEMENT_LIMIT_SETTING = "movementLimit";
+/** Whether a GM acting out of a creature's turn is held to turn order (the lead's playtest note, 2026-12). */
+export const GM_OUT_OF_TURN_SETTING = "gmOutOfTurn";
 /** The find the players are being offered, one at a time or none (D-721). */
 export const LOOT_OFFER_SETTING = "lootOffer";
 /** Whether this screen plays cues and loops at all (D-729). */
@@ -256,6 +258,21 @@ export function registerSettings() {
     default: true
   });
 
+  // WORLD (the lead's playtest note, 2026-12: *"The GM should be able to attack and cast spells outside of
+  // turn order if he wants to without being blocked."*): on, a GM's Attack, cast, Use, Guard or Ready for
+  // any creature, a player's character included (O-787), out of that creature's turn, is never refused for
+  // the turn and spends nothing from its budget; a player's own request answered on the GM's client is never
+  // free. Off, everybody is held to turn order. `scope: "world"` keeps the switch in a GM's hands, as the
+  // movement limit's is.
+  game.settings.register("azeroth-rpg", GM_OUT_OF_TURN_SETTING, {
+    name: "AZEROTH.Setting.GmOutOfTurn.Name",
+    hint: "AZEROTH.Setting.GmOutOfTurn.Hint",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true
+  });
+
   // WORLD (D-721): the find on offer is one fact the whole table is looking
   // at, and the window every invited player opens is drawn from it. The
   // Setting document is the synchronisation - `onChange` runs on EVERY client
@@ -439,6 +456,18 @@ export function downtimeState() {
 export function movementLimited() {
   try {
     return game.settings.get("azeroth-rpg", MOVEMENT_LIMIT_SETTING) !== false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Whether a GM may act out of a creature's turn (the lead's playtest note, 2026-12). On by default, and on
+ * where the setting is not registered yet, since the rule it switches holds without it.
+ */
+export function gmOutOfTurnAllowed() {
+  try {
+    return game.settings.get("azeroth-rpg", GM_OUT_OF_TURN_SETTING) !== false;
   } catch {
     return true;
   }

@@ -1,7 +1,8 @@
-import { openSpellLockWindow, finishSpellLockWindow, SPELL_LOCK_WINDOWS } from "./spell-lock-window.mjs";
+import { openSpellLockWindow, finishSpellLockWindow, cancelSpellLockWindow, SPELL_LOCK_WINDOWS } from "./spell-lock-window.mjs";
 import { collectSpellLockReactions } from "./spell-lock-reactions.mjs";
 import { postSpellLockResult } from "./spell-lock-feedback.mjs";
 import { VITAE_TO_ZERO_FLAG, paidItselfToZero } from "../rules/vitae.mjs";
+import { SPELL_LOCK_REQUEST_MS, SPELL_LOCK_REQUEST_LIFETIME_MS } from "../rules/cast-window.mjs";
 
 export const SPELL_LOCK_QUERY = "azeroth-rpg.spellLock";
 const gmHere = () => globalThis.game?.user?.isGM === true && game.users?.activeGM?.id === game.user.id;
@@ -49,13 +50,17 @@ function completed(actor, castId, message, user) {
 export async function spellLockQueryHandler(data = {}, { user } = {}) {
   const { phase, actorUuid, castId, issuedAt, source = null, test, messageUuid } = data;
   if (!gmHere() || !identity(user?.id) || !identity(actorUuid) || !/^[A-Za-z0-9]{16}$/.test(castId ?? "")
-    || !Number.isSafeInteger(issuedAt) || issuedAt > Date.now() + 5000 || Date.now() >= issuedAt + 600000
-    || !["open", "finish"].includes(phase)) return refuse("request");
+    || !Number.isSafeInteger(issuedAt) || issuedAt > Date.now() + 5000 || Date.now() >= issuedAt + SPELL_LOCK_REQUEST_LIFETIME_MS
+    || !["open", "finish", "cancel"].includes(phase)) return refuse("request");
   const actor = await fromUuid(actorUuid);
   const owner = () => gmHere() && actor?.documentName === "Actor" && fromUuidSync(actorUuid) === actor
     && actor.testUserPermission(user, "OWNER");
   if (!owner()) return refuse("owner");
   if (phase === "open") {
+    // **A COMPENDIUM SPELL IS LOADED BEFORE IT IS JUDGED** (the playtest fix): a creature's Spells line casts the
+    // pack's own document, and this client may hold only the pack's index, where `fromUuidSync` finds no Item
+    // and the cast was refused. One await loads it into the pack's collection; `testExists` reads it there.
+    if (identity(test?.itemUuid)) { try { await fromUuid(test.itemUuid); } catch { /* judged below */ } }
     const origin = source ? game.scenes?.get(source.sceneId)?.tokens?.get(source.tokenId) : null;
     // A caster at 0 Health casts nothing, except the one cast whose own Vitae payment took it there (02 §7: *The
     // spell or feature you paid for still takes effect*; D-1296): the payment is made before the Test. The
@@ -70,6 +75,9 @@ export async function spellLockQueryHandler(data = {}, { user } = {}) {
     return openSpellLockWindow({ actor, castId, requesterId: user.id, validate: valid,
       collect: args => collectSpellLockReactions({ ...args, actor, source }) });
   }
+  // **A CAST REFUSED AFTER ITS WINDOW OPENED** (O-788): the window's owner asks it closed, and every reactor it
+  // collected is given back what it spent. The ledger judges the row: the requester's own, still `ready`.
+  if (phase === "cancel") return cancelSpellLockWindow({ actor, castId, requesterId: user.id, validate: owner });
   const message = identity(messageUuid) ? await fromUuid(messageUuid) : null;
   const valid = () => owner() && completed(actor, castId, message, user);
   if (!valid()) return refuse("completion");
@@ -89,7 +97,7 @@ async function request(data) {
     if (gmHere()) return await spellLockQueryHandler(data, { user: game.user });
     const gm = game.users?.activeGM;
     if (!gm) return refuse("noGM");
-    return await gm.query(SPELL_LOCK_QUERY, data, { timeout: 180000 }) ?? refuse("requestUncertain");
+    return await gm.query(SPELL_LOCK_QUERY, data, { timeout: SPELL_LOCK_REQUEST_MS }) ?? refuse("requestUncertain");
   } catch { return refuse("requestUncertain"); }
 }
 
@@ -103,4 +111,10 @@ export async function requestSpellLockWindow({ actor, source = null, test } = {}
  * completed result card, then calls this once for each captured Test. */
 export async function completeSpellLockWindow({ actor, castId, message } = {}) {
   return request({ phase: "finish", actorUuid: actor?.uuid, castId, issuedAt: Date.now(), messageUuid: message?.uuid });
+}
+
+/** **A WINDOW WHOSE CAST WAS REFUSED, CLOSED** (O-788): called by the door that opened it, once, for a cast it
+ * refused before the Casting Test was built. Answers `{ok, refunded}`; the door says it in words. */
+export async function releaseSpellLockWindow({ actor, castId } = {}) {
+  return request({ phase: "cancel", actorUuid: actor?.uuid, castId, issuedAt: Date.now() });
 }

@@ -1,6 +1,6 @@
 import {RELOAD_PAYMENT, withReloadLock} from "./reload-payment.mjs";
 import {RELOAD_FLAG, weaponReloadState} from "./reload-state.mjs";
-import {reloadAfterPayment, reloadAfterShot} from "../rules/reload.mjs";
+import {reloadAfterBossAction, reloadAfterPayment, reloadAfterShot} from "../rules/reload.mjs";
 
 const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -31,7 +31,9 @@ export async function reviewWeaponReload({actor,weaponId,user,expected,
     const isShot = receipt.stage === "firing";
     const occurred = isShot ? fired : paid;
     if (typeof occurred !== "boolean") return {ok:false,reason:"invalid"};
-    const next = isShot ? reloadAfterShot(receipt.shotId) : reloadAfterPayment(receipt.cost,receipt.state);
+    // A Boss Action receipt (14 §1) was paying for the whole reload, so a yes completes it.
+    const next = isShot ? reloadAfterShot(receipt.shotId)
+      : (receipt.by === "boss" ? reloadAfterBossAction : reloadAfterPayment)(receipt.cost,receipt.state);
     if (!next) return {ok:false,reason:"invalid"};
     if (isShot && receipt.shotId === receipt.state?.shotId) return {ok:false,reason:"invalid"};
     const state = occurred ? next : receipt.state;

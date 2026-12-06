@@ -1,6 +1,6 @@
 /** Mass Nullify's GM-reviewed selection and payment workflow. */
 import { nullifyJudgement, nullifySelection, NULLIFY_CATEGORIES } from "../rules/nullifier.mjs";
-import { plainEffect, archmageCasters } from "./dispel.mjs";
+import { plainEffect, archmageCasters, dispelGatesOn } from "./dispel.mjs";
 import { endNullifiedEffect } from "./nullifier.mjs";
 import { feetApart } from "../canvas/footprints.mjs";
 import { realmRefusalFor } from "./spirit-realm.mjs";
@@ -9,7 +9,7 @@ import { completeSpellLockGates } from "./spell-lock-gates.mjs";
 
 export const NULLIFY_QUERY = "azeroth-rpg.massNullify";
 const busy = new Set();
-const reasonWords = reason => ({
+const reasonWords = reason => reason === "gateWindow" ? game.i18n.format("AZEROTH.Cast.Window.GateRefused", { name: "Mass Nullify" }) : ({
   noUses: "Mass Nullify has no uses left until a Short Rest.", pending: "Mass Nullify is already being resolved.",
   range: "A selected creature is no longer within 10 feet.", empty: "No harmful effects were selected.",
   source: "Place the nullifier on the scene before using this ability.", target: "A selected creature is no longer on the scene.",
@@ -45,6 +45,7 @@ export async function massNullifyQueryHandler({ actorUuid, index, source, target
   if (realmRefusalFor(actor, "ability")) return { ok: false, reason: "realm" };
   if (busy.has(actor.uuid)) return { ok: false, reason: "pending" };
   busy.add(actor.uuid);
+  let gateWindows = [], releaseGateWindows = null;
   try {
     if ((row.automation.uses.value ?? 1) <= 0) return { ok: false, reason: "noUses" };
     const scene = game.scenes.get(source?.sceneId);
@@ -57,7 +58,8 @@ export async function massNullifyQueryHandler({ actorUuid, index, source, target
       if (!tokens.some(t => t.actor.uuid === token.actor.uuid)) tokens.push(token);
     }
     if (!tokens.length) return { ok: false, reason: "empty" };
-    const { chooseOption, spendTurnBudget, gateCastingTest } = await import("../dice/workflows.mjs");
+    const { chooseOption, spendTurnBudget, gateCastingTest, openGateWindows, nextGateWindow, releaseGateWindows: release } = await import("../dice/workflows.mjs");
+    releaseGateWindows = release;
     const menu = { id: `${actor.id}-nullify`, name: "Mass Nullify" };
     const choices = [], classifications = new Map(), reviewed = new Map();
     for (const token of tokens) {
@@ -107,6 +109,13 @@ export async function massNullifyQueryHandler({ actorUuid, index, source, target
     }
     const current = rowAt();
     if (current?.name !== row.name || (current.automation?.uses?.value ?? 1) <= 0) return { ok: false, reason: "noUses" };
+    // **THE GATES' REACTION WINDOWS, OPENED BEFORE THE HALF-ACTION AND THE USE** (O-788; D-768's order): one for
+    // each gate Everlasting Affliction and its kin set on the effects chosen, so a window that cannot be opened
+    // refuses with nothing spent. Any the removals do not roll are given back below.
+    const gateCount = choices.reduce((n, choice) => n + dispelGatesOn(tokens.find(t => t.actor.uuid === choice.targetId).actor, [choice.effectId]).length, 0);
+    const gates = await openGateWindows(actor, { count: gateCount, source, name: row.name });
+    if (!gates.ok) return { ok: false, reason: "gateWindow" };
+    gateWindows = gates.windows;
     if (!(await spendTurnBudget(actor, "half"))) return { ok: false, reason: "action" };
     const abilities = foundry.utils.deepClone(actor.system.creatureAbilities);
     abilities[index].automation.uses.value = 0;
@@ -119,7 +128,7 @@ export async function massNullifyQueryHandler({ actorUuid, index, source, target
       const result = await endNullifiedEffect({ dispeller: actor, target, effectId: choice.effectId,
         classification: classifications.get(choice.targetId)?.[choice.effectId] ?? null,
         gateTest: async () => {
-          const roll = await gateCastingTest(actor, { source, dc: castingDC({ tier: actor.system.tier ?? 1, targetDefense: target.system?.defense ?? null }) });
+          const roll = await gateCastingTest(actor, { window: nextGateWindow(gateWindows), dc: castingDC({ tier: actor.system.tier ?? 1, targetDefense: target.system?.defense ?? null }) });
           if (roll) rolls.push(roll);
           return roll;
         } });
@@ -134,5 +143,9 @@ export async function massNullifyQueryHandler({ actorUuid, index, source, target
       content: `<p><strong>Mass Nullify</strong></p>${results.map(r => `<p>${escape(r.target)}: ${escape(r.ok ? `Removed ${r.ended.map(e => e.name).join(", ")}.` : reasonWords(r.reason))}${r.consequenceError ? ` — ${escape(r.consequenceError)}` : ""}</p>`).join("")}` });
     await completeSpellLockGates({ actor, rolls, message });
     return { ok: true, results };
-  } finally { busy.delete(actor.uuid); }
+  } finally {
+    // A gate window the removals never rolled (a refusal after it opened, an effect that ended first) goes back.
+    if (gateWindows.length && releaseGateWindows) await releaseGateWindows(actor, gateWindows, row.name);
+    busy.delete(actor.uuid);
+  }
 }

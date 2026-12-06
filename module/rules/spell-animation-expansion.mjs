@@ -119,8 +119,12 @@ function spell(school, shape, place = "target", trigger = "cast", scale = 1, bin
     lightning: "jb2a.template_circle.lightning.01.loop.bluepurple",
     burst: "jb2a.template_circle.aura.01.loop.large.bluepurple"
   }[shape] ?? asset;
+  // **A STANDING AREA PLAYS BENEATH THE TOKENS; a brief cue flashes over them** (the lead:
+  // *"region spell effects like blizzard should not cover up tokens from being seen if possible"*,
+  // then *"Brief flash over the tokens"*): Sequencer's default sort layer (800) sits above the
+  // tokens' (700), and `belowTokens()` is 600.
   if (binding) row.loop = Object.freeze({binding, layers: Object.freeze([
-    fx(loopAsset, {place: binding.endsWith("region") ? "region" : "holder", ...(region ? {area: 1, mask: true} : {scale: 1.35}), ...(filter ? {filter} : {}), opacity: 0.35})
+    fx(loopAsset, {place: binding.endsWith("region") ? "region" : "holder", ...(region ? {area: 1, mask: true, below: true} : {scale: 1.35}), ...(filter ? {filter} : {}), opacity: 0.35})
   ])});
   return Object.freeze(row);
 }

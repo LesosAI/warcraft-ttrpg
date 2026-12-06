@@ -310,9 +310,18 @@ export const SHIELDBEARER_REDUCTION = 5;
  * modifies a Reaction, and it is why this takes a bonus at all. 04's Redoubt
  * and Shield Wall ride the same bonus (D-772), and Shieldbearer replaces the
  * four with five.
+ *
+ * **`base` IS ANOTHER *RATHER THAN 4*** (the lead's 786: *"Kurzen Jungle Fighter was
+ * given a shield and their shield block trait to improve it did nothing. this should
+ * be fixed for all"*): 08 §5's Deflecting on the shield (*6 rather than 4*, 8 at
+ * Greater) and a creature's own words (14's Kurzen Jungle Fighter, *6 less damage in
+ * place of 4*). Every one of them replaces the four, so the highest stands and the
+ * bonus adds on top. `rules/blocks.mjs#blockFor` is what works the base out.
  */
-export function blockReduction({ bonus = 0, shieldbearer = false } = {}) {
-  return (shieldbearer === true ? SHIELDBEARER_REDUCTION : BLOCK_REDUCTION) + Math.max(0, Math.trunc(Number(bonus)) || 0);
+export function blockReduction({ bonus = 0, shieldbearer = false, base = null } = {}) {
+  const floor = shieldbearer === true ? SHIELDBEARER_REDUCTION : BLOCK_REDUCTION;
+  const replaced = Math.trunc(Number(base)) || 0;
+  return Math.max(floor, replaced) + Math.max(0, Math.trunc(Number(bonus)) || 0);
 }
 
 /** The damage left after a Block, floored at 0. */
@@ -629,12 +638,15 @@ export function readyEntry({ trigger = "", action = "", round = null, turn = nul
  *   the B9a pass) - `rules/struck-tests.mjs#barredFromOpportunity`
  * @param {boolean} [state.snagged]  a Snag holds the reactor from Opportunity Attacks
  *   until its next turn (08 §5; D-812) - `rules/hit-marks.mjs#snaggedFromOpportunity`
+ * @param {boolean} [state.rangedOnly]  a creature 14 gives a shield whose every attack row is a
+ *   throw or a shot (O-795): it has no melee row to Parry with, and is told so
  * @returns {{ok: boolean, reason: string|null, with: string|null}}
  */
 export function canReact(key, {
   reactionsLeft = 1, inFight = true, alreadyReacted = false, meleeWeapons = [], shields = [], unarmedOnly = false,
   attacks = [], leftReach = true, readied = null, classNames = [], pools = [], maneuverPool = null, free = {},
-  unanswered = false, cannotParryOrBlock = false, lostToBlow = false, spiritRealm = false, noOpportunity = false, snagged = false, disoriented = false, asleep = false, phaseShifted = false, seduced = false, reactionBarred = false, iceBlocked = false, dispersed = false
+  unanswered = false, cannotParryOrBlock = false, lostToBlow = false, spiritRealm = false, noOpportunity = false, snagged = false, disoriented = false, asleep = false, phaseShifted = false, seduced = false, reactionBarred = false, iceBlocked = false, dispersed = false,
+  flexible = false, rangedOnly = false
 } = {}) {
   const row = REACTIONS[key] ?? null;
   if (!row) return { ok: false, reason: "AZEROTH.Reaction.Refuse.NoSuch", with: null };
@@ -652,6 +664,10 @@ export function canReact(key, {
   if (unanswered === true) return { ok: false, reason: UNANSWERED_REFUSAL, with: null };
   if (cannotParryOrBlock === true && ['parry','block'].includes(key))
     return { ok: false, reason: 'AZEROTH.Reaction.Refuse.Unparryable', with: null };
+  // **08 §5's FLEXIBLE** (*The target's shield grants no Armor Points against your attacks and
+  // cannot **Block** them*; O-793): the attack the card records was made with a Flexible weapon or
+  // row (`rules/blocks.mjs#flexibleTraits`, read by `actions.mjs#reactionStateOf`).
+  if (flexible === true && key === "block") return { ok: false, reason: "AZEROTH.Reaction.Refuse.Flexible", with: null };
   // *You cannot touch the living world* (06 §10; door 10): a spirit answers no blow.
   if (spiritRealm === true) return { ok: false, reason: "AZEROTH.Spirit.Refuse.Reaction", with: null };
   // *Unable to make Opportunity Attacks while it is held* (07's Nature's Grasp; the B9a pass).
@@ -679,7 +695,9 @@ export function canReact(key, {
   }
   if (row.requires === "meleeWeapon") {
     // Holding only an unarmed strike (the claws) is refused in its own words (D-1162).
-    if (!meleeWeapons.length) return { ok: false, reason: unarmedOnly === true ? "AZEROTH.Reaction.Refuse.Unarmed" : "AZEROTH.Reaction.Refuse.NoMelee", with: null };
+    // A shield bearer whose rows only throw or shoot is refused in its own words (O-795): a
+    // bearer's melee rows are its weapon in hand, and it has none (`rules/blocks.mjs#bearerParryRows`).
+    if (!meleeWeapons.length) return { ok: false, reason: unarmedOnly === true ? "AZEROTH.Reaction.Refuse.Unarmed" : rangedOnly === true ? "AZEROTH.Reaction.Refuse.ShieldRangedOnly" : "AZEROTH.Reaction.Refuse.NoMelee", with: null };
     return { ok: true, reason: null, with: meleeWeapons[0] };
   }
   if (row.requires === "leavingReach") {

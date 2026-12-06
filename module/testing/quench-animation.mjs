@@ -251,24 +251,24 @@ export function animationBatch(context) {
     }
 
     /** The caster's Mana, filled: `castSpell` refuses a pool below the cost. */
-    async function fillMana() {
-      const pool = caster.system.powers.find(p => p.name === "mana");
+    async function fillMana(who = caster) {
+      const pool = who.system.powers.find(p => p.name === "mana");
       if (!pool || pool.value === pool.max) return;
-      await caster.updatePool({ itemId: pool.itemId, kind: "power", value: pool.max });
-      await until(() => caster.system.powers.find(p => p.name === "mana").value === pool.max, "the Mana filled");
+      await who.updatePool({ itemId: pool.itemId, kind: "power", value: pool.max });
+      await until(() => who.system.powers.find(p => p.name === "mana").value === pool.max, "the Mana filled");
     }
 
-    /** Cast a spell at a list of token documents, with the die pinned. */
-    async function cast(name, face, targets = []) {
-      const spell = caster.items.find(i => i.name === name);
+    /** Cast a spell at a list of token documents, with the die pinned (by the batch's caster unless `who` is named). */
+    async function cast(name, face, targets = [], who = caster) {
+      const spell = who.items.find(i => i.name === name);
       if (!spell) throw new Error(`the caster does not hold ${name}`);
       canvas.tokens.setTargets(targets.map(t => t.id));
-      await fillMana();
+      await fillMana(who);
       recorder.reset();
       const unpin = pinDie(face);
       let card = null;
       try {
-        card = await castWithDialog(caster, spell);
+        card = await castWithDialog(who, spell);
       } finally {
         unpin();
         canvas.tokens.setTargets([]);
@@ -338,7 +338,7 @@ export function animationBatch(context) {
         name: "ZZ Anim Caster", classes: [["Mage", 5]],
         spells: [
           "Fireball", "Flamestrike", "Frost Nova", "Chain Lightning", "Arcane Missiles",
-          "Arcane Intellect", "Hex", "Immolate", "Lightning Shield"
+          "Arcane Intellect", "Hex", "Immolate", "Lightning Shield", "Blizzard"
         ]
       });
       // A Warrior 1: Rage to pay for a Parry, and no Extra Attack (level 5),
@@ -664,10 +664,105 @@ export function animationBatch(context) {
           assert.closeTo(steps[0].size, 560, 1, "the column was not sized from the area's own radius");
           assert.closeTo(steps[1].size, 800, 1, "the scorched ground is not the area's whole diameter");
           assert.isTrue(steps[1].below, "the scorched ground was drawn over the tokens");
+          // The column is a brief flash, and flashes OVER the tokens (the lead: *"Brief flash over the tokens"*).
+          assert.notProperty(steps[0], "below", "the column was drawn beneath the tokens");
           assert.notEqual(steps[0].at.x, canvas.tokens.get(token.caster.id).center.x,
             "the area was cued on the caster");
         } finally {
           await region.delete();
+        }
+      });
+
+      /**
+       * **A STANDING STORM NEVER HIDES WHO STANDS IN IT** (the lead: *"region spell effects like
+       * blizzard should not cover up tokens from being seen if possible"*, then *"Brief flash over
+       * the tokens"*). Blizzard's sleet stood at Sequencer's default sort layer (800), above the
+       * tokens' (700), for as long as the Sustain was held. Every layer of the loop the reconciler
+       * stands on the placed Region is recorded `below: true`, which `module/animation/player.mjs#look`
+       * turns into `belowTokens()` (sort layer 600); the brief cue on placing it flashes over them.
+       */
+      it("a Region placed from a successful Blizzard flashes OVER the tokens and loops BENEATH them", async function () {
+        this.timeout(180000);
+        const blizzard = caster.items.find(i => i.name === "Blizzard");
+        const card = await cast("Blizzard", 18, []);
+        assert.isTrue(card.flags["azeroth-rpg"].success, "a natural 18 did not land the Casting Test");
+        const held0 = card.flags["azeroth-rpg"].cast;
+        await until(() => (caster.getFlag("azeroth-rpg", "sustaining") ?? []).some(s => s.cast === held0), "Blizzard's Sustain");
+
+        recorder.reset();
+        const placing = CARD_ACTIONS.placeArea({ dataset: {} }, card);
+        // Inside Blizzard's 60 feet of the caster at (500, 500), and over Beta at (1500, 900).
+        pressBoard({ x: 1300, y: 900 });
+        const region = await placing;
+        assert.ok(region, "Place area placed nothing");
+        try {
+          await until(() => recorder.cuesFor("region", "blizzard").length === 1,
+            `one cue for the placed storm (skips: ${recorder.skips.map(s => s.skip)})`);
+          const cue = recorder.cuesFor("region", "blizzard")[0];
+          const pictures = cue.steps.filter(s => s.kind !== "sound");
+          assert.isAbove(pictures.length, 0, "the placed storm drew nothing");
+          for (const s of pictures) assert.notProperty(s, "below", `${s.asset}, a brief flash, was drawn beneath the tokens`);
+
+          // THE LOOP, as the law works it out and as the recorder was handed it.
+          const wanted = api().loopsFor(api().records.stateSnapshot()).filter(l => l.cast === held0);
+          assert.lengthOf(wanted, 1, "a held Blizzard on a placed Region implied no loop");
+          assert.equal(wanted[0].binding, "sustain-region");
+          for (const layer of wanted[0].layers) {
+            assert.equal(layer.asset, "jb2a.sleet_storm.01.blue", "the storm's loop changed asset");
+            assert.isTrue(layer.below, "the standing sleet was drawn over the tokens");
+          }
+          await until(() => recorder.loops.some(l => l.loop?.cast === held0), "the director to stand the storm's loop");
+          const played = recorder.loops.filter(l => l.loop?.cast === held0).at(-1).loop;
+          for (const layer of played.layers) assert.isTrue(layer.below, "the director stood the sleet over the tokens");
+        } finally {
+          await endSustain({ actor: caster, spellId: blizzard.id }).catch(() => {});
+          if (game.scenes.get(scene.id)?.regions.has(region.id)) await region.delete().catch(() => {});
+        }
+      });
+
+      /**
+       * **A BREATH LIES UNDER THE TOKENS; CONE OF COLD FLASHES OVER THEM** (O-794; the lead: *"Cone of
+       * cold should flash over the tokens. I agree with all other directions, let's get them built and
+       * fixed"*). A breath clip runs 6.9 to 9.3 seconds on the ground and is recorded `below: true`,
+       * which `module/animation/player.mjs#look` turns into `belowTokens()`; Cone of Cold's 4.4 second
+       * blast is the lead's named exception and carries no `below`. Both Regions are laid off a
+       * successful card's own record, the way Place area lays them, and read back through the recorder.
+       */
+      it("a placed breath cone (Gust of Wind) is drawn BENEATH the tokens and Cone of Cold OVER them", async function () {
+        this.timeout(240000);
+        const druid = await makeCharacter({ name: "ZZ Anim Gale", classes: [["Druid", 1]], spells: ["Gust of Wind"] });
+        const mage = await makeCharacter({ name: "ZZ Anim Cone", classes: [["Mage", 1]], spells: ["Cone of Cold"] });
+        await place(druid, { x: 300, y: 1500, side: "friendly" });
+        await place(mage, { x: 300, y: 1700, side: "friendly" });
+        await settle();
+
+        const laid = [];
+        const placeCone = async (who, spellName, identifier, origin) => {
+          const card = await cast(spellName, 18, [], who);
+          assert.isTrue(card.flags["azeroth-rpg"].success, `a natural 18 did not land ${spellName}'s Casting Test`);
+          const spell = who.items.find(i => i.name === spellName);
+          recorder.reset();
+          const region = await placeArea({ item: spell, scene, origin, rotation: 0, flags: regionFlagsFromCard(card, who, spell) });
+          assert.ok(region, `no Region was laid off ${spellName}'s card`);
+          laid.push(region);
+          await until(() => recorder.cuesFor("region", identifier).length === 1,
+            `one cue for the placed ${spellName} (skips: ${recorder.skips.map(s => s.skip)})`);
+          return recorder.cuesFor("region", identifier)[0].steps;
+        };
+        try {
+          const breathSteps = await placeCone(druid, "Gust of Wind", "gust-of-wind", { x: 400, y: 1550 });
+          const breath = breathSteps.find(s => s.asset === "jb2a.breath_weapons.cold.cone.blue");
+          assert.ok(breath, `the breath did not play (${breathSteps.map(s => s.asset)})`);
+          assert.isTrue(breath.below, "the breath cone was drawn over the tokens standing in it");
+
+          const coneSteps = await placeCone(mage, "Cone of Cold", "cone-of-cold", { x: 400, y: 1750 });
+          const blast = coneSteps.find(s => s.asset === "jb2a.cone_of_cold.blue");
+          assert.ok(blast, `Cone of Cold did not play (${coneSteps.map(s => s.asset)})`);
+          assert.notProperty(blast, "below", "Cone of Cold was drawn beneath the tokens; the lead ruled it flashes over them");
+        } finally {
+          for (const region of laid) {
+            if (game.scenes.get(scene.id)?.regions.has(region.id)) await region.delete().catch(() => {});
+          }
         }
       });
 

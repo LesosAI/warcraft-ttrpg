@@ -233,10 +233,12 @@ export function creatureAnimations({ fx, snd, cue, SOUNDS }) {
 
   // Region geometry is authoritative. Breaths never guess direction from the
   // currently selected target, and no cue paints a successful wound or restraint.
+  // A breath's clip lies on the ground for 6.9 to 9.3 seconds, so it plays under
+  // the tokens (O-794; the lead agreed the breath cones go under).
   const breath = (name, asset, sound, place, options = {}) => {
     const key = `ability:${slug(name)}`;
     rows[key] = { cues: [...rows[key].cues, cue("region", [
-      fx(asset, { place, travel: "stretch", ...options }), snd(sound, { volume: 0.55 })
+      fx(asset, { place, travel: "stretch", below: true, ...options }), snd(sound, { volume: 0.55 })
     ])] };
   };
   // Generic flight breaths retain an uncoloured air silhouette: their stored

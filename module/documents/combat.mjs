@@ -2353,6 +2353,16 @@ export class AzerothCombat extends Combat {
     }
     // A creature Sent to a Room comes back at the start of the round after next (D-809).
     await this._bossRoundStart?.();
+    // **02's HEALING STREAM, A CARD A ROUND** (O-799; the lead: *"It should print a card each new
+    // round so everyone can use it without finding it in the chat"*): posted from the round's start
+    // and never from a turn, one public card for each standing Healing Stream Totem in the fight.
+    if (!context.skipped) {
+      try {
+        await (await import("../effects/restorative-totem-offers.mjs")).postHealingStreamCards(this, context.round);
+      } catch (err) {
+        console.warn("azeroth-rpg | Healing Stream round cards", err);
+      }
+    }
   }
 
   /** @inheritDoc */

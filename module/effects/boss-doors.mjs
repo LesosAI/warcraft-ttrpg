@@ -661,7 +661,8 @@ export async function afterBossPress({ actor, row, targets = [], pre = {}, messa
     }
     case "disengage": {
       if (!actor.statuses?.has("disengaging")) await actor.toggleStatusEffect("disengaging", { active: true });
-      words("AZEROTH.Boss.Disengaged", {});
+      // A move with no attack after it (Cut and Reload, Fall Back) has no Attack to press (O-792).
+      words(plan.attack ? "AZEROTH.Boss.Disengaged" : "AZEROTH.Boss.DisengagedMove", {});
       break;
     }
     case "allyAttack": {
@@ -767,8 +768,17 @@ export async function afterBossPress({ actor, row, targets = [], pre = {}, messa
     default:
       break;
   }
+  // **AND WHAT THE PRESS RELOADED** (O-792's Cut and Reload): the claim of the press's one point
+  // judged and wrote it on the GM's client; this only says what happened.
+  if (pre.reloaded) words(reloadedKey(pre.reloaded), { row: pre.reloaded.row ?? "" });
   if (lines.length && message) await postLines(actor, lines);
   return lines;
+}
+
+/** The words for what a reloading press did to its row (`effects/boss-press-reload.mjs`). */
+function reloadedKey(reloaded) {
+  if (reloaded.ok) return "AZEROTH.Boss.Reload.Done";
+  return { loaded: "AZEROTH.Boss.Reload.Loaded", noRow: "AZEROTH.Boss.Reload.NoRow" }[reloaded.reason] ?? "AZEROTH.Boss.Reload.Pending";
 }
 
 /** Post the lines a door lands, under the Boss. */

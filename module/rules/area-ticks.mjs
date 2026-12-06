@@ -1326,7 +1326,12 @@ export function checkOutcome(check, { success = false, kinds = [] } = {}) {
   if (!check) return nothing;
   const spanned = (ids, until) => ids.map(id => ({ id, until: until || CONDITION_DEFAULT_ENDS[id] || "" }));
   if (success) {
-    const dealt = Number(check.success?.rating) > 0 ? { rating: Number(check.success.rating), school: check.success.school ?? null } : null;
+    // **HALF OF THE FAILURE'S DAMAGE ON A SUCCESS** (07's *and half of that, rounded down, on a
+    // success*; `rules/area-place.mjs#placeCheck`): the failure's damage marked `half`, which
+    // `strikeFromArea` halves before Armor Points and Ward, as the card's `passedHalf` does.
+    const halved = check.success?.half === true && Number(check.fail?.rating) > 0
+      ? { rating: Number(check.fail.rating), school: check.fail.school ?? null, half: true } : null;
+    const dealt = halved ?? (Number(check.success?.rating) > 0 ? { rating: Number(check.success.rating), school: check.success.school ?? null } : null);
     return { ...nothing, damage: dealt, statuses: spanned(check.success?.statuses ?? [], check.success?.until ?? "") };
   }
   const fail = check.fail ?? {};

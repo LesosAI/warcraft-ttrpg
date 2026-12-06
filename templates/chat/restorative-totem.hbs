@@ -1,19 +1,30 @@
+{{!-- 02's Healing Stream, one card a round (O-799): posted to everyone, pressed by any player who
+      owns a creature in reach, the shaman's owner or the GM, and judged again at the press
+      (`effects/restorative-totems.mjs#pressHealingStream`). --}}
 <div class="azeroth azeroth-card azeroth-card-spell" data-message-kind="prompt">
   {{> systems/azeroth-rpg/templates/chat/partials/card-header.hbs title=title subtitle=name}}
   <div class="azeroth-card-body">
     <p class="azeroth-card-text">{{description}}</p>
+    {{#if results.length}}
+      <ul class="azeroth-totem-results">{{#each results}}<li>{{text}}</li>{{/each}}</ul>
+    {{/if}}
     {{#if reviewed}}
       <p>{{localize "AZEROTH.RestorativeTotem.Reviewed"}}</p>
-    {{else if done}}
-      <p>{{localize "AZEROTH.RestorativeTotem.Restored"}}</p>
-      <ul>{{#each results}}<li>{{name}}: +{{amount}}</li>{{/each}}</ul>
-    {{else if uncertain}}
+    {{/if}}
+    {{#if uncertain}}
       <p>{{localize "AZEROTH.RestorativeTotem.Uncertain"}}</p>
       <div class="azeroth-card-actions" data-gm-only>
         <button type="button" data-action="reviewTotem">{{localize "AZEROTH.RestorativeTotem.Review"}}</button>
       </div>
+    {{/if}}
+    {{#if expired}}
+      <p class="azeroth-card-note">{{localize "AZEROTH.RestorativeTotem.Expired"}}</p>
+    {{else if spent}}
+      <p class="azeroth-card-note">{{localize "AZEROTH.RestorativeTotem.Spent"}}</p>
     {{else}}
-      <div class="azeroth-card-actions" data-reaction-owner="{{actorUuid}}">
+      <p class="azeroth-card-note">{{charges}}</p>
+      {{#if nobodyHurt}}<p class="azeroth-card-note">{{nobodyHurt}}</p>{{/if}}
+      <div class="azeroth-card-actions" data-open-to="all">
         <button type="button" data-action="restoreTotem">{{localize "AZEROTH.RestorativeTotem.Choose"}}</button>
       </div>
     {{/if}}

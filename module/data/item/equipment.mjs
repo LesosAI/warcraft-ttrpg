@@ -25,7 +25,7 @@ import { CONSUMABLE_KINDS, GOES_ON, cleanUse, compatibleGearUse } from "../../ru
 import {healerKitCharges} from "../../rules/healer-kit.mjs";
 import { SIGNATURE_KINDS_AUTOMATED, cleanSignature } from "../../rules/signatures.mjs";
 import { WELLS_MAX, WELLS_MIN, cleanCapacity, cleanCharges } from "../../rules/containers.mjs";
-import { bagSlotsOf, cleanWell } from "../../rules/slots.mjs";
+import { BAG_SLOTS_EACH_MAX, BAG_SLOTS_EACH_MIN, bagSlotsOf, cleanBagSlotsEach, cleanWell } from "../../rules/slots.mjs";
 import { augmentOf } from "../../rules/augments.mjs";
 import { cleanSlot } from "../../rules/worn.mjs";
 // A GM's own Spellpower, Damage Rating, Attack and Casting bonuses (2026-11-02).
@@ -72,6 +72,26 @@ const kept = () => ({
   container: new fields.DocumentIdField({ nullable: true, initial: null }),
   well: new fields.NumberField({ required: false, nullable: true, integer: true, min: 0, initial: null })
 });
+
+/**
+ * **WHAT ONE OF IT TAKES, AS THE GM SET IT** (the lead's playtest: *"The GM should be able to change the
+ * number of bag slots any item takes up"*). Null reads the published weight through 08 §11's ladder
+ * (`rules/slots.mjs#bagSlotsOf`); a whole number is the bag slots ONE of the thing takes. Written by a
+ * GM alone (`AzerothItem#_preUpdate` refuses a player's), drawn on the item sheet for a GM alone, and
+ * never emitted by a parser, so `check-packs.mjs` is unmoved. A new nullable field with a null initial:
+ * no stored item changes and no migration is needed.
+ */
+const sizedBy = () => ({
+  bagSlotsEach: new fields.NumberField({
+    required: false, nullable: true, integer: true, min: BAG_SLOTS_EACH_MIN, max: BAG_SLOTS_EACH_MAX, initial: null
+  })
+});
+
+/** A stored `bagSlotsEach` made valid, only where the key is PRESENT (D-671). */
+function cleanBagSlotsEachField(source) {
+  if (!source || typeof source !== "object" || !("bagSlotsEach" in source)) return;
+  source.bagSlotsEach = cleanBagSlotsEach(source.bagSlotsEach);
+}
 
 /**
  * What a container holds and what a thing has to spend (08 SS11, SS15;
@@ -306,6 +326,7 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
       equipped: new fields.BooleanField({ initial: false }),
       ...forged(),
       ...kept(),
+      ...sizedBy(),
       // Which hand, for the off-hand rules (06 §1, D-409).
       offHand: new fields.BooleanField({ initial: false }),
       // Ammunition is counted (D-407, D-453); a bundle tracks the shot.
@@ -363,6 +384,7 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
       cleanBonusField(source);
       cleanSignatureEffect(source);
       cleanWellField(source);
+      cleanBagSlotsEachField(source);
       // The runes (D-943): only the keys handed in, at every depth (CLAUDE.md §15).
       cleanRuneFields(source);
       cleanCraft(source);
@@ -432,6 +454,7 @@ export class ArmorData extends foundry.abstract.TypeDataModel {
       apBonus: new fields.NumberField({ required: true, integer: true, initial: 0, min: 0 }),
       ...forged(),
       ...kept(),
+      ...sizedBy(),
       ...craftField()
     };
   }
@@ -442,6 +465,7 @@ export class ArmorData extends foundry.abstract.TypeDataModel {
     cleanBonusField(source);
     cleanSignatureEffect(source);
     cleanWellField(source);
+    cleanBagSlotsEachField(source);
     cleanCraft(source);
     return super.migrateData(source);
   }
@@ -491,6 +515,7 @@ export class GearData extends foundry.abstract.TypeDataModel {
       equipped: new fields.BooleanField({ initial: false }),
       ...forged(),
       ...kept(),
+      ...sizedBy(),
       // What it holds, and what it has to spend (08 §11, §15; D-671).
       capacity: capacityField(),
       charges: chargesField(),
@@ -550,6 +575,7 @@ export class GearData extends foundry.abstract.TypeDataModel {
     cleanBonusField(source);
     cleanSignatureEffect(source);
     cleanWellField(source);
+    cleanBagSlotsEachField(source);
     cleanCraft(source);
     cleanMaterial(source);
     return super.migrateData(source);

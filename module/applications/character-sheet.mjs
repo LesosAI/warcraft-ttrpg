@@ -125,7 +125,7 @@ import { enchanterSignatureHtml, enchanterSignatureRowsFor } from "../rules/ench
 import { TARGET_SL, collectable, enchantPending, testRefusal } from "../rules/crafting.mjs";
 import { DISENCHANT_YIELD, GATHER_SKILL, HARVEST } from "../rules/gathering.mjs";
 import { BIOME_KEYS, nodesIn } from "../rules/biomes.mjs";
-import { gatherInputs, materialCounts } from "../rules/profession-door.mjs";
+import { materialCounts } from "../rules/profession-door.mjs";
 import { isWellFed } from "../rules/well-fed.mjs";
 import { affixCost } from "../rules/forge.mjs";
 // A Cut offered to a suit with none, where no Prefix row is drawn (D-2009).
@@ -139,7 +139,7 @@ import {
   signedText, skillTierRows, statParts, stepChips, tierOptions, toggleDraft, traitTokens, viewOf, withAllOpen, withGroupOpen
 } from "../rules/profession-sheet.mjs";
 import {
-  abandonProject, chooseProfession, collectProject, craft, craftSnapshot, disenchant, enchant, gather, gatherSnapshot, harvest,
+  abandonProject, chooseProfession, collectProject, craft, craftSnapshot, disenchant, disenchantParts, enchant, gather, gatherSnapshot, harvest,
   harvestSnapshotOf, pickProfessionSkill, professionAffixPool, professionMaterials, projectsOf, raiseProfessionRank, refusalWords,
   workProject, xpWrite
 } from "../dice/profession-workflows.mjs";
@@ -3605,6 +3605,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       derived: {
         bagSlotsTakes: game.i18n.localize("AZEROTH.Item.BagSlotsTakes"),
         bagSlotsTakesOne: game.i18n.localize("AZEROTH.Item.BagSlotsTakesOne"),
+        bagSlotsTakesNone: game.i18n.localize("AZEROTH.Item.BagSlotsTakesNone"),
         bagSlotsNone: game.i18n.localize("AZEROTH.Item.BagSlotsNone"),
         bagSlotsAdds: game.i18n.localize("AZEROTH.Item.BagSlotsAdds"),
         bagSlotsCarries: game.i18n.localize("AZEROTH.Item.BagSlotsCarries"),
@@ -5373,10 +5374,18 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
   }
 
   /** One part of a Test's modifier in words: `Strength +3`, `Rank 4`, `Rare tool +2` (D-1926: never Proficiency). */
-  #partWords(part, { ability = null, abbr = false } = {}) {
+  #partWords(part, { ability = null, abbr = false, skill = null, profession = null } = {}) {
     if (part.key === "ability") {
       const label = abbr ? game.i18n.localize(String(AZEROTH.abilities[ability] ?? "").replace(/\.Label$/, ".Abbr")) : this.#label(AZEROTH.abilities, ability);
       return game.i18n.format("AZEROTH.Profession.Sheet.Part.Ability", { ability: label, value: signedText(part.value) });
+    }
+    // **A GATHERING TEST ADDS TWO RANKS AND NAMES BOTH** (03 §1; O-782): the skill's and the
+    // profession's own, so neither reads as the other left out (the lead's playtest).
+    if (part.key === "skillRank") {
+      return game.i18n.format("AZEROTH.Profession.Sheet.Part.SkillRank", { skill: this.#label(AZEROTH.skills, skill), value: part.value });
+    }
+    if (part.key === "rank" && profession) {
+      return game.i18n.format("AZEROTH.Profession.Sheet.Part.ProfessionRank", { profession: this.#label(AZEROTH.professions, profession), value: part.value });
     }
     if (part.key === "rank") return game.i18n.format("AZEROTH.Profession.Sheet.Part.Rank", { value: part.value });
     return game.i18n.format("AZEROTH.Profession.Sheet.Part.Tool", { rarity: this.#label(AZEROTH.rarities, part.rarity), value: signedText(part.value) });
@@ -5498,8 +5507,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       harvest: this.#harvestContext(id, domId)
     };
     const family = row?.gathers?.family ?? sys.gathers?.family ?? null;
-    if (family === "essence") out.disenchant = this.#disenchantContext({ tool, materials, domId });
-    else if (family) out.gather = await this.#gatherContext({ family, tier, domId, materials });
+    if (family === "essence") out.disenchant = this.#disenchantContext({ tool, materials, domId, id });
+    else if (family) out.gather = await this.#gatherContext({ family, tier, domId, materials, id });
     return out;
   }
 
@@ -5557,7 +5566,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
   }
 
   /** The Gather card by biome (D-1915): the biome the GM named, the nodes at the tier and below, the Test. */
-  async #gatherContext({ family, tier, domId, materials }) {
+  async #gatherContext({ family, tier, domId, materials, id }) {
     const actor = this.actor;
     const stored = game.user?.getFlag("azeroth-rpg", BIOME_FLAG);
     const biome = BIOME_KEYS.includes(stored) ? stored : null;
@@ -5588,7 +5597,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       emptyWords: biome ? game.i18n.format("AZEROTH.Profession.Sheet.Gather.Empty", { biome: this.#label(AZEROTH.biomes, biome) }) : "",
       testWords: game.i18n.format("AZEROTH.Profession.Sheet.Gather.Test", { skill: this.#label(AZEROTH.skills, skill), bonus: signedText(total) }),
       partsWords: game.i18n.format("AZEROTH.Profession.Sheet.Gather.Parts", {
-        parts: (snap.parts ?? []).map(p => this.#partWords({ key: p.key, value: p.value, rarity: actor.professionTool()?.rarity }, { ability, abbr: true })).join(" + ")
+        parts: (snap.parts ?? []).map(p => this.#partWords({ key: p.key, value: p.value, rarity: actor.professionTool()?.rarity }, { ability, abbr: true, skill, profession: id })).join(" + ")
       }),
       wellFed: isWellFed(actor.effects),
       canPress: this.isEditable && snap.ok,
@@ -5597,19 +5606,20 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
   }
 
   /** Enchanting's Gather card is Disenchant (D-1915, D-1933): what may be taken apart, the Arcana line, the yields. */
-  #disenchantContext({ tool, materials, domId }) {
+  #disenchantContext({ tool, materials, domId, id }) {
     const actor = this.actor;
     const choices = disenchantChoices(actor.items);
     if (!choices.some(i => i.id === this.#disenchantSel)) this.#disenchantSel = choices[0]?.id ?? null;
-    const parts = bonusParts(gatherInputs({ abilities: actor.system?.abilities, ranks: actor.getFlag("azeroth-rpg", "skillRanks") ?? {} },
-      "arcana", AZEROTH.skillAbility.arcana, tool));
+    // The door's own parts (11 §11: *an Arcana Gathering Test*): the Arcana Rank and the profession's
+    // Rank (O-782), read where Disenchant reads them, so the line says what the roll adds.
+    const parts = disenchantParts(actor).map(p => ({ key: p.key, value: p.value, rarity: tool?.rarity }));
     const total = parts.reduce((n, p) => n + p.value, 0);
     const toolId = PROFESSION_BY_ID.enchanting.tool;
     return {
       domId,
       hint: game.i18n.format("AZEROTH.Profession.Sheet.Disenchant.Hint", { bonus: signedText(total) }),
       partsWords: game.i18n.format("AZEROTH.Profession.Sheet.Gather.Parts", {
-        parts: parts.map(p => this.#partWords(p, { ability: AZEROTH.skillAbility.arcana, abbr: true })).join(" + ")
+        parts: parts.map(p => this.#partWords(p, { ability: AZEROTH.skillAbility.arcana, abbr: true, skill: "arcana", profession: id })).join(" + ")
       }),
       choices: choices.map(i => ({ id: i.id, label: game.i18n.format("AZEROTH.Profession.Sheet.Disenchant.Option", { name: shownName(i), rarity: this.#label(AZEROTH.rarities, i.system?.rarity) }), selected: i.id === this.#disenchantSel })),
       canPress: this.isEditable && Boolean(tool) && choices.length > 0,

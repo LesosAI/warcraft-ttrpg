@@ -1,6 +1,6 @@
 import {fireReloadWeapon} from "./reload-firing.mjs";
 import {RELOAD_PAYMENT,withReloadLock} from "./reload-payment.mjs";
-import {RELOAD_FLAG,weaponReloadState} from "./reload-state.mjs";
+import {RELOAD_FLAG,weaponReloadState,reloadCarrierFor} from "./reload-state.mjs";
 import {reloadAfterShot} from "../rules/reload.mjs";
 
 export const RESERVE_SHOT_QUERY="azeroth-rpg.reserveReloadShot";
@@ -9,8 +9,8 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 
 export async function reserveReloadShotHandler({weaponUuid,expected}={}, {user}={},deps={}) {
   try {
-    const weapon=await (deps.fromUuid ?? globalThis.fromUuid)(weaponUuid);
-    if (!weapon?.parent || weapon.type!=="weapon") return {ok:false,reason:"invalid"};
+    const weapon=await reloadCarrierFor(weaponUuid,deps.fromUuid ?? globalThis.fromUuid);
+    if (!weapon?.parent) return {ok:false,reason:"invalid"};
     return await fireReloadWeapon({actor:weapon.parent,weaponId:weapon.id,expected,user,reserveOnly:true},deps);
   } catch {return {ok:false,reason:"pending"};}
 }
@@ -24,7 +24,7 @@ export async function finishReloadShotHandler({weaponUuid,reservation,messageUui
   const authorized=actor=>game?.user?.isGM && game.users?.activeGM===game.user
     && user?.active && game.users.get(user.id)===user && actor?.testUserPermission(user,"OWNER");
   try {
-    const weapon=await resolve(weaponUuid),actor=weapon?.parent;
+    const weapon=await reloadCarrierFor(weaponUuid,resolve),actor=weapon?.parent;
     if (!authorized(actor) || weaponReloadState(actor,weapon.id)?.weapon!==weapon) return {ok:false,reason:"invalid"};
     return await withReloadLock(weapon,async()=>{
       const unchanged=()=>authorized(actor) && weaponReloadState(actor,weapon.id)?.weapon===weapon

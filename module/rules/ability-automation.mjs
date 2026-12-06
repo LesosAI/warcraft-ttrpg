@@ -207,7 +207,11 @@ const ON_THE_BLOCK = new Set([
   // paragraphs whose rule is the Health and Defense already on the block*). Recorded as
   // `narrative` until the bestiary audit, which said the words state no mechanic; they state
   // three, and the block carries all three.
-  "Defenseless"
+  "Defenseless",
+  // **14's KURZEN JUNGLE FIGHTER CARRIES A SHIELD** (the lead's 786; O-793): the Block it gives
+  // and its 6 are `rules/blocks.mjs#CREATURE_BLOCKS`, read by `blockFor` off this label. It was
+  // recorded as `narrative`, a mechanic nothing carries.
+  "Kurzen Jungle Fighter Improved Blocking"
 ]);
 
 /**
@@ -400,6 +404,11 @@ const OWN_DOOR = Object.freeze({
   // at `utility`/`half`. Pinned here with exactly what each door checks.
   "Mortal Strike": Object.freeze({ kind: "utility", action: "action" }),
   "Phase Shift": Object.freeze({ kind: "utility", action: "reaction" }),
+  // **14's SHIELD BLOCK** (the lead's 786; O-793): pressed on the incoming attack's card and
+  // routed by this label (`rules/blocks.mjs#SHIELD_DOORS`, `workflows.useAbility`), once an
+  // encounter, as a Reaction. The seed recorded both as `narrative`.
+  "Warder Shield Block": Object.freeze({ kind: "utility", action: "reaction", uses: { max: 1, value: 1, per: "encounter" } }),
+  "Anvilrage Shield Block": Object.freeze({ kind: "utility", action: "reaction", uses: { max: 1, value: 1, per: "encounter" } }),
   "Sacrifice": Object.freeze({ kind: "utility", action: "half" }),
   // Read off the blow, never pressed: `canvas/fel-shod.mjs` lays the burning ground after a hit
   // with the Fel-shod trait, and `effects/devour-magic-wound.mjs` drains or silences off a bite

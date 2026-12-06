@@ -1142,6 +1142,104 @@ export function afflictionsBatch(context) {
       await until(() => !actor.effects.get(row.id), "Antivenom to end the wrapped poison");
       assert.lengthOf(afflictionsOf(actor), 0);
     });
+
+    /* ---------------------------------------------------------------- */
+    /*  THE GM'S EXPOSURE PROMPT (the lead, 2026-12-05): WRITTEN, NOT RUN  */
+    /*  The macro asks the player who answers for each character; here   */
+    /*  the GM's client answers for it, which is the same handler.       */
+    /* ---------------------------------------------------------------- */
+
+    /** The roll dialog the prompt opened, once it is drawn. */
+    const exposureDialog = () => until(() => [...foundry.applications.instances.values()]
+      .find(a => a.rendered && String(a.id).startsWith("azeroth-roll-") && a.element?.querySelector('button[data-action="roll"]')),
+      "the exposure roll dialog");
+
+    it("the exposure prompt opens the roll dialog with the GM's DC locked; Roll makes the Test and names the GM's Bane", async function () {
+      this.timeout(120000);
+      const actor = await makeCharacter({ name: "ZZ Expose Prompt", classes: [["Warrior", 3]] });
+      const before = actor.system.corruption.fel;
+      const request = { kind: "corruption", track: "fel", dc: 40, points: 1, occasion: null, boons: 0, banes: 1 };
+      const unpin = pinDie(1);
+      let outcome;
+      const posted = await postedBy(async () => {
+        // Through the macro's own surface: the answerer is this client's GM where no player is online.
+        const pending = game.system.azeroth.exposure.prompt({ request, actors: [actor] });
+        const dialog = await exposureDialog();
+        const dc = dialog.element.querySelector('input[name="dc"]');
+        assert.equal(dc.value, "40", "the dialog did not open on the GM's DC");
+        assert.isTrue(dc.readOnly, "the player could change the GM's DC");
+        assert.include(dialog.element.textContent, game.i18n.localize("AZEROTH.Card.Exposure"));
+        dialog.element.querySelector('button[data-action="roll"]').click();
+        outcome = await pending;
+      });
+      unpin();
+      assert.deepEqual(outcome.summary.rolled, ["ZZ Expose Prompt"]);
+      const card = posted.find(m => m.flags?.["azeroth-rpg"]?.kind === "corruption");
+      assert.ok(card, "no exposure card");
+      assert.equal(card.rolls[0].options.dc, 40);
+      assert.isTrue(card.rolls[0].options.provenance.some(p => p.label === "AZEROTH.Exposure.Ruling" && /Bane/.test(p.formula)),
+        "the GM's Bane is not named on the card");
+      await until(() => actor.system.corruption.fel === before + 1, "the failed Test to add its point");
+    });
+
+    it("closing the exposure dialog rolls nothing and says so; a late Roll is refused in words", async function () {
+      this.timeout(120000);
+      const { exposurePromptHandler } = await import("../effects/exposure-prompt.mjs");
+      const actor = await makeCharacter({ name: "ZZ Expose Closed", classes: [["Warrior", 2]] });
+      const request = { kind: "corruption", track: "void", dc: 40, points: 1, boons: 0, banes: 0 };
+      const before = actor.system.corruption.void;
+
+      let pending = exposurePromptHandler({ actorUuid: actor.uuid, request }, { user: game.user });
+      let dialog = await exposureDialog();
+      await dialog.close();
+      assert.equal((await pending).status, "cancelled");
+      assert.equal(actor.system.corruption.void, before, "a closed dialog still rolled");
+
+      // The window closes ten seconds after the ask at the soonest; a Roll after it makes no Test.
+      pending = exposurePromptHandler({ actorUuid: actor.uuid, request, windowMs: 1 }, { user: game.user });
+      dialog = await exposureDialog();
+      await new Promise(r => setTimeout(r, 10500));
+      const said = await warnings(async () => {
+        dialog.element.querySelector('button[data-action="roll"]').click();
+        assert.equal((await pending).status, "expired");
+      });
+      assert.lengthOf(said, 1);
+      assert.include(said[0], "ZZ Expose Closed");
+      assert.equal(actor.system.corruption.void, before, "a late Roll still made the Test");
+    });
+
+    it("a prompt for a disease locks the DC the same way, and a failure lays it", async function () {
+      this.timeout(120000);
+      const { exposurePromptHandler } = await import("../effects/exposure-prompt.mjs");
+      const actor = await makeCharacter({ name: "ZZ Expose Disease", classes: [["Warrior", 3]] });
+      const unpin = pinDie(1);
+      let answer;
+      try {
+        const pending = exposurePromptHandler({ actorUuid: actor.uuid, request: { kind: "disease", key: "rotFever", dc: 40, boons: 0, banes: 0 } },
+          { user: game.user });
+        const dialog = await exposureDialog();
+        const dc = dialog.element.querySelector('input[name="dc"]');
+        assert.equal(dc.value, "40");
+        assert.isTrue(dc.readOnly, "the DC of a disease prompt was editable");
+        dialog.element.querySelector('button[data-action="roll"]').click();
+        answer = await pending;
+      } finally { unpin(); }
+      assert.equal(answer.status, "rolled");
+      await until(() => rowOf(actor, "rotFever"), "Rot-fever laid by the failed prompted Test");
+    });
+
+    it("a request from anyone but a GM, or for a character the answering user does not own, is refused with no dialog", async function () {
+      this.timeout(60000);
+      const { exposurePromptHandler } = await import("../effects/exposure-prompt.mjs");
+      const actor = await makeCharacter({ name: "ZZ Expose Refused", classes: [["Warrior", 1]] });
+      const request = { kind: "corruption", track: "fel", dc: 12, points: 1, boons: 0, banes: 0 };
+      const open = () => [...foundry.applications.instances.values()].some(a => a.rendered && String(a.id).startsWith("azeroth-roll-"));
+      assert.deepEqual(await exposurePromptHandler({ actorUuid: actor.uuid, request }, { user: { isGM: false } }), { status: "refused", reason: "sender" });
+      assert.deepEqual(await exposurePromptHandler({ actorUuid: actor.uuid, request: { ...request, dc: 0 } }, { user: game.user }), { status: "refused", reason: "dc" });
+      assert.deepEqual(await exposurePromptHandler({ actorUuid: actor.uuid, request: { ...request, track: "arcane" } }, { user: game.user }), { status: "refused", reason: "track" });
+      assert.deepEqual(await exposurePromptHandler({ actorUuid: "Actor.nowhere", request }, { user: game.user }), { status: "refused", reason: "actor" });
+      assert.isFalse(open(), "a refused request opened a dialog");
+    });
   });
 
 }

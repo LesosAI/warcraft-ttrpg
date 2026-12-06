@@ -88,6 +88,8 @@ const TEMPLATES = [
   // hold is not a missing style - it THROWS at render, and takes the whole
   // part down with it.
   "systems/azeroth-rpg/templates/actor/partials/npc-pool.hbs",
+  // 08 §5's Reload (X) under a creature's attack row (the lead's playtest).
+  "systems/azeroth-rpg/templates/actor/partials/attack-reload.hbs",
   "systems/azeroth-rpg/templates/actor/partials/uses.hbs",
   // One talent tile, drawn by the tree and by the racial row (D-758). A
   // partial `progress.hbs` names and this list does not hold THROWS at

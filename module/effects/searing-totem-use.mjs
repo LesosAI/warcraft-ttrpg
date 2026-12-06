@@ -61,6 +61,8 @@ export function searingUseHandler(payload = {}, { user = game.user } = {}) {
       await fight.setFlag(SCOPE, FLAG, next);
       return gmHere() && same(fight.getFlag(SCOPE, FLAG), next) ? { ok: true } : refuse("pending");
     }
+    // Loaded before the claim is judged, so nothing waits between the judgement, the claim and the spend.
+    const { spendOrFreeOfTurn } = await import("../dice/workflows.mjs");
     const c = context(payload, user);
     if (!c.ok) return c;
     if (!c.fight) return { ok: true, budget: payload.budget ?? null };
@@ -80,7 +82,8 @@ export function searingUseHandler(payload = {}, { user = game.user } = {}) {
       if (!c.plan.extra && payload.budget !== "none") {
         const combatant = c.fight.getCombatantsByActor(c.actor)?.find(cbt => cbt.token?.uuid === c.token.uuid);
         if (!combatant) return refuse("pending");
-        const paid = await combatant.spendAction(payload.budget === "reaction" ? "reaction" : "half", { isAttack: true, rangeKind: "ranged" });
+        // The ASKER's pass, never this client's (O-787): a GM out of the totem's turn spends nothing.
+        const paid = await spendOrFreeOfTurn(c.actor, combatant, payload.budget === "reaction" ? "reaction" : "half", { isAttack: true, rangeKind: "ranged" }, { user });
         if (!paid.ok) {
           // A documented refusal performed no spend. Remove only our exact claim.
           if (gmHere() && same(c.fight.getFlag(SCOPE, FLAG), next)) await c.fight.setFlag(SCOPE, FLAG, c.records);

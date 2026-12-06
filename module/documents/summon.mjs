@@ -26,8 +26,9 @@
  * is taken stays the table's (D-691).
  */
 
-import { actorFolder, bondOf, worldActorOf } from "./bound.mjs";
+import { actorFolder, bondOf, takeTokensOff, worldActorOf } from "./bound.mjs";
 import { prototypeTokenFor } from "../rules/bestiary.mjs";
+import { boundTokenName, resummons, revivalPlan } from "../rules/bound.mjs";
 // The ring every placed creature takes (the Legacy branches' door 4), one law for
 // this door and the totem's.
 import { ringSpots } from "../rules/summon-places.mjs";
@@ -110,7 +111,7 @@ function summonerToken(summoner, sceneId = null) {
  * Action's call, exactly as before: imported once into the Summoned folder and rung
  * round the summoner.
  */
-export async function summonQueryHandler({ summonerUuid, entry = null, count = 1, side = "summoner", actorUuid = null, at = null, sceneId = null, from = null } = {}, { user = null } = {}) {
+export async function summonQueryHandler({ summonerUuid, entry = null, count = 1, side = "summoner", actorUuid = null, at = null, sceneId = null, from = null, revive = false, alone = false } = {}, { user = null } = {}) {
   const summoner = await fromUuid(summonerUuid);
   if (!summoner || summoner.documentName !== "Actor") throw new Error(game.i18n.localize("AZEROTH.Summon.NoSummoner"));
   if (user && !summoner.testUserPermission(user, "OWNER")) throw new Error(game.i18n.localize("AZEROTH.Bound.NotOwner"));
@@ -126,6 +127,27 @@ export async function summonQueryHandler({ summonerUuid, entry = null, count = 1
       throw new Error(game.i18n.format("AZEROTH.Bound.NoEntry", { name: actor?.name ?? actorUuid }));
     }
   } else actor = await summonedActor(entry);
+  // **A HELD DEMON SUMMONED AGAIN** (02's Bound Demon; O-789): `revive` and `alone` are honoured
+  // for a held creature alone (`rules/bound.mjs#resummons`), never for a construct or a called set.
+  const held = Boolean(actorUuid) && resummons(bondOf(actor));
+  // **ONE THAT DIED COMES BACK WHOLE** (the lead: *"If the Warlock summons an existing demon that
+  // has died, it should be brought back with full health and power."*): Health and Power in one
+  // write, then the conditions and the defeated mark a fresh summon would not carry
+  // (`rules/bound.mjs#revivalPlan`), before its token is placed. A living demon is untouched.
+  let revived = false;
+  if (held && revive === true) {
+    const plan = revivalPlan({
+      health: actor.system?.health ?? null, powerMax: actor.system?.powerMax ?? 0,
+      statuses: actor.statuses ?? [], defeated: CONFIG.specialStatusEffects?.DEFEATED ?? "dead",
+      effects: [...(actor.effects ?? [])].map(e => ({ id: e.id, statuses: [...(e.statuses ?? [])], flags: e.flags }))
+    });
+    if (plan) {
+      await actor.update(plan.update);
+      const ids = plan.effectIds.filter(id => actor.effects.has(id));
+      if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
+      revived = true;
+    }
+  }
   const cell = { w: scene.grid.sizeX ?? scene.grid.size, h: scene.grid.sizeY ?? scene.grid.size };
   const prototype = actor.prototypeToken.toObject();
   const size = { width: Math.max(1, prototype.width ?? 1) * cell.w, height: Math.max(1, prototype.height ?? 1) * cell.h };
@@ -156,6 +178,9 @@ export async function summonQueryHandler({ summonerUuid, entry = null, count = 1
     // A bound creature's prototype says whether its tokens are its own (D-643): a
     // construct is held and linked, a called set unlinked so each carries its Health.
     actorLink: actorUuid ? prototype.actorLink === true : false,
+    // A held creature renamed on its sheet keeps the new name on its token (the lead: *"edits
+    // like names carry with it"*); a name set on the prototype itself stands.
+    ...(actorUuid ? { name: boundTokenName({ prototypeName: prototype.name, actorName: actor.name, entryName: bondOf(actor)?.entryName ?? null }) } : {}),
     disposition,
     elevation: token.elevation ?? 0,
     x: Math.round(spot.x),
@@ -172,7 +197,11 @@ export async function summonQueryHandler({ summonerUuid, entry = null, count = 1
       tokenId: t.id, sceneId: scene.id, actorId: actor.id, ...arrives
     })));
   }
-  return { count: placed.length, name: actor.name, inFight: Boolean(fight), tokenIds: placed.map(t => t.id), sceneId: scene.id };
+  // **ONE TOKEN OF A HELD DEMON** (O-789; the lead agreed): every other token of the actor, on any
+  // scene, comes off once the new one stands - after it, so a failed placement takes nothing away.
+  // A body left down on this scene goes the same way.
+  const removed = held && alone === true && placed.length ? await takeTokensOff(actor, { keep: placed.map(t => t.id) }) : 0;
+  return { count: placed.length, name: actor.name, inFight: Boolean(fight), tokenIds: placed.map(t => t.id), sceneId: scene.id, revived, removed };
 }
 
 /**
@@ -183,10 +212,12 @@ export async function summonQueryHandler({ summonerUuid, entry = null, count = 1
  * (`summonQueryHandler`). `sceneId` is the scene the summoner's token stood on where
  * the call was made (the B2 review): the GM's client finds the token there first.
  */
-export async function placeSummon({ summoner, entry = null, count = 1, side = "summoner", actor = null, at = null, sceneId = null, from = null }) {
+export async function placeSummon({ summoner, entry = null, count = 1, side = "summoner", actor = null, at = null, sceneId = null, from = null, revive = false, alone = false }) {
   const payload = {
     summonerUuid: summoner.uuid, entry, count, side, actorUuid: actor?.uuid ?? null, at: at ? { x: at.x, y: at.y } : null,
     sceneId: typeof sceneId === "string" && sceneId ? sceneId : null,
+    // A held demon summoned again (O-789): brought back whole where it died, and one token only.
+    revive: revive === true, alone: alone === true,
     // `thirdRound` (D-811) is placed when the card lets it be, at the round they arrive in, and
     // acts at once: no `arrives` mark, which only `nextRound` writes.
     from: from === "nextRound" || from === "now" || from === "thirdRound" ? from : null

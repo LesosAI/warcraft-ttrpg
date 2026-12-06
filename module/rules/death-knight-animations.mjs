@@ -272,7 +272,7 @@ export const DK_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
       fx("jb2a.fog_cloud.01.white", { place: "region", area: 1, filter: "DARKEN", hold: 900, fadeOut: 400 }),
       snd("psfx.cantrips.gust.v1", { volume: 0.5 })
     ])],
-    loop: loop("sustain-region", [fx("jb2a.fog_cloud.01.white", { place: "region", area: 1, mask: true, filter: "DARKEN", opacity: 0.65 })])
+    loop: loop("sustain-region", [fx("jb2a.fog_cloud.01.white", { place: "region", below: true, area: 1, mask: true, filter: "DARKEN", opacity: 0.65 })])
   },
   "blood-bind": {
     cues: [cue("cast", [
@@ -289,12 +289,12 @@ export const DK_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
   },
   "death-and-decay": {
     cues: [cue("region", [
-      fx("jb2a.template_circle.smoke.001.complete.400px.001.greenpurple", { place: "region", area: 1, filter: "DARK" }),
+      fx("jb2a.template_circle.smoke.001.complete.400px.001.greenpurple", { place: "region", below: true, area: 1, filter: "DARK" }),
       snd(NECROTIC, { volume: 0.6 })
     ])],
     loop: loop("sustain-region", [
       fx("jb2a.ground_cracks.01.orange", { place: "region", area: 1, below: true, filter: "UNHOLY_O", opacity: 0.5 }),
-      fx("jb2a.template_circle.smoke.001.loop.400px.001.greenpurple", { place: "region", area: 1, mask: true, filter: "DARK", opacity: 0.65 })
+      fx("jb2a.template_circle.smoke.001.loop.400px.001.greenpurple", { place: "region", below: true, area: 1, mask: true, filter: "DARK", opacity: 0.65 })
     ])
   },
   "death-pact": drainRow(null, { at: "jb2a.toll_the_dead.green.skull_smoke" }),
@@ -312,19 +312,20 @@ export const DK_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
       snd("psfx.impacts.slashing.v1", { volume: 0.6 })
     ])]
   },
+  // The ice spikes rise from the ground for 4.0 seconds: under the tokens (O-794).
   "howling-blast": {
     cues: [cue("region", [
-      fx("jb2a.ice_spikes.radial.burst.white", { place: "region", area: 0.9 }),
+      fx("jb2a.ice_spikes.radial.burst.white", { place: "region", area: 0.9, below: true }),
       snd("psfx.5th-level-spells.cone-of-cold.v1.001", { volume: 0.6 })
     ])]
   },
   "mask-of-the-living": selfRow("jb2a.smoke.puff.ring.01.white", WHISPER, { filter: "DIM" }),
   "ossuary-wall": {
     cues: [cue("region", [
-      fx("jb2a.template_line.ice.01.blue", { place: "region-line", travel: "stretch", filter: "BONE" }),
+      fx("jb2a.template_line.ice.01.blue", { place: "region-line", below: true, travel: "stretch", filter: "BONE" }),
       snd("psfx.creature.movement.burrow.breach", { volume: 0.6 })
     ])],
-    loop: loop("sustain-region", [fx("jb2a.energy_wall.01.25x05ft.01.loop.orange", { place: "region-line", travel: "span", filter: "BONE_O" })]),
+    loop: loop("sustain-region", [fx("jb2a.energy_wall.01.25x05ft.01.loop.orange", { place: "region-line", below: true, travel: "span", filter: "BONE_O" })]),
     standIn: `No bone wall is installed; JB2A's ice line washed bone rises, and its energy wall emptied to pale bone stands.${APPROVED}`
   },
   "raise-crypt-fiend": raiseRow({ scale: 1.2 }),
@@ -360,15 +361,16 @@ export const DK_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
         fx("jb2a.cast_generic.water.02.blue", { place: "source", scale: 1 }),
         snd("psfx.creature.dragons.roar.small", { volume: 0.7 })
       ]),
+      // A 9 s breath clip on the ground: under the tokens (O-794).
       cue("region", [
-        fx("jb2a.breath_weapons.cold.cone.blue", { place: "region-cone", travel: "stretch" }),
+        fx("jb2a.breath_weapons.cold.cone.blue", { place: "region-cone", travel: "stretch", below: true }),
         snd("psfx.creature.dragons.attacks.breath.small.cold", { volume: 0.7 })
       ])
     ]
   },
   "glacial-advance": {
     cues: [cue("region", [
-      fx("jb2a.template_line.ice.01.blue", { place: "region-line", travel: "stretch" }),
+      fx("jb2a.template_line.ice.01.blue", { place: "region-line", below: true, travel: "stretch" }),
       snd(COLD, { volume: 0.6 })
     ])]
   },
@@ -377,13 +379,13 @@ export const DK_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
       fx("jb2a.template_circle.vortex.intro.blue", { place: "region", area: 1, filter: "UNHOLY_B" }),
       snd("psfx.ranged-magic.generic.energy-strands.001", { volume: 0.6 })
     ])],
-    loop: loop("sustain-region", [fx("jb2a.template_circle.vortex.loop.blue", { place: "region", area: 1, mask: true, filter: "UNHOLY_B", opacity: 0.55 })])
+    loop: loop("sustain-region", [fx("jb2a.template_circle.vortex.loop.blue", { place: "region", below: true, area: 1, mask: true, filter: "UNHOLY_B", opacity: 0.55 })])
   },
   "lichward": selfRow("jb2a.shield_themed.above.eldritch_web.01.dark_purple", "psfx.1st-level-spells.shield-spell.intro.v1.003", { scale: 1.3 }),
   // Centred on the knight and held: forty feet across, on the knight, while the Sustain is held.
   "pall-of-despair": {
     cues: [cue("cast", [
-      fx("jb2a.template_circle.smoke.001.complete.800px.001.greenpurple", { place: "source", sizeFt: 40, filter: "DARK" }),
+      fx("jb2a.template_circle.smoke.001.complete.800px.001.greenpurple", { place: "source", below: true, sizeFt: 40, filter: "DARK" }),
       snd("psfx.incantations.masculine.001.demonic.harm.001", { volume: 0.5 })
     ])],
     loop: loop("sustain-self", [fx("jb2a.template_circle.smoke.001.loop.800px.001.greenpurple", { place: "holder", sizeFt: 40, below: true, filter: "DARK", opacity: 0.5 })])
@@ -405,15 +407,15 @@ export const DK_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
       deathCast(1),
       snd("psfx.cantrips.gust.v1", { volume: 0.5 })
     ])],
-    loop: loop("sustain-self", [fx("jb2a.fireflies.many.01.green", { place: "holder", sizeFt: 20, opacity: 0.9 })]),
+    loop: loop("sustain-self", [fx("jb2a.fireflies.many.01.green", { place: "holder", below: true, sizeFt: 20, opacity: 0.9 })]),
     standIn: `No locust swarm is installed; JB2A's green fireflies stand in for the blight's insects.${APPROVED}`
   },
   "graveblight": {
     cues: [cue("region", [
-      fx("jb2a.template_circle.smoke.001.complete.800px.001.greenpurple", { place: "region", area: 1 }),
+      fx("jb2a.template_circle.smoke.001.complete.800px.001.greenpurple", { place: "region", below: true, area: 1 }),
       snd(NECROTIC, { volume: 0.6 })
     ])],
-    loop: loop("sustain-region", [fx("jb2a.template_circle.smoke.001.loop.800px.001.greenpurple", { place: "region", area: 1, mask: true, opacity: 0.55 })])
+    loop: loop("sustain-region", [fx("jb2a.template_circle.smoke.001.loop.800px.001.greenpurple", { place: "region", below: true, area: 1, mask: true, opacity: 0.55 })])
   },
   "necrotic-shell": selfRow("jb2a.shield_themed.above.eldritch_web.01.dark_purple", "psfx.1st-level-spells.shield-spell.intro.v1.003", { scale: 1.4 }),
 
@@ -620,6 +622,6 @@ export const DK_FEATURE_ANIMATIONS = Object.freeze({
       fx("jb2a.aura_themed.01.outward.complete.cold.01.blue", { place: "effect", sizeFt: 35 }),
       snd("psfx.cantrips.gust.v1", { volume: 0.6 })
     ], { state: "remorselessWinter" })],
-    loop: loop("effect", [fx("jb2a.aura_themed.01.orbit.loop.cold.01.blue", { place: "holder", sizeFt: 35, opacity: 0.6 })], { state: "remorselessWinter" })
+    loop: loop("effect", [fx("jb2a.aura_themed.01.orbit.loop.cold.01.blue", { place: "holder", below: true, sizeFt: 35, opacity: 0.6 })], { state: "remorselessWinter" })
   }
 });

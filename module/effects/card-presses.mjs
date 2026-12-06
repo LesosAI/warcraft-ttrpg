@@ -15,7 +15,8 @@
  * words before anything is spent.
  */
 
-import { cleanClaim, gmAbsentFor, pressClaim } from "../rules/gm-writes.mjs";
+import { cleanClaim, gmAbsentFor, pressClaim, PRESS_FLAGS } from "../rules/gm-writes.mjs";
+import { HEALING_STREAM_CARD, streamCardState } from "../rules/restorative-totems.mjs";
 
 /** The query a press on a card this client did not post goes through. */
 export const CARD_PRESS_QUERY = "azeroth-rpg.cardPress";
@@ -82,6 +83,27 @@ export async function cardPressQueryHandler({ messageId = null, claim = {} } = {
     const taker = await fromUuid(clean.uuid);
     if (asker && (taker?.documentName !== "Actor" || !taker.testUserPermission(asker, "OWNER"))) throw new Error(game.i18n.localize("AZEROTH.Card.NotYours"));
     clean.allowed = Math.max(0, Math.trunc(Number(flags.lightwell.charges)) || 0);
+    return claimHere(message, clean);
+  }
+  // **A HEALING STREAM CHARGE IS ANY FRIEND'S IN REACH** (O-799; the lead: *"so everyone can use
+  // it"*): the asker owns the creature recovering or the shaman, the card is still its round's, and
+  // the charges are the card's own. Reach, Ice Block and the rest are judged again where the heal is
+  // written (`effects/restorative-totems.mjs`), which gives the charge back where it refuses.
+  if (clean.kind === "stream") {
+    const offer = flags[HEALING_STREAM_CARD] ?? null;
+    if (!offer || !message.author?.isGM) throw new Error(game.i18n.localize("AZEROTH.Card.ActorGone"));
+    const combat = game.combats?.get(offer.combatId) ?? null;
+    const state = streamCardState({ cardRound: offer.round, combatRound: combat?.round, started: combat?.started === true,
+      expired: offer.expired, charges: offer.targets, taken: flags[PRESS_FLAGS.streamed] ?? [] });
+    if (state === "expired") throw new Error(game.i18n.localize("AZEROTH.RestorativeTotem.Expired"));
+    if (asker && !asker.isGM) {
+      const taker = await fromUuid(clean.uuid);
+      const shaman = offer.ownerUuid ? await fromUuid(offer.ownerUuid) : null;
+      const ownsTaker = taker?.documentName === "Actor" && taker.testUserPermission(asker, "OWNER");
+      const ownsShaman = shaman?.documentName === "Actor" && shaman.testUserPermission(asker, "OWNER");
+      if (!ownsTaker && !ownsShaman) throw new Error(game.i18n.localize("AZEROTH.Card.NotYours"));
+    }
+    clean.allowed = Math.max(0, Math.trunc(Number(offer.targets)) || 0);
     return claimHere(message, clean);
   }
   if (asker && message.author?.id !== asker.id && !speaker?.testUserPermission(asker, "OWNER")) {

@@ -7,7 +7,7 @@ import { despairRefusal } from "../rules/ancient-despair.mjs";
 import { inflictCondition } from "./inflict.mjs";
 import { untilEndOfNextTurnOrRound } from "./durations.mjs";
 import { strikeFromArea } from "./area-strikes.mjs";
-import { plainEffect, archmageCasters } from "./dispel.mjs";
+import { plainEffect, archmageCasters, dispelGatesOn } from "./dispel.mjs";
 import { endDestroyerPurgeEffect } from "./obsidian-purge-effect.mjs";
 import { castingDC } from "../rules/casting.mjs";
 import { completeSpellLockGates } from "./spell-lock-gates.mjs";
@@ -24,7 +24,8 @@ export async function requestDestroyerPurge(actor, index) {
       : await game.users?.activeGM?.query(DESTROYER_PURGE_QUERY, data, { timeout: 180000 });
     if (!result?.ok) ui.notifications?.warn(result?.paid
       ? "Obsidian Purge stopped after payment. Check its recorded results before continuing."
-      : "Obsidian Purge requires a full Mana pool, an available Action and enemies within 20 feet.");
+      : result?.reason === "gateWindow" ? game.i18n.format("AZEROTH.Cast.Window.GateRefused", { name: "Obsidian Purge" })
+        : "Obsidian Purge requires a full Mana pool, an available Action and enemies within 20 feet.");
     return result;
   } catch (error) {
     console.warn("azeroth-rpg | Obsidian Purge request", error);
@@ -34,7 +35,7 @@ export async function requestDestroyerPurge(actor, index) {
 }
 
 export async function destroyerPurgeQueryHandler({ actorUuid, index, source } = {}, { user } = {}) {
-  let paid = false, consumed = false, finished = false, selection;
+  let paid = false, consumed = false, finished = false, selection, gateWindows = [], releaseGateWindows = null;
   const results = [], locks = [];
   const refuse = reason => ({ ok: false, reason, paid, consumed, results });
   if (!gmHere() || !user?.id) return refuse("gm");
@@ -62,12 +63,26 @@ export async function destroyerPurgeQueryHandler({ actorUuid, index, source } = 
   };
   try {
     if (!valid()) return refuse("invalid");
-    const { chooseOption, spendTurnBudget, rollResilience, gateCastingTest } = await import("../dice/workflows.mjs");
+    const { chooseOption, spendTurnBudget, rollResilience, gateCastingTest, openGateWindows, nextGateWindow, releaseGateWindows: release } = await import("../dice/workflows.mjs");
+    releaseGateWindows = release;
     selection = await reviewNearbyEnemies({ actor, scene, sourceToken: origin, chooseOption, name: "Obsidian Purge", radius: SPEC.purgeRadius,
       payment: "Spend one Action and all 12 Mana. Body DC 20 halves Nature damage and prevents stun and effect removal." });
     if (!selection.ok) return refuse(selection.reason);
     if (selection.targets.some(t => busy.has(t.actorUuid))) return refuse("busy");
     for (const t of selection.targets) { busy.add(t.actorUuid); locks.push(t.actorUuid); }
+    if (!valid()) return refuse("changed");
+    // **THE GATES' REACTION WINDOWS, OPENED BEFORE THE ACTION AND THE MANA** (O-788; D-768's order): the effect
+    // each victim loses is chosen after its Body Test, so a window is opened for the most gates any one eligible
+    // effect on that victim carries (MY READING: the most the removal can roll), and the ones never rolled are
+    // given back in `finally`. A window that cannot be opened refuses with nothing spent.
+    const gateCount = selection.targets.reduce((n, t) => n + Math.max(0, ...[...(t.actor.effects ?? [])].map(effect => {
+      const plain = plainEffect(effect);
+      return destroyerPurgeEffect(plain, { beneficial: true, magical: true, archmage: archmageCasters([plain]) }).ok
+        ? dispelGatesOn(t.actor, [effect.id]).length : 0;
+    })), 0);
+    const gates = await openGateWindows(actor, { count: gateCount, source, name: "Obsidian Purge" });
+    if (!gates.ok) return refuse("gateWindow");
+    gateWindows = gates.windows;
     if (!valid()) return refuse("changed");
     if (!await spendTurnBudget(actor, "action")) return refuse("action");
     paid = true;
@@ -119,7 +134,7 @@ export async function destroyerPurgeQueryHandler({ actorUuid, index, source } = 
       if (!reviewed || current !== reviewed.effect || JSON.stringify(plainEffect(current)) !== reviewed.snapshot) return refuse("changedEffect");
       row.dispel = await endDestroyerPurgeEffect({ dispeller: actor, target: victim, effectId: choice.key, reviewed: true, valid,
         gateTest: async () => {
-          const roll = await gateCastingTest(actor, { source, dc: castingDC({ tier: actor.system.tier ?? 4, targetDefense: victim.system?.defense ?? null }) });
+          const roll = await gateCastingTest(actor, { window: nextGateWindow(gateWindows), dc: castingDC({ tier: actor.system.tier ?? 4, targetDefense: victim.system?.defense ?? null }) });
           if (roll) gateRolls.push(roll);
           return roll;
         } });
@@ -136,6 +151,10 @@ export async function destroyerPurgeQueryHandler({ actorUuid, index, source } = 
     finished = true; return { ok: true, paid, consumed, results };
   } catch (error) { console.warn("azeroth-rpg | Obsidian Purge", error); return refuse("writeUncertain"); }
   finally {
+    // A gate window the purge never rolled goes back (O-788), whatever ended the purge.
+    if (gateWindows.length && releaseGateWindows) {
+      try { await releaseGateWindows(actor, gateWindows, "Obsidian Purge"); } catch (error) { console.warn("azeroth-rpg | Obsidian Purge gate windows", error); }
+    }
     locks.forEach(key => busy.delete(key));
     destroyerOperations.delete(actor.uuid);
     if (paid && !finished) {

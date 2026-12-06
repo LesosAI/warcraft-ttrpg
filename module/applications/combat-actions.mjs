@@ -71,7 +71,8 @@ export async function guard(actor) {
   if (realmBars(actor)) return null;
   const combatant = combatantOf(actor);
   if (combatant) {
-    const spent = await combatant.spendAction("half");
+    // A GM out of the creature's turn spends nothing (O-787; `workflows.spendOrFreeOfTurn`).
+    const spent = await game.system.azeroth.workflows.spendOrFreeOfTurn(actor, combatant, "half");
     if (!spent.ok) return null;
   }
   if (!actor.statuses?.has("guarded")) await actor.toggleStatusEffect("guarded", { active: true });
@@ -260,7 +261,8 @@ export async function readyWith(actor, { trigger = "", action = "", attack = fal
     ui.notifications?.warn(game.i18n.localize(made.reason));
     return null;
   }
-  const spent = await combatant.spendAction("half");
+  // A GM out of the creature's turn spends nothing (O-787; `workflows.spendOrFreeOfTurn`).
+  const spent = await game.system.azeroth.workflows.spendOrFreeOfTurn(actor, combatant, "half");
   if (!spent.ok) return null;
   await combatant.setFlag("azeroth-rpg", "ready", made.entry);
   await postReadyCard(actor, made.entry);

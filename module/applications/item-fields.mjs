@@ -109,6 +109,14 @@ const BONUSES = Object.freeze([
 
 const BAG_SLOTS = Object.freeze({ path: "bagSlots", label: "AZEROTH.Item.BagSlots", type: "derived" });
 
+/**
+ * **THE GM'S OVERRIDE OF WHAT ONE OF IT TAKES** (the lead's playtest: *"The GM should be able to change
+ * the number of bag slots any item takes up"*). `gmOnly` drops the row for anybody who is not a GM, so a
+ * player neither sees nor submits it; empty is null, which reads the weight. The Bag slots line above it
+ * already says the result (`slots.mjs#bagSlotsOf` reads the override first).
+ */
+const BAG_SLOTS_EACH = Object.freeze({ path: "bagSlotsEach", label: "AZEROTH.Item.BagSlotsEach", type: "number", gmOnly: true });
+
 export const ITEM_FIELDS = Object.freeze({
   // ---- progression -------------------------------------------------------
 
@@ -313,6 +321,7 @@ export const ITEM_FIELDS = Object.freeze({
     // A bundle's count (D-407); a weapon that is not shot carries none.
     { path: "quantity", label: "AZEROTH.Item.Quantity", type: "number" },
     BAG_SLOTS,
+    BAG_SLOTS_EACH,
     { path: "equipped", label: "AZEROTH.Item.Equipped", type: "checkbox" },
     { path: "offHand", label: "AZEROTH.Item.OffHand", type: "checkbox" }
   ]),
@@ -344,6 +353,7 @@ export const ITEM_FIELDS = Object.freeze({
     // the parser writes it and a GM never types it (O-673).
     { path: "craft", label: "AZEROTH.Item.CraftedBy", type: "derived" },
     BAG_SLOTS,
+    BAG_SLOTS_EACH,
     { path: "equipped", label: "AZEROTH.Item.Equipped", type: "checkbox" }
   ]),
 
@@ -387,6 +397,7 @@ export const ITEM_FIELDS = Object.freeze({
     { path: "material", label: "AZEROTH.Item.Material", type: "derived" },
     { path: "quantity", label: "AZEROTH.Item.Quantity", type: "number" },
     BAG_SLOTS,
+    BAG_SLOTS_EACH,
     { path: "equipped", label: "AZEROTH.Item.Equipped", type: "checkbox" }
   ]),
 
@@ -452,6 +463,8 @@ export function fieldLocked(lock, { owned = false, isGM = false } = {}) {
 export function fieldsFor(type, system, { editable = false, labels = null, owned = false, isGM = false } = {}) {
   const spec = ITEM_FIELDS[type] ?? [];
   return spec
+    // A `gmOnly` row is the GM's to see and to write, and is not drawn for anybody else at all.
+    .filter(field => !field.gmOnly || isGM === true)
     .map(field => ({
       ...field,
       // A locked field is drawn as TEXT even on an editable sheet; the sheet
@@ -484,6 +497,7 @@ const DERIVED_WORDS = Object.freeze({
   // The only count that can be one: a container adds 2 at the least and a
   // mount 16, so neither needs a singular of its own.
   bagSlotsTakesOne: "Takes 1 bag slot",
+  bagSlotsTakesNone: "Takes no bag slots",
   bagSlotsNone: "Not carried",
   bagSlotsAdds: "Adds {n} bag slots while worn",
   bagSlotsCarries: "Adds {n} bag slots while it is with you",
@@ -595,9 +609,12 @@ export function derivedValue(path, system, labels = null) {
     const mount = isMount(system);
     const holds = wellsOf(system, { mounted: true });
     const n = bagSlotsOf(system);
+    // A GM's 0 says so in words: *Takes no bag slots* (a mount's *Not carried* is a different thing).
     const takes = mount
       ? words.bagSlotsNone
-      : fill(n === 1 ? words.bagSlotsTakesOne : words.bagSlotsTakes, { n });
+      : (n === 0 && words.bagSlotsTakesNone
+        ? words.bagSlotsTakesNone
+        : fill(n === 1 ? words.bagSlotsTakesOne : words.bagSlotsTakes, { n }));
     // A Barrel, a rowboat, a Component pouch: it looks like a holder and adds
     // nothing, and the reason is the only useful thing to print.
     const adds = holds.reason && holds.reason !== "notAHolder"

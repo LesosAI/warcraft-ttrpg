@@ -18,11 +18,17 @@ import { CARD_ACTIONS } from "../dice/chat.mjs";
 // The GM-side door a player's Parry or Block asks through (D-720): what it
 // refuses is the half no unit test can reach.
 import { annotateQueryHandler } from "../dice/annotate.mjs";
-import { reactionRows, takeOpportunity } from "../applications/actions.mjs";
-import { clearReady, disengage, readyWith } from "../applications/combat-actions.mjs";
+import { blockOf as blockReading, reactionRows, takeOpportunity } from "../applications/actions.mjs";
+import { clearReady, disengage, guard, readyWith } from "../applications/combat-actions.mjs";
+import { answeringPlayerRequest } from "../helpers/player-requests.mjs";
 import { defaultChoice } from "../applications/roll-dialog.mjs";
-import { MOVEMENT_LIMIT_SETTING, ROLL_DIALOG_SETTING } from "../settings.mjs";
+import { GM_OUT_OF_TURN_SETTING, MOVEMENT_LIMIT_SETTING, ROLL_DIALOG_SETTING } from "../settings.mjs";
 import { BLOCK_REDUCTION, PUMMEL_BANES, SHIELDBEARER, SHIELDBEARER_REDUCTION, blockReduction } from "../rules/reactions.mjs";
+// 14's shield rows that are no Block (O-793): the wall a press lays, the Bane it carries, the aura door.
+import { SHIELD_WALL_FLAG } from "../rules/blocks.mjs";
+import { wallsOn } from "../effects/shield-walls.mjs";
+import { deterrencesOf } from "../effects/talent-states.mjs";
+import { syncAuras } from "../effects/auras.mjs";
 
 /**
  * **WHAT A BLOCK TAKES OFF FOR THIS DEFENDER** (06 §6's four; 02 §7's Shieldbearer,
@@ -225,6 +231,39 @@ async function attackCard(attacker, victim, { face = 15, rating = 8 } = {}) {
   }
 }
 
+/* ---- 14's shield rows (O-793) ------------------------------------------- */
+
+/**
+ * Press a creature's row through its SHEET's own Use button (`npc-traits.hbs`), the dialogs
+ * skipped. Answers once the click has been handed over; the caller waits for what it lays.
+ */
+async function pressSheetRow(actor, list, name) {
+  const index = (actor.system?.[list] ?? []).findIndex(r => r?.name === name);
+  if (index < 0) throw new Error(`${actor.name} holds no ${name} on ${list}`);
+  const sheet = await openSheet(actor);
+  const button = await until(() => sheet.rendered
+    && sheet.element?.querySelector(`[data-action="useAbility"][data-list="${list}"][data-index="${index}"]`),
+  `${actor.name}'s sheet drawing a Use for ${name}`);
+  button.click();
+  return index;
+}
+
+/** Let every aura pass that is owed run (`quench-auras.mjs#aurasSettled`'s shape). */
+async function aurasSettled() {
+  await settle();
+  await syncAuras(canvas?.scene ?? null);
+  await syncAuras(canvas?.scene ?? null);
+  await settle();
+}
+
+/** Answer the ask a blow door opened for this holder (`effects/blow-doors.mjs#confirmHere`). */
+async function answerAsk(holder, action = "yes", ms = 20000) {
+  const app = await until(() => [...foundry.applications.instances.values()]
+    .find(a => String(a.id ?? "").startsWith(`azeroth-blow-ask-${holder.id}`) && a.rendered), `${holder.name}'s ask`, ms);
+  app.element.querySelector(`button[data-action="${action}"]`).click();
+  await until(() => !app.rendered, `${holder.name}'s ask to close`);
+}
+
 export function reactionBatch(context) {
   const { describe, it, assert, before, after } = context;
 
@@ -250,6 +289,10 @@ export function reactionBatch(context) {
     after(async function () {
       this.timeout(180000);
       canvas?.tokens?.setTargets?.([]);
+      // A blow door's ask left standing by a failed O-793 case (Shield the Others).
+      for (const app of [...foundry.applications.instances.values()]) {
+        if (String(app.id ?? "").startsWith("azeroth-blow-ask-")) await app.close().catch(() => {});
+      }
       if (restore !== null) await game.settings.set("azeroth-rpg", ROLL_DIALOG_SETTING, restore);
       // **THE ORDER OF THE TEARDOWN IS PART OF THE TEST.** `cleanup()` deletes
       // in the order things were made, which is actors first - and a Combat
@@ -384,6 +427,427 @@ export function reactionBatch(context) {
       });
       assert.lengthOf(said, 1, "the door refused in silence");
       assert.equal(said[0], game.i18n.format("AZEROTH.Reaction.Refuse.NoShield", { name: bare.name }));
+    });
+
+    // **THE LEAD'S 786**: *"Kurzen Jungle Fighter was given a shield and their shield block
+    // trait to improve it did nothing. this should be fixed for all"*. 14's Improved Blocking -
+    // *The jungle fighter carries a shield. When it Blocks, the blow deals 6 less damage in
+    // place of 4* - is read by `rules/blocks.mjs#blockFor`, which the card's button, the press
+    // and the creature sheet all take through `actions.mjs#blockOf`.
+    it("BLOCKS FOR 6 WITH KURZEN'S IMPROVED BLOCKING, shield item or none, through the card's own button (the lead's 786)", async function () {
+      this.timeout(120000);
+      const attacker = await makeCharacter({ name: "ZZ React Attacker K", classes: [["Warrior", 5]] });
+      const kurzen = await makeNpc("Kurzen Jungle Fighter");
+      // MY READING: the ability IS the shield, so no armor item is needed.
+      assert.notOk(kurzen.items.find(i => i.type === "armor" && i.system?.shield && i.system?.equipped),
+        "the fixture already holds a shield, so the case proves nothing about the ability");
+      const reading = blockReading(kurzen);
+      assert.isTrue(reading.canBlock, "Improved Blocking gave no Block");
+      assert.equal(reading.reduction, 6, "Improved Blocking did not set the Block to 6");
+
+      const combat = await fightWith([attacker, kurzen]);
+      await giveTurn(combat, attacker);
+      const card = await attackCard(attacker, kurzen, { rating: 16 });
+      assert.include(card.content, 'data-action="reactBlock"', "the card offered the jungle fighter no Block");
+      assert.include(card.content, "−6", "the Block button did not say 6");
+      const damage = card.getFlag("azeroth-rpg", "damageByTarget")?.[0]?.damage ?? 0;
+      assert.isAbove(damage, 6, "the blow is too light for the Block to be visible");
+
+      await CARD_ACTIONS.reactBlock({ dataset: { targetIndex: "0" } }, card);
+      const mark = kurzen.getFlag("azeroth-rpg", "mitigate");
+      assert.ok(mark, "the Block recorded nothing for `applyDamage` to spend");
+      assert.equal(mark.amount, 6, "the Block took off something other than Improved Blocking's 6");
+      const health = kurzen.system.health.value;
+      await CARD_ACTIONS.applyDamage({ dataset: { targetIndex: "0", damage: String(damage) } }, card);
+      await until(() => kurzen.system.health.value === Math.max(0, health - (damage - 6)), "the blow landing 6 lighter");
+      assert.isNotOk(kurzen.getFlag("azeroth-rpg", "mitigate"), "the Block was not spent by the blow");
+    });
+
+    // **O-795** (the lead: *"795 if a creatures lore or attack is related to a shield it should be
+    // able to block and parry. Fix this."*): the Alliance Footman's block prints a Shield bash row and
+    // no shield item, and `rules/blocks.mjs#shieldBearerOf` reads the row, so `blockFor` gives it
+    // 06's 4 through the card's own button.
+    it("BLOCKS FOR 4 WITH A SHIELD BASH ROW AND NO SHIELD ITEM, through the card's own button (O-795)", async function () {
+      this.timeout(120000);
+      const attacker = await makeCharacter({ name: "ZZ React Attacker F", classes: [["Warrior", 5]] });
+      const footman = await makeNpc("Alliance Footman");
+      assert.notOk(footman.items.find(i => i.type === "armor" && i.system?.shield && i.system?.equipped),
+        "the fixture already holds a shield, so the case proves nothing about the row");
+      const reading = blockReading(footman);
+      assert.isTrue(reading.canBlock, "the Shield bash row gave no Block");
+      assert.equal(reading.reduction, BLOCK_REDUCTION, "the bearer's Block is not 06's 4");
+
+      const combat = await fightWith([attacker, footman]);
+      await giveTurn(combat, attacker);
+      const card = await attackCard(attacker, footman, { rating: 16 });
+      assert.include(card.content, 'data-action="reactBlock"', "the card offered the footman no Block");
+      const damage = card.getFlag("azeroth-rpg", "damageByTarget")?.[0]?.damage ?? 0;
+      assert.isAbove(damage, BLOCK_REDUCTION, "the blow is too light for the Block to be visible");
+
+      await CARD_ACTIONS.reactBlock({ dataset: { targetIndex: "0" } }, card);
+      const mark = footman.getFlag("azeroth-rpg", "mitigate");
+      assert.ok(mark, "the Block recorded nothing for `applyDamage` to spend");
+      assert.equal(mark.amount, BLOCK_REDUCTION, "the Block took off something other than 4");
+      assert.equal(combat.getCombatantsByActor(footman)[0].budget.reactions, 0, "the Block did not spend the Reaction");
+      const health = footman.system.health.value;
+      await CARD_ACTIONS.applyDamage({ dataset: { targetIndex: "0", damage: String(damage) } }, card);
+      await until(() => footman.system.health.value === Math.max(0, health - (damage - BLOCK_REDUCTION)),
+        "the blow landing 4 lighter");
+    });
+
+    // **O-795**: the bearer Parries with its own melee row, the shield row first
+    // (`blocks.mjs#bearerParryRows`), from the incoming attack's card. The roll is the row's Attack
+    // Test through `npcAttackWithDialog`, it pays 1 Momentum (06 §6) and builds none, and a
+    // successful Parry lays the one negating mark.
+    it("PARRIES WITH THE FOOTMAN'S SHIELD BASH ROW from the card, takes no damage, and pays 1 Momentum (O-795)", async function () {
+      this.timeout(150000);
+      const attacker = await makeCharacter({ name: "ZZ React Attacker FP", classes: [["Warrior", 5]] });
+      const footman = await makeNpc("Alliance Footman");
+      const combat = await fightWith([attacker, footman]);
+      await giveTurn(combat, attacker);
+      // A creature's Momentum pool carries no name (`rules/pools.mjs`), so `fillPool` cannot find it.
+      const momentum = () => footman.poolSnapshot().find(p => p.kind === "momentum")?.value ?? null;
+      await footman.updatePool({ itemId: null, kind: "momentum", value: 3 });
+      await until(() => momentum() === 3, "the footman's Momentum reaching 3");
+
+      // A weak blow: total 8, so the row's Attack Test rolling 20 beats it.
+      const card = await attackCard(attacker, footman, { face: 5 });
+      assert.include(card.content, 'data-action="reactParry"', "the card offered the footman no Parry");
+      const damage = card.getFlag("azeroth-rpg", "damageByTarget")?.[0]?.damage ?? 0;
+      assert.isAbove(damage, 0, "the blow deals nothing, so a Parry proves nothing");
+
+      const unpin = pinDie(20);
+      try {
+        await CARD_ACTIONS.reactParry({ dataset: { targetIndex: "0" } }, card);
+      } finally {
+        unpin();
+      }
+      const mark = footman.getFlag("azeroth-rpg", "mitigate");
+      assert.ok(mark, "a successful Parry recorded nothing");
+      assert.isTrue(mark.negate, "a successful Parry did not negate the damage");
+      await until(() => momentum() === 2, "the Parry paying 1 Momentum");
+      assert.equal(combat.getCombatantsByActor(footman)[0].budget.reactions, 0, "the Parry did not spend the Reaction");
+      const health = footman.system.health.value;
+      await CARD_ACTIONS.applyDamage({ dataset: { targetIndex: "0", damage: String(damage) } }, card);
+      assert.equal(footman.system.health.value, health, "a successful Parry let the damage through");
+    });
+
+    // **O-795**: a bearer's Parry is 06's, so a ranged blow is refused (`parryReaches`, D-779):
+    // the card draws no Parry row, and a press is refused in words with nothing spent.
+    it("REFUSES THE FOOTMAN'S PARRY AGAINST A RANGED BLOW, in words and with nothing spent (O-795)", async function () {
+      this.timeout(120000);
+      const attacker = await makeCharacter({ name: "ZZ React Attacker FR", classes: [["Warrior", 5]] });
+      const footman = await makeNpc("Alliance Footman");
+      const combat = await fightWith([attacker, footman]);
+      await giveTurn(combat, attacker);
+      await footman.updatePool({ itemId: null, kind: "momentum", value: 3 });
+      await until(() => footman.poolSnapshot().find(p => p.kind === "momentum")?.value === 3, "the footman's Momentum reaching 3");
+      const target = snapshotOf(footman);
+      const unpin = pinDie(5);
+      let card;
+      try {
+        card = await game.system.azeroth.workflows.rollTest({
+          actor: attacker, kind: "attack", dc: 5, title: "ZZ Ranged attack",
+          targets: [target], reactions: reactionRows([target]),
+          modifiers: [{ label: "AZEROTH.Sheet.AttackBonus", value: 3 }],
+          damage: { rating: 8, kind: "physical" },
+          strike: { rangeKind: "ranged" }
+        });
+      } finally {
+        unpin();
+      }
+      assert.ok(card, "the attack produced no card");
+      assert.notInclude(card.content, 'data-action="reactParry"', "the card offered a Parry against a ranged blow");
+      const said = await noticesFrom("warn", async () => {
+        await CARD_ACTIONS.reactParry({ dataset: { targetIndex: "0" } }, card);
+      });
+      assert.isAbove(said.length, 0, "the ranged Parry was not refused in words");
+      assert.isNotOk(footman.getFlag("azeroth-rpg", "mitigate"), "a refused Parry laid a mark");
+      assert.equal(combat.getCombatantsByActor(footman)[0].budget.reactions, 1, "a refused Parry spent the Reaction");
+      assert.equal(footman.poolSnapshot().find(p => p.kind === "momentum")?.value, 3, "a refused Parry spent Momentum");
+    });
+
+    // **O-793** (the lead: *"fix"*): 14's Shield Block - *Once per encounter, as a Reaction, when an
+    // attack hits the warder, the warder takes no damage from it* - is a row on the INCOMING
+    // ATTACK'S CARD (Phase Shift's shape). The press judges the card again, spends the Reaction and
+    // the encounter's use, and negates THAT blow; the sheet draws no Use and a press with no card
+    // is refused in words.
+    it("RAISES THE WARDER'S SHIELD BLOCK FROM THE ATTACK'S CARD, negates that blow, and refuses a second press and a press with no card (O-793)", async function () {
+      this.timeout(150000);
+      const attacker = await makeCharacter({ name: "ZZ React Attacker W", classes: [["Warrior", 5]] });
+      const warder = await makeNpc("Scourge Warder");
+      const index = warder.system.creatureAbilities.findIndex(r => r.name === "Warder Shield Block");
+      assert.isAtLeast(index, 0, "the Scourge Warder holds no Warder Shield Block");
+      const workflows = game.system.azeroth.workflows;
+
+      // No card: refused in words, nothing spent.
+      const bare = await noticesFrom("warn", async () => {
+        assert.isNull(await workflows.useAbility({ actor: warder, list: "creatureAbilities", index, targets: [] }));
+      });
+      assert.equal(bare[0], game.i18n.format("AZEROTH.ShieldDoor.Refuse.Card", { name: warder.name, ability: "Warder Shield Block" }),
+        "a Shield Block pressed off the card was not refused in words");
+      assert.isNotOk(warder.getFlag("azeroth-rpg", "mitigate"), "a refused press laid a mark");
+      // The sheet draws no Use for it: the card is the door.
+      const sheet = await openSheet(warder);
+      assert.isNull(sheet.element.querySelector(`[data-action="useAbility"][data-list="creatureAbilities"][data-index="${index}"]`),
+        "the sheet still draws a Use for a row pressed on the card");
+      await sheet.close();
+
+      const combat = await fightWith([attacker, warder]);
+      await giveTurn(combat, attacker);
+      const card = await attackCard(attacker, warder, { rating: 16 });
+      assert.include(card.content, 'data-action="shieldAnswer"', "the attack's card offers the warder no Shield Block");
+      const damage = card.getFlag("azeroth-rpg", "damageByTarget")?.[0]?.damage ?? 0;
+      assert.isAbove(damage, 0, "the blow deals nothing, so the Shield Block proves nothing");
+
+      await CARD_ACTIONS.shieldAnswer({ dataset: { targetIndex: "0", abilityIndex: String(index) } }, card);
+      const mark = await until(() => warder.getFlag("azeroth-rpg", "mitigate"), "the Shield Block's mark");
+      assert.isTrue(mark.negate, "the mark does not negate the blow");
+      assert.equal(mark.messageId, card.id, "the mark does not name the attack it answered");
+      await until(() => combat.getCombatantsByActor(warder)[0].budget.reactions === 0, "the Reaction being spent");
+      await until(() => warder.system.creatureAbilities[index].automation?.uses?.value === 0, "the encounter's use being struck");
+
+      // The SAME card again: already answered, nothing moves.
+      const again = await noticesFrom("warn", async () => {
+        await CARD_ACTIONS.shieldAnswer({ dataset: { targetIndex: "0", abilityIndex: String(index) } }, card);
+      });
+      assert.equal(again[0], game.i18n.format("AZEROTH.Reaction.Refuse.Already", { name: warder.name, reaction: "Warder Shield Block" }),
+        "a second press on the same card was not refused in words");
+      assert.equal(warder.getFlag("azeroth-rpg", "mitigate")?.messageId, card.id, "a refused press moved the mark");
+
+      const health = warder.system.health.value;
+      await CARD_ACTIONS.applyDamage({ dataset: { targetIndex: "0", damage: String(damage) } }, card);
+      await until(() => !warder.getFlag("azeroth-rpg", "mitigate"), "the mark being spent by the blow");
+      assert.equal(warder.system.health.value, health, "the Shield Block let damage through");
+    });
+
+    // 14's Mograine Shield Wall: *As a Reaction when an attack brings him to half his Health or
+    // less, he halves the damage of that attack and of every attack until the end of his next turn*.
+    // MY READING: pressed on that attack's card, judged on the Health the card's hit would leave,
+    // and standing before that card's Apply, so that attack is halved too.
+    it("RAISES MOGRAINE'S SHIELD WALL ON THE CARD ONLY WHERE THAT HIT BRINGS HIM TO HALF, and halves it (O-793)", async function () {
+      this.timeout(150000);
+      const attacker = await makeCharacter({ name: "ZZ React Attacker M", classes: [["Warrior", 5]] });
+      const mograine = await makeNpc("Highlord Mograine");
+      const index = mograine.system.creatureAbilities.findIndex(r => r.name === "Mograine Shield Wall");
+      assert.isAtLeast(index, 0, "Highlord Mograine holds no Mograine Shield Wall");
+      const combat = await fightWith([attacker, mograine]);
+      await giveTurn(combat, attacker);
+      const card = await attackCard(attacker, mograine, { rating: 20 });
+      assert.include(card.content, 'data-action="shieldAnswer"', "the attack's card offers Mograine no Shield Wall");
+      const damage = card.getFlag("azeroth-rpg", "damageByTarget")?.[0]?.damage ?? 0;
+      assert.isAbove(damage, 1, "the blow is too light for a halving to show");
+      const half = Math.floor(mograine.system.health.max / 2);
+
+      // One Health too many: the hit leaves him above half. Refused, nothing spent.
+      await mograine.update({ "system.health.value": half + damage + 1 });
+      const said = await noticesFrom("warn", async () => {
+        await CARD_ACTIONS.shieldAnswer({ dataset: { targetIndex: "0", abilityIndex: String(index) } }, card);
+      });
+      assert.equal(said[0], game.i18n.format("AZEROTH.ShieldDoor.Refuse.NotBrought", { name: mograine.name, ability: "Mograine Shield Wall", n: half }),
+        "a wall the hit does not earn was not refused in words");
+      assert.lengthOf(wallsOn(mograine), 0, "a refused press laid a wall");
+      assert.equal(combat.getCombatantsByActor(mograine)[0].budget.reactions, 1, "a refused press spent the Reaction");
+
+      // The hit brings him to exactly half: the wall stands, and that hit lands halved.
+      await mograine.update({ "system.health.value": half + damage });
+      await CARD_ACTIONS.shieldAnswer({ dataset: { targetIndex: "0", abilityIndex: String(index) } }, card);
+      const [wall] = await until(() => wallsOn(mograine).length ? wallsOn(mograine) : null, "the Shield Wall standing");
+      assert.equal(wall.wall.cut, "halve", "the wall does not halve");
+      await until(() => combat.getCombatantsByActor(mograine)[0].budget.reactions === 0, "the Reaction being spent");
+      const health = mograine.system.health.value;
+      await CARD_ACTIONS.applyDamage({ dataset: { targetIndex: "0", damage: String(damage) } }, card);
+      await until(() => mograine.system.health.value < health, "the halved blow landing");
+      const lost = health - mograine.system.health.value;
+      assert.isBelow(lost, damage, "the wall let the whole blow through");
+      assert.isAtMost(lost, Math.ceil(damage / 2), "the wall took off less than half");
+    });
+
+    // 14's Loro Improved Blocking (a Boss Action): *Until the start of his next turn, every weapon
+    // attack against Loro deals half damage.* A blow that is no attack is not halved.
+    it("LAYS LORO'S IMPROVED BLOCKING FROM THE SHEET'S BOSS ACTION: a weapon blow halved, a hazard whole (O-793)", async function () {
+      this.timeout(150000);
+      const attacker = await makeCharacter({ name: "ZZ React Attacker L", classes: [["Warrior", 5]] });
+      const loro = await makeNpc("Loro");
+      const combat = await fightWith([attacker, loro]);
+      await until(() => (loro.system.bossPoints?.value ?? 0) > 0, "Loro's Boss Points");
+      const points = loro.system.bossPoints.value;
+      await pressSheetRow(loro, "bossActions", "Loro Improved Blocking");
+      const [wall] = await until(() => wallsOn(loro).length ? wallsOn(loro) : null, "the wall standing");
+      assert.equal(wall.wall.scope, "weapon", "the wall does not name weapon attacks");
+      await until(() => loro.system.bossPoints.value === points - 1, "a Boss Point spent");
+      const effect = loro.effects.get(wall.id);
+      assert.ok(effect.flags["azeroth-rpg"][SHIELD_WALL_FLAG], "the wall carries no flag");
+      assert.ok(effect.duration?.expiry || effect.duration?.value, "the wall carries no span");
+
+      await giveTurn(combat, attacker);
+      const card = await attackCard(attacker, loro, { rating: 20 });
+      const damage = card.getFlag("azeroth-rpg", "damageByTarget")?.[0]?.damage ?? 0;
+      assert.isAbove(damage, 1, "the blow is too light for a halving to show");
+      let health = loro.system.health.value;
+      await CARD_ACTIONS.applyDamage({ dataset: { targetIndex: "0", damage: String(damage) } }, card);
+      await until(() => loro.system.health.value < health, "the halved blow landing");
+      const lost = health - loro.system.health.value;
+      assert.isBelow(lost, damage, "the wall let a weapon blow through whole");
+      assert.isAtMost(lost, Math.ceil(damage / 2), "the wall took off less than half");
+
+      // A hazard is no weapon attack: whole.
+      health = loro.system.health.value;
+      await loro.applyDamage(10, { struck: false });
+      await until(() => loro.system.health.value === health - 10, "a hazard landing whole");
+    });
+
+    // 14's Sergeant Bly Improved Blocking: *As a Half-Action, Bly raises his shield. Until the start
+    // of his next turn, every attack against him takes Bane.* A flag the roll dialog reads, never
+    // `system.changes`.
+    it("LAYS SERGEANT BLY'S BANE FROM THE SHEET for a Half-Action (O-793)", async function () {
+      this.timeout(120000);
+      const attacker = await makeCharacter({ name: "ZZ React Attacker B", classes: [["Warrior", 5]] });
+      const bly = await makeNpc("Sergeant Bly");
+      const combat = await fightWith([attacker, bly]);
+      await giveTurn(combat, bly);
+      await pressSheetRow(bly, "creatureAbilities", "Improved Blocking");
+      const laid = await until(() => deterrencesOf(bly).find(d => d.source === "Improved Blocking"), "the Bane laid on Bly");
+      assert.equal(laid.banes, 1, "Improved Blocking laid other than one Bane");
+      const effect = bly.effects.find(e => e.flags?.["azeroth-rpg"]?.deterred?.source === "Improved Blocking");
+      assert.lengthOf(effect.system?.changes ?? [], 0, "the Bane rides a stat change");
+      await until(() => combat.getCombatantsByActor(bly)[0].budget.halfActions === 1, "the Half-Action spent");
+    });
+
+    // 14's Deepfury Defensive Stance: *Every attack that hits him deals 1 less damage.* An attack
+    // alone, at the one damage door, never `system.damageReduction`.
+    it("TAKES 1 OFF EVERY ATTACK THAT HITS KAM DEEPFURY, and nothing off a hazard (O-793)", async function () {
+      this.timeout(120000);
+      const attacker = await makeCharacter({ name: "ZZ React Attacker D", classes: [["Warrior", 5]] });
+      const kam = await makeNpc("Kam Deepfury");
+      assert.equal(Number(kam.system.damageReduction ?? 0) || 0, 0, "the stance went into the standing reduction");
+      const combat = await fightWith([attacker, kam]);
+      await giveTurn(combat, attacker);
+      const card = await attackCard(attacker, kam, { rating: 16 });
+      const damage = card.getFlag("azeroth-rpg", "damageByTarget")?.[0]?.damage ?? 0;
+      assert.isAbove(damage, 1, "the blow is too light for the stance to show");
+      let health = kam.system.health.value;
+      await CARD_ACTIONS.applyDamage({ dataset: { targetIndex: "0", damage: String(damage) } }, card);
+      await until(() => kam.system.health.value < health, "the blow landing");
+      assert.equal(health - kam.system.health.value, damage - 1, "the stance did not take 1 off the attack");
+      health = kam.system.health.value;
+      await kam.applyDamage(5, { struck: false });
+      await until(() => kam.system.health.value === health - 5, "a hazard landing whole");
+    });
+
+    // 14's Olaf Shield Wall (a Boss Action): *Until the end of the round, every attack against Olaf
+    // or an ally within 5 feet of him takes Bane* - the one aura door (D-696), Olaf included.
+    it("PLANTS OLAF'S SHIELD WALL AS AN AURA: a Bane against Olaf and an ally within 5 feet, none further off (O-793)", async function () {
+      this.timeout(180000);
+      const attacker = await makeCharacter({ name: "ZZ React Attacker O", classes: [["Warrior", 5]] });
+      const olaf = await makeNpc("Olaf");
+      const near = await makeNpc("Scourge Warder");
+      const far = await makeNpc("Scourge Warder");
+      await far.update({ name: "ZZ Scourge Warder Far" });
+      const scene = await sceneWith([
+        { actor: olaf, x: 1000, y: 1000 }, { actor: near, x: 1100, y: 1000 }, { actor: far, x: 1600, y: 1000 },
+        { actor: attacker, x: 2400, y: 1000, side: "friendly" }
+      ]);
+      await fightOnScene(scene, [attacker, olaf, near, far], attacker);
+      await until(() => (olaf.system.bossPoints?.value ?? 0) > 0, "Olaf's Boss Points");
+      await pressSheetRow(olaf, "bossActions", "Shield Wall");
+      await until(() => wallsOn(olaf).some(w => w.wall.deter > 0), "Olaf's wall standing");
+      await aurasSettled();
+      const onNear = await until(() => deterrencesOf(near).find(d => d.source === "Shield Wall"), "the Bane on the ally within 5 feet");
+      assert.equal(onNear.banes, 1, "the ally's Bane is not one");
+      await until(() => deterrencesOf(olaf).find(d => d.source === "Shield Wall"), "the Bane on Olaf himself");
+      assert.notOk(deterrencesOf(far).find(d => d.source === "Shield Wall"), "an ally 30 feet off took the Bane");
+      assert.notOk(deterrencesOf(attacker).find(d => d.source === "Shield Wall"), "an enemy took the Bane");
+    });
+
+    // 14's Shield the Others: *As a Reaction when an ally within 5 feet of Olaf is hit by an attack,
+    // Olaf takes the hit in its place* - D-777's blow-door move, asked in the blow.
+    it("ASKS OLAF IN THE BLOW TO TAKE AN ALLY'S HIT, and moves it to him for his Reaction (O-793)", async function () {
+      this.timeout(180000);
+      const attacker = await makeCharacter({ name: "ZZ React Attacker S", classes: [["Warrior", 5]] });
+      const olaf = await makeNpc("Olaf");
+      const ally = await makeNpc("Scourge Warder");
+      const scene = await sceneWith([
+        { actor: olaf, x: 1000, y: 1000 }, { actor: ally, x: 1100, y: 1000 },
+        { actor: attacker, x: 1800, y: 1000, side: "friendly" }
+      ]);
+      const combat = await fightOnScene(scene, [attacker, olaf, ally], attacker);
+      // The sheet draws no Use: the move is asked in the blow.
+      const index = olaf.system.creatureAbilities.findIndex(r => r.name === "Shield the Others");
+      const sheet = await openSheet(olaf);
+      assert.isNull(sheet.element.querySelector(`[data-action="useAbility"][data-list="creatureAbilities"][data-index="${index}"]`),
+        "the sheet draws a Use for a Reaction asked in the blow");
+      await sheet.close();
+      const allyWas = ally.system.health.value;
+      const olafWas = olaf.system.health.value;
+      const blow = ally.applyDamage(9, { struck: true, attack: true, messageId: "ZZShieldOthersCard", by: attacker });
+      await answerAsk(olaf, "yes");
+      await blow;
+      await until(() => olaf.system.health.value < olafWas, "the hit landing on Olaf");
+      assert.equal(ally.system.health.value, allyWas, "the ally still took the hit");
+      await until(() => combat.getCombatantsByActor(olaf)[0].budget.reactions === 0, "Olaf's Reaction spent");
+    });
+
+    // 14's Defender Shield Wall: *While the defender holds its shield, an ally adjacent to it takes
+    // +1 to Defense.* The one aura door, gated on the shield, never the defender itself.
+    it("GIVES AN ALLY BESIDE THE SCARLET DEFENDER +1 DEFENSE WHILE IT HOLDS ITS SHIELD (O-793)", async function () {
+      this.timeout(180000);
+      const defender = await makeNpc("Scarlet Defender");
+      const ally = await makeNpc("Scourge Warder");
+      const far = await makeNpc("Scourge Warder");
+      await far.update({ name: "ZZ Scourge Warder Far D" });
+      const base = ally.system.defense;
+      const farBase = far.system.defense;
+      const ownBase = defender.system.defense;
+      await sceneWith([{ actor: defender, x: 1000, y: 1000 }, { actor: ally, x: 1100, y: 1000 }, { actor: far, x: 1600, y: 1000 }]);
+      await aurasSettled();
+      await until(() => ally.system.defense === base + 1, "the adjacent ally's +1 Defense");
+      assert.equal(far.system.defense, farBase, "an ally 30 feet off took the Defense");
+      assert.equal(defender.system.defense, ownBase, "the defender gave itself the Defense");
+
+      // The shield put away: the aura goes with it.
+      const shield = defender.items.find(i => i.type === "armor" && i.system?.shield === true);
+      assert.ok(shield, "the Scarlet Defender carries no shield");
+      await shield.update({ "system.equipped": false });
+      await aurasSettled();
+      await until(() => ally.system.defense === base, "the Defense lifted with the shield put away");
+    });
+
+    // 08 §5's Flexible: *The target's shield grants no Armor Points against your attacks and cannot
+    // **Block** them*. No Block row on the card, and the press refused in words.
+    it("OFFERS NO BLOCK AGAINST A FLEXIBLE WEAPON, and refuses the press in words (08 §5; O-793)", async function () {
+      this.timeout(120000);
+      const attacker = await makeCharacter({ name: "ZZ React Whip", classes: [["Warrior", 5]], weapons: ["Whip"] });
+      const victim = await makeCharacter({ name: "ZZ React Flexible", classes: [["Warrior", 5]], armor: ["Buckler"] });
+      await victim.items.find(i => i.name === "Buckler").update({ "system.equipped": true });
+      const whip = attacker.items.find(i => i.name === "Whip");
+      assert.ok(whip, "the fixture embedded no whip");
+      const combat = await fightWith([attacker, victim]);
+      await giveTurn(combat, attacker);
+      const target = snapshotOf(victim);
+      const unpin = pinDie(15);
+      let card;
+      try {
+        card = await game.system.azeroth.workflows.rollTest({
+          actor: attacker, kind: "attack", dc: 5, title: "ZZ Flexible attack",
+          targets: [target], reactions: reactionRows([target]),
+          modifiers: [{ label: "AZEROTH.Sheet.AttackBonus", value: 3 }],
+          damage: { rating: 8, kind: "physical" },
+          // The strike record names the whip; `rules/blocks.mjs#strikeIsFlexible` reads its traits.
+          strike: { weapon: { id: whip.id }, rangeKind: "melee" }
+        });
+      } finally {
+        unpin();
+      }
+      assert.ok(card, "the attack produced no card");
+      assert.notInclude(card.content, 'data-action="reactBlock"', "the card offered a Block against a Flexible weapon");
+      const said = await noticesFrom("warn", async () => {
+        await CARD_ACTIONS.reactBlock({ dataset: { targetIndex: "0" } }, card);
+      });
+      assert.equal(said[0], game.i18n.format("AZEROTH.Reaction.Refuse.Flexible", { name: victim.name }),
+        "the Block against a Flexible weapon was not refused in words");
+      assert.isNotOk(victim.getFlag("azeroth-rpg", "mitigate"), "a refused Block laid a mark");
+      assert.equal(combat.getCombatantsByActor(victim)[0].budget.reactions, 1, "a refused Block spent the Reaction");
     });
 
     /* ---- Parry ------------------------------------------------------------ */
@@ -1221,6 +1685,11 @@ export function reactionBatch(context) {
       // off-turn Half-Actions"*). The Ready paid for the action on the readier's own turn,
       // so taking it gives that Half-Action back to be spent at once
       // (`rules/initiative.mjs#grantAtOnce`), through the attack's own door.
+      // **THE PLAYERS' RULE** (the lead's playtest note, 2026-12): this batch runs as the GM, and a GM out of a
+      // creature's turn is free (`rules/gm-turn.mjs`), so the world's switch is off for this test alone.
+      const gmFreeHeld = game.settings.get("azeroth-rpg", GM_OUT_OF_TURN_SETTING);
+      await game.settings.set("azeroth-rpg", GM_OUT_OF_TURN_SETTING, false);
+      try {
       const readier = await makeCharacter({ name: "ZZ Ready At Once", classes: [["Warrior", 5]] });
       const foe = await makeCharacter({ name: "ZZ Ready Trigger", classes: [["Warrior", 5]] });
       const combat = await fightWith([readier, foe]);
@@ -1245,6 +1714,65 @@ export function reactionBatch(context) {
       const said = await noticesFrom("warn", async () => { late = await attackCard(readier, foe); });
       assert.isNull(late, "a second attack landed on the foe's turn");
       assert.include(said, game.i18n.localize("AZEROTH.Budget.Refuse.NotYourTurn"), `the second attack was not refused in words: ${JSON.stringify(said)}`);
+      } finally {
+        await game.settings.set("azeroth-rpg", GM_OUT_OF_TURN_SETTING, gmFreeHeld);
+      }
+    });
+
+    it("LETS THE GM GUARD AND READY OUT OF A CREATURE'S TURN, spending nothing, and holds them to the turn with the switch off (O-787)", async function () {
+      this.timeout(180000);
+      // The lead: *"Yes I agree"* - Guard and Ready take the GM's pass as an Attack, a cast and a Use do
+      // (`workflows.spendOrFreeOfTurn`). This batch runs as the GM, on the foe's turn.
+      const gmFreeHeld = game.settings.get("azeroth-rpg", GM_OUT_OF_TURN_SETTING);
+      await game.settings.set("azeroth-rpg", GM_OUT_OF_TURN_SETTING, true);
+      try {
+        const actor = await makeCharacter({ name: "ZZ GM Guard Out Of Turn", classes: [["Warrior", 3]] });
+        const foe = await makeCharacter({ name: "ZZ GM Guard Foe", classes: [["Warrior", 3]] });
+        const combat = await fightWith([actor, foe]);
+        const mine = () => combat.getCombatantsByActor(actor)[0];
+        await giveTurn(combat, foe);
+        const halves = mine().budget.halfActions;
+        assert.ok(await guard(actor), "the GM's Guard was refused on another creature's turn");
+        await until(() => actor.statuses?.has("guarded"), "the Guarded state");
+        assert.equal(mine().budget.halfActions, halves, "the GM's off-turn Guard spent a Half-Action");
+        assert.ok(await readyWith(actor, { trigger: "the foe moves", action: "Strike it" }), "the GM's Ready was refused on another creature's turn");
+        await until(() => mine().getFlag("azeroth-rpg", "ready"), "the readied entry");
+        assert.equal(mine().budget.halfActions, halves, "the GM's off-turn Ready spent a Half-Action");
+        await clearReady(actor);
+        // Off, the GM is held to the players' rule: refused in words, nothing spent.
+        await game.settings.set("azeroth-rpg", GM_OUT_OF_TURN_SETTING, false);
+        let held = "unset";
+        const said = await noticesFrom("warn", async () => { held = await guard(actor); });
+        assert.isNull(held, "Guard was taken out of turn with the switch off");
+        assert.include(said, game.i18n.localize("AZEROTH.Budget.Refuse.NotYourTurn"), `the refusal was not said: ${JSON.stringify(said)}`);
+        assert.equal(mine().budget.halfActions, halves, "the refused Guard spent a Half-Action");
+      } finally {
+        await game.settings.set("azeroth-rpg", GM_OUT_OF_TURN_SETTING, gmFreeHeld);
+      }
+    });
+
+    it("COUNTS A PLAYER'S REQUEST ANSWERED ON THIS CLIENT, so it never takes the GM's pass (O-787)", async function () {
+      this.timeout(60000);
+      // The watch over core's `userQuery` dispatch (`helpers/player-requests.mjs`), driven through the
+      // listener the system installed at `ready`, with a probe query registered for this test alone.
+      const player = game.users.find(u => !u.isGM) ?? null;
+      const gm = game.user;
+      const [listener] = game.socket.listeners("userQuery");
+      assert.ok(listener, "no userQuery listener stands on the socket");
+      const name = "azeroth-rpg.zzPlayerRequestProbe";
+      CONFIG.queries[name] = async () => answeringPlayerRequest();
+      try {
+        const ask = async user => {
+          let result = null;
+          await listener.call(game.socket, user.id, foundry.utils.randomID(), name, {}, {}, r => { result = r; });
+          return result;
+        };
+        assert.deepEqual(await ask(gm), { status: "fulfilled", value: false }, "a GM's own request was counted as a player's");
+        if (player) assert.deepEqual(await ask(player), { status: "fulfilled", value: true }, "a player's request was not counted");
+        assert.isFalse(answeringPlayerRequest(), "the count did not come back down");
+      } finally {
+        delete CONFIG.queries[name];
+      }
     });
 
     it("refuses Ready outside a fight, in words", async function () {

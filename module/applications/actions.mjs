@@ -1,5 +1,6 @@
 import {reloadMenuEntries} from "./reload.mjs";
 import { npcArmamentFor } from "../rules/npc-armament.mjs";
+import { rowReloadRef } from "../effects/reload-state.mjs";
 // 08 §17's empty vial, which a San'layn may fill with blood (D-1150).
 import { VIAL_EMPTY } from "../rules/sanlayn.mjs";
 // 08 §4's unidentified items and 08 §14's scrolls (D-1435, D-1436).
@@ -88,7 +89,7 @@ import { cardPressUnrecordable } from "../effects/card-presses.mjs";
 import { VEINS_FLAG, igniteBurning, overchannelReliefFor, spellDcFor, spellDiscountFor, veinsStates } from "../rules/class-talents.mjs";
 import { flaggedEffects } from "../effects/talent-states.mjs";
 // A shape's gear melds and Metamorphosis adds to a blow (02 §7, D-769).
-import { isForcedKind, meldsGear, shapeDamageBonus } from "../rules/shapes.mjs";
+import { isForcedKind, meldsGear, naturalWeapon, shapeDamageBonus } from "../rules/shapes.mjs";
 import { scoreHeldBy, storedFromShown } from "../rules/abilities.mjs";
 import { attackAbility, attackModes, canFire, deftScores, fittingBundles, pierceOf, selectAmmunition, shotDamage } from "../rules/ammunition.mjs";
 // One unarmed predicate (C15; D-1162): the claws and a fist never Parry.
@@ -146,7 +147,9 @@ import { retaliationRows } from "../effects/area-strikes.mjs";
 import { gromsbloodRows } from "../effects/witch-hunter-brews.mjs";
 import { bondOf, boundOf } from "../documents/bound.mjs";
 // 06 SS6's Reaction table (D-693): Parry and Block, and what each one asks for.
-import { BLOCK_REDUCTION, PARRY_COST, SHIELDBEARER, blockReduction, canReact, defensiveReactions, meleeInHand, parryHolds, parryPoolFor, shieldsHeld, standingMarkRefusal } from "../rules/reactions.mjs";
+import { BLOCK_REDUCTION, PARRY_COST, SHIELDBEARER, canReact, defensiveReactions, meleeInHand, parryHolds, parryPoolFor, standingMarkRefusal } from "../rules/reactions.mjs";
+// 06 §6's Block, the one reading for a character and a creature (the lead's 786).
+import { bearerParryRows, blockFor, shieldBearerOf, shieldCardRows, strikeIsFlexible } from "../rules/blocks.mjs";
 // What a Parry or a Block writes back onto the card it answered (D-720).
 import { annotateMitigation } from "../dice/annotate.mjs";
 import { attackSpecFor, delegatedAbilitySpell, isPressable } from "../rules/ability-automation.mjs";
@@ -367,18 +370,25 @@ export function reactionStateOf(actor, { messageId = null, against = null, targe
   // plan's reading) - and a melded sword is in no hand at all.
   const ready = actor?.readyWeapons?.() ?? (actor?.items ?? []).filter(i => i.type === "weapon");
   const melee = meleeInHand(ready.map(i => ({ name: i.name, ...i.system })));
-  // A shield melds into a shape too, so a shifted creature has nothing to Block with.
-  const shape = actor?.type === "character" ? (actor.shape ?? null) : null;
+  // **A SHIELD BEARER'S MELEE ROWS ARE IN HAND** (the lead's 795: *"if a creatures lore or attack
+  // is related to a shield it should be able to block and parry"*): after what it holds, the row
+  // named for its shield first (`rules/blocks.mjs#bearerParryRows`), so `canReact`'s `with` is it.
+  const bearer = bearerParryOf(actor);
+  const parryWith = [...melee, ...bearer.rows.map(r => r.name).filter(name => !melee.includes(name))];
+  // **WHAT A BLOCK IS MADE WITH IS `blockOf`'s** (the lead's 786): a held shield, or the shield a
+  // creature's own words give it (14's Kurzen Jungle Fighter, *carries a shield*), named on the
+  // card as its shield. A shape that melds its gear holds none (D-769), which `blockOf` reads.
+  const block = blockOf(actor);
   return {
     reactionsLeft: combatant?.budget?.reactions ?? 0,
     inFight: Boolean(fight?.started && combatant),
     alreadyReacted: Boolean(messageId) && answered?.messageId === messageId,
-    meleeWeapons: melee,
+    meleeWeapons: parryWith,
     // Only an unarmed strike in hand - the Sovereign's Claws - is Parry's own refusal (D-1162).
-    unarmedOnly: !melee.length && ready.some(i => isUnarmed(i)),
-    shields: shape && meldsGear(shape.kind)
-      ? []
-      : shieldsHeld((actor?.items ?? []).filter(i => i.type === "armor").map(i => ({ name: i.name, ...i.system }))),
+    unarmedOnly: !parryWith.length && ready.some(i => isUnarmed(i)),
+    // A shield bearer whose every row is a throw or a shot (O-795): Parry's own refusal.
+    rangedOnly: bearer.bears && !parryWith.length,
+    shields: block.canBlock ? [block.with ?? game.i18n.localize("AZEROTH.Reaction.OwnShield")] : [],
     // What an Opportunity Attack would be struck WITH (06 §6, D-694). A
     // character swings what is in hand; a creature strikes with a row off its
     // own block **and with whatever a GM has put in its hands** (the lead's N2,
@@ -434,6 +444,9 @@ export function reactionStateOf(actor, { messageId = null, against = null, targe
       { hidden: card?.getFlag?.('azeroth-rpg', 'hiddenAtRoll') === true }))||smokeObscuresAttack(actor,card,targetIndex)
       // 04's False Opening (stage 3A): the attack the card records took the promise.
       || card?.getFlag?.("azeroth-rpg", "unanswerable") === true,
+    // 08 §5's Flexible (O-793): the attack this card records cannot be Blocked.
+    flexible: Boolean(card) && strikeIsFlexible(card.flags?.["azeroth-rpg"]?.strike ?? null,
+      against ?? ChatMessage.getSpeakerActor?.(card.speaker ?? {}) ?? null),
     lostToBlow,
     // **A SPIRIT ANSWERS NO BLOW** (06 §10: *You cannot touch the living world, and
     // nothing in the fight can touch you*; the Legacy branches' door 10): a character
@@ -572,17 +585,84 @@ function handIfAny(modes) {
  * themselves would make the clause say nothing), on the blocker's side
  * (`countsAsAlly`, D-755).
  *
+ * **THE ONE READING IS `rules/blocks.mjs#blockFor`** (the lead's 786: *"Kurzen Jungle Fighter
+ * was given a shield and their shield block trait to improve it did nothing. this should be
+ * fixed for all"*): this hands it what the actor holds and returns its number, and
+ * `reactionStateOf` takes whether a Block can be made at all off the same call (`blockOf`).
+ *
  * @param {Actor} actor
  * @returns {number}
  */
 function blockOffFor(actor) {
+  return blockOf(actor).reduction;
+}
+
+/**
+ * **WHAT THIS ACTOR'S BLOCK IS** (06 §6; the lead's 786): `rules/blocks.mjs#blockFor` over the
+ * shields it holds (none in a shape that melds its gear, D-769), a creature's abilities and Boss
+ * Actions by label, 02 §7's Shieldbearer, and what a Signature and the talents add. Read by
+ * `blockOffFor`, `reactionStateOf` and the creature sheet's Block line, so the card's button, the
+ * press and the sheet cannot disagree.
+ *
+ * @param {Actor} actor
+ * @returns {{canBlock: boolean, reduction: number, base: number, with: string|null, carried: string|null, by: string|null}}
+ */
+export function blockOf(actor) {
   const talents = actor?.takenTalents?.() ?? [];
   const feet = blockAllyFeet(talents);
   const talent = blockBonusFor(talents, { allyNear: feet !== null && allyWithin(actor, feet), tier: actor?.system?.tier ?? 1 });
-  return blockReduction({
+  // A shield melds into a shape too, so a shifted character has nothing to Block with.
+  const shape = actor?.type === "character" ? (actor.shape ?? null) : null;
+  const melded = Boolean(shape && meldsGear(shape.kind));
+  return blockFor({
+    shields: melded ? [] : (actor?.items ?? []).filter(i => i.type === "armor").map(i => ({ name: i.name, id: i.id, ...i.system })),
+    abilities: actor?.type === "npc" ? [...(actor.system?.creatureAbilities ?? []), ...(actor.system?.bossActions ?? [])] : [],
+    shieldbearer: actor?.hasFeature?.(SHIELDBEARER) === true,
     bonus: (actor?.system?.signatureEffects?.blockBonus ?? 0) + talent.bonus,
-    shieldbearer: actor?.hasFeature?.(SHIELDBEARER) === true
+    // The shield 14 gives a creature by its attack row, an ability or its lore (the lead's 795).
+    bearer: shieldBearerOf(actor)
   });
+}
+
+/**
+ * **A SHIELD BEARER'S PARRY** (the lead's 795: *"if a creatures lore or attack is related to a
+ * shield it should be able to block and parry"*): whether 14 gives this creature a shield
+ * (`rules/blocks.mjs#shieldBearerOf`) and, if so, the melee rows it parries with
+ * (`bearerParryRows`), each counted as the melee weapon in hand. Read by `reactionStateOf` (the
+ * card's Parry button and every press's judgement), `parryNow` (what the Test is rolled with) and
+ * the creature sheet's Parry line. None for a character, which parries with what it holds.
+ *
+ * @param {Actor} actor
+ * @returns {{bears: boolean, rows: Array<{index: number, name: string, row: object}>}}
+ */
+export function bearerParryOf(actor) {
+  if (actor?.type !== "npc") return { bears: false, rows: [] };
+  const bears = shieldBearerOf(actor).bears;
+  return { bears, rows: bears ? bearerParryRows(actor.system?.attacks ?? []) : [] };
+}
+
+/**
+ * The things a Parry may be made with, by `canReact`'s `with`: what is in hand (never an unarmed
+ * strike, D-1162), then a shield bearer's melee rows shaped as natural weapons
+ * (`rules/shapes.mjs#naturalWeapon`, D-769's shape), which `parryNow` rolls through the creature's
+ * own attack door.
+ *
+ * @param {Actor} actor
+ * @returns {Array<Item|object>}
+ */
+function parriersOf(actor) {
+  const ready = actor?.readyWeapons?.() ?? (actor?.items ?? []).filter(i => i.type === "weapon" && i.system?.equipped);
+  const held = ready.filter(w => !isUnarmed(w));
+  const rows = bearerParryOf(actor).rows
+    .filter(r => !held.some(w => w.name === r.name))
+    .map(r => naturalWeapon(r.row, { index: r.index }));
+  return [...held, ...rows];
+}
+
+/** Whether a Parry made with `parrier` (a parrier or its name) is a shield bearer's row rather than a thing in hand (O-795). */
+function parryIsRow(actor, parrier) {
+  const weapon = typeof parrier === "string" ? parriersOf(actor).find(w => w.name === parrier) ?? null : parrier;
+  return Boolean(actor?.type === "npc" && weapon?.natural && !weapon.id);
 }
 
 /**
@@ -660,7 +740,11 @@ export function reactionRows(targets = [], { attacker = null, hidden = false } =
       && actor.system?.creatureAbilities?.some(row => row.name === "Phase Shift")
       && !state.phaseShifted && !state.asleep && !state.disoriented && !state.spiritRealm
       && !actor.statuses?.has("stunned") && (!state.inFight || state.reactionsLeft > 0 || state.lostToBlow);
-    if (!block.ok && !parry.ok && !answer && !phaseShift && !answersSig.length) continue;
+    // 14's Shield Block and Mograine Shield Wall (O-793): pressed on this card, through the
+    // creature's own Use (`workflows.useAbility`), which judges all of it again.
+    const shieldRows = cannotParryOrBlock || actor.type !== "npc" || !(actor.system?.health?.value > 0)
+      ? [] : shieldCardRows(actor.system?.creatureAbilities ?? []);
+    if (!block.ok && !parry.ok && !answer && !phaseShift && !answersSig.length && !shieldRows.length) continue;
     out.push({
       index,
       name: snapshot.name ?? actor.name,
@@ -670,7 +754,7 @@ export function reactionRows(targets = [], { attacker = null, hidden = false } =
       block: block.ok ? shownWith(actor, block.with, "block") : null,
       blockOff: blockOffFor(actor),
       parry: parry.ok ? shownWith(actor, parry.with, "parry") : null,
-      negate: answer, phaseShift, answersSig
+      negate: answer, phaseShift, answersSig, shieldRows
     });
   }
   return out;
@@ -769,6 +853,13 @@ export async function reactWithDialog(actor, reaction, { attackTotal = null, mes
       name: actor.name, reaction: game.i18n.localize(AZEROTH.reactions[reaction] ?? reaction),
       source: unansweredOf(striker).join(", ")
     }));
+    return null;
+  }
+  // **A SHIELD BEARER PARRIES FROM THE ATTACK'S CARD** (the lead's 795): its row's Attack Test is
+  // made against that attack's total, so a press with no card has nothing to meet. Refused in words
+  // before anything is spent (D-768).
+  if (reaction === "parry" && !messageId && parryIsRow(actor, may.with)) {
+    ui.notifications?.warn(game.i18n.format("AZEROTH.Reaction.Refuse.ParryCard", { name: actor.name }));
     return null;
   }
   // A halving already waiting on the next blow (04's Survival Instincts, a
@@ -1046,8 +1137,8 @@ async function parryNow(actor, weaponName, { attackTotal, messageId, targetIndex
   // What is in hand is `readyWeapons` (D-769): a natural attack parries.
   const ready = actor.readyWeapons?.() ?? (actor.items ?? []).filter(i => i.type === "weapon" && i.system?.equipped);
   // An unarmed strike never Parries (06 §6's *a melee weapon in hand*; D-1162), so the claws
-  // are never the fallback a Parry is made with.
-  const parriers = ready.filter(w => !isUnarmed(w));
+  // are never the fallback a Parry is made with. A shield bearer's melee rows follow (O-795).
+  const parriers = parriersOf(actor);
   const weapon = parriers.find(w => w.name === weaponName) ?? parriers[0] ?? null;
   if (!weapon) {
     ui.notifications?.warn(game.i18n.format(ready.some(w => isUnarmed(w)) ? "AZEROTH.Reaction.Refuse.Unarmed" : "AZEROTH.Reaction.Refuse.NoMelee", { name: actor.name }));
@@ -1059,7 +1150,8 @@ async function parryNow(actor, weaponName, { attackTotal, messageId, targetIndex
   const ability = attackAbility(sys, "hand", deftScores(actor.system?.abilities));
   const strength = actor.system.abilities.str?.total ?? actor.system.abilities.str?.value ?? 10;
   const traitEffects = weaponTraitEffects(sys.traits ?? [], { strength });
-  const card = await rollWithDialog(actor, {
+  // A shield bearer's row is rolled through the creature's own attack door (O-795).
+  const card = parryIsRow(actor, weapon) ? await creatureParryRoll(actor, weapon, { attackTotal, messageId, targetIndex, event, parryCommit }) : await rollWithDialog(actor, {
     kind: "attack",
     parry: true,
     budget: "none",
@@ -1175,6 +1267,43 @@ async function parryNow(actor, weaponName, { attackTotal, messageId, targetIndex
   });
   recordParryOutcome(parryCommit, held ? "held" : "missed", card);
   return card;
+}
+
+/**
+ * **A SHIELD BEARER'S PARRY TEST** (the lead's 795: *"if a creatures lore or attack is related to a
+ * shield it should be able to block and parry"*). 06 §6's *Roll an Attack Test against the
+ * attacker's total*, made with the melee row the creature strikes with, through the creature's own
+ * attack door (`npcAttackWithDialog`, prepared and never rolled there): the row's Bonus, its traits'
+ * Heavy Bane, the standing `+N Attack`, the record of the row. Then made a Parry: no damage row, no
+ * Momentum gained, no budget spent (the Reaction was paid at the door), no target to strike, and no
+ * second roll, Reaction row or reload of its own.
+ *
+ * @param {Actor} actor  the creature
+ * @param {object} weapon  `naturalWeapon`'s shape of the row (`parriersOf`)
+ * @returns {Promise<ChatMessage|null>}
+ */
+async function creatureParryRoll(actor, weapon, { attackTotal = null, messageId = null, targetIndex = null, event = null, parryCommit = null } = {}) {
+  const index = weapon.natural.index;
+  const row = actor.system?.attacks?.[index] ?? weapon.natural.row;
+  const spec = await npcAttackWithDialog(actor, index, null, {
+    attack: row, budget: "none", gainsMomentum: false, damage: false, mode: "hand", singleAttack: true,
+    targets: [], prepareOnly: true, ...(attackTotal !== null ? { dc: attackTotal } : {})
+  });
+  if (!spec) return null;
+  // What a swing carries and a Parry does not: a second roll, the targets and what they answer
+  // with, a workflow of its own, a reload, a Boss Action's Boon.
+  for (const key of ["rolls", "rebuildSecond", "run", "reactions", "struckBack", "packFlank", "reloadRow", "cardBoons", "landsOnHit", "targets", "bossAction"]) delete spec[key];
+  const claimed = claimedParryBonus(parryCommit);
+  return rollWithDialog(actor, {
+    ...spec,
+    parry: true,
+    damage: null,
+    title: game.i18n.format("AZEROTH.Reaction.ParryTitle", { name: row?.name ?? weapon.name }),
+    rangeKind: "melee",
+    modifiers: [...(spec.modifiers ?? []), ...(claimed ? [{ label: claimed.name, value: claimed.amount }] : [])],
+    answers: messageId ? { messageId, index: Number.isInteger(targetIndex) ? targetIndex : null } : null,
+    source: answeredToken(actor, messageId, targetIndex)
+  }, event);
 }
 
 /**
@@ -2916,6 +3045,11 @@ export async function npcAttackWithDialog(actor, index, event = null, { title = 
     weaponEffects,
     // What it is struck with (D-725).
     strike,
+    // **A ROW THAT CARRIES 08 §5's RELOAD (X)** (the lead's playtest): the block's
+    // own row, unlinked to an owned weapon, reloads through the weapon's doors
+    // (`effects/reload-state.mjs#rowReloadRef`); `rollTest` refuses it unloaded. A
+    // Boss Action, an ability's override or a caller's workflow is not the row firing.
+    ...((ref => (ref ? { reloadRow: ref } : {}))(!override && !bossAction && !run && damageSchool === null ? rowReloadRef(actor, attack) : null)),
     // The feature card that made it - a bound creature commanded from its owner's
     // card (the Legacy branches' door 2) - a record as `strike` is.
     ...(fromFeature ? { fromFeature } : {}),
@@ -3169,11 +3303,17 @@ export async function castFreeSpell(actor, name, { by = "", target = null, event
  * Exposure through the dialog (10 SS3): the occasions as presets, each
  * carrying its DC, on the track's Resilience.
  */
-export function exposeWithDialog(actor, track, event = null) {
+export function exposeWithDialog(actor, track, event = null, { dc = null, alwaysPrompt = false, titleNote = "", wrap = null } = {}) {
   if (!AZEROTH.corruptionTracks[track]) return null;
   const occasions = Object.entries(AZEROTH.EXPOSURE_OCCASIONS)
     .filter(([, o]) => !o.track || o.track === track)
     .map(([key, o]) => ({ key, dc: o.dc, label: `AZEROTH.Occasion.${key[0].toUpperCase()}${key.slice(1)}` }));
+  // **THE GM'S PROMPT** (`rules/exposure-prompt.mjs`, `effects/exposure-prompt.mjs`): a DC the GM
+  // named is locked in the dialog, the dialog opens whatever the skip setting says (the roller's
+  // own Boons, Banes and class and race lines are the point of asking), and `wrap` takes the
+  // workflow so the GM's own Boons and Banes and the closing of the window ride the Roll.
+  const fixed = Number.isFinite(dc) ? Math.trunc(dc) : null;
+  const run = game.system.azeroth.workflows.corruptionExposure;
   return rollWithDialog(actor, {
     kind: "resilience",
     track,
@@ -3182,12 +3322,13 @@ export function exposeWithDialog(actor, track, event = null) {
     // ally's Aura of Resolve never reached an exposure Test (D-755). The
     // workflow takes the track and ignores this key.
     resilience: AZEROTH.corruptionResilience[track],
-    title: `${game.i18n.localize("AZEROTH.Card.Exposure")}: ${game.i18n.localize(AZEROTH.corruptionTracks[track])}`,
+    title: `${game.i18n.localize("AZEROTH.Card.Exposure")}: ${game.i18n.localize(AZEROTH.corruptionTracks[track])}${titleNote ? ` ${titleNote}` : ""}`,
     modifiers: game.system.azeroth.workflows.resilienceModifiers(actor, AZEROTH.corruptionResilience[track]),
-    occasions,
-    fallbackDC: occasions[0]?.dc ?? 12,
-    fallbackSource: "occasion",
-    run: game.system.azeroth.workflows.corruptionExposure
+    ...(fixed !== null
+      ? { dc: fixed, dcLocked: true }
+      : { occasions, fallbackDC: occasions[0]?.dc ?? 12, fallbackSource: "occasion" }),
+    ...(alwaysPrompt ? { alwaysPrompt: true } : {}),
+    run: typeof wrap === "function" ? wrap(run) : run
   }, event);
 }
 

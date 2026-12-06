@@ -8,6 +8,8 @@
 
 import { farReach } from "../rules/necromancer-lines.mjs";
 import { placeItemArea } from "../canvas/place.mjs";
+// The Tests of the creatures standing in an area as it is placed, and how long an Instant area's entry lasts.
+import { entrySpanRounds, placeTestPlan } from "../rules/area-place.mjs";
 const EXPLOSIVE_DAMAGE_CAPABILITY=Symbol("equipment explosive damage");
 import { abilityKeyOf, featurePrivacyKey } from "../rules/animation-records.mjs";
 // A creature ability's area, IMPORTED rather than awaited inside `placeAreaFromCard`:
@@ -52,6 +54,7 @@ import { mindControlSavesFromCard, showMindControlSaves } from "../applications/
 import {reviewEarthShockFromCard,showEarthShockReview} from "../applications/earth-shock-review.mjs";
 import { foresightAdmission } from "../effects/wards.mjs";
 import { requestPhaseShift } from "../effects/phase-shift-use.mjs";
+import { requestShieldAnswer } from "../effects/shield-walls.mjs";
 import {showDispersionReactions,dispersionReactionFromCard} from "../applications/dispersion-reaction.mjs";
 import { requestWalkingBombHit } from "../effects/walking-bomb-query.mjs";
 import { requestMightyBlowApply } from "../effects/mighty-blow-apply.mjs";
@@ -480,6 +483,8 @@ function showMitigation(message, html) {
       : row.reaction === "phaseShift" ? "AZEROTH.PhaseShift.Answered"
       : row.reaction === "dispersion" ? "AZEROTH.Dispersion.Answered"
       : row.reaction === "negate" ? "AZEROTH.Card.Negated"
+      // 14's Shield Block (O-793): the hit stands and deals nothing.
+      : row.reaction === "shieldBlock" ? "AZEROTH.ShieldDoor.Answered"
       // 07 §12's Moment's Warning, the SL the raised Defense took off (O-264).
       : row.reaction === "warning" ? "AZEROTH.SandAnswer.Answered" : "AZEROTH.Card.Blocked", {
       name: flags.targets?.[index]?.name ?? "", n: row.mitigated ?? 0, to: row.to,
@@ -865,6 +870,8 @@ export const CARD_ACTIONS = {
   // from the incoming card against the row it names, through the cast's own door.
   reactSpell: (button, message) => spellAnswerFromCard(button, message),
   phaseShift: (button, message) => requestPhaseShift(message, Number(button.dataset.targetIndex)),
+  // 14's Shield Block and Mograine Shield Wall (O-793): the creature's own row, on this attack.
+  shieldAnswer: (button, message) => requestShieldAnswer(message, Number(button.dataset.targetIndex), Number(button.dataset.abilityIndex)),
   dispersionReaction: (button, message) => dispersionReactionFromCard(message, Number(button.dataset.targetIndex)),
   // **AND B3'S**: 06 §10's offer, taken on its prompt by the Dying character's owner
   // (door 10), and a construct's Cutting Gear (the lead, 2026-10-22).
@@ -1467,6 +1474,28 @@ function empowerAreaFlags(flags = {}) {
   return out;
 }
 
+/**
+ * **WHAT A PLACED AREA KEEPS FOR THE CREATURES STANDING IN IT** (the lead's playtest of Rain of
+ * Chaos): `placeTest {check, covered}` off the spell's own effect (`rules/area-place.mjs
+ * #placeTestPlan`), where `covered` is every creature the card was cast at, which its own Resist
+ * rows and Apply already handle. Nothing for a feature's card, a failed or sustained cast, or a
+ * spell whose Test is not the damage-only shape.
+ *
+ * @param {object} flags  the spell card's flags
+ * @param {Item|null} item  the spell
+ * @returns {object}
+ */
+function placeTestFlags(flags = {}, item = null) {
+  const sys = item?.system ?? {};
+  const rows = Array.isArray(flags.targets) ? flags.targets : [];
+  const plan = placeTestPlan({
+    kind: flags.kind ?? null, success: flags.success ?? null, sustained: flags.sustained === true,
+    instant: sys.duration?.kind === "instant", effect: sys.effect ?? "", bypass: sys.damage?.bypass === true,
+    covered: rows.map(t => targetActorOf(t)?.uuid ?? null)
+  });
+  return plan ? { placeTest: plan } : {};
+}
+
 export function regionFlagsFromCard(message, actor, item) {
   const flags = message?.flags?.["azeroth-rpg"] ?? {};
   const token = casterTokenOf(flags.source ?? null, actor);
@@ -1495,6 +1524,11 @@ export function regionFlagsFromCard(message, actor, item) {
     // on O-182: *"Yes"*): a rider for the creatures the cast named, laid by the aura
     // door while each stays inside (`rules/class-answers.mjs#chosenWardRemains`).
     areaTick: flags.success === false ? null : withChosenWard(flags.areaTick ?? null, flags.chosenWard ?? null),
+    // **THE CREATURES STANDING IN IT AS IT IS PLACED** (07's *Every creature in the area makes a
+    // Reflex Resilience Test ...*; the lead's playtest of Rain of Chaos): the check and the
+    // creatures the card already handles, for the active GM's `effects/area-strikes.mjs
+    // #placeAreaTests` - only for a successful, unsustained spell whose entry is that shape.
+    ...placeTestFlags(flags, item),
     // **02 §7's POTENT AND BINDING ON AN AREA** (the 4a review's MUST-FIX 2 and 3; O-411): every area
     // a Potent cast places carries the rise for each creature's first strike, seeded with the
     // creatures the cast's own blow or heal already reached; and every area a Binding cast places
@@ -1534,7 +1568,11 @@ export function regionFlagsFromCard(message, actor, item) {
     // it strikes anybody: the sweep takes it off when the span is over. A
     // feature's card names its own where it has one (04's Firestorm: *burns until
     // the end of your next turn*; D-775), since a feature carries no Duration.
-    lasts: { rounds: Number(flags.lasts?.rounds) > 0 ? Math.trunc(Number(flags.lasts.rounds)) : roundsIn(sys.duration ?? {}),
+    // **AN INSTANT AREA STANDS WHILE ITS ENTRY DOES** (07's Rain of Chaos and Flamestrike: *until
+    // the end of your next turn*; `rules/area-place.mjs#entrySpanRounds`): the sweep takes it off
+    // when the burning ends, rather than leaving it on the board for ever.
+    lasts: { rounds: Number(flags.lasts?.rounds) > 0 ? Math.trunc(Number(flags.lasts.rounds))
+      : (roundsIn(sys.duration ?? {}) ?? (sys.duration?.kind === "instant" && flags.sustained !== true && flags.success !== false ? entrySpanRounds(flags.areaTick ?? null) : null)),
       // A Boss Action's zone (D-809): *for the rest of the encounter*, *until the end of the round*.
       ...(flags.lasts?.encounter === true ? { encounter: true } : {}), ...(flags.lasts?.endOfRound === true ? { endOfRound: true } : {}) },
     // **WHAT THE AREA DOES THAT ITS TICK DOES NOT** (D-778): the forced move it
@@ -3181,6 +3219,15 @@ async function attackFromCardNow(button, message, actor, flags0) {
     const gateHolds = !bossAttack?.boonGate || (bossAttack.boonGate === "wounded" && aimed
       && (aimed.system?.health?.value ?? 0) < (aimed.system?.health?.max ?? 0));
     const boons = bossAttack && gateHolds ? (bossAttack.boons ?? 0) : 0;
+    // **COVERING FIRE** (O-792): the shot owes no Reload first, and it leaves the row unloaded
+    // through the weapon door's own shot state, on the active GM's client - asked before the
+    // attack, so with no GM online it is refused in words and nothing is rolled.
+    const { coveringFireRow, requestCoveringFireMark } = await import("../effects/covering-fire.mjs");
+    const covering = coveringFireRow(actor, flags0);
+    if (covering && !game.users?.activeGM) {
+      ui.notifications?.warn(game.i18n.format("AZEROTH.Boss.CoveringFire.NoGM", { boss: actor.name, row: covering.row }));
+      return null;
+    }
     const card = await npcAttackWithDialog(actor, null, null, {
       attack: flags0.attack,
       title: flags0.title ?? flags0.attack.name ?? null,
@@ -3192,6 +3239,10 @@ async function attackFromCardNow(button, message, actor, flags0) {
     // Cut and Turn: *moves up to his Speed without provoking and attacks at the end of
     // the move* - the Disengage the Use laid ends with the attack.
     if (card && flags0.bossDisengage && actor.statuses?.has("disengaging")) await actor.toggleStatusEffect("disengaging", { active: false });
+    if (card && covering) {
+      const marked = await requestCoveringFireMark({ weapon: covering.weapon, card });
+      ui.notifications?.[marked?.ok ? "info" : "warn"](game.i18n.format(marked?.ok ? "AZEROTH.Boss.CoveringFire.Unloaded" : "AZEROTH.Boss.CoveringFire.NotMarked", { boss: actor.name, row: covering.row }));
+    }
     return card;
   }
   // **A GADGET'S ATTACK IS MADE WITH THE GADGET** (04's Net-o-Matic Projector; the
@@ -4128,6 +4179,11 @@ async function applyHealingToTargets(button, message) {
     if(!result.ok)ui.notifications?.warn(game.i18n.localize('AZEROTH.Signature.UseUnavailable'));
     return result;
   }
+  // **02's HEALING STREAM, ONE DOOR** (O-799): a Use of a Healing Stream Totem's own ability
+  // presses the round's card through the same chooser, claim and GM write as the card's button,
+  // so its Apply never heals here and the round never restores more creatures than its charges.
+  if (message.flags?.["azeroth-rpg"]?.kind === "ability"
+    && await (await import("../applications/restorative-totems.mjs")).healingStreamUse(message)) return;
   const amount = Number(button.dataset.heal) || 0;
   if (amount <= 0) return;
   const flags = message.flags?.["azeroth-rpg"] ?? {};

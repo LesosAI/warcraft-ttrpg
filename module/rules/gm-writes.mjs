@@ -66,11 +66,13 @@ export const PRESS_FLAGS = Object.freeze({
   // The class talent audit's wave-2 fix run: a feature card's presses by creature (Whirlwind, Rapid Fire).
   attacksAt: "attacksAt",
   // D-779: the charges taken from 04's Lightwell's font.
-  charges: "lightwellTaken"
+  charges: "lightwellTaken",
+  // O-799: the creatures (actor uuids) a Healing Stream round card has restored, one a charge.
+  streamed: "streamTaken"
 });
 
 /** The kinds of press a card records. */
-export const PRESS_KINDS = Object.freeze(["once", "heal", "count", "charge"]);
+export const PRESS_KINDS = Object.freeze(["once", "heal", "count", "charge", "stream"]);
 
 /**
  * **ONE PRESS OF A CARD'S BUTTON, JUDGED AGAINST WHAT THE CARD RECORDS**: the
@@ -124,6 +126,14 @@ export function pressClaim(flags = {}, claim = {}) {
     if (taken >= Math.max(0, Math.trunc(Number(claim.allowed)) || 0)) return { ok: false, reason: "AZEROTH.Lightwell.Spent", update: null };
     return { ok: true, reason: null, update: { [PRESS_FLAGS.charges]: taken + 1 } };
   }
+  // **A HEALING STREAM CHARGE** (O-799): one creature a charge, `allowed` charges a
+  // round's card, and never the same creature twice in that round.
+  if (claim?.kind === "stream") {
+    const taken = Array.isArray(f[PRESS_FLAGS.streamed]) ? f[PRESS_FLAGS.streamed] : [];
+    if (taken.length >= Math.max(0, Math.trunc(Number(claim.allowed)) || 0)) return { ok: false, reason: "AZEROTH.RestorativeTotem.Spent", update: null };
+    if (taken.includes(claim.uuid)) return { ok: false, reason: "AZEROTH.RestorativeTotem.Again", update: null };
+    return { ok: true, reason: null, update: { [PRESS_FLAGS.streamed]: [...taken, claim.uuid] } };
+  }
   throw new Error(`pressClaim: no such claim ${JSON.stringify(claim?.kind ?? null)}`);
 }
 
@@ -147,5 +157,6 @@ export function cleanClaim(claim = {}) {
     return { kind: "count", flag: PRESS_FLAGS.attacks, ...(targets.length ? { targets } : {}) };
   }
   if (c.kind === "charge" && typeof c.uuid === "string" && c.uuid) return { kind: "charge", uuid: c.uuid, allowed: Math.max(0, Math.trunc(Number(c.allowed)) || 0) };
+  if (c.kind === "stream" && typeof c.uuid === "string" && c.uuid) return { kind: "stream", uuid: c.uuid, allowed: Math.max(0, Math.trunc(Number(c.allowed)) || 0) };
   return null;
 }

@@ -417,7 +417,15 @@ export function breathState(school, shape) {
   return `breath-${school}-${shape}`;
 }
 
-/** One `region` cue for each school and shape, keyed to the Region's state. */
+/**
+ * One `region` cue for each school and shape, keyed to the Region's state.
+ *
+ * **A BREATH LIES ON THE GROUND UNDER THE TOKENS** (O-794; the lead: *"I agree with all other
+ * directions"*, on moving the breath cones under the tokens because they land on ground). JB2A
+ * files every breath clip under `Template/Cone` and `Template/Line`, and each runs 6.9 to 9.3
+ * seconds (`animation-below-tokens.test.mjs#LONG_CLIPS`), so drawn over the tokens it hid every
+ * creature in the cone for the whole clip.
+ */
 function breathCues(schools, shapes) {
   const out = [];
   for (const shape of shapes) {
@@ -425,7 +433,7 @@ function breathCues(schools, shapes) {
       const look = BREATH_LOOKS[shape]?.[school];
       if (!look) continue;
       out.push(cue("region", [
-        fx(look.asset, { place: shape === "line" ? "region-line" : "region-cone", travel: "stretch", ...(look.filter ? { filter: look.filter } : {}) }),
+        fx(look.asset, { place: shape === "line" ? "region-line" : "region-cone", travel: "stretch", below: true, ...(look.filter ? { filter: look.filter } : {}) }),
         snd(look.sound, { volume: 0.55 })
       ], { state: breathState(school, shape) }));
     }
@@ -766,6 +774,9 @@ export const SPELL_ANIMATIONS = Object.freeze({
       snd(SOUNDS.fire)
     ])]
   },
+  // The column flashes over the tokens though its clip runs 5.4 seconds (D-2211, O-794; the lead:
+  // *"Brief flash over the tokens"*): `animation-below-tokens.test.mjs#FLASHES_OVER` pins it. The
+  // scorched ground beneath it lies under them.
   flamestrike: {
     cues: [cue("region", [
       fx("jb2a.sacred_flame.target.yellow", { place: "region", area: 0.7, filter: "SCORCH" }),
@@ -790,7 +801,7 @@ export const SPELL_ANIMATIONS = Object.freeze({
     // and the creatures in it are exactly who the GM is looking at. The tokens
     // have to stay readable under a loop that may run for a whole fight.
     loop: loop("sustain-region", [
-      fx("jb2a.sleet_storm.01.blue", { place: "region", area: 1, mask: true, filter: "FIRE_B", opacity: 0.8 }),
+      fx("jb2a.sleet_storm.01.blue", { place: "region", below: true, area: 1, mask: true, filter: "FIRE_B", opacity: 0.8 }),
       fx("jb2a.ground_cracks.01.orange", { place: "region", area: 1, below: true, opacity: 0.55 })
     ])
   },
@@ -822,7 +833,7 @@ export const SPELL_ANIMATIONS = Object.freeze({
       fx("jb2a.markers.light.intro.blue", { place: "region", area: 0.5, filter: "WARM" }),
       snd("psfx.cantrips.light.v1.001")
     ])],
-    loop: loop("effect-region", [fx("jb2a.markers.light.nopulse.blue", { place: "region", area: 0.5, filter: "WARM", opacity: 0.9 })])
+    loop: loop("effect-region", [fx("jb2a.markers.light.nopulse.blue", { place: "region", below: true, area: 0.5, filter: "WARM", opacity: 0.9 })])
   },
   kindle: silent("no object targeting; nothing records an object, a position or light-or-douse"),
 
@@ -851,6 +862,9 @@ export const SPELL_ANIMATIONS = Object.freeze({
       snd(SOUNDS.cold, { waitFor: "travel", overlap: -250 })
     ])]
   },
+  // **CONE OF COLD FLASHES OVER THE TOKENS** (O-794; the lead: *"Cone of cold should flash over
+  // the tokens"*). Its clip runs 4.4 seconds on the ground, past D-2211's 3, and it stays over by
+  // name: `animation-below-tokens.test.mjs#FLASHES_OVER` pins it.
   "cone-of-cold": {
     cues: [cue("region", [
       fx("jb2a.cone_of_cold.blue", { place: "region-cone", travel: "stretch" }),
@@ -868,7 +882,7 @@ export const SPELL_ANIMATIONS = Object.freeze({
       fx("jb2a.impact_themed.ice_shard.blue", { place: "region", area: 0.4 }),
       snd(SOUNDS.cold)
     ])],
-    loop: loop("sustain-region", [fx("jb2a.sleet_storm.01.blue", { place: "region", area: 1, mask: true, opacity: 0.9 })])
+    loop: loop("sustain-region", [fx("jb2a.sleet_storm.01.blue", { place: "region", below: true, area: 1, mask: true, opacity: 0.9 })])
   },
   "numbing-frost": {
     cues: [cue("cast", [fx("jb2a.impact_themed.ice_shard.blue", { place: "target", scale: 0.6 }), snd(SOUNDS.cold, { volume: 0.5 })])]
@@ -899,10 +913,10 @@ export const SPELL_ANIMATIONS = Object.freeze({
   },
   "wall-of-ice": {
     cues: [cue("region", [
-      fx("jb2a.template_line.ice.01.blue", { place: "region-line", travel: "stretch" }),
+      fx("jb2a.template_line.ice.01.blue", { place: "region-line", below: true, travel: "stretch" }),
       snd(SOUNDS.cold)
     ])],
-    loop: loop("sustain-region", [fx("jb2a.energy_wall.01.25x05ft.01.loop.orange", { place: "region-line", travel: "span", filter: "ICE_O" })])
+    loop: loop("sustain-region", [fx("jb2a.energy_wall.01.25x05ft.01.loop.orange", { place: "region-line", below: true, travel: "span", filter: "ICE_O" })])
   },
   "cold-snap": {
     cues: [cue("cast", [fx("jb2a.template_circle.out_pulse.01.burst.bluewhite", { place: "source", scale: 1.6, below: true }), snd(SOUNDS.cold, { volume: 0.5 })])]
@@ -959,8 +973,8 @@ export const SPELL_ANIMATIONS = Object.freeze({
   starfall: {
     cues: [cue("region", [fx("jb2a.particle_burst.01.star.bluepurple", { place: "region", area: 0.4 }), snd(SOUNDS.generic, { volume: 0.6 })])],
     loop: loop("sustain-region", [
-      fx("jb2a.sleet_storm.02.blue", { place: "region", area: 1, mask: true, filter: "STAR", opacity: 0.6 }),
-      fx("jb2a.particle_burst.01.star.bluepurple", { place: "region-scatter", count: 3, area: [0.25, 0.4], stagger: 900, filter: "STAR" })
+      fx("jb2a.sleet_storm.02.blue", { place: "region", below: true, area: 1, mask: true, filter: "STAR", opacity: 0.6 }),
+      fx("jb2a.particle_burst.01.star.bluepurple", { place: "region-scatter", below: true, count: 3, area: [0.25, 0.4], stagger: 900, filter: "STAR" })
     ])
   },
   "ley-snare": silent("07 says the thread is neither visible nor physical"),
@@ -1011,6 +1025,9 @@ export const SPELL_ANIMATIONS = Object.freeze({
       fx("jb2a.impact.ground_crack.orange.02", { place: "target", scale: 0.8, filter: "SAND", waitFor: "travel", overlap: -150 })
     ])]
   },
+  // Cone of Cold's own 4.4 s clip, so it flashes over the tokens as Cone of Cold does (O-794; the
+  // lead: *"spell effects that don't linger are fine to flash over tokens."*).
+  // `animation-below-tokens.test.mjs#FLASHES_OVER` pins it.
   "sand-breath": {
     cues: [cue("region", [
       fx("jb2a.cone_of_cold.blue", { place: "region-cone", travel: "stretch", filter: "SAND" }),
@@ -1107,7 +1124,8 @@ export const SPELL_ANIMATIONS = Object.freeze({
   },
   "gust-of-wind": {
     cues: [cue("region", [
-      fx("jb2a.breath_weapons.cold.cone.blue", { place: "region-cone", travel: "stretch", filter: "AIR", opacity: 0.8 }),
+      // A 9 s breath clip on the ground: under the tokens (O-794).
+      fx("jb2a.breath_weapons.cold.cone.blue", { place: "region-cone", travel: "stretch", filter: "AIR", opacity: 0.8, below: true }),
       snd(SOUNDS.gust)
     ])]
   },
@@ -4238,6 +4256,20 @@ export function loopsOf(row) {
   if (Array.isArray(row.loops)) return row.loops.filter(Boolean);
   return row.loop ? [row.loop] : [];
 }
+
+/*
+ * **A STANDING AREA PLAYS BENEATH THE TOKENS; A BRIEF CUE FLASHES OVER THEM** (the lead:
+ * *"region spell effects like blizzard should not cover up tokens from being seen if possible"*,
+ * then *"Brief flash over the tokens"*).
+ *
+ * Every LOOP layer drawn over an area - placed on a Region (`region`, `region-scatter`,
+ * `region-line`, `region-cone`) or sized to one (`area`, `sizeFt`) - carries `below: true`, which
+ * `module/animation/player.mjs#look` turns into Sequencer's `belowTokens()`: sort layer 600 where
+ * Sequencer's default is 800, against core's tokens at 700 (`PrimaryCanvasGroup.SORT_LAYERS`,
+ * client/canvas/groups/primary.mjs L45-51). A CUE may flash over the tokens; one that lingers - a
+ * stated `hold` or `duration` over 3 seconds, or a ground template or cloud whose clip runs longer
+ * than that - plays beneath them. `animation-below-tokens.test.mjs` holds all three.
+ */
 
 /**
  * EVERY ASSET THE TABLE CAN PLAY, sorted and distinct.

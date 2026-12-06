@@ -61,6 +61,9 @@
  * countdown is `rounds`, one a turn start, and the effect goes at 0
  * (`tickCountdown`); where the effect also carries a span core can count, core
  * may take it first, and nothing is lost either way.
+ *
+ * A laid tick may also be of kind `mana` (`LAID_TICK_KINDS`, O-784): an aura's,
+ * never a spell's, uncounted, landed through the pool queue (`manaTickGain`).
  */
 
 import { AZEROTH } from "../config.mjs";
@@ -75,6 +78,18 @@ import { isDeferralSentence } from "./deferred-damage.mjs";
 
 /** What a tick does. */
 export const TICK_KINDS = Object.freeze(["damage", "heal"]);
+
+/**
+ * **WHAT A LAID TICK MAY DO** (O-784): the two a spell stores, and `mana`, which only an aura
+ * lays (02 §7's Mana Tide: *Any number of targets within 30 feet of the totem may recover 2 Mana
+ * on their turn*; `rules/auras.mjs#auraTickFlag`). A spell's `system.tick.kind` keeps
+ * `TICK_KINDS`, so no stored descriptor can say `mana`; this list is what `hasTick` reads off a
+ * laid effect.
+ */
+export const LAID_TICK_KINDS = Object.freeze([...TICK_KINDS, "mana"]);
+
+/** The order a turn start lands them in: damage, then healing, then Mana (`ticksDue`). */
+const LANDING_ORDER = Object.freeze({ damage: 0, heal: 1, mana: 2 });
 
 /** When it lands: the carrier's own turn. */
 export const TICK_WHEN = Object.freeze(["startOfTurn"]);
@@ -102,7 +117,7 @@ export function hasRamp(tick) {
 
 /** Whether a stored or laid descriptor is a tick at all. */
 export function hasTick(tick) {
-  return Boolean(tick && typeof tick === "object" && TICK_KINDS.includes(tick.kind) && TICK_WHEN.includes(tick.when));
+  return Boolean(tick && typeof tick === "object" && LAID_TICK_KINDS.includes(tick.kind) && TICK_WHEN.includes(tick.when));
 }
 
 const schoolOf = word => (/^[A-Z]/.test(String(word ?? "")) ? damageTypeKey(word) : null);
@@ -589,7 +604,9 @@ export function tickLandings(laid) {
 /**
  * The ticks due at a turn start, in the order they land: DAMAGE BEFORE HEALING
  * (the area's rule, D-756's review S5: a dying creature is not stood up and
- * knocked down again), then by id, so two runs land them the same way.
+ * knocked down again), Mana last (O-784), then by id, so two runs land them the
+ * same way. The order is a rank, never a pairwise guess: with three kinds a
+ * comparator that knows only *damage first* sorts heal and Mana inconsistently.
  *
  * @param {Array<{id: string, tick: object}>} rows  the carrier's ACTIVE effects with a tick
  * @returns {Array<{id: string, tick: object}>}
@@ -597,7 +614,30 @@ export function tickLandings(laid) {
 export function ticksDue(rows = []) {
   return (rows ?? [])
     .filter(r => r?.id && hasTick(r.tick))
-    .sort((a, b) => (a.tick.kind === b.tick.kind ? 0 : a.tick.kind === "damage" ? -1 : 1) || String(a.id).localeCompare(String(b.id)));
+    .sort((a, b) => (LANDING_ORDER[a.tick.kind] - LANDING_ORDER[b.tick.kind]) || String(a.id).localeCompare(String(b.id)));
+}
+
+/**
+ * **WHAT A MANA TICK GIVES THIS TURN START** (02 §7's Mana Tide: *Any number of targets within
+ * 30 feet of the totem may recover 2 Mana on their turn*; O-784). Pure.
+ *
+ * - Only a creature holding a Mana pool gains anything: `pool` is `rules/pools.mjs#manaPool`'s
+ *   answer, which is never Hatred, Energy, Runic Power or any Momentum pool. No pool, nothing.
+ * - A creature that is down (defeated) gains nothing.
+ * - The gain stops at the pool's maximum, and a pool already at or over it gains nothing.
+ *
+ * MY READING: *may recover* is automatic, because taking Mana never costs anything.
+ *
+ * @param {{pool?: {value?: number, max?: number}|null, amount?: number, down?: boolean}} o
+ * @returns {number} the Mana to add, never below 0
+ */
+export function manaTickGain({ pool = null, amount = 0, down = false } = {}) {
+  if (!pool || down === true) return 0;
+  const n = Math.max(0, Math.trunc(Number(amount)) || 0);
+  const value = Math.max(0, Math.trunc(Number(pool.value)) || 0);
+  const max = Math.trunc(Number(pool.max));
+  if (!Number.isFinite(max) || max <= value) return 0;
+  return Math.min(n, max - value);
 }
 
 /**

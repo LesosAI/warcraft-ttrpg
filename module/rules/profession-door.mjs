@@ -137,18 +137,23 @@ export function materialsFrom(index = []) {
 }
 
 /**
- * The parts of a Gathering Test (D-1915, D-1926): the gathering skill's
- * ability modifier, that skill's Rank and the tool, as `professions.mjs#bonusParts`
- * reads them. Never Proficiency.
+ * The parts of a Gathering Test (D-1915, D-1926; 03 §1): the gathering skill's
+ * ability modifier, that skill's Rank, the profession's own Rank (O-782: a skill
+ * Rank carries no Proficiency, so the profession's Rank is added beside it) and
+ * the tool, as `professions.mjs#bonusParts` reads them. Never Proficiency.
+ * Disenchant is a Gathering Test (11 §11: *an Arcana Gathering Test*) and takes
+ * the same parts.
  *
- * @param {{abilities?: object, ranks?: object}} sheet  the character's abilities and skill Ranks
+ * @param {{abilities?: object, ranks?: object, professionRank?: number}} sheet  the character's
+ *   abilities and skill Ranks, and the profession's Rank as the Craft Test's door reads it
  * @param {string} skill
  * @param {{rarity?: string}|null} tool
  */
-export function gatherInputs({ abilities = {}, ranks = {} } = {}, skill, abilityKey, tool = null) {
+export function gatherInputs({ abilities = {}, ranks = {}, professionRank = 0 } = {}, skill, abilityKey, tool = null) {
   return {
     abilityMod: Math.trunc(Number(abilities?.[abilityKey]?.mod)) || 0,
-    rank: Math.trunc(Number(ranks?.[skill])) || 0,
+    skillRank: Math.trunc(Number(ranks?.[skill])) || 0,
+    rank: Math.trunc(Number(professionRank)) || 0,
     toolRarity: tool?.rarity ?? null,
     toolCarried: Boolean(tool)
   };

@@ -1,8 +1,9 @@
-import { SPELL_LOCK, spellLockEligible } from "../rules/spell-lock.mjs";
+import { SPELL_LOCK, spellLockEligible, spellLockRefund } from "../rules/spell-lock.mjs";
+import { restore as restoreBudget } from "../rules/initiative.mjs";
 import { feetApart } from "../canvas/footprints.mjs";
 import { realmRefusalFor } from "./spirit-realm.mjs";
 import { endLesserInvisibility } from "./lesser-invisibility.mjs";
-import { claimSpellLock, SPELL_LOCK_RECEIPTS } from "./spell-lock-state.mjs";
+import { claimSpellLock, refundSpellLock, SPELL_LOCK_RECEIPTS } from "./spell-lock-state.mjs";
 import { postSpellLockReaction } from "./spell-lock-feedback.mjs";
 
 const values = collection => [...(collection?.values?.() ?? collection ?? [])];
@@ -78,7 +79,7 @@ export async function collectSpellLockReactions({ actor, source, cast, valid, me
     if (choice.key !== "react") return null;
     visible = true;
     if (!eligible()) return null;
-    const result = await claimSpellLock({ actor: reactor, cast, validate: eligible,
+    const result = await claimSpellLock({ actor: reactor, cast, validate: eligible, fight: originalFight,
       payReaction: async () => {
         if (!eligible()) return false;
         const spent = await spendTurnBudget(reactor, "reaction");
@@ -117,4 +118,40 @@ export async function collectSpellLockReactions({ actor, source, cast, valid, me
     claims.push(result.claim); reacted.add(reactor.uuid);
   }
   return stable() ? claims : null;
+}
+
+/**
+ * **THE SPELL LOCK A REFUSED CAST TOOK, GIVEN BACK** (O-788; D-768's order): the caster's door refused the cast
+ * after its reaction window had collected this claim, so the cast never happened. On the active GM's client, as
+ * the payment was: the Short Rest use back on the creature's ability row, and the Reaction back through the
+ * combatant's own queued undo (`AzerothCombatant#restoreAction`, the GM's alone), each only where
+ * `rules/spell-lock.mjs#spellLockRefund` says so. No card is posted; the caster's door says it in words.
+ *
+ * @param {{claim: object, restore?: Function}} o  `restore` is the pure budget law, injected for tests
+ * @returns {Promise<{ok: boolean, reason?: string, reaction?: boolean, use?: boolean}>}
+ */
+export async function refundSpellLockReaction({ claim, restore = restoreBudget } = {}) {
+  if (!gmHere() || typeof claim?.reactorUuid !== "string") return { ok: false, reason: "invalid" };
+  const reactor = fromUuidSync(claim.reactorUuid);
+  if (!reactor) return { ok: false, reason: "reactor" };
+  const abilities = reactor.system?.creatureAbilities ?? [];
+  const index = abilities.findIndex(row => row.name === SPELL_LOCK.name);
+  const uses = abilities.filter(row => row.name === SPELL_LOCK.name).length === 1 ? abilities[index]?.automation?.uses : null;
+  const fight = reactor.activeFight?.() ?? null;
+  const combatant = fight?.started ? (fight.getCombatantsByActor?.(reactor)?.[0] ?? null) : null;
+  const verdict = spellLockRefund({ claim, fightThen: claim.fight ?? null, fightNow: fightStamp(reactor),
+    reactionRestorable: combatant ? restore(combatant.budget, "reaction")?.ok === true : false,
+    useValue: uses?.value, useMax: uses?.max });
+  if (!verdict.ok) return { ok: false, reason: "claim" };
+  const result = await refundSpellLock({ actor: reactor, claim, patch: { reactionRefunded: verdict.reaction, useRefunded: verdict.use },
+    giveReaction: async () => !verdict.reaction || (await combatant.restoreAction("reaction"))?.ok === true,
+    giveUse: async () => {
+      if (!verdict.use) return true;
+      const rows = structuredClone(reactor.system.creatureAbilities);
+      rows[index].automation.uses.value = Math.min(uses.max, uses.value + 1);
+      await reactor.update({ "system.creatureAbilities": rows });
+      return reactor.system?.creatureAbilities?.[index]?.automation?.uses?.value === rows[index].automation.uses.value;
+    } });
+  if (!result.ok) return result;
+  return result.already ? { ok: true, reaction: false, use: false } : { ok: true, reaction: verdict.reaction, use: verdict.use };
 }

@@ -68,7 +68,7 @@ export const ASKED_HOLDS = Object.freeze(["intervention", "guardianSpirit", "lif
 // blow onto one of its own raised dead within 10 feet, judged by `necromancer-features.mjs
 // #graveGuardJudgement` and landed by `effects/grave-guard.mjs` - never by `moveJudgement`, which
 // refuses a move onto oneself's own blow.
-export const MOVE_KINDS = Object.freeze(["guardian", "righteous", "burden", "interposed", "sentinel", "gauntlet", "graveGuard"]);
+export const MOVE_KINDS = Object.freeze(["guardian", "righteous", "burden", "interposed", "sentinel", "gauntlet", "graveGuard", "shieldOthers"]);
 
 /** What a burden move takes: half the blow, rounded down, or all of it. */
 export const MOVE_SHARES = Object.freeze(["half", "all"]);
@@ -161,7 +161,8 @@ export function moveJudgement(row = {}, {
   if (self === true) return { ok: false, reason: "self" };
   // 04's Interposed Moment (*when a creature you can see attacks an ally*) and Timeless
   // Sentinel (*every attack against an ally*) are an attack's, as Guardian's is (stage 2c).
-  if (["guardian", "interposed", "sentinel", "gauntlet"].includes(row.kind) && attack !== true) return { ok: false, reason: "notAttack" };
+  // 14's Shield the Others (*when an ally within 5 feet of Olaf is hit by an attack*; O-793) too.
+  if (["guardian", "interposed", "sentinel", "gauntlet", "shieldOthers"].includes(row.kind) && attack !== true) return { ok: false, reason: "notAttack" };
   // Shield of the Righteous's *a spell or attack*, and Shared Burden's *an attack or spell*.
   if ((row.kind === "righteous" || row.kind === "burden") && !(attack === true || spell === true)) return { ok: false, reason: "notAttack" };
   if (fromCard !== true) return { ok: false, reason: "notAttack" };

@@ -23,6 +23,7 @@ import { isSearingAttack } from "../rules/searing-totem.mjs";
 import { reviewSearingUses } from "./searing-totem-review.mjs";
 import { reviewChainLightningCast } from "./chain-lightning-review.mjs";
 import { hasAutomation, isPressable } from "../rules/ability-automation.mjs";
+import { SHIELD_MOVES, shieldAutomation, shieldDoorOf } from "../rules/blocks.mjs";
 import { PRESENTATION_ONLY_ABILITIES } from "../rules/creature-animation-table.mjs";
 // A construct's Cutting Gear (the lead's ruling, 2026-10-22): pressed by its name.
 import { holdsCuttingGear } from "../rules/escapes.mjs";
@@ -37,9 +38,10 @@ import { showsCreatureSpells } from "../rules/casting.mjs";
 import { spellpowerRows } from "../rules/creature-spellpower.mjs";
 // A creature's own Casting Test bonus, Boons and Banes and condition immunities (D-1760 to D-1762).
 import { boonsBanesSheetRows, refusedKeys } from "../rules/creature-bonuses.mjs";
-import { adopt, bondOf, featureForKind, release, releaseThrallBond, worldActorOf } from "../documents/bound.mjs";
+import { adopt, bondOf, dismissBound, featureForKind, release, releaseThrallBond, worldActorOf } from "../documents/bound.mjs";
 // A thrall's bond is its Use's alone, and its release the token's (the lead's ruling of 2026-10-22).
-import { BINDABLE_KINDS } from "../rules/bound.mjs";
+// `resummons`: whether a bond is a held demon, the kind a dismissal keeps (O-789).
+import { BINDABLE_KINDS, resummons } from "../rules/bound.mjs";
 import { isThrallBond } from "../rules/legacy-uses.mjs";
 // A totem bound off the table, planted from its own banner (02 §7, D-708).
 import { plantTotem } from "../documents/totems.mjs";
@@ -56,7 +58,13 @@ import { heldAugment } from "../rules/augments.mjs";
 import { heldAttackRows } from "../rules/held-attacks.mjs";
 // 05's temporary Health on the banner (D-777).
 import { temporaryHealthContext } from "../effects/temporary-health.mjs";
-import { npcReloadMenu } from "./reload.mjs";
+import { attackReloadView, npcReloadMenu, reloadFromSheet, reloadWithBossActionFromSheet, reviewReloadFromSheet } from "./reload.mjs";
+// A block row's reload carrier, and the 08 weapon a row may be linked to (the lead's playtest).
+import { rowReloadRef, weaponReloadState } from "../effects/reload-state.mjs";
+import { npcArmamentFor } from "../rules/npc-armament.mjs";
+// 05's Guard and 06 §6's Block, the character's own doors (the lead's playtest).
+import { guard } from "./combat-actions.mjs";
+import { bearerParryOf, blockOf, reactWithDialog } from "./actions.mjs";
 import { handLay } from "../effects/bare-afflictions.mjs";
 import { bareKind } from "../rules/bare-afflictions.mjs";
 // Skin, Butcher and Salvage on a defeated creature's banner (D-1915, D-1955): the law and the one door.
@@ -108,6 +116,17 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       expandItem: AzerothNpcSheet.#onExpandItem,
       rollAbility: AzerothNpcSheet.#onRollAbility,
       rollAttack: AzerothNpcSheet.#onRollAttack,
+      // 08 §5's Reload (X) on a block row or a held weapon (the lead's playtest),
+      // through the character's own reload doors (`applications/reload.mjs`).
+      reloadAttack: AzerothNpcSheet.#onReloadAttack,
+      // 14 §1: one Boss Action loads it in full (the lead: *"a boss may have a boss action to reload"*).
+      reloadAttackBoss: AzerothNpcSheet.#onReloadAttackBoss,
+      reviewReload: AzerothNpcSheet.#onReviewReload,
+      // 05's Guard and 06 §6's Block from the creature's own sheet (the lead's
+      // playtest), through the character's doors: `combat-actions.mjs#guard` and
+      // `actions.mjs#reactWithDialog`.
+      guard: AzerothNpcSheet.#onGuard,
+      block: AzerothNpcSheet.#onBlock,
       rollSkill: AzerothNpcSheet.#onRollSkill,
       rollResilience: AzerothNpcSheet.#onRollResilience,
       useAbility: AzerothNpcSheet.#onUseAbility,
@@ -140,6 +159,8 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       release: AzerothNpcSheet.#onRelease,
       // A totem bound off the table, planted beside its shaman (02 §7, D-708).
       plantTotem: AzerothNpcSheet.#onPlantTotem,
+      // A held demon dismissed for a Half-Action, its bond kept (02's Bound Demon; O-789).
+      dismissBound: AzerothNpcSheet.#onDismissBound,
       viewArt: AzerothNpcSheet.#onViewArt,
       // Skin, Butcher or Salvage this creature once it is defeated (D-1915): the viewer's own character.
       harvestCreature: AzerothNpcSheet.#onHarvestCreature,
@@ -460,13 +481,23 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     // Use where the row is automated (D-647); the label says what Use does.
     // A PASSIVE HAS NOTHING TO PRESS (D-691): it is enforced by data
     // preparation, so a Use button on its row would do nothing at all.
-    const usable = rows => rows.map(row => ({
-      ...row,
-      // Cutting Gear is read by its NAME (the lead's ruling) and has a Use of its own.
-      usable: this.isEditable && (isPressable(row.automation) || holdsCuttingGear([row]) || ((row.automation?.kind ?? "none") === "none" && PRESENTATION_ONLY_ABILITIES.includes(row.name))),
-      announcement: (row.automation?.kind ?? "none") === "none" && PRESENTATION_ONLY_ABILITIES.includes(row.name),
-      kindLabel: hasAutomation(row.automation) ? AZEROTH.abilityKinds[row.automation.kind] : (holdsCuttingGear([row]) ? "AZEROTH.CuttingGear.Title" : null)
-    }));
+    // **14's SHIELD ROWS BY THEIR LABEL** (O-793): a wall, Bly's Bane and Olaf's Shield Wall take
+    // their price from `rules/blocks.mjs#shieldAutomation`, so a row the pack stored with no kind
+    // draws its Use. A row pressed on the attack's card (the Shield Block, Mograine's wall) and
+    // Olaf's Shield the Others, asked in the blow, draw none: the card or the blow is their door,
+    // and a sheet button would only refuse.
+    const usable = rows => rows.map(row => {
+      const door = shieldDoorOf(row.name);
+      const automation = shieldAutomation(row) ?? row.automation;
+      const elsewhere = door?.card === true || Object.hasOwn(SHIELD_MOVES, String(row.name ?? "").trim());
+      return {
+        ...row,
+        // Cutting Gear is read by its NAME (the lead's ruling) and has a Use of its own.
+        usable: this.isEditable && !elsewhere && (isPressable(automation) || holdsCuttingGear([row]) || ((row.automation?.kind ?? "none") === "none" && PRESENTATION_ONLY_ABILITIES.includes(row.name))),
+        announcement: (row.automation?.kind ?? "none") === "none" && PRESENTATION_ONLY_ABILITIES.includes(row.name),
+        kindLabel: hasAutomation(automation) ? AZEROTH.abilityKinds[automation.kind] : (holdsCuttingGear([row]) ? "AZEROTH.CuttingGear.Title" : null)
+      };
+    });
     context.creatureAbilities = usable(await enrichRows(system.creatureAbilities, { relativeTo: actor }));
     context.bossActions = usable(await enrichRows(system.bossActions, { relativeTo: actor }));
     // 14 §1's Boss Action points, and what the passives add up to (D-691).
@@ -519,6 +550,34 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     // **WHAT IT SWINGS THAT IS NOT ON THE BLOCK** (the lead's N2). The block's
     // own rows are `system.attacks` and are untouched; these join them.
     context.heldAttacks = heldAttackRows([...actor.items], system);
+    // **WHAT EACH ROW OWES ITS RELOAD** (08 §5: *After firing, spend X Half-Actions
+    // reloading before it can fire again*; the lead's playtest). A block row reloads
+    // through its linked 08 weapon where it has one, else through its own carrier;
+    // a held weapon through itself. The status is words, never a tint alone (D5).
+    context.blockReloads = (system.attacks ?? []).map(row => this.#rowReload(row));
+    for (const row of context.heldAttacks) {
+      const weapon = actor.items.get(row.itemId) ?? null;
+      row.reload = weapon ? attackReloadView(weapon) : null;
+    }
+    // 06 §6's Block needs a shield: an equipped shield in the Gear, or an ability
+    // that IS one (Kurzen Jungle Fighter's Improved Blocking). The lead: *"Kurzen
+    // Jungle Fighter was given a shield and their shield block trait to improve it
+    // did nothing. this should be fixed for all"*. `actions.mjs#blockOf` is the one
+    // reading the card's button, `reactWithDialog` and the mark share, so the line
+    // here says what the Block will take off. A creature holding none still draws
+    // the button, and the line beside it says why it will refuse.
+    const block = blockOf(actor);
+    // **A SHIELD BEARER PARRIES TOO** (the lead's 795: *"if a creatures lore or attack is related
+    // to a shield it should be able to block and parry"*): the row it Parries with, read off the
+    // same `bearerParryOf` the card's button and the press take, or why it cannot. Nothing is drawn
+    // for a creature 14 gives no shield.
+    const parry = bearerParryOf(actor);
+    context.fight = {
+      shield: block.canBlock ? (block.with ?? game.i18n.localize("AZEROTH.Reaction.OwnShield")) : null,
+      reduction: block.reduction,
+      bearer: parry.bears,
+      parryWith: parry.rows[0]?.name ?? null
+    };
     // The column header and the *No attacks* line each read BOTH lists: a
     // creature whose block prints no row and whose GM handed it a sword had
     // five unlabelled columns and said it had no attacks.
@@ -719,6 +778,10 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       // The handler re-checks all of it at the press, because a rendered
       // banner is a record of a moment.
       plantable: this.isEditable && bond.kind === "totem" && !standsAnywhere(this.actor),
+      // **A HELD DEMON STANDING SOMEWHERE IS DISMISSED FROM HERE** (02's Bound Demon: *dismissing
+      // it is a Half-Action*; O-789): the one dismissal door. The bond stays, so Bound Demon
+      // summons it again; the door judges everything again at the press.
+      dismissable: this.isEditable && resummons(bond) && standsAnywhere(this.actor),
       // **A HORDE CREATURE'S MARKS IN WORDS** (02 §7; 07's grafts; the Necromancer plan's door 15):
       // that it keeps its Reaction, and every graft it was given. Release here is a dismissal.
       horde: bond.kind === "raised" && bond.horde === true ? {
@@ -781,6 +844,65 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
   static async #onEffectAction(event, target) {
     return effectAction(this.actor, target.dataset.action, target);
+  }
+
+  /**
+   * The reload carrier a block row answers to: its linked 08 weapon where the
+   * row fires one (`rules/npc-armament.mjs`), else its own carrier where the row
+   * carries Reload (X) (`effects/reload-state.mjs#rowReloadRef`), else null.
+   */
+  #rowCarrier(row) {
+    const armament = npcArmamentFor(this.actor, row);
+    if (armament) return armament.primary ? armament.weapon : null;
+    const ref = rowReloadRef(this.actor, row);
+    return ref ? (weaponReloadState(this.actor, ref)?.weapon ?? null) : null;
+  }
+
+  #rowReload(row) {
+    const carrier = this.#rowCarrier(row);
+    return carrier ? attackReloadView(carrier) : null;
+  }
+
+  /** The carrier a pressed control's attack row names: a held weapon or a block row. */
+  #carrierAt(target) {
+    const li = target.closest("li.azeroth-attack");
+    const itemId = li?.dataset.itemId ?? null;
+    if (itemId) return this.actor.items.get(itemId) ?? null;
+    const row = this.actor.system.attacks?.[Number(li?.dataset.attackRow)] ?? null;
+    return row ? this.#rowCarrier(row) : null;
+  }
+
+  /** One Half-Action of 08 §5's reloading, through the character's door (refused in words there). */
+  static async #onReloadAttack(event, target) {
+    const carrier = this.#carrierAt(target);
+    return carrier ? reloadFromSheet(carrier) : null;
+  }
+
+  /** 14 §1's Boss Action spent to load the row's weapon in full (refused in words there). */
+  static async #onReloadAttackBoss(event, target) {
+    const carrier = this.#carrierAt(target);
+    return carrier ? reloadWithBossActionFromSheet(carrier) : null;
+  }
+
+  /** A GM's review of an interrupted reload or shot, the character's own dialog. */
+  static async #onReviewReload(event, target) {
+    const carrier = this.#carrierAt(target);
+    return carrier ? reviewReloadFromSheet(carrier) : null;
+  }
+
+  /** 05's Guard: the character's door, which spends the Half-Action in a fight and lays the state either way. */
+  static async #onGuard() {
+    return guard(this.actor);
+  }
+
+  /**
+   * 06 §6's Block, pressed from the sheet: the character's Reaction door with no
+   * card named, so the next blow that lands takes the reduction. It refuses in
+   * words (no shield, no Reaction left) before the Reaction is spent. An attack
+   * card's own Block row is the other door, and names the blow it answers.
+   */
+  static async #onBlock(event) {
+    return reactWithDialog(this.actor, "block", { event });
   }
 
   /**
@@ -1069,6 +1191,11 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const description = row?.description
       ?? (totem.system?.creatureAbilities ?? []).map(a => a.description ?? "").join(" ");
     return plantTotem({ owner, totem, aura: totemAura({ name: totem.name, description }) });
+  }
+
+  /** Dismiss a held demon (02's Bound Demon; O-789): a Half-Action, its tokens off, its bond kept. */
+  static async #onDismissBound() {
+    return dismissBound(this.actor);
   }
 
   /** Release the bond (D-643): the owner or the GM, from the banner. */

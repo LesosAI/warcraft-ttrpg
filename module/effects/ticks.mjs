@@ -31,7 +31,10 @@
  */
 
 import { AZEROTH } from "../config.mjs";
-import { hasTick, tickCountdown, tickHasClock, tickLanding, tickLandings, tickLineParts, tickToEnd, ticksDue } from "../rules/ticks.mjs";
+import { hasTick, manaTickGain, tickCountdown, tickHasClock, tickLanding, tickLandings, tickLineParts, tickToEnd, ticksDue } from "../rules/ticks.mjs";
+// 02 §7's Mana Tide (O-784): the one reading of which pool is Mana, and the pool queue's delta.
+import { manaPool } from "../rules/pools.mjs";
+import { adjustPool } from "../documents/pool-writes.mjs";
 // 04's Drawn Across on the hand that laid an untyped tick (the B3 review).
 import { dealtHalvedBy, halvedAmount } from "../rules/legacy-uses.mjs";
 import { strikeFromArea } from "./area-strikes.mjs";
@@ -201,6 +204,20 @@ export async function landTicks(actor, {combat = null, combatant = null} = {}) {
         const dealt = halvedAmount(amount, dealtHalvedBy(hand));
         if (dealt > 0) await actor.applyDamage(dealt, { struck: true, attack: false, location: "body", type: null, by: hand });
         lines.push(game.i18n.format("AZEROTH.Tick.Untyped", { name: actor.name, amount: dealt, source: spell.name }));
+      } else if (tick.kind === "mana") {
+        // **02 §7's MANA TIDE** (O-784): Mana on the creature's Mana pool alone, judged by the pure
+        // law (`rules/ticks.mjs#manaTickGain`: a Mana pool, not down, to its maximum) and written
+        // as ONE delta inside the pool queue (`pool-writes.mjs#adjustPool`, D-1086). This runs on
+        // the active GM's client, as every turn-start beat does (D-627), so no query is needed.
+        // The line says what moved, and nothing where nothing did.
+        const defeated = CONFIG.specialStatusEffects?.DEFEATED ?? "dead";
+        const pool = manaPool(actor.poolSnapshot?.() ?? []);
+        const gain = manaTickGain({ pool, amount, down: actor.statuses?.has?.(defeated) === true });
+        if (gain > 0) {
+          const moved = await adjustPool(actor, { kind: pool.kind, name: pool.name, itemId: pool.itemId ?? null }, gain);
+          const n = Math.max(0, (moved?.after ?? 0) - (moved?.before ?? 0));
+          if (n > 0) lines.push(game.i18n.format("AZEROTH.Tick.Mana", { name: actor.name, n, source: spell.name }));
+        }
       } else {
         // **08 §20's THE DREAM'S BOUNTY** (the Idol of the Dreamer: *A spell cast by a
         // Druid carrying it that restores Health at the start of a creature's turn

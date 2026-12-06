@@ -74,7 +74,7 @@ export async function lashOfPainQueryHandler({ actorUuid, index, source, request
   busy.add(actor.uuid);
   try {
     if (!validate()) return refuse("changed");
-    const { chooseOption, spendTurnBudget, rollTest } = await import("../dice/workflows.mjs");
+    const { chooseOption, spendTurnBudget, spendOrFreeOfTurn, rollTest } = await import("../dice/workflows.mjs");
     selection = await reviewNearbyEnemies({ actor, scene, sourceToken: origin, name: "Lash of Pain", radius,
       validOrigin: validate, includeToken: t => t._source?.level === origin._source?.level && t.actor?.system?.health?.value > 0,
       payment: "Choose one enemy, then spend one Action and 2 Mana when confirming the attack.", chooseOption });
@@ -118,7 +118,8 @@ export async function lashOfPainQueryHandler({ actorUuid, index, source, request
             if (!ready()) return false;
             const fight = actor.activeFight?.(), combatant = fight?.getCombatantsByActor(actor)?.[0];
             if (combatant) {
-              const spent = await combatant.spendAction("action", { isAttack: true, isOffHand: false, rangeKind: "melee" });
+              // The ASKER's pass, never this client's (O-787): a GM out of the creature's turn spends nothing.
+              const spent = await spendOrFreeOfTurn(actor, combatant, "action", { isAttack: true, isOffHand: false, rangeKind: "melee" }, { user });
               return typeof spent?.ok === "boolean" ? spent.ok : undefined;
             }
             return spendTurnBudget(actor, "action");

@@ -1,6 +1,6 @@
 <p><strong>{{name}}</strong></p>
 <p>{{localize "AZEROTH.Reload.Explain"}}</p>
-<p><label>{{#if isShot}}{{localize "AZEROTH.Reload.ShotQuestion"}}{{else}}{{localize "AZEROTH.Reload.PaymentQuestion"}}{{/if}}
+<p><label>{{#if isShot}}{{localize "AZEROTH.Reload.ShotQuestion"}}{{else if isBoss}}{{localize "AZEROTH.Reload.BossPaymentQuestion"}}{{else}}{{localize "AZEROTH.Reload.PaymentQuestion"}}{{/if}}
   <select name="occurred">
     <option value="">{{localize "AZEROTH.Reload.Choose"}}</option>
     <option value="yes">{{localize "AZEROTH.Reload.Yes"}}</option>

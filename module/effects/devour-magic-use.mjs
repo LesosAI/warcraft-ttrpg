@@ -1,6 +1,6 @@
 import { devourMagicPlan, devourMagicEffect } from "../rules/devour-magic.mjs";
 import { castingDC } from "../rules/casting.mjs";
-import { archmageCasters } from "./dispel.mjs";
+import { archmageCasters, dispelGatesOn } from "./dispel.mjs";
 import { DEVOUR_MAGIC_WOUNDS } from "./devour-magic-wound.mjs";
 import { applyDevourMagicResource } from "./devour-magic-resource.mjs";
 import { endDevourMagicEffect, devourMagicEffectSnapshot, devourMagicEffectsSnapshot } from "./devour-magic-effect.mjs";
@@ -106,6 +106,7 @@ export async function devourMagicQueryHandler({ promptId, poolId, effectId = nul
   const key = `${s.message.uuid}:${s.target.uuid}`;
   if (busy.has(key)) return refuse("busy");
   busy.add(key);
+  let gateWindows = [], releaseGateWindows = null;
   try {
     const valid = () => {
       const current = subject(prompt);
@@ -115,7 +116,8 @@ export async function devourMagicQueryHandler({ promptId, poolId, effectId = nul
     const plan = s.wound.stage === "effectPending" ? s.wound.plan
       : devourMagicPlan({ wounded: true, pools: s.wound.pools, poolId });
     if (plan.kind !== "drain" && plan.kind !== "silence") return refuse(plan.reason ?? "plan");
-    const { chooseOption, gateCastingTest } = await import("../dice/workflows.mjs");
+    const { chooseOption, gateCastingTest, openGateWindows, nextGateWindow, releaseGateWindows: release } = await import("../dice/workflows.mjs");
+    releaseGateWindows = release;
     let review;
     if (plan.kind === "drain") {
       const effect = effectId === null ? null : s.target.effects.get(effectId);
@@ -134,6 +136,12 @@ export async function devourMagicQueryHandler({ promptId, poolId, effectId = nul
       review = effect ? { effectId, snapshot, magical: true, temporary: true } : { empty: true, snapshots };
     }
     if (!valid()) return refuse("changed");
+    // **THE GATES' REACTION WINDOWS, OPENED BEFORE THE RESOURCE IS DRAINED** (O-788; D-768's order): one for each
+    // gate the chosen effect carries, so a window that cannot be opened refuses with nothing taken.
+    const gateCount = plan.kind === "drain" && review?.effectId ? dispelGatesOn(s.target, [review.effectId]).length : 0;
+    const gates = await openGateWindows(s.source, { count: gateCount, source: flags(s.message).source ?? null, name: local("Name") });
+    if (!gates.ok) return refuse("gateWindow");
+    gateWindows = gates.windows;
     let result;
     if (s.wound.stage === "wounded") {
       const resource = await applyDevourMagicResource({ ...s, poolId, valid });
@@ -141,7 +149,7 @@ export async function devourMagicQueryHandler({ promptId, poolId, effectId = nul
       if (resource.kind === "silence") result = resource;
     }
     result ??= await endDevourMagicEffect({ ...s, review, valid, gateTest: () => gateCastingTest(s.source, {
-      source: flags(s.message).source, dc: castingDC({ tier: s.source.system?.tier ?? 1, targetDefense: s.target.system?.defense ?? null })
+      window: nextGateWindow(gateWindows), dc: castingDC({ tier: s.source.system?.tier ?? 1, targetDefense: s.target.system?.defense ?? null })
     }) });
     if (result.ok) {
       try { if (!await postDevourMagicFeedback(s)) return { ...result, feedbackError: true }; }
@@ -149,5 +157,11 @@ export async function devourMagicQueryHandler({ promptId, poolId, effectId = nul
     }
     return result;
   } catch { return refuse("writeUncertain"); }
-  finally { busy.delete(key); }
+  finally {
+    // A gate window the end never rolled (a refusal after it opened, an effect gone first) goes back (O-788).
+    if (gateWindows.length && releaseGateWindows) {
+      try { await releaseGateWindows(s.source, gateWindows, local("Name")); } catch (err) { console.warn("azeroth-rpg | Devour Magic's gate windows", err); }
+    }
+    busy.delete(key);
+  }
 }

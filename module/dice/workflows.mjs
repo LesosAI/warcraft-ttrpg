@@ -109,7 +109,7 @@ import { TICK_RATING_FROM, areaCarriesSpell, castDealsDamage, castHeals, emptyAr
 import { standingFeatureBonus, standingSpellBonus } from "../rules/spell-bonus.mjs";
 import { calledShotCost, situationalModifiers } from "../rules/modifiers.mjs";
 import { endLesserInvisibility } from "../effects/lesser-invisibility.mjs";
-import { requestSpellLockWindow, completeSpellLockWindow } from "../effects/spell-lock-query.mjs";
+import { requestSpellLockWindow, completeSpellLockWindow, releaseSpellLockWindow } from "../effects/spell-lock-query.mjs";
 import { completeSpellLockGates } from "../effects/spell-lock-gates.mjs";
 import { NEXT_SPELL_FLAG, castRefusal, castingDC, castingManaPool, spellCastingDC, judgeEachTarget, targetSl, grantingClass, isHealingSpell, spellPrice, overchannelCost, overchannelledSL, payFromNow, spellDCFor, spellManaCost, statedCastingDC, swiftCast, takeNextSpell, timedCastRefusal } from "../rules/casting.mjs";
 import { resilienceAbility, resilienceRows } from "../rules/resilience.mjs";
@@ -150,6 +150,7 @@ import { bellowTargetRefusal, bellowDeliveryResult } from "../rules/bellow-targe
 import { beginBellowJournal } from "../effects/bellow-journal.mjs";
 import { requestBellowUse, bellowCommitValid, payBellowUse } from "../effects/bellow-use.mjs";
 import { UNANSWERED_FLAG, blockReduction, canReact, meleeInHand, parryHolds, shieldsHeld, standingMarkRefusal, unansweredBy } from "../rules/reactions.mjs";
+import { SHIELD_MOVES, shieldAutomation, shieldDoorOf, shieldDoorRefusal, strikeIsFlexible } from "../rules/blocks.mjs";
 import { POISON_ROUNDS, coatingAction, coatingFired, consumableEnds, consumableImmunities, endsOnHit, flatten, goesOn, hasUse, poisonTick, runAfter, spendOne } from "../rules/consumables.mjs";
 import { coatingAfter, coatingName, coatingWith, coatingsOf, envenomFor, poisonDcFor } from "../rules/consumables.mjs";
 import { guardPendingCustodyItem } from "../rules/item-custody-guard.mjs";
@@ -296,7 +297,7 @@ import { layNextSpell } from "../effects/next-spell.mjs";
 import { nameSymbiosisPartner } from "../effects/symbiosis.mjs";
 import { partnerRefusal } from "../rules/symbiosis.mjs";
 import { adopt, bind, bondOf, boundCount, boundOf, commandDemon, featureForKind, heldNames, release, sourceWeightClassOf, syncBoundFor } from "../documents/bound.mjs";
-import { bindingFor, bossRefusal, boundAttacksFor, capacity, eligible, isBossEntry, summonRefusal, totemBlock } from "../rules/bound.mjs";
+import { bindingFor, bossRefusal, boundAttacksFor, capacity, creatureDown, eligible, isBossEntry, resummonPlan, summonRefusal, totemBlock } from "../rules/bound.mjs";
 // A totem is planted, and the ground it holds is drawn (02 §7, D-708).
 import { plantTotem, plantedLine } from "../documents/totems.mjs";
 import { totemAura } from "../rules/totems.mjs";
@@ -339,6 +340,14 @@ import { cleanStruckTest, readStruckTest } from "../rules/struck-tests.mjs";
 import { splashCheck } from "../rules/splash.mjs";
 // What a budget would refuse, asked without spending (the architect's review of D-773).
 import { spend as judgeSpend } from "../rules/initiative.mjs";
+// A GM is never held to turn order (the lead's playtest note, 2026-12), and the world's switch for it.
+import { gmActsOutOfTurn } from "../rules/gm-turn.mjs";
+import { gmOutOfTurnAllowed } from "../settings.mjs";
+// A player's request answered on this client is never the GM's own action (O-787).
+import { answeringPlayerRequest } from "../helpers/player-requests.mjs";
+// Why a casting reaction window was refused, in words; it opens before anything is paid now.
+import { castWindowRefusal } from "../rules/cast-window.mjs";
+import { VITAE_TO_ZERO_FLAG } from "../rules/vitae.mjs";
 // Who resisted a spell (D-726): the key a target's row records under, and the
 // link a Resilience card carries back to the card it answered.
 import { resistKey, resistLink } from "../rules/records.mjs";
@@ -759,7 +768,14 @@ function parryOffered(rows = [], { actor = null, list = [], strike = null, unans
   // be met with a Parry or a Block*; stage 3A): neither row is offered; the press refuses it
   // too (`actions.mjs#reactionStateOf` reads the card's own `unanswerable`).
   if (unanswerable === true) {
-    return (rows ?? []).map(row => ({ ...row, parry: null, block: null })).filter(row => row?.negate || row?.phaseShift || row?.answersSig?.length);
+    return (rows ?? []).map(row => ({ ...row, parry: null, block: null })).filter(row => row?.negate || row?.phaseShift || row?.answersSig?.length || row?.shieldRows?.length);
+  }
+  // **08 §5's FLEXIBLE** (*The target's shield grants no Armor Points against your attacks and
+  // cannot **Block** them*; O-793): no Block row on the card; the press refuses it too
+  // (`actions.mjs#reactionStateOf`'s `flexible`, read by `canReact`).
+  if (strikeIsFlexible(strike, actor)) {
+    rows = (rows ?? []).map(row => ({ ...row, block: null }))
+      .filter(row => row?.parry || row?.negate || row?.phaseShift || row?.answersSig?.length || row?.shieldRows?.length);
   }
   const rangeKind = strike?.rangeKind ?? null;
   if (!rangeKind || rangeKind === "melee") return rows ?? [];
@@ -772,8 +788,9 @@ function parryOffered(rows = [], { actor = null, list = [], strike = null, unans
     const verdict = parryReaches({ rangeKind, feet: feetBetweenTokens(from, tokenOfTarget(t)), ranged, used: roundUsedOf(defender) });
     return verdict.ok ? row : { ...row, parry: null };
   // A row Afterimage alone answers stays (the Legacy branches' door 13): *when an
-  // attack hits you* is any attack, a shot or a throw as well.
-  }).filter(row => row?.block || row?.parry || row?.negate || row?.phaseShift);
+  // attack hits you* is any attack, a shot or a throw as well. So does a row a Signature's
+  // press or a creature's shield answers alone (O-793): the filter dropped them on a shot.
+  }).filter(row => row?.block || row?.parry || row?.negate || row?.phaseShift || row?.answersSig?.length || row?.shieldRows?.length);
 }
 
 /**
@@ -796,7 +813,7 @@ async function restoreMana(actor, pool, amount) {
 
 // Still reachable here: the Quench combat batch and the card read it from the workflows.
 export { calledShotCost };
-export { medicineTest, exposeAffliction, addAffliction, afflictionCatalogue, chooseAffliction, afflictPoison, afflictDisease,
+export { medicineTest, exposeAffliction, exposeAfflictionNow, addAffliction, afflictionCatalogue, chooseAffliction, afflictPoison, afflictDisease,
   resolveRelapse, markFirstTestBane } from "./afflictions-workflows.mjs";
 // 08 §4's Identify door (D-1435): the item menu's Arcana Test.
 export { identifyTest } from "./identify-workflows.mjs";
@@ -1094,6 +1111,9 @@ export async function rollTest({
   // says when the blow lands, and a poison leaves with it.
   coating = null,
   weaponId = null,
+  // A creature's own block row that carries 08 §5's Reload (X), as `row:<slug>`
+  // (`effects/reload-state.mjs#rowReloadRef`): it reloads as a weapon does.
+  reloadRow = null,
   // 14 §1: *a Boss Action is not a Half-Action; it touches neither the
   // creature's own turn nor its Reaction*, and *a Boss's Boss Actions are
   // separate from both.* The points were spent when the action was used
@@ -1262,8 +1282,8 @@ export async function rollTest({
   // Recovering what was shot is the GM's call and is never automated.
   let bundle = null;
   let bundleLeft = 0;
-  const reloadInfo = kind === "attack" && !parry && strike?.rangeKind === "ranged" && weaponId
-    ? weaponReloadState(actor, weaponId) : null;
+  const reloadInfo = kind === "attack" && !parry && strike?.rangeKind === "ranged" && (weaponId || reloadRow)
+    ? weaponReloadState(actor, weaponId ?? reloadRow) : null;
   if (reloadInfo?.cost !== null && reloadInfo && reloadInfo.remaining !== 0) {
     ui.notifications?.warn(game.i18n.localize("AZEROTH.Reload.Unloaded"));
     return null;
@@ -1506,7 +1526,17 @@ export async function rollTest({
   }
   if (fight && !bossAction && budget !== "none") {
     const combatant = fight.getCombatantsByActor(actor)?.[0] ?? null;
-    if (combatant) {
+    // **A GM'S ATTACK OUT OF THE CREATURE'S TURN SPENDS NOTHING** (the lead's playtest note, 2026-12;
+    // `gmFreeOfTurn`): never refused for the turn and never counted on it. The creature's own bars are
+    // still asked, and a channel an action ends still ends.
+    if (combatant && gmFreeOfTurn(actor, combatant, budget ?? "half")) {
+      const barred = turnBudgetRefusal(actor, null);
+      if (barred) {
+        ui.notifications?.warn(game.i18n.format(barred.reason, barred.params ?? {}));
+        return null;
+      }
+      if (!(await interruptForFreeAction(actor))) return null;
+    } else if (combatant) {
       reloadPaymentStarted = true;
       const lone = combatant.budget?.attacked !== true;
       const spent = await combatant.spendAction(budget ?? "half", { isAttack: true, isOffHand: offHand, rangeKind: strike?.rangeKind, freeOffHand: clawFree?.free === true });
@@ -3820,6 +3850,179 @@ function damageTypeWords(result = {}) {
  * @returns {Promise<boolean>} Whether the use may go on.
  */
 /**
+ * **A GM OUT OF A CREATURE'S TURN IS NEVER REFUSED FOR THE TURN, AND SPENDS NOTHING** (the lead's playtest
+ * note, 2026-12: *"The GM should be able to attack and cast spells outside of turn order if he wants to
+ * without being blocked."*). `rules/gm-turn.mjs#gmActsOutOfTurn` is the law; this hands it the acting user,
+ * the world's switch and the combatant's turn. Asked by the three budget seams: `turnBudgetRefusal`,
+ * `spendTurnBudget` and the attack's own spend in `rollTest`, and by `spendOrFreeOfTurn` for the doors that
+ * spend the combatant's budget themselves (Guard, Ready, Lash of Pain, the Searing Totem; O-787).
+ *
+ * **A PLAYER'S CHARACTER TOO** (O-787; the lead: *"Yes I agree"*): who owns the creature is not asked. A
+ * query handler names the user who ASKED (`user`), and while this client answers any player's request the
+ * pass is refused (`helpers/player-requests.mjs#answeringPlayerRequest`), so a player's own action carried
+ * out on the GM's client is never free.
+ *
+ * @param {Actor} actor
+ * @param {Combatant|null} combatant
+ * @param {string|null} cost  half, action, full or reaction
+ * @param {{user?: User}} [options]  the user the action is taken for; this client's by default
+ * @returns {boolean}
+ */
+export function gmFreeOfTurn(actor, combatant, cost, { user = game.user } = {}) {
+  if (!combatant) return false;
+  return gmActsOutOfTurn({ isGM: user?.isGM === true, allowed: gmOutOfTurnAllowed(),
+    onTurn: combatant.isCurrentTurn === true, cost, answeringPlayer: answeringPlayerRequest() });
+}
+
+/**
+ * **A DOOR THAT SPENDS THE COMBATANT'S BUDGET ITSELF, THROUGH THE GM'S PASS** (O-787; the lead: *"Yes I
+ * agree"*). Guard, Ready, Lash of Pain and the Searing Totem spend from the combatant's budget directly,
+ * so they were refused for a GM out of turn while every Attack, cast and Use was free. This is that spend:
+ * a GM out of the creature's turn (`gmFreeOfTurn`) spends nothing, still asks the creature's own bars
+ * (Ice Block, sleep and their kin) and still ends a channel an action ends, exactly as `spendTurnBudget`'s
+ * free branch does; anyone else spends through `AzerothCombatant#spendAction`, unchanged. A Reaction is
+ * never free. A census in `rules/gm-turn.test.mjs` names every direct caller of `spendAction`.
+ *
+ * @param {Actor} actor
+ * @param {Combatant} combatant
+ * @param {"half"|"action"|"full"|"reaction"} cost
+ * @param {object} [spendOptions]  handed to `spendAction` unchanged
+ * @param {{user?: User}} [options]  the user the action is taken for (a query handler's asker)
+ * @returns {Promise<{ok: boolean, free?: boolean, reason?: string, params?: object}>}
+ */
+export async function spendOrFreeOfTurn(actor, combatant, cost, spendOptions = {}, { user = game.user } = {}) {
+  if (gmFreeOfTurn(actor, combatant, cost, { user })) {
+    const barred = turnBudgetRefusal(actor, null);
+    if (barred) {
+      ui.notifications?.warn(game.i18n.format(barred.reason, barred.params ?? {}));
+      return { ok: false, free: true, reason: barred.reason, params: barred.params ?? {} };
+    }
+    return { ok: await interruptForFreeAction(actor), free: true };
+  }
+  return combatant.spendAction(cost, spendOptions);
+}
+
+/**
+ * What a GM's free action still ends, though it spends nothing from the budget: a channelled Whirlwind and
+ * Consume Shadows end on an action taken (they listen for a spend in a fight, and are asked directly out of
+ * one). The same two asks `spendTurnBudget` makes with no fight.
+ *
+ * @param {Actor} actor
+ * @returns {Promise<boolean>} whether the action may go on
+ */
+async function interruptForFreeAction(actor) {
+  const { interruptWhirlwindForAction } = await import("../effects/syndicate-whirlwind-use.mjs");
+  if (!await interruptWhirlwindForAction(actor)) return false;
+  const { interruptConsumeFor } = await import("../effects/consume-shadows-use.mjs");
+  return interruptConsumeFor(actor);
+}
+
+/**
+ * **THE VITAE-TO-0 MARK A DOOR'S OWN PAYMENT WROTE, SPENT** (D-1296; the playtest fix that opens the casting
+ * reaction window before the payment): the mark licenses the one cast whose payment took the caster to 0
+ * past its reaction window. A door that opened its window before paying has no cast left for it to license,
+ * so it is spent straight after the payment, or a later cast at 0 Health would read it.
+ *
+ * @param {Actor} actor
+ */
+async function spendVitaeLicence(actor) {
+  if (actor?.getFlag?.("azeroth-rpg", VITAE_TO_ZERO_FLAG) === undefined) return;
+  try { await actor.unsetFlag("azeroth-rpg", VITAE_TO_ZERO_FLAG); } catch (err) { console.warn("azeroth-rpg | the Vitae-to-0 mark", err); }
+}
+
+/**
+ * **A CAST REFUSED AFTER ITS WINDOW OPENED GIVES THE WINDOW BACK** (O-788; D-768's order: a refused cast is refused
+ * with nothing spent, and that includes the Spell Lock a reactor spent on it). Every refusal that can be judged
+ * before the window is judged there; this is for the ones read after the wait (Bone Shield's deadline, the Essence
+ * held) and the claims that can move while it waits. The GM's ledger closes the window and gives each reactor back
+ * its Reaction and its use (`effects/spell-lock-window.mjs#cancelSpellLockWindow`); this door says so in words and
+ * posts no card. A window already used by a roll, or already given back, is left alone (`settled`).
+ *
+ * @param {Actor} actor
+ * @param {{ok?: boolean, castId?: string, settled?: boolean}|null} window  what `requestSpellLockWindow` answered
+ * @param {string} name  the spell's, feature's or ability's name
+ */
+async function abandonCastWindow(actor, window, name) {
+  if (!window?.ok || window.settled === true) return;
+  window.settled = true;
+  let result = null;
+  try { result = await releaseSpellLockWindow({ actor, castId: window.castId }); } catch (err) { console.warn("azeroth-rpg | a refused cast's reaction window", err); }
+  if (result?.ok) {
+    if ((result.refunded ?? 0) > 0) ui.notifications?.info(game.i18n.format("AZEROTH.Cast.Window.GivenBack", { name, n: result.refunded }));
+  } else ui.notifications?.warn(game.i18n.format("AZEROTH.Cast.Window.NotGivenBack", { name }));
+}
+
+/**
+ * **A GATE'S CASTING TEST HAS ITS WINDOW OPENED BEFORE THE USE IS PAID** (O-788; D-768's order): 04's
+ * Everlasting Affliction and its kin gate an effect's end on a Casting Test, and `gateCastingTest` opened that
+ * Test's reaction window after the Use had been paid, so a window that could not be opened lost the Use. The door
+ * counts the gates it will roll and opens their windows here, beside its own, before anything is spent; a refusal
+ * closes the ones already open and is said in words. `gateCastingTest` takes them one at a time.
+ *
+ * @param {Actor} actor  the creature that rolls the gate
+ * @param {{count?: number, source?: object|null, name?: string}} o
+ * @returns {Promise<{ok: boolean, reason?: string|null, windows: object[]}>}
+ */
+export async function openGateWindows(actor, { count = 0, source = null, name = "" } = {}) {
+  const want = Math.max(0, Math.trunc(Number(count)) || 0);
+  if (!want) return { ok: true, windows: [] };
+  const gateSource = source ?? (await import("../applications/roll-dialog.mjs")).sourceOf(actor);
+  const windows = [];
+  for (let i = 0; i < want; i += 1) {
+    const opened = await requestSpellLockWindow({ actor, source: gateSource, test: { kind: "gate" } });
+    if (!opened?.ok) {
+      await releaseGateWindows(actor, windows, name);
+      ui.notifications?.warn(game.i18n.format(castWindowRefusal(opened?.reason), { name }));
+      return { ok: false, reason: opened?.reason ?? null, windows: [] };
+    }
+    windows.push(opened);
+  }
+  return { ok: true, windows };
+}
+
+/**
+ * The gate windows a door opened and did not roll, closed and given back (O-788): a gate the Use never reached (a
+ * failed Test, an effect a cure ended without one, a refusal after the windows opened). One already rolled is left.
+ *
+ * @param {Actor} actor
+ * @param {object[]} windows
+ * @param {string} name
+ */
+export async function releaseGateWindows(actor, windows = [], name = "") {
+  for (const window of windows ?? []) await abandonCastWindow(actor, window, name);
+}
+
+/**
+ * Cure Poison's gate windows, opened on the GM's client with its ticket before the cast is paid (O-788). True
+ * where the ticket's gates (none, usually) all opened.
+ *
+ * @param {string} ticket
+ * @returns {Promise<boolean>}
+ */
+async function openCureGates(ticket) {
+  try {
+    const { openCurePoisonGates } = await import("../effects/cure-poison-use.mjs");
+    return (await openCurePoisonGates(ticket))?.ok === true;
+  } catch (err) {
+    console.warn("azeroth-rpg | Cure Poison's gate windows", err);
+    return false;
+  }
+}
+
+/** A refused cast's Cure Poison ticket dropped, and any gate window it opened given back (O-788). */
+async function abortCureTicket(ticket) {
+  try {
+    const { abortCurePoison } = await import("../effects/cure-poison-use.mjs");
+    await abortCurePoison(ticket);
+  } catch (err) { console.warn("azeroth-rpg | Cure Poison's ticket", err); }
+}
+
+/** The first gate window not yet rolled, or null. */
+export function nextGateWindow(windows = []) {
+  return (windows ?? []).find(window => window?.ok && window.settled !== true) ?? null;
+}
+
+/**
  * **WHAT THE TURN'S BUDGET WOULD SAY, ASKED WITHOUT SPENDING** (the architect's
  * review of D-773): the refusal `spendTurnBudget` would give, or null, read off
  * the combatant's budget as it stands through the same pure `spend`. A door that
@@ -3857,6 +4060,8 @@ export function turnBudgetRefusal(actor, action, spendOptions = {}) {
   if (!fight) return null;
   const combatant = fight.getCombatantsByActor(actor)?.[0] ?? null;
   if (!combatant) return null;
+  // A GM out of the creature's turn: no refusal for the turn (the playtest note; `gmFreeOfTurn`).
+  if (gmFreeOfTurn(actor, combatant, cost)) return null;
   const judged = judgeSpend(combatant.budget, cost, { isAttack: spendOptions?.isAttack === true, isOffHand: spendOptions?.isOffHand === true, onTurn: combatant.isCurrentTurn });
   if (judged.ok) return null;
   // **A CONSTRUCT THE SHARED TURN REFUSES SAYS SO** (the B2 review): the escape, the
@@ -3892,6 +4097,16 @@ export async function spendTurnBudget(actor, action, spendOptions = {}) {
   }
   const combatant = fight.getCombatantsByActor(actor)?.[0] ?? null;
   if (!combatant) return true;
+  // **A GM OUT OF THE CREATURE'S TURN SPENDS NOTHING** (the playtest note; `gmFreeOfTurn`): the creature's
+  // own bars (Ice Block, sleep and their kin) are still asked, and a channel an action ends still ends.
+  if (gmFreeOfTurn(actor, combatant, cost)) {
+    const barred = turnBudgetRefusal(actor, null);
+    if (barred) {
+      ui.notifications?.warn(game.i18n.format(barred.reason, barred.params ?? {}));
+      return false;
+    }
+    return interruptForFreeAction(actor);
+  }
   // **A FEATURE THAT IS AN ATTACK COUNTS ON THE TURN'S ATTACKS** (R6, D-1864; the class talent audit's
   // class agent A, D-1871): `spendOptions.isAttack` reaches the one spend, so Whirlwind, Divine Storm,
   // Barrage, Rapid Fire and Bladestorm are refused as a third Attack in words.
@@ -5073,8 +5288,31 @@ export async function castSpell({
   // budget-failure path gives back, for every refusal between here and the budget (a coordinator's claim, Bone
   // Shield's window, the Essence asked again, the corpse mark, a round's rung, a claim that moved). The corpse
   // mark is laid AFTER the rung claims, so no refusal follows a corpse it cannot unmark.
+  // **AND THE ROUND'S RUNGS AND THE REACTION WINDOW** (O-788): the rungs are claimed before the window and the
+  // window is opened before the coordinators' claims, so every refusal after either gives both back - the
+  // window closed and each reactor's Spell Lock returned (`abandonCastWindow`).
   let custodyClaimed = false;
+  let spellLock = null;
+  // **R7: A ROUND'S RUNG IS CLAIMED BEFORE THE BUDGET** (D-1865; the wave 1 review): Fire Blast's and
+  // Nature's Swiftness's round mark and a `perRound` Backdraft's are written through the combatant's
+  // queued door before anything is spent, and a mark another cast took first refuses this one in
+  // words. A budget the cast then cannot pay gives the marks back. **Claimed BEFORE the reaction window**
+  // (O-788): a rung another cast took is a refusal that can be judged before the window, so it never spends a
+  // reactor's Spell Lock; and still before the corpse mark, which could not be given back.
+  const rungClaims = [];
+  if ((Boolean(swiftCounter) || Boolean(swiftRow?.perRound)) && !free && beforeDreadAction !== sys.action && swiftMark && swiftMine?.isOwner) {
+    rungClaims.push({ mine: swiftMine, key: swiftMark, talent: swiftRow.name });
+  }
+  if (backdraft?.perRound === true && rungMine?.isOwner) rungClaims.push({ mine: rungMine, key: `${backdraft.source}:1`, talent: backdraft.name });
+  const releaseRungs = async () => {
+    for (const c of rungClaims) {
+      if (!c.claimed) continue;
+      c.claimed = false;
+      await c.mine.releaseRoundMarks?.({ round: c.mine.combat?.round ?? 0, once: [c.key] });
+    }
+  };
   const releaseUnpaid = async () => {
+    await releaseRungs();
     try {
       if (verdictReview?.ticket) await holyTools.releaseVerdictAttempt({ticket: verdictReview.ticket, attemptId: cast});
     } catch (error) {
@@ -5089,7 +5327,67 @@ export async function castSpell({
         ui.notifications?.warn(game.i18n.localize("AZEROTH.Utility.AfterFailed"));
       }
     }
+    if (cureReview?.ticket) await abortCureTicket(cureReview.ticket);
+    await abandonCastWindow(actor, spellLock, spell.name);
   };
+  // **BONE SHIELD'S DEADLINE AND THE ESSENCE, ASKED BEFORE THE WINDOW TOO** (O-788): both are read again after
+  // the window, because it waits on the other players; asked here as well, a cast already past the deadline or
+  // already short of Essence is refused before any Spell Lock is spent on it.
+  const boneShieldLate = () => answers?.boneShield === true && pastDeadline(answers?.deadline ?? null, Date.now());
+  const essenceShortNow = () => {
+    const held = (actor.poolSnapshot?.() ?? []).find(p => p.kind === "momentum" && p.name === ESSENCE)?.value ?? null;
+    return essenceCast.due > 0 && !((Number(held) || 0) >= essenceCast.due);
+  };
+  if (boneShieldLate()) {
+    ui.notifications?.warn(game.i18n.format("AZEROTH.NecroSpell.Refuse.boneShieldLate", { spell: spell.name }));
+    await releaseUnpaid();
+    return null;
+  }
+  if (essenceShortNow()) {
+    ui.notifications?.warn(game.i18n.format((raisePlan?.graftCost ?? 0) > 0 ? "AZEROTH.Graft.Refuse.withEmpower" : "AZEROTH.Essence.CastShort", { spell: spell.name, name: actor.name, n: essenceCast.due }));
+    await releaseUnpaid();
+    return null;
+  }
+  if (rungClaims.length && turnBudgetRefusal(actor, castAction) === null) {
+    for (const c of rungClaims) {
+      const got = await c.mine.markRoundOnce?.(c.key);
+      if (got && got.added !== true) {
+        await releaseRungs();
+        await releaseUnpaid();
+        ui.notifications?.warn(game.i18n.format(SWIFT_REFUSALS.noRoundUses, { name: spell.name, talent: c.talent }));
+        return null;
+      }
+      c.claimed = got?.added === true;
+    }
+  }
+  // **THE CASTING REACTION WINDOW OPENS BEFORE ANYTHING IS PAID** (the lead's playtest: *"One player tried to
+  // cast a spell and got an error about reaction timing or something and it spent their mana"*; D-768's order):
+  // the window was opened after the budget and the Mana, so a window that could not be opened (no GM online,
+  // a caster at 0 Health, an earlier window left unresolved, a request that timed out) refused the cast with
+  // both spent. It is opened here, before the coordinators' claims, so a refusal takes nothing and costs
+  // nothing; and before the reads asked LAST (Bone Shield's deadline, the Essence held), because the window
+  // waits on the other players and those must be read after the wait. The turn's budget is asked first
+  // without spending it, so a cast the budget refuses never prompts a Spell Lock for nothing.
+  const windowShort = turnBudgetRefusal(actor, castAction);
+  if (windowShort) {
+    ui.notifications?.warn(game.i18n.format(windowShort.reason, windowShort.params ?? {}));
+    await releaseUnpaid();
+    return null;
+  }
+  // Cure Poison's gate windows (O-788): a curse it ends behind Everlasting Affliction rolls a gate once the cast is
+  // made, so that gate's window is opened now, on the GM's client with the ticket, before anything is paid.
+  if (cureReview?.ticket && !(await openCureGates(cureReview.ticket))) {
+    ui.notifications?.warn(game.i18n.format("AZEROTH.Cast.Window.GateRefused", { name: spell.name }));
+    await releaseUnpaid();
+    return null;
+  }
+  spellLock = await requestSpellLockWindow({ actor, source,
+    test: { kind: "spell", itemUuid: spell.uuid } });
+  if (!spellLock?.ok) {
+    ui.notifications?.warn(game.i18n.format(castWindowRefusal(spellLock?.reason), { name: spell.name }));
+    await releaseUnpaid();
+    return null;
+  }
   if (utilityReview?.ticket && !(await utilityTools.claimThematicUtility(utilityReview.ticket, cast))?.ok) {
     ui.notifications?.warn(game.i18n.localize("AZEROTH.Utility.BeforeFailed"));
     await releaseUnpaid();
@@ -5136,8 +5434,9 @@ export async function castSpell({
   // **BONE SHIELD'S WINDOW, ASKED AGAIN BEFORE ANYTHING IS PAID** (the fix run 4 review): the
   // judgement read it some hundreds of lines and many awaits ago, so a blow that landed while this
   // cast was being judged is refused here, with the Reaction and the Mana kept, before the corpse
-  // mark and the budget.
-  if (answers?.boneShield === true && pastDeadline(answers?.deadline ?? null, Date.now())) {
+  // mark and the budget. **READ AGAIN AFTER THE WINDOW** (O-788): asked before it too, and read here because
+  // the window waited on the other players; a refusal now gives the window back (`releaseUnpaid`).
+  if (boneShieldLate()) {
     ui.notifications?.warn(game.i18n.format("AZEROTH.NecroSpell.Refuse.boneShieldLate", { spell: spell.name }));
     await releaseUnpaid();
     return null;
@@ -5146,39 +5445,13 @@ export async function castSpell({
   // above before the lead's chooser and the coordinators' claims, so a pool another door spent while
   // they waited would pay what was left and still give every empowered benefit. Refused here in words
   // with nothing spent - before the corpse mark and the budget, never refunded after it (the lead: from
-  // the budget on, the cast is made).
-  const essenceNowHeld = (actor.poolSnapshot?.() ?? []).find(p => p.kind === "momentum" && p.name === ESSENCE)?.value ?? null;
-  if (essenceCast.due > 0 && !((Number(essenceNowHeld) || 0) >= essenceCast.due)) {
+  // the budget on, the cast is made). Asked before the window as well (O-788); this read is after its wait.
+  if (essenceShortNow()) {
     ui.notifications?.warn(game.i18n.format((raisePlan?.graftCost ?? 0) > 0 ? "AZEROTH.Graft.Refuse.withEmpower" : "AZEROTH.Essence.CastShort", { spell: spell.name, name: actor.name, n: essenceCast.due }));
     await releaseUnpaid();
     return null;
   }
-  // **R7: A ROUND'S RUNG IS CLAIMED BEFORE THE BUDGET** (D-1865; the wave 1 review): Fire Blast's and
-  // Nature's Swiftness's round mark and a `perRound` Backdraft's are written through the combatant's
-  // queued door before anything is spent, and a mark another cast took first refuses this one in
-  // words. A budget the cast then cannot pay gives the marks back. **Claimed BEFORE the corpse mark**
-  // (the class talent audit's final review): a rung refused gives back what the cast reserved
-  // (`releaseUnpaid`), and a corpse already marked could not be given back.
-  const rungClaims = [];
-  if ((Boolean(swiftCounter) || Boolean(swiftRow?.perRound)) && !free && beforeDreadAction !== sys.action && swiftMark && swiftMine?.isOwner) {
-    rungClaims.push({ mine: swiftMine, key: swiftMark, talent: swiftRow.name });
-  }
-  if (backdraft?.perRound === true && rungMine?.isOwner) rungClaims.push({ mine: rungMine, key: `${backdraft.source}:1`, talent: backdraft.name });
-  const releaseRungs = async () => {
-    for (const c of rungClaims) if (c.claimed) await c.mine.releaseRoundMarks?.({ round: c.mine.combat?.round ?? 0, once: [c.key] });
-  };
-  if (rungClaims.length && turnBudgetRefusal(actor, castAction) === null) {
-    for (const c of rungClaims) {
-      const got = await c.mine.markRoundOnce?.(c.key);
-      if (got && got.added !== true) {
-        await releaseRungs();
-        await releaseUnpaid();
-        ui.notifications?.warn(game.i18n.format(SWIFT_REFUSALS.noRoundUses, { name: spell.name, talent: c.talent }));
-        return null;
-      }
-      c.claimed = got?.added === true;
-    }
-  }
+  // The round's rungs were claimed before the window (R7, O-788: `rungClaims` above).
   let fleshMarked = null;
   if (fleshPlan && turnBudgetRefusal(actor, castAction) === null) {
     const { markCorpseNow } = await import("../effects/death-knight-necromancy.mjs");
@@ -5186,12 +5459,15 @@ export async function castSpell({
     if (!fleshMarked.ok) { await releaseRungs(); await releaseUnpaid(); return null; }
   }
   // A claim that moved refuses the cast with nothing spent (D-768): the round's rung marks go back too, and
-  // what the cast reserved (the final review).
+  // what the cast reserved (the final review), and the reaction window (O-788) - all in `releaseUnpaid`.
   if (chainExecution && !chainExecution.valid()) { await releaseRungs(); await releaseUnpaid(); return null; }
   if (dispersionExecution && !validDispersionExecution(dispersionExecution, actor, spell)) { await releaseRungs(); await releaseUnpaid(); return null; }
   if (chainExecution) chainExecution.started = true;
   if (!(await spendSpellBudget(actor, spell, castAction, spendTurnBudget))) {
     await releaseRungs();
+    // The budget was spent by another door while the window waited (O-788): the window goes back too.
+    await abandonCastWindow(actor, spellLock, spell.name);
+    if (cureReview?.ticket) await abortCureTicket(cureReview.ticket);
     if (chainExecution) chainExecution.started = false;
     if (verdictReview?.ticket) await holyTools.releaseVerdictAttempt({ticket: verdictReview.ticket, attemptId: cast});
     if (custodyReview?.ticket) {
@@ -5240,6 +5516,8 @@ export async function castSpell({
     // plan's V4): all the Vitae, then the rest off Health 1 for 1, in one update inside the pool queue,
     // read when its turn comes. The cast resolves even where the payment drops the caster to 0.
     await actor.payVitae(price.amount, { extra, label: spell.name });
+    // This cast's window is already open, so the mark a payment to 0 writes has no cast left to license.
+    await spendVitaeLicence(actor);
   } else if (payPool && price.pool === payPool.name && price.amount > 0) {
     // In the pool a talent names (door 8: Shadowcraft's Focus), off the pool as it stands now.
     const payNow = poolsNow.find(p => p.itemId === payPool.itemId && p.kind === payPool.kind && p.name === payPool.name) ?? payPool;
@@ -5423,13 +5701,7 @@ export async function castSpell({
   // outlive the card: a GM clearing the chat mid-fight must not orphan a
   // Blizzard somebody is still holding.
 
-  // 3. The Test.
-  const spellLock = await requestSpellLockWindow({ actor, source,
-    test: { kind: "spell", itemUuid: spell.uuid } });
-  if (!spellLock?.ok) {
-    ui.notifications?.warn("The casting reaction window could not be confirmed. No Casting Test was rolled. Check the spell's paid costs and reaction records before trying again.");
-    return null;
-  }
+  // 3. The Test. Its reaction window (`spellLock`) was opened before the budget, above.
   const modifiers = attackCalculation ? attackCalculation.modifiers.map(row=>({...row})) : [];
   if (!attackCalculation) {
     if (ability) modifiers.push({ label: AZEROTH.abilities[ability], value: abilityMod });
@@ -5483,6 +5755,8 @@ export async function castSpell({
     roll.options.attackTest = {...attackTest};
     roll.options.provenance.push({label:"AZEROTH.Blademaster.Row",value:null,formula:attackCalculation.title});
   }
+  // The window is the Test's now, and nothing gives it back (O-788; `abandonCastWindow` reads `settled`).
+  spellLock.settled = true;
   roll.options.spellLock = { castId: spellLock.castId, banes: writtenTotal !== null ? 0 : spellLock.banes };
   if (spellLock.banes > 0 && writtenTotal === null) roll.options.provenance.push({ label: "Spell Lock", value: null,
     formula: `${spellLock.banes} ${spellLock.banes === 1 ? "Bane" : "Banes"}` });
@@ -7619,17 +7893,21 @@ function dispelRefusalWords(row) {
  * lead: a Bane laid on the user's next Casting Test is left for one made through the
  * dialog).
  *
+ * **ITS REACTION WINDOW WAS OPENED BEFORE THE USE WAS PAID** (O-788): the door opened it through
+ * `openGateWindows` and hands it in as `window`; this takes it and never opens one of its own, so nothing a
+ * reactor can refuse stands between the payment and the gate.
+ *
  * @param {Actor} actor
- * @param {{dc: number}} o
- * @returns {Promise<AzerothRoll>}
+ * @param {{dc: number, window: object}} o
+ * @returns {Promise<AzerothRoll|null>}  null where no open window was handed in
  */
-export async function gateCastingTest(actor, { dc, source = null }) {
-  const gateSource = source ?? (await import("../applications/roll-dialog.mjs")).sourceOf(actor);
-  const spellLock = await requestSpellLockWindow({ actor, source: gateSource, test: { kind: "gate" } });
-  if (!spellLock?.ok) {
-    ui.notifications?.warn("The casting reaction window could not be confirmed. No gate Casting Test was rolled. Check the operation's paid costs and reaction records before trying again.");
+export async function gateCastingTest(actor, { dc, window = null }) {
+  if (!window?.ok || window.settled === true) {
+    ui.notifications?.warn(game.i18n.localize("AZEROTH.Cast.Window.GateMissing"));
     return null;
   }
+  window.settled = true;
+  const spellLock = window;
   const casting = (actor.classItems ?? []).find(c => c.system?.castingAbility)?.system?.castingAbility ?? null;
   const modifiers = [];
   if (casting) modifiers.push({ label: AZEROTH.abilities[casting], value: actor.system.abilities?.[casting]?.mod ?? 0 });
@@ -8429,7 +8707,7 @@ async function writeSpiritUses(plan, { actor, item, poolItemId = null }) {
  * @param {{actor: Actor, item: Item, success: boolean, tierNow: number, extraRolls: Roll[]}} o
  * @returns {Promise<string[]>}
  */
-async function landSpiritCasting(plan, { actor, item, success, tierNow, extraRolls, source = null }) {
+async function landSpiritCasting(plan, { actor, item, success, tierNow, extraRolls, gateWindows = [] }) {
   const lines = [];
   const d = plan?.areaDispel ?? null;
   if (!d) return lines;
@@ -8442,7 +8720,8 @@ async function landSpiritCasting(plan, { actor, item, success, tierNow, extraRol
     const blocked = [];
     for (const g of pick.gated) {
       const gateDc = castingDC({ tier: tierNow, targetDefense: pick.target.system?.defense ?? null });
-      const test = await gateCastingTest(actor, { dc: gateDc, source });
+      // Its window was opened before the Use was paid (O-788; `useFeature`'s `openGateWindows`).
+      const test = await gateCastingTest(actor, { dc: gateDc, window: nextGateWindow(gateWindows) });
       if (!test) return null;
       extraRolls.push(test);
       const passed = gatePassed(test.outcome, g.sl);
@@ -10161,6 +10440,13 @@ export async function useFeature({
   let shapeTake = null;
   // The wrecked construct The Bench rebuilds, picked at 1b (the Legacy branches' door 6).
   let rebuilding = null;
+  // The held demon 02's Bound Demon summons again, picked at 1b and put on the board once
+  // the Use is paid for (the lead's playtest; `rules/bound.mjs#resummonPlan`).
+  let resummoning = null;
+  // The turn its action was paid in, where the plain budget door paid it, and the Mana the pool
+  // write took (O-789's refund).
+  let resummonPaid = null;
+  let resummonMana = null;
   // The creatures the picks bound, carried past the payment: a totem is
   // PLANTED once the Half-Action and the Mana are paid, never before
   // (02 §7, D-708). One entry everywhere but Totem Mastery.
@@ -10177,8 +10463,18 @@ export async function useFeature({
    * afterwards is exactly the state before the Use.
    *
    * Resolves to null, so a refusal reads `return undoBinds();`.
+   *
+   * **AND THE REACTION WINDOWS** (O-788): a refusal after this Use opened its own window or its gates' gives
+   * them back (`dropWindows`), so no reactor's Spell Lock is spent on a Use that never happened.
    */
+  let spellLock = null;
+  let gateWindows = [];
+  const dropWindows = async () => {
+    await abandonCastWindow(actor, spellLock, item.name);
+    await releaseGateWindows(actor, gateWindows, item.name);
+  };
   const undoBinds = async () => {
+    await dropWindows();
     if (!boundAll.length) return null;
     const names = boundAll.map(b => b.actor?.name).filter(Boolean);
     for (const b of boundAll) {
@@ -10364,13 +10660,42 @@ export async function useFeature({
     // refuses at capacity, before anything is paid. A pick 14 prints no
     // block for (a totem) carries the block the feature builds.
     const binding = bindingFor({ name: item.name, choice: sys.choice });
+    // **A HELD DEMON IS SUMMONED AGAIN** (02's Bound Demon: *summon a demon you know ... One
+    // at a time*; the lead's playtest: *"place the existing bound demon of the type ... use
+    // the same bound token so edits like names carry with it"*). A pick naming a demon the
+    // warlock already holds - its table row or its world row - binds nothing new: that world
+    // actor's token is placed beside the warlock once the Use is paid for. Judged here,
+    // before anything is paid, and refused in words where it already stands on this scene,
+    // where the warlock has no token, or where no GM is online to make the token.
+    if (binding && picks.length === 1) {
+      const heldRows = boundOf(actor, binding.kind).map(b => ({
+        uuid: b.uuid, entryUuid: bondOf(b)?.entryUuid ?? null, entryName: bondOf(b)?.entryName ?? null,
+        until: bondOf(b)?.until ?? null, uncounted: bondOf(b)?.uncounted === true, actor: b
+      }));
+      const hereScene = ownTokenDoc?.parent ?? null;
+      // **A DEMON DOWN ON THIS SCENE IS NOT STANDING HERE** (O-789; the lead: *"brought back with
+      // full health and power"*): it is summoned again, revived, and its body taken off.
+      const downNow = h => creatureDown({ health: h.actor.system?.health ?? null, statuses: h.actor.statuses ?? [], defeated: CONFIG.specialStatusEffects?.DEFEATED ?? "dead" });
+      const plan = resummonPlan(binding, picks[0], heldRows, {
+        here: heldRows.filter(h => !downNow(h) && hereScene?.tokens?.some?.(t => t.actorId === h.actor.id)).map(h => h.uuid),
+        ground: Boolean(hereScene),
+        gmAbsent: gmAbsentFor({ owned: [false], isGM: game.user.isGM, gmActive: Boolean(game.users.activeGM) })
+      });
+      if (plan?.refuse) {
+        const refusal = { Here: "AZEROTH.Bound.Resummon.Here", NoGround: "AZEROTH.Bound.Resummon.NoGround", NoGM: "AZEROTH.Bound.NoGM" }[plan.refuse];
+        ui.notifications?.warn(game.i18n.format(refusal, { owner: actor.name, name: plan.creature.actor?.name ?? "", feature: item.name }));
+        return null;
+      }
+      if (plan) resummoning = plan.creature.actor;
+    }
     // **04's DEMONIC AEGIS AT RANK 2** (*it gains Ward 1 against Fel or against
     // Shadow, chosen when you summon it*; D-775): asked through the one chooser
     // straight after the demon and before anything is bound or paid - a dismissed
     // chooser costs nothing - and carried on the bond (`rules/bound.mjs#boundEffects`).
     let aegisSchool = null;
     const aegis = binding?.kind === "demon" ? aegisWardFor(talentsNow) : null;
-    if (aegis && picks.some(p => !p.held && (p.uuid || p.block))) {
+    // A demon summoned again keeps the school its bond already carries (MY READING).
+    if (aegis && !resummoning && picks.some(p => !p.held && (p.uuid || p.block))) {
       const schools = aegis.schools.map(key => ({ key, name: game.i18n.localize(AZEROTH.schools[key] ?? key), description: "" }));
       const school = await chooseOption(item, schools, null, { prompt: game.i18n.format("AZEROTH.Aegis.Prompt", { talent: aegis.name, n: aegis.ward }) });
       if (!school) return null;
@@ -10401,6 +10726,8 @@ export async function useFeature({
         rebuilding = boundOf(actor, "construct").find(b => b.uuid === pick.uuid) ?? null;
         continue;
       }
+      // The held demon summoned again: placed at 2c, never bound a second time.
+      if (resummoning) continue;
       if (pick.held) {
         // Already bound to this character: nothing to make, nothing to pay for.
         ui.notifications?.info(game.i18n.format("AZEROTH.Bound.AlreadyHeld", { owner: actor.name, name: pick.name }));
@@ -10950,6 +11277,40 @@ export async function useFeature({
     if (bellowJournal) await bellowJournal.cancelBeforePayment();
     return undoBinds();
   }
+  // **THE CASTING REACTION WINDOW OPENS BEFORE ANYTHING IS PAID** (the lead's playtest: a cast refused by its
+  // reaction window after it was paid; D-768's order): a feature that makes a Casting Test opens it here, after
+  // every refusal and before the rewind's claim, the budget and the price, so a window that cannot be opened
+  // costs nothing. The plain budget is asked first without spending it; a Use another door pays, a free
+  // shift and a Reaction (which a second Reaction may pay) are left to their own doors below.
+  // **AND THE GATES' WINDOWS BESIDE IT** (O-788): 02's Dispel and 04's Disenchant roll a gate Casting Test for each
+  // effect behind Everlasting Affliction and its kin; the gates are counted off the picks judged above and their
+  // windows opened here too, so `gateCastingTest` never opens one after the payment. (`spellLock` and
+  // `gateWindows` are declared with `undoBinds`, which gives them back on a refusal.)
+  const gateCount = [...(dispelling?.picks ?? []), ...(spiritsPlan?.areaDispel?.picks ?? [])]
+    .reduce((n, pick) => n + (pick.gated?.length ?? 0), 0);
+  if (sys.casting || gateCount > 0) {
+    const plainCost = (ps.walk && mine) ? "half"
+      : negating?.answeredWithLost || freeAction || shiftFree || actionNow === "reaction" ? null : actionNow;
+    const windowShort = plainCost ? turnBudgetRefusal(actor, plainCost) : null;
+    let gatesRefused = false;
+    if (windowShort) ui.notifications?.warn(game.i18n.format(windowShort.reason, windowShort.params ?? {}));
+    else {
+      if (sys.casting) {
+        spellLock = await requestSpellLockWindow({ actor, source: useSource ?? null,
+          test: { kind: "feature", itemUuid: item.uuid } });
+        if (!spellLock?.ok) ui.notifications?.warn(game.i18n.format(castWindowRefusal(spellLock?.reason), { name: item.name }));
+      }
+      if (gateCount > 0 && (!sys.casting || spellLock?.ok)) {
+        const gates = await openGateWindows(actor, { count: gateCount, source: useSource ?? null, name: item.name });
+        gateWindows = gates.windows;
+        gatesRefused = !gates.ok;
+      }
+    }
+    if (windowShort || (sys.casting && !spellLock?.ok) || gatesRefused) {
+      if (bellowJournal) await bellowJournal.cancelBeforePayment();
+      return undoBinds();
+    }
+  }
   // **A REWIND'S OFFER, CLAIMED BEFORE ANYTHING IS SPENT** (D-773's and D-774's rule for a
   // card's press; stage 3B): every refusal has been asked, so the offer is marked pressed
   // now - here where this client may write it, on the GM's client where it may not - and a
@@ -10961,6 +11322,12 @@ export async function useFeature({
       ui.notifications?.warn(game.i18n.localize(claimed.reason ?? "AZEROTH.TalentLine.Pressed"));
       return undoBinds();
     }
+  }
+  // **THE TURN A HELD DEMON'S ACTION IS PAID IN** (O-789; the lead: *"it should"*), read before the
+  // spend and only where the plain budget door below pays it: a placement the GM's client fails
+  // gives it back (`effects/turn-refund.mjs`).
+  if (resummoning && !(ps.walk && mine) && !negating?.answeredWithLost && !freeAction && !runeKind && whPlan?.key !== "sign") {
+    resummonPaid = (await import("../effects/turn-refund.mjs")).paidStampFor(actor, shiftFree ? null : actionNow);
   }
   // What the rune door spent, where the budget was paid inside it (the F2 review's must-fix 1).
   let runesPaid = null;
@@ -10993,8 +11360,9 @@ export async function useFeature({
     const { paySignWithBudget } = await import("../effects/witch-hunter-signs.mjs");
     if (!(await paySignWithBudget({ actor, plan: whPlan, budget: () => spendTurnBudget(actor, shiftFree ? null : actionNow, { isAttack: sys.attack === true }) }))) return undoBinds();
   } else if (!(await spendTurnBudget(actor, shiftFree ? null : actionNow, { isAttack: sys.attack === true }))) return undoBinds();
-  if (foresightCommit !== null && !foresightCommitValid(actor, foresight, foresightCommit)) return null;
-  if (spellstealCommit !== null && !spellstealUseValid(actor, item, spellstealCommit)) return null;
+  // A refusal from here until the Casting Test is built gives the reaction windows back (O-788; `dropWindows`).
+  if (foresightCommit !== null && !foresightCommitValid(actor, foresight, foresightCommit)) { await dropWindows(); return null; }
+  if (spellstealCommit !== null && !spellstealUseValid(actor, item, spellstealCommit)) { await dropWindows(); return null; }
 
   // The budget spend awaits a document write. Recheck Health afterwards so a
   // concurrent hit cannot make the ray underpay or raise its user to 1 Health.
@@ -11024,20 +11392,27 @@ export async function useFeature({
     // item and kind, a gain landing in between kept, and one that fell short pays
     // what it holds (`casting.mjs#payFromNow`).
     const poolNow = (actor.poolSnapshot?.() ?? []).find(p => p.itemId === pool.itemId && p.kind === pool.kind && p.name === pool.name) ?? pool;
-    if (foresightCommit !== null && (poolNow.value < spent || !foresightCommitValid(actor, foresight, foresightCommit))) return null;
-    if (spellstealCommit !== null && (poolNow.value < spent || !spellstealUseValid(actor, item, spellstealCommit))) return null;
+    if (foresightCommit !== null && (poolNow.value < spent || !foresightCommitValid(actor, foresight, foresightCommit))) { await dropWindows(); return null; }
+    if (spellstealCommit !== null && (poolNow.value < spent || !spellstealUseValid(actor, item, spellstealCommit))) { await dropWindows(); return null; }
     // A rune price is spent through the ONE rune door, which gives each rune its Runic Power
     // (the lead: *"runes being consumed for any reason ... provide runic power"*), never a pool write -
     // above, with its Half-Action, where the budget was this Use's to spend; here otherwise, and
     // a door that refuses stops the Use in its own words (the F2 review's must-fix 1).
     if (spent > 0 && runeKind) {
       if (!runesPaid) runesPaid = await spendRunesOn(actor, { kind: runeKind, count: spent, privacy: featurePrivacyKey(actor.id, useKey) });
-      if (!runesPaid.ok) return null;
+      if (!runesPaid.ok) { await dropWindows(); return null; }
     } else if (spent > 0 && pool.name === "vitae") {
       // **IN VITAE, AND HEALTH BEHIND IT** (02 §7; the San'layn and Sovereign plan's V4): the one Vitae door,
       // inside the pool queue, all the Vitae then the rest off Health, and the Use still resolves at 0.
       await actor.payVitae(spent, { label: item.name });
+      // A casting Use's window is already open, and so are its gates' (O-788: opened before this payment), so
+      // the mark has no cast left to license.
+      if (sys.casting || gateWindows.length) await spendVitaeLicence(actor);
     } else if (spent > 0) await actor.updatePool({ itemId: pool.itemId, kind: pool.kind, value: payFromNow(poolNow.value, spent).value });
+    // What a held demon's summoning paid off the pool, for O-789's refund: what the write took.
+    if (resummoning && spent > 0 && !runeKind && pool.name !== "vitae") {
+      resummonMana = { pool, amount: Math.max(0, (Number(poolNow.value) || 0) - (Number(payFromNow(poolNow.value, spent).value) || 0)) };
+    }
     if (spellstealCommit !== null && (!spellstealUseValid(actor, item, spellstealCommit)
       || (actor.poolSnapshot?.() ?? []).find(p => p.itemId === pool.itemId && p.kind === pool.kind)?.value !== poolNow.value - spent)) return null;
     if (foresightCommit !== null && (!foresightCommitValid(actor, foresight, foresightCommit)
@@ -11446,10 +11821,10 @@ export async function useFeature({
   // Blessing's Boon, on the one creature targeted.
   if (bellowJournal) {
     bellowPaidUses = await payBellowUse(actor, item, bellowCommit, bellowJournal);
-    if (!bellowPaidUses) return null;
+    if (!bellowPaidUses) { await dropWindows(); return null; }
   }
   for (const laysOn of lays.bane ? baneTargets : []) {
-    if (bellowJournal && !bellowCommitValid(actor, item, bellowCommit)) return null;
+    if (bellowJournal && !bellowCommitValid(actor, item, bellowCommit)) { await dropWindows(); return null; }
     const own = actor.getActiveTokens?.(true)?.[0] ?? null;
     // **04's FEINT** (*The target's next attack against you takes a Bane per
     // rank*; D-773): a COUNT, spent by the target's next attack AGAINST the user
@@ -11741,8 +12116,9 @@ export async function useFeature({
       const blocked = [];
       for (const g of pick.gated) {
         const gateDc = castingDC({ tier: tierNow, targetDefense: pick.target.system?.defense ?? null });
-        const test = await gateCastingTest(actor, { dc: gateDc, source: useSource });
-        if (!test) return null;
+        // Its window was opened before the payment (O-788), with the Use's own.
+        const test = await gateCastingTest(actor, { dc: gateDc, window: nextGateWindow(gateWindows) });
+        if (!test) { await dropWindows(); return null; }
         extraRolls.push(test);
         const passed = gatePassed(test.outcome, g.sl);
         if (!passed) blocked.push(g.id);
@@ -11992,7 +12368,8 @@ export async function useFeature({
   // the ground it holds as a Region attached to it. AFTER the budget and the
   // Mana, because a refused payment must not leave a totem standing; a shaman
   // with no token on any scene keeps the bond and is told why nothing was
-  // placed. What the totem DOES is still the table's (D2 §12).
+  // placed. What the totem DOES rides the aura door off the planted token
+  // (`rules/totems.mjs#TOTEM_EFFECTS`), or its own block, or a recorded reason.
   // Each totem bound is planted, in the order picked (D-710): `freeSpot`
   // takes the next square out from the shaman, so four land in a ring rather
   // than on one another.
@@ -12032,6 +12409,29 @@ export async function useFeature({
       name: rebuilding.name, n: max,
       time: game.i18n.localize(`AZEROTH.Construct.Time.${rebuildTime({ name: bondOf(rebuilding)?.entryName ?? rebuilding.name, tenMinutes: given.tenMinutes })}`)
     }));
+  }
+  // **THE HELD DEMON, SUMMONED AGAIN** (02's Bound Demon; the lead's playtest): the same
+  // world actor's token, linked, beside the warlock on the warlock's scene and into the
+  // warlock's fight, through the summon door (the GM's client for a player). Judged at 1b;
+  // placed only now, once the Full Action and the Mana are paid. **One that died comes back
+  // with full Health and Power, and every other token of it comes off** (O-789; the lead), on
+  // the same client and in the same call: nothing extra is paid for a revival.
+  if (resummoning) {
+    const placed = await placeSummon({ summoner: actor, actor: resummoning, count: 1, sceneId: ownTokenDoc?.parent?.id ?? null, revive: true, alone: true });
+    noteRisen(placed);
+    // **NOT PLACED, ITS PRICE GOES BACK** (O-789; the lead: *"it should, doesn't need to post a
+    // card"*): the world read again (a query can time out after the GM wrote), then the action
+    // and the Mana given back, said on this card.
+    const back = placed?.count ? null : await (await import("../effects/turn-refund.mjs")).refundResummon(actor, {
+      demon: resummoning, sceneId: ownTokenDoc?.parent?.id ?? null,
+      action: shiftFree ? null : actionNow, paid: resummonPaid, mana: resummonMana
+    });
+    usedLines.push(game.i18n.format(placed?.count || back?.landed ? "AZEROTH.Bound.Resummon.Placed" : "AZEROTH.Bound.Resummon.NotPlaced", { owner: actor.name, name: resummoning.name }));
+    if (back && !back.landed && (back.halves || back.mana)) {
+      usedLines.push(game.i18n.format("AZEROTH.Bound.Resummon.Refunded", { owner: actor.name, halves: back.halves, mana: back.mana }));
+    }
+    if (placed?.revived) usedLines.push(game.i18n.format("AZEROTH.Bound.Resummon.Revived", { name: resummoning.name }));
+    if (placed?.removed) usedLines.push(game.i18n.format("AZEROTH.Bound.Resummon.Moved", { name: resummoning.name }));
   }
   // **ONE OF YOUR CONSTRUCTS TAKES A HALF-ACTION AT ONCE** (04's Remote Control at
   // rank 2; door 6): one more Half-Action on the construct's own budget AND on the
@@ -12135,25 +12535,19 @@ export async function useFeature({
     }
   }
 
-  // 3. The Test, where the feature makes one.
+  // 3. The Test, where the feature makes one. Its reaction window was opened before anything was paid.
   let roll = null;
-  let spellLock = null;
   let sl = 0;
   let success = true;
   let resolvedDC = null;
   if (sys.casting) {
-    spellLock = await requestSpellLockWindow({ actor, source: useSource ?? null,
-      test: { kind: "feature", itemUuid: item.uuid } });
-    if (!spellLock?.ok) {
-      ui.notifications?.warn("The casting reaction window could not be confirmed. No Casting Test was rolled. Check the feature's paid costs and reaction records before trying again.");
-      return null;
-    }
     const casting = (actor.classItems ?? []).find(c => c.system?.castingAbility)?.system?.castingAbility ?? null;
     const modifiers = [];
     if (casting) modifiers.push({ label: AZEROTH.abilities[casting], value: actor.system.abilities?.[casting]?.mod ?? 0 });
     modifiers.push({ label: "AZEROTH.Sheet.Proficiency", value: actor.system.proficiency ?? 0 });
     resolvedDC = dc ?? sys.dc ?? castingDC({ tier: actor.system.tier ?? 1, targetDefense: first?.defense ?? null });
     roll = AzerothRoll.build({ dc: resolvedDC, modifiers, boons, banes: banes + spellLock.banes, kind: "casting", rollData: actor.getRollData(), roller: actor, chosen: featureLines });
+    spellLock.settled = true; // the Test's now; nothing gives it back (O-788)
     roll.options.spellLock = { castId: spellLock.castId, banes: spellLock.banes };
     if (spellLock.banes > 0) roll.options.provenance.push({ label: "Spell Lock", value: null,
       formula: `${spellLock.banes} ${spellLock.banes === 1 ? "Bane" : "Banes"}` });
@@ -12263,7 +12657,9 @@ export async function useFeature({
   }
 
   // 3b. **WHAT A B3 CASTING USE LANDS ON ITS SUCCESS** (04's Disenchant; door 25).
-  const spiritLines = await landSpiritCasting(spiritsPlan, { actor, item, success, tierNow, extraRolls, source: useSource });
+  const spiritLines = await landSpiritCasting(spiritsPlan, { actor, item, success, tierNow, extraRolls, gateWindows });
+  // A gate window the Use did not roll (a failed Test lands nothing) is given back (O-788).
+  await releaseGateWindows(actor, gateWindows, item.name);
   if (spiritLines === null) return null;
   usedLines.push(...spiritLines);
 
@@ -13137,7 +13533,7 @@ async function hammerAfterUse(actor, item, list) {
  * inflicts as a button, a use struck. A `spell` kind is cast through
  * `actions.mjs#castNamedSpell` and never arrives here.
  */
-export async function useAbility({ actor, list = "creatureAbilities", index = 0, dc = null, boons = 0, banes = 0, targets = null } = {}) {
+export async function useAbility({ actor, list = "creatureAbilities", index = 0, dc = null, boons = 0, banes = 0, targets = null, answers = null } = {}) {
   // **THE ABILITY'S REACH, BEFORE ANYTHING IS PAID** (O-288, O-293, D-893): *One creature within
   // 30 feet* refuses a creature 40 feet off in words, before a Boss point, a use or the turn.
   {
@@ -13190,7 +13586,10 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
   // A creature under Hex or Polymorph uses none of its abilities (D-808).
   if (actor?.refuseForcedShape?.("ability")) return null;
   const row = actor?.system?.[list]?.[index] ?? null;
-  const a = row?.automation ?? null;
+  // **14's SHIELD ROWS ARE PRICED BY THEIR LABEL** (O-793): `rules/blocks.mjs#shieldAutomation`
+  // lays the table's kind, action and count over what the pack stores, as `CREATURE_BLOCKS` is
+  // read, so no world holds a stale copy and none is migrated.
+  const a = (list !== "attacks" ? shieldAutomation(row) : null) ?? row?.automation ?? null;
   // An announcement presents a GM-adjudicated action without resolving it.
   // No resource, action budget, movement, target condition or summon is written.
   if (row && actor?.isOwner && (a?.kind ?? "none") === "none" && PRESENTATION_ONLY_ABILITIES.includes(row.name)) {
@@ -13224,6 +13623,12 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
   // allows them to end one Entangled condition per turn no action required."*): by its
   // NAME, its own door (`effects/legacy-uses.mjs#useCuttingGear`) - no action, once a turn.
   if (row && holdsCuttingGear([row])) return useCuttingGear(actor);
+  // **14's SHIELD THE OTHERS IS ASKED IN THE BLOW** (O-793): the move `effects/blow-doors.mjs
+  // #movesOf` offers when an ally within 5 feet is hit. This button spends nothing.
+  if (row && list === "creatureAbilities" && Object.hasOwn(SHIELD_MOVES, String(row.name ?? "").trim())) {
+    ui.notifications?.info(game.i18n.format("AZEROTH.ShieldDoor.AskedInBlow", { name: row.name }));
+    return null;
+  }
   if (!row || !hasAutomation(a) || a.kind === "spell") return null;
   // 06 §10 (door 10): a spirit touches nothing, whatever its block says.
   const spiritAbility = realmRefusalFor(actor, "ability");
@@ -13670,6 +14075,53 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
       return null;
     }
   }
+  // **A SHIELD BLOCK IS THE ONE-ATTACK MARK** (the lead: *"Kurzen Jungle Fighter was
+  // given a shield and their shield block trait to improve it did nothing. this should
+  // be fixed for all"*). 14's Warder and Anvilrage Shield Block - *as a Reaction, when
+  // an attack hits the warder, the warder takes no damage from it* - lay
+  // `rules/blocks.mjs#shieldAnswerMark`, which
+  // `AzerothActor#applyDamage` spends on the next blow that is an attack, as Survival
+  // Instincts' halving is. A mark already standing is refused here, before the use,
+  // the Reaction or a pool is spent (D-768, D-771).
+  //
+  // **AND EVERY OTHER SHIELD ROW IN 14** (O-793; the lead: *"fix"*): `rules/blocks.mjs
+  // #SHIELD_DOORS`. A row pressed on an attack's card (the Shield Block, Mograine's wall) is
+  // refused anywhere else, and judged against THAT card: the row names this creature, the hit
+  // still stands, and this creature has not answered it. A wall's *when* is judged on the Health
+  // the creature holds, and Mograine's on the Health the card's hit would leave.
+  const shieldDoor = list !== "attacks" ? shieldDoorOf(row.name) : null;
+  if (shieldDoor) {
+    const card = shieldDoor.card === true && answers?.messageId ? (game.messages?.get(answers.messageId) ?? null) : null;
+    const at = Number(answers?.targetIndex);
+    const cardFlags = card?.flags?.["azeroth-rpg"] ?? {};
+    const hit = card && Number.isInteger(at) ? (cardFlags.damageByTarget?.[at] ?? null) : null;
+    if (shieldDoor.card === true && answers) {
+      const named = card ? targetActorOf(cardFlags.targets?.[at] ?? null) : null;
+      const answered = actor.getFlag("azeroth-rpg", "reacted") ?? null;
+      const cardRefusal = !card || !hit || named?.uuid !== actor.uuid ? "AZEROTH.ShieldDoor.Refuse.NotThisCard"
+        : hit.withdrawn === true || hit.applied === true ? "AZEROTH.ShieldDoor.Refuse.Spent"
+        : answered?.messageId === card.id ? "AZEROTH.Reaction.Refuse.Already" : null;
+      if (cardRefusal) {
+        ui.notifications?.warn(game.i18n.format(cardRefusal, { name: actor.name, reaction: row.name }));
+        return null;
+      }
+    }
+    const refused = shieldDoorRefusal(shieldDoor, {
+      health: actor.system?.health?.value ?? 0, max: actor.system?.health?.max ?? 0,
+      pending: hit ? hit.damage : null, answers: card ? answers : null
+    });
+    if (refused) {
+      ui.notifications?.warn(game.i18n.format(refused.key, { name: actor.name, ability: row.name, ...(refused.params ?? {}) }));
+      return null;
+    }
+    if (shieldDoor.door === "answer") {
+      const stands = standingMarkRefusal(actor.getFlag("azeroth-rpg", "mitigate") ?? null, { door: "use" });
+      if (stands) {
+        ui.notifications?.warn(game.i18n.format(stands.key, { name: actor.name, ...stands.params }));
+        return null;
+      }
+    }
+  }
 
   // 1. A use left?
   const usesMax = a.uses?.max ?? 0;
@@ -13725,20 +14177,56 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
     }
   }
 
+  // 1c+. **THE CASTING REACTION WINDOW OPENS BEFORE ANYTHING IS PAID** (the lead's playtest: a cast refused by
+  // its reaction window after it was paid; D-768's order): before the Boss points, the budget and the pool,
+  // so a window that cannot be opened costs nothing. The budget is asked first without spending it.
+  let spellLock = null;
+  if (a.casting) {
+    // A Boss Action's points, judged again before the window (O-788): the picks above awaited, and a point spent
+    // meanwhile is a refusal that can be read now, before any Spell Lock is spent on it.
+    const bossShort = isBossAction ? bossPressJudgement({ points: actor.system?.bossPoints ?? {}, cost: row.cost ?? 1,
+      turnKey: bossTurnKey(actor.activeFight?.() ?? null), lastTurnKey: actor.getFlag?.("azeroth-rpg", "bossPress")?.turnKey ?? null }) : null;
+    if (bossShort && !bossShort.ok) {
+      if (suretyQuote) await suretyTools.releaseFelSuretyClaim(suretyQuote);
+      ui.notifications?.warn(bossRefusalWords(actor, row, bossShort));
+      return null;
+    }
+    const windowShort = isBossAction ? null : turnBudgetRefusal(actor, a.action ?? null);
+    if (windowShort) {
+      if (suretyQuote) await suretyTools.releaseFelSuretyClaim(suretyQuote);
+      ui.notifications?.warn(game.i18n.format(windowShort.reason, windowShort.params ?? {}));
+      return null;
+    }
+    spellLock = await requestSpellLockWindow({ actor, source: abilitySource ?? null,
+      test: { kind: "ability", list, index } });
+    if (!spellLock?.ok) {
+      if (suretyQuote) await suretyTools.releaseFelSuretyClaim(suretyQuote);
+      ui.notifications?.warn(game.i18n.format(castWindowRefusal(spellLock?.reason), { name: row.name }));
+      return null;
+    }
+  }
+
   // 1d. Spend: the Boss Action points, marked off before anything else is paid
   // as a shot is (D-641), or the turn's budget.
   // **THE POINTS' ONE WRITER** (D-809): judged again and written once where it is
   // written, a double press and a second client included; refused in words with
   // nothing spent.
+  // A refusal here, after the window opened, gives it back (O-788): a point or a Half-Action another door spent
+  // while the reactors answered.
   if (isBossAction) {
     const claimed = await claimBossPoints(actor, row);
     if (!claimed.ok) {
       if (suretyQuote) await suretyTools.releaseFelSuretyClaim(suretyQuote);
+      await abandonCastWindow(actor, spellLock, row.name);
       return null;
     }
     bossSpend = claimed;
+    // **WHAT THE SAME CLAIM RELOADED** (O-792's Cut and Reload): judged and written on the GM's
+    // client inside the claim; the press's own doors word it after the card.
+    if (claimed.reloaded && bossPre?.pre) bossPre.pre.reloaded = claimed.reloaded;
   } else if (!(await spendTurnBudget(actor, a.action ?? null))) {
     if (suretyQuote) await suretyTools.releaseFelSuretyClaim(suretyQuote);
+    await abandonCastWindow(actor, spellLock, row.name);
     return null;
   }
 
@@ -13763,19 +14251,12 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
   // leave concealment standing; a paid ability ends it even without a Test.
   await endLesserInvisibility(actor, { event: "ability" });
 
-  // 3. The Test, where the ability casts.
+  // 3. The Test, where the ability casts. Its reaction window was opened before anything was paid (1c+).
   let roll = null;
-  let spellLock = null;
   let sl = 0;
   let success = true;
   let resolvedDC = null;
   if (a.casting) {
-    spellLock = await requestSpellLockWindow({ actor, source: abilitySource ?? null,
-      test: { kind: "ability", list, index } });
-    if (!spellLock?.ok) {
-      ui.notifications?.warn("The casting reaction window could not be confirmed. No Casting Test was rolled. Check the ability's paid costs and reaction records before trying again.");
-      return null;
-    }
     const modifiers = [{ label: "AZEROTH.Sheet.Proficiency", value: actor.system.proficiency ?? 0 }];
     // **THE CREATURE'S CASTING TEST BONUS** (D-1760): its own number and what its
     // equipped things add, the one property `castSpell` reads, on an ability that
@@ -13790,6 +14271,7 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
     const invisibleTarget = situationalModifiers({ kind: "casting", targetLesserInvisible: first?.lesserInvisible === true })
       .automatic.find(line => line.id === "lesserInvisibleTarget");
     roll = AzerothRoll.build({ dc: resolvedDC, modifiers, boons, banes: banes + (engaged ? 1 : 0) + (invisibleTarget?.banes ?? 0) + spellLock.banes, kind: "casting", rollData: actor.getRollData(), roller: actor, chosen: null });
+    spellLock.settled = true; // the Test's now; nothing gives it back (O-788)
     roll.options.spellLock = { castId: spellLock.castId, banes: spellLock.banes };
     if (spellLock.banes > 0) roll.options.provenance.push({ label: "Spell Lock", value: null,
       formula: `${spellLock.banes} ${spellLock.banes === 1 ? "Bane" : "Banes"}` });
@@ -13914,12 +14396,21 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
     : null;
   const onFailInflicts = resist ? governed(inflicts).onFail.map(i => ({ condition: i.condition, value: i.value, until: i.until })) : [];
 
+  // The shield row's mark, wall or Bane, judged before anything was spent and laid now it is
+  // paid (O-793; `effects/shield-walls.mjs#layShieldDoor`, the one writer).
+  const shieldNote = shieldDoor
+    ? await (await import("../effects/shield-walls.mjs")).layShieldDoor(actor, row, shieldDoor, { answers })
+    : null;
+
   // 5. Strike a use: the row is written whole, an array being what it is.
   let uses = null;
   if (usesMax > 0) {
     const rows = foundry.utils.deepClone(actor.system.toObject()[list] ?? []);
     if (rows[index]) {
-      rows[index].automation = { ...rows[index].automation, uses: { ...rows[index].automation.uses, value: Math.max(0, usesLeft - 1) } };
+      // A shield row's count is the table's (O-793): its maximum and its refill are written with
+      // the use struck, so a row the pack stored with none is refilled as the others are.
+      const shieldCount = shieldDoor && a.uses ? { max: a.uses.max, per: a.uses.per } : {};
+      rows[index].automation = { ...rows[index].automation, uses: { ...rows[index].automation.uses, ...shieldCount, value: Math.max(0, usesLeft - 1) } };
       await actor.update({ [`system.${list}`]: rows });
     }
     uses = { value: Math.max(0, usesLeft - 1), max: usesMax };
@@ -13965,7 +14456,7 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
     attack,
     inflicts,
     effect: await enrich(row.description, { relativeTo: actor }),
-    note: a.note || null,
+    note: [a.note, shieldNote].filter(Boolean).join(" ") || null,
     targets: lst.map((t, i) => ({ ...t, index: i })),
     provenance: roll?.provenance ?? []
   });

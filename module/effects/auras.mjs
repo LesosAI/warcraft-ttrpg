@@ -69,11 +69,17 @@
 
 import { AZEROTH } from "../config.mjs";
 import { PARANOIA, paranoiaSource } from "../rules/paranoia.mjs";
+import { SHIELD_WALL_FLAG, shieldAuraSources } from "../rules/blocks.mjs";
+import { DETERRED_FLAG } from "./talent-states.mjs";
 import { HEALING_AREA_WARD, healingAreaWardSource } from "../rules/healing-area-ward.mjs";
 import {
   AURA_FALLBACK_ICON, AURA_FLAG, AURA_ICONS, AURA_VERSION, auraCentreOf, auraChanges, auraGives, auraLaidHere, auraPayloadOf, auraPlan,
   diffAuras, excludesHolder, followUp, ownerAuras, payloadFromFlag, strongestPerGroup, totemStands
 } from "../rules/auras.mjs";
+// A counted aura's five are judged once a round and held between (O-784): the round's stamp,
+// the held choice, the stamp a kept effect takes, and 05's six seconds for a clock round.
+import { auraRestamps, auraRoundStamp, heldMostReached } from "../rules/auras.mjs";
+import { ROUND_SECONDS } from "../rules/area-ticks.mjs";
 import { countsAsAlly, countsAsEnemy } from "../rules/distance.mjs";
 import { auraSpellGates, talentAuraOf, talentAurasFor } from "../rules/talent-effects.mjs";
 import { feetBetweenFootprints, footprintOf } from "../canvas/footprints.mjs";
@@ -119,6 +125,11 @@ import { LAID_BANE_FLAG } from "../rules/banes.mjs";
 // 10 and 12), the Difficult-ground flag March lays on its allies, and the undead reading.
 import { presenceAuraSources } from "../rules/death-knight.mjs";
 import { IGNORES_GROUND_FLAG } from "../rules/area-ground.mjs";
+// What a shaman's totem lays on the friendly creatures round it (02 §7's Totems table; the
+// lead's play-test: Stoneskin's Armor Point reached nobody).
+import { totemAuraFor, totemAuraGroup, totemRowOf } from "../rules/totems.mjs";
+// Mana Tide reaches only a creature holding a Mana pool (O-784): the one reading of which pool is Mana.
+import { manaPool } from "../rules/pools.mjs";
 
 /** The pass in flight, and whether anything asked for another while it ran. */
 let RUNNING = null;
@@ -168,6 +179,9 @@ export function auraSourcesOf(actor) {
   const paranoia = paranoiaSource({ uuid: actor.uuid, type: actor.type, health: actor.system?.health?.value,
     abilities: actor.system?.creatureAbilities, img: actor.img || AURA_FALLBACK_ICON });
   if (paranoia) out.push(paranoia);
+  // 14's two shields that reach an ally (O-793): the Scarlet Defender's standing +1 Defense, and
+  // Olaf's Shield Wall while the wall his Boss Action laid stands.
+  out.push(...shieldAurasOf(actor));
   for (const row of actor.system?.signatureEffects?.auras ?? []) {
     if (row.targets === "party" && actor.isParty !== true) continue;
     const item = actor.items?.get?.(row.key) ?? null;
@@ -222,7 +236,41 @@ export function auraSourcesOf(actor) {
   for (const source of presenceAuraSources(plainEffects(actor), { uuid: actor.uuid, name: actor.name })) {
     out.push({ ...source, img: (actor.effects ?? []).find?.(e => e.flags?.["azeroth-rpg"]?.deathKnightPresence)?.img || AURA_FALLBACK_ICON });
   }
+  // **THE SHAMAN'S TOTEMS** (02 §7: Stoneskin, Windfury, Tremor, Mana Tide): one source for each kind of
+  // totem bound to them, measured from every standing token of it.
+  for (const source of totemAuraSources(actor)) out.push(source);
   return out;
+}
+
+/**
+ * **WHAT A SHAMAN'S BOUND TOTEMS LAY** (02 §7's Totems table): for each totem bound to this
+ * creature whose own row `rules/totems.mjs#totemAuraFor` reads, one source keyed by the holder
+ * and the totem's kind - two Stoneskin totems are one aura measured from the nearer, and two
+ * shamans' Stoneskins give a creature one row (`strongestPerGroup`). The holder is the SHAMAN,
+ * so who is friendly is theirs (`countsAsAlly`), and the centre is the totem's token
+ * (`centresOf`'s `boundTotem`), which stands nowhere once destroyed, released or deleted.
+ * Only a character holds a totem (`documents/bound.mjs#bind`), which keeps the world sweep
+ * `boundOf` makes off every other creature.
+ *
+ * @param {Actor} actor
+ * @returns {Array<object>}
+ */
+function totemAuraSources(actor) {
+  if (!actor || actor.type !== "character") return [];
+  const totems = boundOf(worldActorOf(actor), "totem")
+    .sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? "")) || String(a.id).localeCompare(String(b.id)));
+  const out = new Map();
+  for (const totem of totems) {
+    const row = totemRowOf(totem.system?.creatureAbilities ?? []);
+    // 04's Mana Tide Totem talent raises the Mana Tide's tick and reach (O-784); every other totem reads its row alone.
+    const descriptor = row ? totemAuraFor(row, { talents: actor.takenTalents?.() ?? [] }) : null;
+    if (!descriptor) continue;
+    const group = totemAuraGroup(row.name);
+    const key = `${actor.uuid}:${group}`;
+    if (out.has(key)) continue;
+    out.set(key, { key, group, name: totem.name, origin: actor.uuid, img: totem.img || AURA_FALLBACK_ICON, text: plain(row.description), aura: descriptor });
+  }
+  return [...out.values()];
 }
 
 /** An actor's effects as the pure readers take them. */
@@ -231,12 +279,27 @@ function plainEffects(actor) {
 }
 
 /** Whether this creature holds an aura at all, before any gate is judged. */
+/** 14's shield auras a creature holds now (`rules/blocks.mjs#shieldAuraSources`), its own words the text. */
+function shieldAurasOf(actor) {
+  if (actor?.type !== "npc") return [];
+  const walls = [...(actor.effects ?? [])].filter(e => e.active !== false && e.flags?.["azeroth-rpg"]?.[SHIELD_WALL_FLAG])
+    .map(e => e.flags["azeroth-rpg"][SHIELD_WALL_FLAG]);
+  const abilities = actor.system?.creatureAbilities ?? [];
+  return shieldAuraSources({ uuid: actor.uuid, type: actor.type, health: actor.system?.health?.value, abilities, walls,
+    img: actor.img || AURA_FALLBACK_ICON }).map(source => {
+    const row = abilities.find(a => a?.name === source.name) ?? (actor.system?.bossActions ?? []).find(a => a?.name === source.name) ?? null;
+    return { ...source, text: plain(row?.description ?? "") };
+  });
+}
+
 function holdsAura(actor) {
   if (!actor) return false;
+  if (shieldAurasOf(actor).length) return true;
   if ([...(actor.effects ?? [])].some(e => healingAreaWardSource(e, actor.uuid))) return true;
   if ((actor.system?.signatureEffects?.auras ?? []).length) return true;
   if (sandAuraSources(actor).length) return true;
   if (presenceAuraSources(plainEffects(actor), { uuid: actor.uuid }).length) return true;
+  if (totemAuraSources(actor).length) return true;
   for (const item of actor.items ?? []) {
     if (item.type === "feature" && item.system?.aura?.feet) return true;
     if (item.type === "talent" && (item.system?.taken ?? 0) > 0 && talentAuraOf(item.system)) return true;
@@ -305,6 +368,8 @@ function heldAuras(actor) {
       owner: String(raw.owner ?? ""),
       feet: raw.feet ?? null,
       scene: raw.scene ?? null,
+      // The round a counted aura's choice was made in (O-784; `heldMostReached`).
+      round: raw.round ?? null,
       disabled: effect.disabled === true,
       ...payloadFromFlag(raw),
       changes: (effect.system?.changes ?? []).map(c => ({ key: c.key, type: c.type, value: c.value, phase: c.phase }))
@@ -375,7 +440,14 @@ function auraDescription(row, shown = {}) {
   if (p.floor?.ap) lines.push(game.i18n.format("AZEROTH.Aura.FloorAP", { ap: p.floor.ap }));
   if (p.floor?.ward) lines.push(game.i18n.format("AZEROTH.Aura.FloorWard", { ward: p.floor.ward }));
   if (p.spellDamage) lines.push(game.i18n.format("AZEROTH.Aura.SpellDamage", { n: p.spellDamage }));
-  if (p.armor) lines.push(game.i18n.format("AZEROTH.Aura.Armor", { ap: p.armor, feet: shown.feet ?? 0 }));
+  // Sacred Duty's says its own condition (D-772); a totem's Stoneskin adds at every location.
+  if (p.armor) lines.push(game.i18n.format(shown.holderOnly ? "AZEROTH.Aura.Armor" : "AZEROTH.Aura.ArmorAdd", { ap: p.armor, feet: shown.feet ?? 0 }));
+  // 02 §7's Windfury totem.
+  if (p.attackTest) lines.push(game.i18n.format("AZEROTH.Aura.AttackTest", { n: p.attackTest }));
+  if (p.defense) lines.push(game.i18n.format("AZEROTH.Aura.Defense", { n: p.defense }));
+  if (p.deter) lines.push(game.i18n.format("AZEROTH.Aura.Deter", { n: p.deter }));
+  // A totem's *Up to 5 targets*: which five, in words (MY READING, `mostReached`), held a round (O-784).
+  if (shown.most) lines.push(game.i18n.format("AZEROTH.Aura.Nearest", { n: shown.most }));
   if (p.damageReduction) lines.push(game.i18n.format("AZEROTH.Signature.Aura.Text", { n: p.damageReduction }));
   // A floor under Health (04's Big Bad Voodoo; door 12).
   if (p.healthFloor) lines.push(game.i18n.format("AZEROTH.Aura.HealthFloor", { n: p.healthFloor, owner }));
@@ -388,6 +460,8 @@ function auraDescription(row, shown = {}) {
   if (p.tick?.damage) lines.push(game.i18n.format("AZEROTH.Aura.Tick", { n: p.tick.damage, type: game.i18n.localize(AZEROTH.damageTypes[p.tick.type] ?? p.tick.type), owner }));
   // The Death Knight's presences (doors 10 and 12).
   if (p.tick?.heal) lines.push(game.i18n.format("AZEROTH.Aura.TickHeal", { n: p.tick.heal, owner }));
+  // 02 §7's Mana Tide (O-784).
+  if (p.tick?.mana) lines.push(game.i18n.format("AZEROTH.Aura.TickMana", { n: p.tick.mana, owner }));
   if (p.ignoresGround) lines.push(game.i18n.localize("AZEROTH.Aura.IgnoresGround"));
   if (p.unmovable) lines.push(game.i18n.localize("AZEROTH.Aura.Unmovable"));
   if (p.meleeTyped) lines.push(game.i18n.format("AZEROTH.Aura.MeleeTyped", { n: p.meleeTyped.amount, type: game.i18n.localize(AZEROTH.damageTypes[p.meleeTyped.type] ?? p.meleeTyped.type) }));
@@ -442,7 +516,10 @@ function auraData(row, shown = {}) {
     ...(p.loseImmune ? { [REMAINS_FLAG]: { loseImmune: [...p.loseImmune], source: row.name ?? "" } } : {}),
     // The Darkmaster's Rod's *ends Frightened at the start of its turn* (D-2158): the conditions
     // `AzerothCombat#_onStartTurn` ends on this creature, lifted with the aura.
-    ...(p.ends ? { [AURA_ENDS_FLAG]: [...p.ends] } : {})
+    ...(p.ends ? { [AURA_ENDS_FLAG]: [...p.ends] } : {}),
+    // 14's Olaf (O-793): Deterrence's own flag, read by the roll dialog on an attack at this
+    // creature, lifted with the aura.
+    ...(p.deter ? { [DETERRED_FLAG]: { banes: p.deter, source: row.name ?? "" } } : {})
   };
   return {
     name: game.i18n.format("AZEROTH.Aura.EffectName", { source: row.name, owner }),
@@ -462,7 +539,9 @@ function auraData(row, shown = {}) {
       // What `auraSignature` compares beside the payload (D-755's review): the
       // reach the text states, and the scene whose pass laid it, which is the
       // one pass that may lift it from a creature that has since left.
-      feet: row.feet ?? null, scene: row.scene ?? null
+      feet: row.feet ?? null, scene: row.scene ?? null,
+      // A counted aura's round stamp (02 §7's totems; O-784): who holds it this round.
+      ...(row.round ? { round: row.round } : {})
     }, ...(floor ? { [FLOOR_FLAG]: floor } : {}), ...(tick ? { [TICK_FLAG]: tick } : {}), ...sandFlags } }
   };
 }
@@ -554,6 +633,31 @@ function centresOf(scene, holder, centre) {
   }
   const own = tokenOn(scene, holder);
   return own ? [own] : [];
+}
+
+/**
+ * Whether a creature is DOWN for a counted aura's five (O-784): defeated by its status or in the
+ * tracker, or a creature (never a character, whom 0 Health leaves dying rather than dead) at
+ * 0 Health. A down creature takes no place and a held one loses its place at once.
+ */
+function downOf(actor, combatant) {
+  const defeated = CONFIG.specialStatusEffects?.DEFEATED ?? "dead";
+  if (actor?.statuses?.has?.(defeated) === true || combatant?.isDefeated === true) return true;
+  const health = actor?.system?.health?.value;
+  return actor?.type === "npc" && typeof health === "number" && health <= 0;
+}
+
+/**
+ * Who carries one source's laid effect on this scene now, with the round it was chosen in
+ * (`heldMostReached`'s `held`), read off the effects the pass is about to diff.
+ */
+function heldChoice(people, key, scene, heldOf) {
+  const out = [];
+  for (const { actor } of people) {
+    const row = heldOf(actor).find(r => r.key === key && r.scene === scene?.id);
+    if (row) out.push({ uuid: actor.uuid, round: row.round ?? null });
+  }
+  return out;
 }
 
 /** The locations a creature HAS: a null is no such location (06 §2), and a floor never makes one. */
@@ -768,6 +872,12 @@ async function syncAurasNow(scene) {
   const shown = new Map();
   const armourRead = new Map();
   const footprints = new Map();
+  // What each creature carries now, read once a pass: a counted aura's held choice (O-784).
+  const heldCache = new Map();
+  const heldOf = actor => {
+    if (!heldCache.has(actor.uuid)) heldCache.set(actor.uuid, heldAuras(actor));
+    return heldCache.get(actor.uuid);
+  };
   for (const holder of holders) {
     const offered = auraSourcesOf(holder);
     if (!offered.length) continue;
@@ -782,13 +892,23 @@ async function syncAurasNow(scene) {
     const holderStanding = allyStandingOf({ token: own, actor: holder, combatant: combatantIn(fight, holder, own), fight });
     const people = candidates.map(actor => {
       const token = tokenOn(scene, actor);
-      return { actor, token, standing: allyStandingOf({ token, actor, combatant: combatantIn(fight, actor, token), fight }) };
+      const combatant = combatantIn(fight, actor, token);
+      return { actor, token, standing: allyStandingOf({ token, actor, combatant, fight }), down: downOf(actor, combatant) };
+    });
+    // **THE ROUND A COUNTED AURA'S FIVE ARE HELD FOR** (O-784): the holder's fight's round, or
+    // a round of the world's clock out of one.
+    const roundStamp = auraRoundStamp({
+      fight: fight ? { id: fight.id, round: fight.round, started: fight.started === true } : null,
+      time: game.time?.worldTime ?? 0, roundSeconds: ROUND_SECONDS
     });
     for (const source of standing) {
       const centres = centresOf(scene, holder, source.centre);
       if (!centres.length) continue;
-      const measured = people.map(({ actor, token, standing: theirs }) => ({
+      const measured = people.map(({ actor, token, standing: theirs, down }) => ({
         uuid: actor.uuid,
+        // Down for a totem's five (O-784): `mostReached` and `heldMostReached` read it; no
+        // other aura does.
+        down,
         self: actor.uuid === holder.uuid,
         party: actor.isParty === true,
         ally: countsAsAlly(holderStanding, theirs),
@@ -799,6 +919,10 @@ async function syncAurasNow(scene) {
         feet: nearestFeet(centres, token, footprints, { sameLevel: source.group === PARANOIA.group }),
         type: actor.type,
         apLocations: apLocationsOf(actor),
+        // A totem's *Up to 5* takes the nearest, a tie to the name (`rules/auras.mjs#mostReached`),
+        // and a totem is none of a totem's targets (`spareTotems`).
+        name: actor.name ?? "",
+        totem: bondOf(actor)?.kind === "totem",
         // Who among those in reach (D-911): the people's faction (02 §1), and
         // whether it lives - 07's Chain Lightning's own reading, never a second.
         ...(source.who ? {
@@ -815,7 +939,10 @@ async function syncAurasNow(scene) {
           ...(source.who.healTick === true ? { healTick: carriesHealTickBy(actor, holder.uuid) } : {}),
           // *Each of your raised dead* (The Darkmaster's Rod; D-2158): the holder's own `raised`
           // bond, read off the world actor (`bondOf`), never a guess off the name.
-          ...(source.who.raised === true ? { raised: raisedBy(actor, holder.uuid) } : {})
+          ...(source.who.raised === true ? { raised: raisedBy(actor, holder.uuid) } : {}),
+          // *May recover 2 Mana* (02 §7's Mana Tide; O-784): a Mana pool by `manaPool`'s reading,
+          // never Hatred, Energy, Runic Power or a Momentum pool.
+          ...(source.who.mana === true ? { mana: Boolean(manaPool(actor.poolSnapshot?.() ?? [])) } : {})
         } : {})
       }));
       // **AN AURA ON ITS HOLDER ALONE** (04's Sacred Duty, D-772): it stands on
@@ -825,15 +952,22 @@ async function syncAurasNow(scene) {
         const near = measured.some(c => !c.self && c.ally === true && typeof c.feet === "number" && c.feet <= source.feet);
         for (const c of measured) if (c.self) c.allyNear = near;
       }
-      const plan = auraPlan([source], measured);
+      // **A COUNTED AURA'S FIVE, ONCE A ROUND** (02 §7's totems; O-784, the lead: *"have it check
+      // once per round, so its only one refresh per entire round"*): held off the stamps its laid
+      // effects carry, judged afresh at a new round or where nothing is held yet.
+      const counted = Number(source.most) > 0;
+      const choice = counted
+        ? heldMostReached(source, measured, Number(source.most), { held: heldChoice(people, source.key, scene, heldOf), round: roundStamp })
+        : null;
+      const plan = auraPlan([source], measured, choice ? { chosen: new Map([[source.key, choice.members]]) } : undefined);
       const offer = byKey.get(source.key) ?? {};
-      shown.set(source.key, { img: offer.img, text: offer.text, ownerName: holder.name, feet: source.feet, centre: source.centre, holderOnly: source.holderOnly === true });
+      shown.set(source.key, { img: offer.img, text: offer.text, ownerName: holder.name, feet: source.feet, centre: source.centre, holderOnly: source.holderOnly === true, most: source.most ?? null });
       // WHAT THE EFFECT WILL SAY beside what it gives, for the diff to compare
       // (D-755's review): the holder's name as it is NOW, so a rename re-lays
       // it; the reach its text states, so Wide Aura does; and this scene,
       // which is the one pass that may lift it once its bearer has left.
       for (const [uuid, laid] of plan) {
-        const said = laid.map(row => ({ ...row, owner: holder.name, feet: source.feet, scene: scene.id }));
+        const said = laid.map(row => ({ ...row, owner: holder.name, feet: source.feet, scene: scene.id, ...(choice?.round ? { round: choice.round } : {}) }));
         wanted.set(uuid, [...(wanted.get(uuid) ?? []), ...said]);
       }
     }
@@ -858,8 +992,11 @@ async function syncAurasNow(scene) {
     // only for what THIS scene laid on it, and what another scene laid stays
     // exactly as it was laid (O-142).
     const held = placed.has(actor.uuid) ? heldAuras(actor) : heldAuras(actor).filter(row => laidHere(row.scene, scene));
-    const { create, remove } = diffAuras(strongestPerGroup(wanted.get(actor.uuid) ?? []), held);
-    if (!create.length && !remove.length) continue;
+    const want = strongestPerGroup(wanted.get(actor.uuid) ?? []);
+    const { create, remove } = diffAuras(want, held);
+    // A kept totem aura chosen again at a new round takes the new round's stamp in place (O-784).
+    const restamp = auraRestamps(want, held, remove);
+    if (!create.length && !remove.length && !restamp.length) continue;
     try {
       // The world moves while this awaits: an actor deleted, a token removed,
       // an effect already gone. None of that is a fault, and the next pass
@@ -874,6 +1011,12 @@ async function syncAurasNow(scene) {
       const lift = remove.filter(id => actor.effects?.has?.(id));
       if (lift.length && actorInWorld(actor)) await actor.deleteEmbeddedDocuments("ActiveEffect", lift, { animate: false });
       if (create.length && actorInWorld(actor)) await actor.createEmbeddedDocuments("ActiveEffect", create.map(row => auraData(row, shown.get(row.key))), { animate: false });
+      // The stamp alone, in place: `effectMoves` answers an aura's own write only for a GM's
+      // switch back on, so this raises no second pass.
+      const stamps = restamp.filter(r => actor.effects?.has?.(r.id));
+      if (stamps.length && actorInWorld(actor)) {
+        await actor.updateEmbeddedDocuments("ActiveEffect", stamps.map(r => ({ _id: r.id, [`flags.azeroth-rpg.${AURA_FLAG}.round`]: r.round })), { animate: false });
+      }
       touched++;
     } catch (err) {
       console.debug(`azeroth-rpg | the aura on ${actor.name} moved while it was being written`, err);
@@ -956,6 +1099,9 @@ export function registerAuraHooks() {
       || (flagMoved(changes, "sustaining") && holdsAura(actor));
     if (moved) nudge();
   });
+  // **A BOUND CREATURE DELETED** (02 §7's totems, Demonic Pact's demon): core leaves its tokens
+  // standing with no actor, so no token hook fires, and the centre it was is gone.
+  Hooks.on("deleteActor", actor => { if (bondOf(actor)) nudge(); });
 
   // **WHO IS AN ALLY IN A FIGHT IS THE TRACKER'S** (D-755): a combatant in or
   // out, a side moved, one defeated, the fight started or ended. `combatStart`
@@ -965,10 +1111,20 @@ export function registerAuraHooks() {
   Hooks.on("updateCombatant", (combatant, changes) => {
     if ("defeated" in (changes ?? {}) || flagMoved(changes, "side")) nudge();
   });
+  // **AND EVERY NEW ROUND** (O-784): a totem's five are judged again at the top of each round
+  // and held between, so the pass runs when the round moves, on the active GM's client as the
+  // round's own work does (`AzerothCombat#_onStartRound` runs after this same update).
   Hooks.on("updateCombat", (combat, changes) => {
-    if ("round" in (changes ?? {}) && (combat?.round ?? 0) <= 1) nudge();
+    if ("round" in (changes ?? {})) nudge();
   });
   Hooks.on("deleteCombat", nudge);
+  // **A ROUND OF THE WORLD'S CLOCK, OUT OF A FIGHT** (O-784): 05's six seconds, the clock round
+  // `durations.mjs#clockRounds` reads. Only a crossing into a new round asks for a pass.
+  Hooks.on("updateWorldTime", (worldTime, dt) => {
+    const now = Math.floor((Number(worldTime) || 0) / ROUND_SECONDS);
+    const was = Math.floor(((Number(worldTime) || 0) - (Number(dt) || 0)) / ROUND_SECONDS);
+    if (now !== was) nudge();
+  });
 
   // **A PLACED AREA THAT LAYS SOMETHING WHILE A CREATURE REMAINS** (D-757): one
   // placed, taken away, grown or moved, and a rider armed at a turn in it.
@@ -1017,14 +1173,22 @@ export function registerAuraHooks() {
     if (effect?.flags?.["azeroth-rpg"]?.[HEALING_AREA_WARD]) return true;
     // A sand aura's carrier laid, lifted or switched (O-265).
     if (effect?.flags?.["azeroth-rpg"]?.[SAND_AURA_FLAG]) return true;
+    // 14's Olaf's Shield Wall laid or ended (O-793).
+    if (effect?.flags?.["azeroth-rpg"]?.[SHIELD_WALL_FLAG]?.deter) return true;
     // The Death Knight's presence or march laid, lifted or switched (doors 10 and 12).
     if (effect?.flags?.["azeroth-rpg"]?.deathKnightPresence) return true;
     // A heal over time laid or lifted on anybody (04's Heart of the Grove reaches only the
     // allies carrying one; the class talent audit, D-1892).
     if (effect?.flags?.["azeroth-rpg"]?.tick?.kind === "heal") return true;
+    // A creature marked defeated, or brought back: it loses its place in a totem's held five at
+    // once (O-784), whoever it is, out of a fight as in one.
+    if (effect?.statuses?.has?.(CONFIG.specialStatusEffects?.DEFEATED ?? "dead") === true) return true;
     let actor = effect?.parent ?? null;
     if (actor?.documentName === "Item") actor = actor.parent ?? null;
     if (actor?.documentName !== "Actor") return false;
+    // A totem marked defeated by its status, or brought back, out of a fight (`totemStands`):
+    // the tracker's `defeated` is the combatant hook's, and this is the status's.
+    if (bondOf(actor)?.kind === "totem") return true;
     const spell = spellOf(effect);
     return Boolean(spell && gates.has(spell)) || holdsAura(actor);
   };

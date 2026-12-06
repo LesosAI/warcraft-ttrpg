@@ -35,7 +35,8 @@ export const INTERVAL = Object.freeze({ 1: "hour", 2: "hour", 3: "day", 4: "week
 
 /**
  * A Craft Test's DC by effective tier: 05 §3's Easy column (D-1935). A
- * Gathering Test and Disenchant keep the Standard column (`gathering.mjs`).
+ * Gathering Test and Disenchant read `gathering.mjs#GATHER_DC` (the Standard
+ * column, 30 at tier 4).
  */
 export function craftDC(tier) {
   return AZEROTH.EASY_DC[clampTier(tier)];

@@ -40,7 +40,12 @@ export function refuseDisarmedAttack(actor, attack = {}) {
 
 export function refuseDisarmedParry(actor, weaponName) {
   const ready = actor?.readyWeapons?.() ?? [...(actor?.items ?? [])].filter(item => item.type === "weapon" && item.system?.equipped);
-  const weapon = ready.find(row => row.name === weaponName) ?? ready[0];
+  // A shield bearer parries with its own row (O-795), which is no ready weapon: found by name on
+  // the block, so a Disarm that took that row refuses the Parry too.
+  const rows = actor?.system?.attacks ?? [];
+  const at = ready.some(row => row.name === weaponName) ? -1 : rows.findIndex(row => row?.name === weaponName);
+  const weapon = ready.find(row => row.name === weaponName)
+    ?? (at >= 0 ? { name: weaponName, natural: { index: at, row: rows[at] } } : ready[0]);
   if (!weapon) return false;
   const attack = weapon.natural
     ? { strike: { row: { index: weapon.natural.index, name: weapon.natural.row?.name } } }

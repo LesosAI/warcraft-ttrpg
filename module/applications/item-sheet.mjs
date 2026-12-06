@@ -206,6 +206,7 @@ export class AzerothItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       // What the thing costs the bags, and what it adds (05, 08 §11; D-735).
       bagSlotsTakes: game.i18n.localize("AZEROTH.Item.BagSlotsTakes"),
       bagSlotsTakesOne: game.i18n.localize("AZEROTH.Item.BagSlotsTakesOne"),
+      bagSlotsTakesNone: game.i18n.localize("AZEROTH.Item.BagSlotsTakesNone"),
       bagSlotsNone: game.i18n.localize("AZEROTH.Item.BagSlotsNone"),
       bagSlotsAdds: game.i18n.localize("AZEROTH.Item.BagSlotsAdds"),
       bagSlotsCarries: game.i18n.localize("AZEROTH.Item.BagSlotsCarries"),

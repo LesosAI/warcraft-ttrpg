@@ -25,11 +25,36 @@
  * of every pair. The files are gitignored (CLAUDE.md §1), so the test cites
  * the manifest and never reads them.
  *
- * **What a totem DOES is not automated** (D2 §12). The aura says where the
- * effect reaches; whether a target inside it takes the Armor Point, the Boon
- * or the Health is the table's call, exactly as the thirty feet a totem is
- * cast through has always been (D-674).
+ * **What a totem DOES lands where a door can carry it** (the lead's play-test:
+ * *Stoneskin totem did not apply the 1 AP bonus to friendly targets in the area.
+ * Check all totems for this.*). It used to be the table's call (D-707, D-708);
+ * `TOTEM_EFFECTS` now names, for each of the seven, the door that carries it or
+ * the reason none does, and `totems.test.mjs` holds the census:
+ *
+ * - **Stoneskin, Windfury, Tremor** ride the ONE aura door (`effects/auras.mjs`,
+ *   D-696, D-755) as a source of the SHAMAN's, centred on the bound totem
+ *   (`boundTotem:<name>`): `totemAuraOf` reads the radius, the *Up to 5* and the
+ *   number off the totem's own row, so nothing here invents one. Friendly is the
+ *   shaman's `countsAsAlly`, the shaman included; the five are the nearest
+ *   (`rules/auras.mjs#mostReached`, MY READING); a totem is none of them. The five are
+ *   judged when the totem is planted and at the start of each round, and held between
+ *   (`rules/auras.mjs#heldMostReached`, O-784; the lead: *"have it check once per round"*).
+ * - **Mana Tide** rides the same aura door with no count (*Any number of allies*): every
+ *   ally of the shaman's within 30 feet of the totem that holds a Mana pool and is not down
+ *   carries a laid Mana tick, and recovers 2 Mana at the start of each of its turns, to its
+ *   maximum (`rules/ticks.mjs#manaTickGain`, O-784; the lead: *"I agree with all other
+ *   directions, let's get them built and fixed"*).
+ * - **Searing** attacks off its own block's attack row, and **Healing Stream**'s
+ *   heal is its block's own Use (D-612, D-707).
+ * - **Grounding** records a reason (`TOTEM_REASONS`); the lead deferred it (O-784).
+ *
+ * The Region a planted totem draws (`documents/totems.mjs`) is still the
+ * picture of the ground; the aura pass measures footprint to footprint (D-732).
  */
+
+import { aura } from "./auras.mjs";
+// 04's Mana Tide Totem talent's row (O-784, O-797): the numbers a rank adds, read by `manaTideRank`.
+import { talentEffect } from "./talent-effects.mjs";
 
 /**
  * 02 §7's seven totems, to the element their token art enamels
@@ -124,4 +149,185 @@ export function radiusOf(description = "") {
   if (!match) return null;
   const feet = Number(match[1]);
   return Number.isFinite(feet) && feet > 0 ? feet : null;
+}
+
+/* -------------------------------------------- */
+/*  What each totem does, and which door does it */
+/* -------------------------------------------- */
+
+/**
+ * The doors a totem's effect may ride:
+ *
+ * - `aura`   the aura door, laid on the friendly creatures in reach (`totemAuraOf`)
+ * - `attack` the totem's own attack row on its block (Searing)
+ * - `use`    the totem's own Use on its block, which the card lands on a target (Healing Stream, D-612)
+ */
+export const TOTEM_DOORS = Object.freeze(["aura", "attack", "use"]);
+
+/**
+ * WHY A TOTEM'S EFFECT RIDES NO DOOR, by totem (the census `totems.test.mjs` holds under
+ * `TOTEM_REASON_CEILING`, which may only fall).
+ *
+ * - `redirect`  Grounding: *change the target of the Test to the Grounding Totem*. No door
+ *   moves a Casting Test's target once it is made; the totem's Use spends its Reaction
+ *   (D-807) and the redirect is the table's. To build it: a Reaction row on the incoming
+ *   spell card, as Parry is on an attack card (D-779), that rewrites the card's targets.
+ *   Deferred by the lead (O-784).
+ *
+ * Mana Tide's `turnOffer` left this table when its laid Mana tick was built (O-784).
+ */
+export const TOTEM_REASONS = Object.freeze({
+  "Grounding": "redirect"
+});
+
+/** How many of the seven ride no door. It may only fall (2 to 1 with Mana Tide, O-784). */
+export const TOTEM_REASON_CEILING = 1;
+
+/**
+ * **THE SEVEN, EACH TO ITS DOOR OR ITS REASON.** `payload` names the reader that turns the
+ * row's own words into the aura's payload; the number is never written here.
+ */
+export const TOTEM_EFFECTS = Object.freeze({
+  "Stoneskin": Object.freeze({ door: "aura", payload: "armor" }),
+  "Searing": Object.freeze({ door: "attack" }),
+  "Healing Stream": Object.freeze({ door: "use" }),
+  "Windfury": Object.freeze({ door: "aura", payload: "attackTest" }),
+  "Grounding": Object.freeze({ door: null, reason: TOTEM_REASONS["Grounding"] }),
+  "Tremor": Object.freeze({ door: "aura", payload: "boon" }),
+  "Mana Tide": Object.freeze({ door: "aura", payload: "mana" })
+});
+
+/**
+ * The readers `payload` names, each over 02's own words and nothing looser. A row a reader
+ * cannot read gives nothing, so a retuned sentence lays no aura rather than a wrong one.
+ */
+const PAYLOAD_READERS = Object.freeze({
+  // *gain 1 AP*: Armor Points ADDED at every location the creature has (the `armor` payload).
+  armor: text => {
+    const m = /\bgains?\s+(\d+)\s+(?:AP|Armor Points?)\b/i.exec(text);
+    return m && Number(m[1]) > 0 ? { armor: Number(m[1]) } : null;
+  },
+  // *add 1 to their weapon Attack Tests*: the standing `+N Attack` (the `attackTest` payload).
+  attackTest: text => {
+    const m = /\badds?\s+(\d+)\s+to\s+(?:their|its|your)\s+weapon\s+Attack\s+Tests\b/i.exec(text);
+    return m && Number(m[1]) > 0 ? { attackTest: Number(m[1]) } : null;
+  },
+  // *gain a Boon on Resilience (Spirit) Tests*: a Boon flag on that Resilience alone.
+  boon: text => {
+    const m = /\bgains?\s+a\s+Boon\s+on\s+Resilience\s+\((\w+)\)\s+Tests\b/i.exec(text);
+    return m ? { boon: { kind: "resilience", resilience: m[1].toLowerCase(), boons: 1 } } : null;
+  },
+  // *Any number of allies ... may recover 2 Mana on their turn* (Mana Tide; O-784, O-797): a laid
+  // Mana tick at the start of each of the creature's turns, on an ally (the descriptor's
+  // `targets: "allies"`) that holds a Mana pool (`who.mana`) and is not down (`who.up`). Never
+  // Health, and never another pool. 02 said *targets* before the lead's *"allies is fine"*; a
+  // totem bound before the word changed carries its block's old copy, so the old word still
+  // reads (MY READING), and no other subject does.
+  mana: text => {
+    const m = /\bAny\s+number\s+of\s+(?:allies|targets)\b[^.]*?\brecovers?\s+(\d+)\s+Mana\s+on\s+(?:their|its|your)\s+turn\b/i.exec(text);
+    return m && Number(m[1]) > 0 ? { tick: { mana: Number(m[1]) }, who: { mana: true, up: true } } : null;
+  }
+});
+
+/** *Up to 5 targets*, or null where the row names no count (*Any number of targets*). */
+export function targetCountOf(description = "") {
+  const m = /\bUp\s+to\s+(\d+)\s+targets?\b/i.exec(plainWords(description));
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** A row's words without markup, on one line. */
+function plainWords(text = "") {
+  return String(text ?? "").replace(/<[^>]*>/g, " ").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+}
+
+/** The aura source key a totem's effect is filed under: `totem:stoneskin`. */
+export function totemAuraGroup(name = "") {
+  return `totem:${bareName(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
+}
+
+/**
+ * **WHAT A TOTEM LAYS THROUGH THE AURA DOOR**, as `rules/auras.mjs#aura` builds it, or null
+ * where its effect rides another door or a reason, or where its row cannot be read.
+ *
+ * - the radius is the row's (`radiusOf`), the count its *Up to N* (`targetCountOf`), and the
+ *   number its own sentence (`PAYLOAD_READERS`);
+ * - `targets: "allies"`, the SHAMAN's (`rules/distance.mjs#countsAsAlly`), who counts as an
+ *   ally of their own totem (the lead, 2026-09-26: *the caster counts as an ally unless the
+ *   spell or aura specifically says "other than you"*);
+ * - `centre: "boundTotem:<name>"`, every standing token of the shaman's totem of that name
+ *   (`effects/auras.mjs#centresOf`; a destroyed totem centres nothing, `totemStands`);
+ * - `spareTotems`: a totem is none of the targets (MY READING).
+ *
+ * @param {{name: string, description: string}} row  02's row, or the totem block's ability
+ * @returns {Readonly<object>|null}
+ */
+export function totemAuraOf({ name = "", description = "" } = {}) {
+  const bare = bareName(name);
+  const entry = TOTEM_EFFECTS[bare] ?? null;
+  if (!entry || entry.door !== "aura") return null;
+  const text = plainWords(description);
+  const feet = radiusOf(text);
+  const payload = PAYLOAD_READERS[entry.payload]?.(text) ?? null;
+  if (!feet || !payload) return null;
+  return aura({
+    feet, targets: "allies", centre: `boundTotem:${bare}`, spareTotems: true,
+    most: targetCountOf(text), ...payload
+  });
+}
+
+/** The identifier of 04's Mana Tide Totem talent, whose row carries what a rank adds. */
+export const MANA_TIDE_TALENT = "mana-tide-totem";
+
+/**
+ * **THE MANA TIDE TOTEM TALENT'S RANK, AND WHAT IT ADDS** (O-784, O-797). 04: *Your **Mana Tide**
+ * totem returns 1 more Mana per rank, and reaches 10 feet further per rank*. The numbers are the
+ * talent row's `manaTide {mana, feet, maxRank}` (`rules/talent-effects.mjs`), never typed here.
+ * Shaman rows only, the rank capped at the row's `maxRank`, and two rows of the talent are never
+ * summed (the higher counts), as the turn offer read it before Mana Tide left that door.
+ *
+ * @param {Array<object>} [talents]  the shaman's `takenTalents()`
+ * @returns {{rank: number, mana: number, feet: number}}  the rank and what it adds; zeros where none
+ */
+export function manaTideRank(talents = []) {
+  const row = talentEffect("Shaman", MANA_TIDE_TALENT)?.manaTide ?? null;
+  if (!row) return { rank: 0, mana: 0, feet: 0 };
+  const cap = Math.max(0, Math.trunc(Number(row.maxRank)) || 0);
+  const rank = Math.max(0, ...(talents ?? [])
+    .filter(t => String(t?.className).toLowerCase() === "shaman" && t?.identifier === MANA_TIDE_TALENT)
+    .map(t => Math.min(cap, Math.max(0, Math.trunc(Number(t.taken)) || 0))));
+  return { rank, mana: rank * (Number(row.mana) || 0), feet: rank * (Number(row.feet) || 0) };
+}
+
+/**
+ * **WHAT ONE SHAMAN'S TOTEM LAYS, THEIR TALENTS COUNTED** (O-784). `totemAuraOf` reads 02's row;
+ * 04's **Mana Tide Totem** talent raises the Mana Tide's tick and its reach through `manaTideRank`.
+ * Every other totem returns `totemAuraOf`'s answer unchanged.
+ *
+ * @param {{name: string, description: string}} row  the totem block's ability, or 02's row
+ * @param {{talents?: Array<object>}} [o]  the shaman's `takenTalents()`
+ * @returns {Readonly<object>|null}
+ */
+export function totemAuraFor(row = {}, { talents = [] } = {}) {
+  const base = totemAuraOf(row);
+  if (!base || bareName(row?.name) !== "Mana Tide" || !base.tick?.mana) return base;
+  const adds = manaTideRank(talents);
+  if (!adds.rank) return base;
+  return aura({ ...base, feet: base.feet + adds.feet, tick: { mana: base.tick.mana + adds.mana } });
+}
+
+/**
+ * The totem's own effect row off its block: the creature ability named for one of the seven
+ * (*Stoneskin* on the Stoneskin Totem), whatever the actor has since been called.
+ *
+ * @param {Array<{name?: string, description?: string}>} abilities  `system.creatureAbilities`
+ * @returns {{name: string, description: string}|null}
+ */
+export function totemRowOf(abilities = []) {
+  for (const a of abilities ?? []) {
+    if (a && isTotemName(a.name)) {
+      return { name: bareName(a.name), description: String(a.description ?? "") };
+    }
+  }
+  return null;
 }

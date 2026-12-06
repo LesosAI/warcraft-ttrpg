@@ -11,6 +11,11 @@
  *
  * Every creature here is a `ZZ` copy, deleted in `after`; the bodies Calls the Watch places are
  * the Summoned folder's and are deleted with them.
+ *
+ * **O-788's cases ride this batch too** (the Felhunter's Spell Lock is a creature ability, and no
+ * Spell Lock batch exists): a cast refused after its reaction window opened gives the Felhunter back
+ * its Reaction and its Short Rest use through the caster's own door, and a window still collecting
+ * long past its request's timeout is swept by the next open. Written and not yet run.
  */
 
 import { cleanup, drainAreaWork, made, makeCharacter, pinDie, settle, tokenData, tokenDrawn, untilHook } from "./fixtures.mjs";
@@ -22,6 +27,12 @@ import { LAID_BANE_FLAG, LAID_BOON_FLAG } from "../rules/banes.mjs";
 import { exposuresOf } from "../applications/roll-dialog.mjs";
 import { forgetPacks } from "../migrations/walk.mjs";
 import { BESTIARY_PACK, OLD_CREATURE_PLANS, migrate } from "../migrations/0.13.4-creature-plans.mjs";
+import { SPELL_LOCK } from "../rules/spell-lock.mjs";
+import { SPELL_LOCK_REQUEST_MS, SPELL_LOCK_STUCK_GRACE_MS } from "../rules/cast-window.mjs";
+import { SPELL_LOCK_RECEIPTS } from "../effects/spell-lock-state.mjs";
+import { SPELL_LOCK_WINDOWS, finishSpellLockWindow, openSpellLockWindow } from "../effects/spell-lock-window.mjs";
+import { collectSpellLockReactions } from "../effects/spell-lock-reactions.mjs";
+import { releaseSpellLockWindow } from "../effects/spell-lock-query.mjs";
 
 const SCOPE = "azeroth-rpg";
 const until = async (fn, what, ms = 15000) => {
@@ -421,6 +432,239 @@ export function creaturePlansBatch(context) {
       assert.ok(logged.some(l => l.includes(token().actor.uuid)), "the token was touched and not logged");
       forgetPacks();
       assert.equal(await migrate(() => {}), 0, "a second run touched documents again");
+    });
+  });
+
+  /**
+   * **O-788: A REFUSED CAST'S REACTION WINDOW GIVES BACK WHAT IT TOOK, AND A STUCK ONE IS SWEPT.** Written and
+   * not yet run. The Felhunter's Spell Lock is collected through the real collector (`collectSpellLockReactions`,
+   * its GM chooser answered *Use Spell Lock*), so its Reaction and its Short Rest use are really paid; the window
+   * is then closed through the caster's own door, `releaseSpellLockWindow`, which is the query's `cancel` phase on
+   * the GM's client. The stuck row is aged on the server's clock, the one the ledger sweeps by.
+   */
+  describe("O-788: a cast refused after its reaction window opened gives back what the reactors spent, and a stuck window clears itself", function () {
+    const STUCK = "ZZstuckWindow001";
+    let scene = null;
+    let caster = null;
+    let loner = null;
+    let hunter = null;
+    let casterTok = null;
+    let hunterTok = null;
+
+    const usesOf = actor => actor.system.creatureAbilities.find(r => r.name === SPELL_LOCK.name)?.automation?.uses?.value ?? null;
+    const rowsOf = actor => actor.getFlag(SCOPE, SPELL_LOCK_WINDOWS) ?? [];
+    const rowOf = (actor, castId) => rowsOf(actor).find(r => r.castId === castId) ?? null;
+    const receiptOf = (actor, castId) => (actor.getFlag(SCOPE, SPELL_LOCK_RECEIPTS) ?? []).find(r => r.castId === castId) ?? null;
+    const serverNow = () => Number(game.time?.serverTime) || Date.now();
+    const reactionsOf = (combat, actor) => combat.getCombatantsByActor(actor)?.[0]?.budget?.reactions ?? null;
+    const manaOf = actor => (actor.poolSnapshot?.() ?? []).find(p => p.name === "mana") ?? null;
+    /** A row an earlier cast left collecting, opened `age` milliseconds ago. */
+    const stuck = (actor, age) => ({ castId: STUCK, casterUuid: actor.uuid, requesterId: game.user.id, stage: "collecting",
+      claims: [], banes: null, aftermath: [], at: serverNow() - age });
+    const LONG_AGO = SPELL_LOCK_REQUEST_MS + SPELL_LOCK_STUCK_GRACE_MS + 5000;
+
+    /** A pack creature as a ZZ world actor, linked. */
+    async function copyOf(name) {
+      const pack = game.packs.get(BESTIARY_PACK);
+      const entry = (await pack.getIndex()).find(e => e.name === name);
+      assert.ok(entry, `${BESTIARY_PACK} holds no "${name}"`);
+      const data = game.actors.fromCompendium(await pack.getDocument(entry._id), { clearFolder: true });
+      const actor = await Actor.create({ ...data, name: `ZZ ${name} O-788`, prototypeToken: { ...data.prototypeToken, actorLink: true } });
+      made.push(actor);
+      return actor;
+    }
+
+    /** A started fight of the two tokens, on the caster's turn. */
+    async function fightOn(name) {
+      const combat = await Combat.create({ scene: scene.id, name });
+      await combat.createEmbeddedDocuments("Combatant", [casterTok, hunterTok].map(t => ({ tokenId: t.id, sceneId: scene.id, actorId: t.actorId })));
+      await combat.activate();
+      await combat.startCombat();
+      await until(() => combat.started, "the fight started");
+      const idx = combat.turns.findIndex(c => c.tokenId === casterTok.id);
+      if (combat.turn !== idx) await combat.update({ turn: idx });
+      await until(() => combat.combatant?.tokenId === casterTok.id, "the caster's turn");
+      return combat;
+    }
+
+    /** End a fight once its turn work has landed (D-627). */
+    async function endFight(combat) {
+      await drainAreaWork().catch(() => null);
+      await sleep(1500);
+      await combat.delete();
+    }
+
+    /** The Felhunter's use put back to 1, and every window and receipt cleared, between cases. */
+    async function reset() {
+      const rows = foundry.utils.deepClone(hunter._source.system.creatureAbilities);
+      rows.find(r => r.name === SPELL_LOCK.name).automation.uses.value = 1;
+      await hunter.update({ "system.creatureAbilities": rows });
+      await hunter.setFlag(SCOPE, SPELL_LOCK_RECEIPTS, []);
+      await caster.setFlag(SCOPE, SPELL_LOCK_WINDOWS, []);
+      await until(() => usesOf(hunter) === 1 && !rowsOf(caster).length && !(hunter.getFlag(SCOPE, SPELL_LOCK_RECEIPTS) ?? []).length,
+        "the Felhunter's use and the windows reset");
+    }
+
+    /** A window on the placed caster whose collector asks the Felhunter, answered yes. */
+    async function openWithHunter() {
+      const castId = foundry.utils.randomID();
+      const source = { sceneId: scene.id, tokenId: casterTok.id };
+      const opened = await openSpellLockWindow({ actor: caster, castId, requesterId: game.user.id, validate: () => true,
+        collect: args => collectSpellLockReactions({ ...args, actor: caster, source, chooseOption: async () => ({ key: "react" }) }) });
+      return { castId, opened };
+    }
+
+    before(async function () {
+      this.timeout(120000);
+      scene = await Scene.create({ name: "ZZ Spell Lock Windows", width: 2000, height: 1600, grid: { size: 100, distance: 5, units: "ft" } });
+      made.push(scene);
+      await scene.view();
+      await until(() => canvas.ready && canvas.scene?.id === scene.id, "the scene viewed", 20000);
+      caster = await makeCharacter({ name: "ZZ Lock Caster", classes: [["Mage", 3]], spells: ["Frostbolt"] });
+      await caster.update({ "prototypeToken.actorLink": true });
+      // Never placed, so its windows collect nobody and no chooser opens.
+      loner = await makeCharacter({ name: "ZZ Lock Loner", classes: [["Mage", 3]], spells: ["Frostbolt"] });
+      hunter = await copyOf("Felhunter");
+      assert.equal(usesOf(hunter), 1, "the Felhunter's Spell Lock holds no use");
+      const data = [
+        await tokenData(caster, { x: 500, y: 500, actorLink: true, disposition: CONST.TOKEN_DISPOSITIONS.HOSTILE }),
+        await tokenData(hunter, { x: 700, y: 500, actorLink: true, disposition: CONST.TOKEN_DISPOSITIONS.FRIENDLY })
+      ];
+      const created = await scene.createEmbeddedDocuments("Token", data);
+      casterTok = created.find(t => t.actorId === caster.id);
+      hunterTok = created.find(t => t.actorId === hunter.id);
+      await until(() => [casterTok, hunterTok].every(t => tokenDrawn(t.object)), "both tokens drawn", 20000);
+      await settle();
+    });
+
+    after(async function () {
+      this.timeout(120000);
+      await game.combats.filter(c => c.scene?.id === scene?.id).reduce((p, c) => p.then(() => c.delete().catch(() => {})), Promise.resolve());
+      await cleanup();
+    });
+
+    it("in a fight, the caster's close gives the Felhunter back its Reaction and its use, ends the row cancelled, gives nothing twice and refuses a finish", async function () {
+      this.timeout(180000);
+      await reset();
+      const combat = await fightOn("ZZ Spell Lock Given Back");
+      try {
+        const reactions = await until(() => reactionsOf(combat, hunter) ?? false, "the Felhunter's budget");
+        const { castId, opened } = await openWithHunter();
+        assert.isTrue(opened?.ok === true, `the window did not open: ${opened?.reason}`);
+        assert.equal(opened.banes, 1, "the Felhunter's Spell Lock laid no Bane");
+        await until(() => usesOf(hunter) === 0 && reactionsOf(combat, hunter) === reactions - 1, "the Reaction and the use paid");
+        assert.equal(rowOf(caster, castId)?.stage, "ready");
+
+        const released = await releaseSpellLockWindow({ actor: caster, castId });
+        assert.isTrue(released?.ok === true, `the window was not closed: ${released?.reason}`);
+        assert.equal(released.refunded, 1, "the Felhunter was not counted as given back");
+        await until(() => usesOf(hunter) === 1 && reactionsOf(combat, hunter) === reactions, "the Reaction and the use given back");
+        const receipt = receiptOf(hunter, castId);
+        assert.equal(receipt?.stage, "refunded");
+        assert.isTrue(receipt.reactionRefunded, "the receipt does not record the Reaction given back");
+        assert.isTrue(receipt.useRefunded, "the receipt does not record the use given back");
+        const row = rowOf(caster, castId);
+        assert.equal(row?.stage, "cancelled");
+        assert.deepEqual(row.aftermath.map(a => a.stage), ["refunded"]);
+
+        // Asked again it answers as done, and nothing is given twice.
+        const again = await releaseSpellLockWindow({ actor: caster, castId });
+        assert.isTrue(again?.ok === true && again.already === true, `a second close was not answered as done: ${again?.reason}`);
+        await sleep(300);
+        assert.equal(usesOf(hunter), 1, "a second close gave the use again");
+        assert.equal(reactionsOf(combat, hunter), reactions, "a second close gave the Reaction again");
+        const finished = await finishSpellLockWindow({ actor: caster, castId, requesterId: game.user.id, validate: () => true,
+          resolve: async () => ({ ok: true, resistancePassed: true, silenceImmune: false }) });
+        assert.equal(finished?.reason, "cancelled", "a cancelled window was finished");
+
+        // A cancelled row blocks nothing: the next window opens, and the Felhunter may answer it.
+        const next = await openWithHunter();
+        assert.isTrue(next.opened?.ok === true, `the next window did not open: ${next.opened?.reason}`);
+        assert.equal(next.opened.banes, 1, "a refunded receipt kept the Felhunter from answering again");
+        await releaseSpellLockWindow({ actor: caster, castId: next.castId });
+      } finally { await endFight(combat); }
+    });
+
+    it("once the turn has moved on, the close gives back the use and not the Reaction, and the receipt says so", async function () {
+      this.timeout(180000);
+      await reset();
+      const combat = await fightOn("ZZ Spell Lock Turn Moved");
+      try {
+        const { castId, opened } = await openWithHunter();
+        assert.isTrue(opened?.ok === true, `the window did not open: ${opened?.reason}`);
+        await until(() => usesOf(hunter) === 0, "the use paid");
+        const was = `${combat.round}:${combat.turn}`;
+        await combat.nextTurn();
+        await until(() => `${combat.round}:${combat.turn}` !== was, "the turn moved");
+        const released = await releaseSpellLockWindow({ actor: caster, castId });
+        assert.isTrue(released?.ok === true, `the window was not closed: ${released?.reason}`);
+        assert.equal(released.refunded, 1);
+        await until(() => usesOf(hunter) === 1, "the use given back");
+        const receipt = receiptOf(hunter, castId);
+        assert.equal(receipt?.stage, "refunded");
+        assert.isFalse(receipt.reactionRefunded, "a Reaction from a turn gone by was given back");
+        assert.isTrue(receipt.useRefunded);
+        assert.equal(rowOf(caster, castId)?.stage, "cancelled");
+      } finally { await endFight(combat); }
+    });
+
+    it("a gate window beside one still collecting is refused in words, and once that row is ten seconds past its request's timeout it is swept and the gate opens", async function () {
+      this.timeout(120000);
+      const { openGateWindows, releaseGateWindows } = await import("../dice/workflows.mjs");
+      const name = "ZZ Gate";
+      await loner.setFlag(SCOPE, SPELL_LOCK_WINDOWS, [stuck(loner, 5000)]);
+      const fresh = await saidDuring(() => openGateWindows(loner, { count: 1, name }));
+      assert.isFalse(fresh.result.ok, "a gate window opened beside one still collecting");
+      assert.equal(fresh.result.reason, "reconcile");
+      assert.include(fresh.said, game.i18n.format("AZEROTH.Cast.Window.Reconcile", { name }));
+      assert.deepEqual(rowsOf(loner).map(r => r.castId), [STUCK], "a refused open changed the rows");
+
+      await loner.setFlag(SCOPE, SPELL_LOCK_WINDOWS, [stuck(loner, LONG_AGO)]);
+      const late = await saidDuring(() => openGateWindows(loner, { count: 1, name }));
+      assert.isTrue(late.result.ok, `the gate did not open once the row was stale: ${late.result.reason}`);
+      assert.isFalse(rowsOf(loner).some(r => r.castId === STUCK), "the stuck row was not swept");
+      const [gate] = late.result.windows;
+      assert.equal(rowOf(loner, gate.castId)?.stage, "ready");
+      // A gate the door never rolls goes back, and is marked settled so it is never closed twice.
+      await releaseGateWindows(loner, late.result.windows, name);
+      await until(() => rowOf(loner, gate.castId)?.stage === "cancelled", "the gate window closed");
+      assert.isTrue(gate.settled, "the released gate window is not marked settled");
+      await loner.setFlag(SCOPE, SPELL_LOCK_WINDOWS, []);
+    });
+
+    it("castSpell refuses with nothing spent beside a window still collecting, and casts once that row is swept", async function () {
+      this.timeout(180000);
+      const spell = loner.items.find(i => i.type === "spell" && i.name === "Frostbolt");
+      assert.ok(spell, "the loner holds no Frostbolt");
+      const pool = manaOf(loner);
+      assert.ok(pool, "the loner holds no Mana");
+      await loner.updatePool({ itemId: pool.itemId, kind: "power", value: pool.max });
+      await until(() => manaOf(loner)?.value === pool.max, "the Mana filled");
+      const { castSpell } = await import("../dice/workflows.mjs");
+      const prior = game.settings.get(SCOPE, ROLL_DIALOG_SETTING);
+      await game.settings.set(SCOPE, ROLL_DIALOG_SETTING, "skip");
+      const unpin = pinDie(15);
+      try {
+        await loner.setFlag(SCOPE, SPELL_LOCK_WINDOWS, [stuck(loner, 5000)]);
+        const n = game.messages.size;
+        const refused = await saidDuring(() => castSpell({ actor: loner, spell, targets: [] }));
+        assert.notOk(refused.result, "castSpell posted a card beside a window still collecting");
+        assert.include(refused.said, game.i18n.format("AZEROTH.Cast.Window.Reconcile", { name: spell.name }));
+        await sleep(300);
+        assert.equal(manaOf(loner)?.value, pool.max, "a refused cast spent Mana");
+        assert.equal(game.messages.size, n, "a refused cast posted a message");
+
+        await loner.setFlag(SCOPE, SPELL_LOCK_WINDOWS, [stuck(loner, LONG_AGO)]);
+        const card = await castSpell({ actor: loner, spell, targets: [] });
+        assert.ok(card, "castSpell was refused once the stuck row was stale");
+        made.push(card);
+        assert.isFalse(rowsOf(loner).some(r => r.castId === STUCK), "the stuck row was not swept");
+        await until(() => (manaOf(loner)?.value ?? pool.max) < pool.max, "the cast's Mana spent");
+      } finally {
+        unpin();
+        await game.settings.set(SCOPE, ROLL_DIALOG_SETTING, prior);
+        await loner.setFlag(SCOPE, SPELL_LOCK_WINDOWS, []);
+      }
     });
   });
 }

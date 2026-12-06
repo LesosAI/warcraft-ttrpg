@@ -1,6 +1,6 @@
 /** A GM-held selection ticket joins the pre-payment menu to one cast card. */
 import { curePoisonJudgement, cureBleedingPlan } from "../rules/cure-poison.mjs";
-import { plainEffect, archmageCasters } from "./dispel.mjs";
+import { plainEffect, archmageCasters, dispelGatesOn } from "./dispel.mjs";
 import { resolveCurePoison } from "./cure-poison.mjs";
 import { feetApart } from "../canvas/footprints.mjs";
 import { castingDC } from "../rules/casting.mjs";
@@ -32,10 +32,48 @@ export async function finishCurePoison(ticket, messageId) {
   return request({ phase: "finish", ticket, messageId });
 }
 
+/** **THE TICKET'S GATE WINDOWS, OPENED BEFORE THE CAST IS PAID** (O-788; D-768's order): one for each gate the
+ * chosen effect carries, opened on the GM's client where the gate is rolled. Answers `{ok}`; a refusal is said there. */
+export async function openCurePoisonGates(ticket) {
+  return request({ phase: "gates", ticket });
+}
+
+/** A refused cast's ticket dropped and its gate windows given back (O-788). */
+export async function abortCurePoison(ticket) {
+  return request({ phase: "abort", ticket });
+}
+
+/** The gate windows a ticket opened and did not roll, given back. */
+async function releaseHeld(held) {
+  if (!held?.gateWindows?.length) return;
+  try {
+    const { releaseGateWindows } = await import("../dice/workflows.mjs");
+    await releaseGateWindows(held.actor, held.gateWindows, held.spell?.name ?? "");
+  } catch (err) { console.warn("azeroth-rpg | Cure Poison's gate windows", err); }
+}
+
 export async function curePoisonQueryHandler(data = {}, { user = null } = {}) {
   const refuse = reason => ({ ok: false, reason });
   if (!gmHere() || !user?.id) return refuse("gmRequired");
-  for (const [id, held] of tickets) if (held.expires <= Date.now()) tickets.delete(id);
+  for (const [id, held] of tickets) if (held.expires <= Date.now()) { tickets.delete(id); await releaseHeld(held); }
+  if (data.phase === "gates") {
+    const held = tickets.get(data.ticket);
+    if (!held || held.userId !== user.id) return refuse("ticket");
+    if (held.gateWindows) return { ok: true };
+    const count = held.choice.kind === "effect" ? dispelGatesOn(held.target, [held.choice.effectId]).length : 0;
+    const { openGateWindows } = await import("../dice/workflows.mjs");
+    const gates = await openGateWindows(held.actor, { count, source: held.source, name: held.spell.name });
+    if (!gates.ok) return refuse("gateWindow");
+    held.gateWindows = gates.windows;
+    return { ok: true };
+  }
+  if (data.phase === "abort") {
+    const held = tickets.get(data.ticket);
+    if (!held || held.userId !== user.id) return refuse("ticket");
+    tickets.delete(data.ticket);
+    await releaseHeld(held);
+    return { ok: true };
+  }
   if (data.phase === "finish") {
     const held = tickets.get(data.ticket);
     if (!held || held.userId !== user.id) return refuse("ticket");
@@ -47,25 +85,28 @@ export async function curePoisonQueryHandler(data = {}, { user = null } = {}) {
     // Consume before any asynchronous mutation. Failed casts also retire their
     // ticket; a missing response must never prompt a second cure.
     tickets.delete(data.ticket);
-    if (flags.success !== true) return { ok: true, cured: false };
-    if (!held.actor.testUserPermission(user, "OWNER") || tokenAt(held.source) !== held.sourceToken
-      || tokenAt(held.ref) !== held.targetToken || held.sourceToken.actor !== held.actor
-      || held.targetToken.actor !== held.target) return refuse("target");
-    if (selectedFingerprint(held.target, held.choice) !== held.fingerprint) return refuse("changedEffect");
-    const distance = feetApart(held.sourceToken, held.targetToken);
-    if (!Number.isFinite(distance) || distance > 5) return refuse("range");
-    const { gateCastingTest } = await import("../dice/workflows.mjs");
-    const gateRolls = [];
-    const result = await resolveCurePoison({ caster: held.actor, target: held.target, choice: held.choice,
-      classification: held.classification, gateTest: async () => {
-        const roll = await gateCastingTest(held.actor, { source: held.source,
-          dc: castingDC({ tier: held.actor.system.tier ?? 1, targetDefense: held.target.system?.defense ?? null }) });
-        if (roll) gateRolls.push(roll);
-        return roll;
-      } });
-    await card.update({ "flags.azeroth-rpg.cureResult": result });
-    await completeSpellLockGates({ actor: held.actor, rolls: gateRolls, message: card });
-    return result;
+    // Every gate window the cure does not roll goes back, whatever ends the finish (O-788).
+    try {
+      if (flags.success !== true) return { ok: true, cured: false };
+      if (!held.actor.testUserPermission(user, "OWNER") || tokenAt(held.source) !== held.sourceToken
+        || tokenAt(held.ref) !== held.targetToken || held.sourceToken.actor !== held.actor
+        || held.targetToken.actor !== held.target) return refuse("target");
+      if (selectedFingerprint(held.target, held.choice) !== held.fingerprint) return refuse("changedEffect");
+      const distance = feetApart(held.sourceToken, held.targetToken);
+      if (!Number.isFinite(distance) || distance > 5) return refuse("range");
+      const { gateCastingTest, nextGateWindow } = await import("../dice/workflows.mjs");
+      const gateRolls = [];
+      const result = await resolveCurePoison({ caster: held.actor, target: held.target, choice: held.choice,
+        classification: held.classification, gateTest: async () => {
+          const roll = await gateCastingTest(held.actor, { window: nextGateWindow(held.gateWindows),
+            dc: castingDC({ tier: held.actor.system.tier ?? 1, targetDefense: held.target.system?.defense ?? null }) });
+          if (roll) gateRolls.push(roll);
+          return roll;
+        } });
+      await card.update({ "flags.azeroth-rpg.cureResult": result });
+      await completeSpellLockGates({ actor: held.actor, rolls: gateRolls, message: card });
+      return result;
+    } finally { await releaseHeld(held); }
   }
   if (data.phase !== "prepare") return refuse("phase");
   const actor = await fromUuid(data.actorUuid), spell = await fromUuid(data.spellUuid);

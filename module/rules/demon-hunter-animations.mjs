@@ -276,7 +276,8 @@ export const DH_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
     cues: [
       cue("cast", [fx(EYES, { place: "source", scale: 0.6 }), snd(HARM_F, { volume: 0.45 })]),
       cue("region", [
-        fx("jb2a.breath_weapons.acid.line.green", { place: "region-line", travel: "stretch" }),
+        // JB2A's 7.1 s line template, laid along the placed line: under the tokens (O-794).
+        fx("jb2a.breath_weapons.acid.line.green", { place: "region-line", travel: "stretch", below: true }),
         snd(BEAM, { volume: 0.6 }),
         snd(FIRE, { volume: 0.45, delay: 200 })
       ]),
@@ -333,7 +334,8 @@ export const DH_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
     cues: [
       cue("cast", sigil(HARM_DEEP, 0.55)),
       cue("region", [
-        fx("jb2a.breath_weapons.poison.cone.green", { place: "region-cone", travel: "stretch", opacity: 0.85 }),
+        // A 9.3 s breath clip on the ground: under the tokens (O-794).
+        fx("jb2a.breath_weapons.poison.cone.green", { place: "region-cone", travel: "stretch", opacity: 0.85, below: true }),
         snd(DREAD, { volume: 0.55 })
       ]),
       cue("resist", [fx(OUTFLOW, { place: "resisted", scale: 0.7, filter: "DH_FEL_W" }), snd(STRANDS_SOUND, { volume: 0.4 })])
@@ -460,7 +462,7 @@ export const DH_FEATURE_ANIMATIONS = Object.freeze({
       fx(FEL_BURST, { place: "region", area: 0.8, filter: "FEL_O" }),
       snd(EXPLODE, { volume: 0.5 })
     ])],
-    loop: loop("region", [fx("jb2a.fire_ring.500px.red", { place: "region", area: 1, filter: "FEL_R", opacity: 0.6 })])
+    loop: loop("region", [fx("jb2a.fire_ring.500px.red", { place: "region", below: true, area: 1, filter: "FEL_R", opacity: 0.6 })])
   }
 });
 

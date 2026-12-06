@@ -1,0 +1,16 @@
+{{!-- 08 SS5's Reload (X) on an attack row (the lead's playtest): what is owed, in
+      words, on its own line under the row's cells, and the button that pays one
+      Half-Action through the character's reload door. A GM's Review stands where
+      a payment or a shot was interrupted. Nothing is drawn while the weapon is
+      loaded. --}}
+{{#if reload}}
+<span class="azeroth-attack-reload">
+  <span class="azeroth-attack-reload-status">{{reload.status}}</span>
+  {{#if reload.canReload}}<button type="button" class="azeroth-reload-button" data-action="reloadAttack" data-tooltip="{{localize "AZEROTH.Reload.Action"}}">{{localize "AZEROTH.Reload.Button"}}</button>{{/if}}
+  {{!-- 14 SS1: a creature that holds Boss Actions may spend one to load it in full.
+        Greyed with the reason in words where none is left or one was taken after
+        this turn; drawn not at all for a creature that holds none. --}}
+  {{#if reload.boss}}<button type="button" class="azeroth-reload-button" data-action="reloadAttackBoss" data-tooltip="{{localize "AZEROTH.Reload.BossAction"}}"{{#unless reload.boss.open}} disabled{{/unless}}>{{localize "AZEROTH.Reload.BossButton"}}</button>{{#if reload.boss.why}}<span class="azeroth-attack-reload-why">{{reload.boss.why}}</span>{{/if}}{{/if}}
+  {{#if reload.canReview}}<button type="button" class="azeroth-reload-button" data-action="reviewReload">{{localize "AZEROTH.Reload.Review"}}</button>{{/if}}
+</span>
+{{/if}}

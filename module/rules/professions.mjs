@@ -6,8 +6,9 @@
  * cheap skills (D-1906: five fixed at tier 1, then two of four at each tier
  * after), it rises a tier with the character for nothing (D-1905), and it lets
  * the character gather and craft. Its Rank is bought with XP at the cheap rate
- * and is what a Craft Test rolls. **No Proficiency** reaches a Craft or a
- * Gathering Test (D-1926): ability modifier + Rank + the tool's rarity bonus.
+ * and is what a Craft Test and a Gathering Test add (O-782). **No Proficiency**
+ * reaches a Craft or a Gathering Test (D-1926): ability modifier + Rank + the
+ * tool's rarity bonus, and a Gathering Test adds its skill's Rank as well.
  *
  * `PROFESSIONS` is the approved mockup's table (`docs/design/mockups/
  * professions-recipes.json`); `professions.test.mjs` holds it to
@@ -335,14 +336,16 @@ export function carriedTool(items = [], profession) {
 
 /**
  * The parts either Test adds up, for the dialog's breakdown and the card:
- * `ability`, `rank` and, where the tool adds something, `tool`. There is no
- * `proficiency` part and a census in the test says so.
+ * `ability`, then `skillRank` on a Gathering Test alone (03 §1: *that skill's
+ * Rank*), then `rank` (the profession's own Rank, on both Tests: O-782, the
+ * lead's *"it should include the profession's own Rank"*) and, where the tool
+ * adds something, `tool`. A Craft Test passes no `skillRank` and draws no such
+ * part. There is no `proficiency` part and a census in the test says so.
  */
-export function bonusParts({ abilityMod = 0, rank = 0, toolRarity = null, toolCarried = true } = {}) {
-  const parts = [
-    { key: "ability", value: Math.trunc(Number(abilityMod)) || 0 },
-    { key: "rank", value: Math.trunc(Number(rank)) || 0 }
-  ];
+export function bonusParts({ abilityMod = 0, skillRank = null, rank = 0, toolRarity = null, toolCarried = true } = {}) {
+  const parts = [{ key: "ability", value: Math.trunc(Number(abilityMod)) || 0 }];
+  if (skillRank !== null && skillRank !== undefined) parts.push({ key: "skillRank", value: Math.trunc(Number(skillRank)) || 0 });
+  parts.push({ key: "rank", value: Math.trunc(Number(rank)) || 0 });
   const tool = toolCarried ? toolBonus(toolRarity) : 0;
   if (tool) parts.push({ key: "tool", value: tool, rarity: toolRarity });
   return parts;

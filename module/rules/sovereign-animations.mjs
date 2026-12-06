@@ -431,7 +431,7 @@ export const SOV_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
     cues: [
       cue("cast", [fx(RUNE, { place: "source", scale: 0.55 }), snd(WHISPER_F, { volume: 0.45 }), snd(WINGS, { volume: 0.5, delay: 200 })])
     ],
-    loop: loop("sustain-region", [fx("jb2a.bats.loop.01.red", { place: "region", area: 1, filter: "SHADOW_R", opacity: 0.75 })])
+    loop: loop("sustain-region", [fx("jb2a.bats.loop.01.red", { place: "region", below: true, area: 1, filter: "SHADOW_R", opacity: 0.75 })])
   },
   // A blood circle under the Sovereign as the oath is sworn.
   "oath-of-fealty": selfRow(CIRCLE, CIRCLE_SOUND, { scale: 1, below: true }),
@@ -452,7 +452,7 @@ export const SOV_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
   "edict-of-denial": curseRow("jb2a.condition.curse.01.010.red", NECROTIC),
   // A ring of blood at the Sovereign across its own 10 feet; the Bleeding only on each that failed.
   "tithe-of-the-many": ringRow({
-    extra: [fx("jb2a.template_circle.symbol.normal.drop.red", { place: "source", area: 0.8, opacity: 0.8, delay: 150 })],
+    extra: [fx("jb2a.template_circle.symbol.normal.drop.red", { place: "source", below: true, area: 0.8, opacity: 0.8, delay: 150 })],
     resist: bleedResist()
   }),
   // The Sovereign rises on blood wings and every enemy in the 20 feet is splashed (Bloodbolt Whirl).
@@ -487,7 +487,7 @@ export const SOV_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
   "edict-of-the-crown": {
     cues: [
       cue("region", [
-        fx("jb2a.template_circle.symbol.normal.drop.red", { place: "region", area: 0.9, opacity: 0.85 }),
+        fx("jb2a.template_circle.symbol.normal.drop.red", { place: "region", below: true, area: 0.9, opacity: 0.85 }),
         snd("psfx.incantations.masculine.001.demonic.harm.001", { volume: 0.55 })
       ]),
       cue("resist", [fx("jb2a.condition.curse.01.016.red", { place: "resisted", scale: 0.85 }), snd(NECROTIC, { volume: 0.5 })])
@@ -497,7 +497,8 @@ export const SOV_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
   "crimson-cascade": {
     cues: [
       cue("region", [
-        fx("jb2a.breath_weapons.acid.line.green", { place: "region-line", travel: "stretch", filter: "SOV_GAZE_G" }),
+        // JB2A's 7.1 s line template on the ground: under the tokens (O-794).
+        fx("jb2a.breath_weapons.acid.line.green", { place: "region-line", travel: "stretch", filter: "SOV_GAZE_G", below: true }),
         snd(WET, { volume: 0.7 }),
         snd(BLUNT, { volume: 0.5, delay: 200 })
       ]),
@@ -570,7 +571,7 @@ export const SOV_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
     cues: [
       cue("cast", sigil(HARM, 0.6)),
       cue("region", [
-        fx("jb2a.template_circle.symbol.normal.fear.dark_purple", { place: "region", area: 0.9, filter: "SOV_PURPLE", opacity: 0.85 }),
+        fx("jb2a.template_circle.symbol.normal.fear.dark_purple", { place: "region", below: true, area: 0.9, filter: "SOV_PURPLE", opacity: 0.85 }),
         snd("psfx.1st-level-spells.dissonant-whispers.v1.002", { volume: 0.55 })
       ]),
       cue("resist", [fx(FEAR, { place: "resisted", scale: 0.7, filter: "SOV_PURPLE" }), snd(WHISPER_M, { volume: 0.45 })])
@@ -635,7 +636,7 @@ export const SOV_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
         snd(WET, { volume: 0.6, delay: 250 })
       ]),
       cue("region", [
-        fx("jb2a.template_circle.symbol.normal.drop.red", { place: "region", area: 0.9, opacity: 0.85 }),
+        fx("jb2a.template_circle.symbol.normal.drop.red", { place: "region", below: true, area: 0.9, opacity: 0.85 }),
         snd(WET, { volume: 0.6 })
       ]),
       bleedResist(0.75)
@@ -662,8 +663,8 @@ export const SOV_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
         fx(SPLASH, { place: "targets", scale: 0.6, delay: 300 })
       ]),
       cue("region", [
-        fx("jb2a.template_circle.symbol.normal.drop.red", { place: "region", area: 1, opacity: 0.85 }),
-        fx("jb2a.bubble.002.002.complete.blue", { place: "region", area: 0.6, filter: "SOV_BLOOD_B", delay: 200 }),
+        fx("jb2a.template_circle.symbol.normal.drop.red", { place: "region", below: true, area: 1, opacity: 0.85 }),
+        fx("jb2a.bubble.002.002.complete.blue", { place: "region", below: true, area: 0.6, filter: "SOV_BLOOD_B", delay: 200 }),
         snd(WET, { volume: 0.7 }),
         snd(BLUNT, { volume: 0.4, delay: 250 })
       ]),

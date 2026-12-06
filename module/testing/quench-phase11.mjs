@@ -5,7 +5,7 @@
  * throw adds Dexterity where a swing adds Strength.
  */
 
-import { cleanup, give, made, makeCharacter, makeNpc, openSheet, pinDie, settle, useAction, tokenData } from "./fixtures.mjs";
+import { cleanup, give, giveTurn, made, makeCharacter, makeNpc, openSheet, pinDie, settle, useAction, tokenData } from "./fixtures.mjs";
 import { npcAttackWithDialog } from "../applications/actions.mjs";
 import { CARD_ACTIONS } from "../dice/chat.mjs";
 import { totemBlock } from "../rules/bound.mjs";
@@ -745,6 +745,154 @@ export function boundBatch(context) {
       const again = (await featureChoices(ranger, feature)).find(o => o.uuid === boar.uuid);
       assert.equal(again?.tag, game.i18n.localize("AZEROTH.Feature.Bonded"));
       assert.include((await w().featureMenu(ranger, feature)).note, "ZZ Boar", "the note does not name what is held");
+    });
+
+    /* ---- O-789: the held demon's three edges (the lead's rulings) ---- */
+
+    /**
+     * A Warlock with a linked token on a scene this client views, its Imp bound, and the Imp's
+     * linked token on a SECOND scene nobody views. Resolves with the scene viewed before, which the
+     * caller views again in its `finally`.
+     */
+    async function warlockWithImp(name) {
+      const before = canvas?.scene ?? null;
+      const warlock = await makeCharacter({ name, classes: [["Warlock", 5]] });
+      await until(() => featureNamed(warlock, "Bound Demon"), "the Warlock's Bound Demon", 15000);
+      await warlock.update({ "prototypeToken.actorLink": true });
+      const feature = featureNamed(warlock, "Bound Demon");
+      const imp = await B().bind({ owner: warlock, feature, entry: await entryNamed("Imp"), kind: "demon", until: null });
+      assert.ok(imp, "no Imp was bound");
+      made.push(imp);
+      const grid = { size: 100, distance: 5, units: "ft" };
+      const here = await Scene.create({ name: `${name} Here`, width: 2000, height: 2000, grid });
+      const away = await Scene.create({ name: `${name} Away`, width: 2000, height: 2000, grid });
+      made.push(here, away);
+      await here.view();
+      await settle();
+      await here.createEmbeddedDocuments("Token", [await tokenData(warlock, { x: 500, y: 500, actorLink: true })]);
+      await away.createEmbeddedDocuments("Token", [await tokenData(imp, { x: 300, y: 300, actorLink: true })]);
+      await until(() => canvas.scene?.id === here.id && warlock.getActiveTokens(true).length > 0, "the warlock's token drawn", 15000);
+      await fillPools(warlock);
+      return { warlock, feature, imp, here, away, before };
+    }
+
+    /** Use Bound Demon and pick the Imp; resolves to the card, or null where refused. */
+    async function summonImp(warlock, feature) {
+      const pending = w().useFeature({ actor: warlock, item: feature });
+      let app = null;
+      await until(() => (app = foundry.applications.instances.get(`azeroth-choose-${feature.id}`))?.rendered === true, "the Bound Demon chooser", 10000);
+      const select = app.element.querySelector("select[name=choice]");
+      const option = [...select.options].find(o => o.textContent.trim().startsWith("Imp"));
+      assert.ok(option, "the Imp is not on the Bound Demon chooser");
+      select.value = option.value;
+      app.element.querySelector('button[data-action="choose"]').click();
+      const card = await pending;
+      if (card) made.push(card);
+      return card;
+    }
+
+    const tokensOf = (scene, actor) => scene.tokens.filter(t => t.actorId === actor.id);
+
+    it("O-789: a held Imp that died comes back with full Health and Power, its defeated mark gone, as ONE token beside the warlock", async function () {
+      this.timeout(180000);
+      const { warlock, feature, imp, here, away, before } = await warlockWithImp("ZZ O789 Revive");
+      try {
+        // Dead: 0 Health, Power spent, core's defeated mark and a condition on it.
+        await imp.update({ "system.health.value": 0, "system.power.value": 0 });
+        const dead = CONFIG.specialStatusEffects.DEFEATED ?? "dead";
+        await imp.toggleStatusEffect(dead, { active: true, overlay: true });
+        await imp.toggleStatusEffect("prone", { active: true });
+        const embrace = imp.effects.filter(e => e.getFlag("azeroth-rpg", "bond")).length;
+        const card = await summonImp(warlock, feature);
+        assert.ok(card, "Bound Demon refused to summon the dead Imp");
+        await until(() => imp.system.health.value === imp.system.health.max && !imp.statuses.has(dead), "the Imp revived", 15000);
+        assert.equal(imp.system.power.value, imp.system.powerMax, "the Imp's Power is not full");
+        assert.isFalse(imp.statuses.has("prone"), "a condition outlived the revival");
+        assert.equal(imp.effects.filter(e => e.getFlag("azeroth-rpg", "bond")).length, embrace, "the owner's talents on the bond were taken off");
+        assert.equal(B().bondOf(imp)?.ownerUuid, warlock.uuid, "the bond did not survive the revival");
+        // One token: here, beside the warlock; none left on the other scene.
+        await until(() => tokensOf(away, imp).length === 0 && tokensOf(here, imp).length === 1, "one token of the Imp", 15000);
+        assert.include(card.content, game.i18n.format("AZEROTH.Bound.Resummon.Revived", { name: imp.name }), "the card does not say the Imp came back whole");
+      } finally {
+        if (before && before.id !== here.id && game.scenes.has(before.id)) await before.view().catch(() => {});
+      }
+    });
+
+    it("O-789: a living Imp on another scene keeps its wounds, and its other token comes off as it is placed here", async function () {
+      this.timeout(180000);
+      const { warlock, feature, imp, here, away, before } = await warlockWithImp("ZZ O789 Move");
+      try {
+        const wounded = Math.max(1, imp.system.health.max - 3);
+        await imp.update({ "system.health.value": wounded });
+        const card = await summonImp(warlock, feature);
+        assert.ok(card, "Bound Demon refused to summon the Imp from another scene");
+        await until(() => tokensOf(away, imp).length === 0 && tokensOf(here, imp).length === 1, "the Imp's token moved here", 15000);
+        assert.equal(imp.system.health.value, wounded, "a living Imp was healed by being summoned again");
+        assert.notInclude(card.content, game.i18n.format("AZEROTH.Bound.Resummon.Revived", { name: imp.name }), "a living Imp was said to come back whole");
+        // Standing here now, a second Use is refused with nothing spent.
+        const mana = warlock.poolSnapshot().find(p => p.kind === "power")?.value;
+        const { result, warned } = await warningsDuring(() => summonImp(warlock, feature));
+        assert.isNull(result, "a second token was placed on the same scene");
+        assert.isTrue(warned.some(m => m.includes(imp.name)), "the refusal does not name the Imp");
+        assert.equal(warlock.poolSnapshot().find(p => p.kind === "power")?.value, mana, "the refused Use spent Mana");
+      } finally {
+        if (before && before.id !== here.id && game.scenes.has(before.id)) await before.view().catch(() => {});
+      }
+    });
+
+    it("O-789: Dismiss on the Imp's banner spends a Half-Action, takes its tokens off and out of the fight, and keeps the bond; Bound Demon summons it again", async function () {
+      this.timeout(180000);
+      const { warlock, feature, imp, here, away, before } = await warlockWithImp("ZZ O789 Dismiss");
+      let fight = null;
+      try {
+        // The Imp stands on both scenes (a second linked token here), and both are in the warlock's fight.
+        await here.createEmbeddedDocuments("Token", [await tokenData(imp, { x: 700, y: 500, actorLink: true })]);
+        await until(() => tokensOf(here, imp).length === 1, "the Imp's token here", 10000);
+        fight = await Combat.create({ scene: here.id });
+        made.push(fight);
+        const own = here.tokens.find(t => t.actorId === warlock.id);
+        await fight.createEmbeddedDocuments("Combatant", [
+          { tokenId: own.id, sceneId: here.id, actorId: warlock.id },
+          { tokenId: tokensOf(here, imp)[0].id, sceneId: here.id, actorId: imp.id }
+        ]);
+        await fight.startCombat();
+        const mine = await giveTurn(fight, warlock);
+        const halvesBefore = mine.budget?.halfActions;
+
+        const sheet = await openSheet(imp);
+        try {
+          const press = useAction(sheet, "dismissBound");
+          assert.ok(press.el, "no Dismiss on a held demon's banner");
+          const findings = checkText(sheet.element.querySelector(".azeroth-banner"));
+          assert.deepEqual(findings, [], findings.map(f => `${f.kind} ${f.detail}`).join("; "));
+        } finally {
+          await sheet.close();
+        }
+        const done = await B().dismissBound(imp);
+        assert.ok(done, "the dismissal was refused");
+        await until(() => tokensOf(here, imp).length === 0 && tokensOf(away, imp).length === 0, "every token of the Imp taken off", 15000);
+        await until(() => !fight.combatants.some(c => c.actorId === imp.id), "the Imp out of the fight", 15000);
+        assert.ok(game.actors.get(imp.id), "dismissing deleted the Imp");
+        assert.equal(B().bondOf(imp)?.ownerUuid, warlock.uuid, "dismissing released the bond");
+        const halvesAfter = mine.budget?.halfActions;
+        if (typeof halvesBefore === "number") assert.equal(halvesAfter, halvesBefore - 1, "Dismiss did not spend one Half-Action");
+
+        // Standing nowhere: refused in words, nothing spent.
+        const { result, warned } = await warningsDuring(() => B().dismissBound(imp));
+        assert.isNull(result, "a demon standing nowhere was dismissed");
+        assert.isTrue(warned.some(m => m.includes(imp.name)), "the refusal does not name the Imp");
+        assert.equal(mine.budget?.halfActions, halvesAfter, "the refused dismissal spent a Half-Action");
+
+        // And the same actor comes back with the next Use, out of the fight so the Full Action is free.
+        await fight.delete();
+        await fillPools(warlock);
+        const card = await summonImp(warlock, feature);
+        assert.ok(card, "Bound Demon did not summon the dismissed Imp again");
+        await until(() => tokensOf(here, imp).length === 1, "the same Imp placed again", 15000);
+      } finally {
+        if (fight && game.combats.has(fight.id)) await fight.delete().catch(() => {});
+        if (before && before.id !== here.id && game.scenes.has(before.id)) await before.view().catch(() => {});
+      }
     });
 
     it("the door refuses an entry that is not 14's and a kind at capacity, with the reason", async function () {

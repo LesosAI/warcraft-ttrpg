@@ -119,6 +119,7 @@ import * as v0170p from "./0.17.0-professions.mjs";
 import * as v0180w from "./0.18.0-witch-hunter.mjs";
 import * as v0181c from "./0.18.1-class-items.mjs";
 import * as v0183b from "./0.18.3-bags-and-provisions.mjs";
+import * as v0184r from "./0.18.4-bestiary-reload.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -359,7 +360,11 @@ const CHAIN = [
   // held Sack, Backpack, Westfall Stew, Dirge's Kickin' Chimaerok Chops or Runn Tum Tuber Surprise still at
   // its old price takes the pack copy's, a held store takes `capacity.bulk`, a bolt of cloth still at 10 lb
   // takes 1 lb (O-780), and the rules chapters are brought up to 05, 08 and 11. Defers on a stale gear pack.
-  { version: "0.18.3", module: v0183b }
+  { version: "0.18.3", module: v0183b },
+  // 0.18.4: the bestiary's Reload by weight class (O-786) - a held creature's attack row, and the 08 weapon it
+  // reloads through, still holding the old pack Reload (bare, or an Elite's or Boss's 2) takes the pack row's,
+  // and only that trait moves; a GM's own Reload is kept and logged. Defers on a stale bestiary pack.
+  { version: "0.18.4", module: v0184r }
 ];
 
 /**

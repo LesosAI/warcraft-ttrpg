@@ -257,21 +257,32 @@ function craftParts(actor, prof) {
   }).map(p => partRow(p, { ability, profession: prof.id }));
 }
 
-/** A Gathering Test's parts (D-1915): the skill's ability modifier, the skill's Rank, the tool. */
-function gatherParts(actor, skill, tool) {
+/**
+ * A Gathering Test's parts (D-1915; 03 §1): the skill's ability modifier, the skill's Rank, the
+ * profession's own Rank (O-782) read off `professionOf` as the Craft Test reads it, the tool.
+ * Gather, harvest and Disenchant all pass through here.
+ */
+function gatherParts(actor, skill, prof) {
   const ability = AZEROTH.skillAbility?.[skill] ?? "wis";
   const ranks = actor.getFlag("azeroth-rpg", "skillRanks") ?? {};
-  return bonusParts(gatherInputs({ abilities: actor.system?.abilities, ranks }, skill, ability, tool))
-    .map(p => partRow(p, { ability, skill }));
+  return bonusParts(gatherInputs({ abilities: actor.system?.abilities, ranks, professionRank: prof?.rank ?? 0 }, skill, ability, prof?.tool ?? null))
+    .map(p => partRow(p, { ability, skill, profession: prof?.id ?? null }));
 }
 
-/** One part as a roll modifier row, its label in words. */
+/** Disenchant's parts for the Profession tab (11 §11: *an Arcana Gathering Test*), the door's own. */
+export function disenchantParts(actor) {
+  return gatherParts(actor, DISENCHANT_SKILL, professionOf(actor));
+}
+
+/** One part as a roll modifier row, its label in words: the skill's Rank and the profession's each named. */
 function partRow(part, { ability = null, profession = null, skill = null } = {}) {
   const label = part.key === "ability"
     ? game.i18n.format("AZEROTH.Profession.Part.Ability", { ability: game.i18n.localize(AZEROTH.abilities?.[ability] ?? ability ?? "") })
-    : part.key === "rank"
-      ? game.i18n.format("AZEROTH.Profession.Part.Rank", { name: game.i18n.localize(skill ? AZEROTH.skills?.[skill] : AZEROTH.professions?.[profession] ?? "") })
-      : game.i18n.format("AZEROTH.Profession.Part.Tool", { rarity: game.i18n.localize(AZEROTH.rarities?.[part.rarity] ?? part.rarity ?? "") });
+    : part.key === "skillRank"
+      ? game.i18n.format("AZEROTH.Profession.Part.Rank", { name: game.i18n.localize(AZEROTH.skills?.[skill] ?? skill ?? "") })
+      : part.key === "rank"
+        ? game.i18n.format("AZEROTH.Profession.Part.Rank", { name: game.i18n.localize(AZEROTH.professions?.[profession] ?? profession ?? "") })
+        : game.i18n.format("AZEROTH.Profession.Part.Tool", { rarity: game.i18n.localize(AZEROTH.rarities?.[part.rarity] ?? part.rarity ?? "") });
   return { label, value: part.value, key: part.key };
 }
 
@@ -1001,14 +1012,14 @@ export async function gatherSnapshot(actor, { biome, material } = {}) {
   return {
     family, skill, node, refusal, words: refusal ? refusalWords(refusal, { materials }) : "",
     dc: node ? gatherDC(node.tier) : null,
-    parts: skill ? gatherParts(actor, skill, prof.tool) : [],
+    parts: skill ? gatherParts(actor, skill, prof) : [],
     ok: !refusal
   };
 }
 
 /**
  * **GATHER** (D-1915): the profession's tool is asked for, then the dialog, then
- * a Gathering Test against the material tier's Standard DC; a success puts 1 +
+ * a Gathering Test against the material tier's Gathering DC; a success puts 1 +
  * SL units into the bags, as many as fit. Answers `{units, outcome}` or null.
  *
  * @param {Actor} actor
@@ -1141,7 +1152,7 @@ async function claimHarvest(creature, kind) {
 
 /**
  * **SKIN, BUTCHER OR SALVAGE A DEFEATED CREATURE** (D-1915, D-1955; 11 §11): a
- * Gathering Test at the Standard DC of the creature's tier, each made once on
+ * Gathering Test at the Gathering DC of the creature's tier (`gatherDC`), each made once on
  * a creature, a creature above your tier out of reach. Judged first
  * (`gmAbsentFor` among the refusals), the material named by the GM through the
  * one chooser where several stand, then the dialog, then the harvest CLAIMED on
@@ -1169,7 +1180,7 @@ export async function harvest(actor, { target, kind, material = null, event = nu
   const title = game.i18n.format("AZEROTH.Profession.Harvest.Card.Title", { verb: game.i18n.localize(AZEROTH.harvestKinds?.[kind] ?? kind), name: creature?.name ?? "" });
   // Once on a creature, success or failure (11 §11): claimed after the dialog, before the die.
   const rolled = await rollProfessionTest(actor, {
-    title, dc: offered.dc, parts: gatherParts(actor, offered.skill, prof.tool), skill: offered.skill, event, gathering: true,
+    title, dc: offered.dc, parts: gatherParts(actor, offered.skill, prof), skill: offered.skill, event, gathering: true,
     claim: () => claimHarvest(creature, kind)
   });
   if (!rolled) return null;
@@ -1226,7 +1237,7 @@ export async function disenchant(actor, { itemId, event = null } = {}) {
   if (refusal) return warn(refusal, { materials });
   const test = disenchantOf(item);
   const title = game.i18n.format("AZEROTH.Profession.Disenchant.Title", { name: item.name });
-  const rolled = await rollProfessionTest(actor, { title, dc: test.dc, parts: gatherParts(actor, DISENCHANT_SKILL, prof.tool), skill: DISENCHANT_SKILL, event, gathering: true });
+  const rolled = await rollProfessionTest(actor, { title, dc: test.dc, parts: gatherParts(actor, DISENCHANT_SKILL, prof), skill: DISENCHANT_SKILL, event, gathering: true });
   if (!rolled) return null;
   const name = item.name;
   // Destroyed either way (11 §11), read again at the write inside the queue: an item gone

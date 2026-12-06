@@ -17,7 +17,9 @@
  */
 
 import { AZEROTH } from "../config.mjs";
-import { bindingFor, bossRefusal, boundEffects, boundSignatureEffects, capacity, eligible, healthAfterMaxChange } from "../rules/bound.mjs";
+import { bindingFor, bossRefusal, boundEffects, boundSignatureEffects, capacity, dismissRefusal, eligible, healthAfterMaxChange, resummons, strayTokens } from "../rules/bound.mjs";
+// A dismissal takes tokens off through the GM's client (O-789): asked before the Half-Action.
+import { gmAbsentFor } from "../rules/gm-writes.mjs";
 // Dark Minion's count, judged on the GM's client (the B2 review).
 import { raiseRefusal, raiseRowsFor } from "../rules/raise.mjs";
 // The Necromancer's lead, read by the bound sync for 04's Bone Vanguard (Phase 4c-T).
@@ -33,6 +35,7 @@ import { verifyCommandDemonSight } from "../effects/command-demon-sight-query.mj
 export const BIND_QUERY = "azeroth-rpg.bind";
 export const UNBIND_QUERY = "azeroth-rpg.unbind";
 export const RELEASE_COMMAND_QUERY = "azeroth-rpg.releaseCommandDemon";
+export const DISMISS_QUERY = "azeroth-rpg.dismissBound";
 const FLAG = "bond";
 const releasingCommands = new Set();
 const commandingDemons = new Set();
@@ -359,6 +362,122 @@ async function askGM(name, handler, payload) {
   const gm = game.users.activeGM;
   if (!gm) throw new Error(game.i18n.localize("AZEROTH.Bound.NoGM"));
   return gm.query(name, payload, { timeout: 15000 });
+}
+
+/** Whether a creature has a token on any scene (the world's, never the canvas). */
+function standsAnywhere(actor) {
+  const world = worldActorOf(actor);
+  return Boolean(world) && (game.scenes ?? []).some(scene => scene.tokens.some(t => t.actorId === world.id));
+}
+
+/**
+ * **A HELD CREATURE'S TOKENS, TAKEN OFF** (O-789): every token of the world actor on every scene
+ * but those kept, each scene through its own `deleteEmbeddedDocuments`, so a scene nobody is
+ * viewing loses its token too. Its combatants go first, in every fight that holds one of them:
+ * core runs `_onExit` for a deleted combatant, and with it `AzerothCombat#_leaveFight`, so the
+ * creature leaves a fight exactly as any combatant does. The world actor and its bond stay.
+ * Run on a client that may delete tokens: the GM's (`TOKEN_DELETE` is an Assistant's).
+ *
+ * @param {Actor} actor
+ * @param {{keep?: string[]}} [o]  token ids to leave standing
+ * @returns {Promise<number>} how many tokens came off
+ */
+export async function takeTokensOff(actor, { keep = [] } = {}) {
+  const world = worldActorOf(actor);
+  if (!world) return 0;
+  const tokens = [];
+  for (const scene of game.scenes ?? []) for (const t of scene.tokens) tokens.push({ sceneId: scene.id, id: t.id, actorId: t.actorId });
+  let removed = 0;
+  for (const { sceneId, ids } of strayTokens(tokens, { actorId: world.id, keep })) {
+    const scene = game.scenes.get(sceneId);
+    if (!scene) continue;
+    const gone = new Set(ids);
+    for (const fight of game.combats ?? []) {
+      const out = fight.combatants.filter(c => gone.has(c.tokenId) && (!c.sceneId || c.sceneId === sceneId)).map(c => c.id);
+      if (out.length) await fight.deleteEmbeddedDocuments("Combatant", out);
+    }
+    const left = ids.filter(id => scene.tokens.has(id));
+    if (left.length) await scene.deleteEmbeddedDocuments("Token", left);
+    removed += left.length;
+  }
+  return removed;
+}
+
+/**
+ * The GM-side handler of a dismissal (`DISMISS_QUERY`; O-789): judged again here off the creature
+ * as it stands - a held demon of a character the caller owns, standing somewhere - then its tokens
+ * taken off. The Half-Action was spent on the asking client.
+ */
+export async function dismissQueryHandler({ uuid } = {}, { user = null } = {}) {
+  const bound = worldActorOf(await fromUuid(uuid));
+  if (!bound || bound.documentName !== "Actor") throw new Error(game.i18n.localize("AZEROTH.Bound.Dismiss.Gone"));
+  const bond = bondOf(bound);
+  const owner = bond?.ownerUuid ? await fromUuid(bond.ownerUuid) : null;
+  if (user && !(bound.testUserPermission(user, "OWNER") || owner?.testUserPermission(user, "OWNER"))) {
+    throw new Error(game.i18n.localize("AZEROTH.Bound.NotOwner"));
+  }
+  if (!resummons(bond)) throw new Error(game.i18n.format("AZEROTH.Bound.Dismiss.NotHeld", { name: bound.name, owner: bond?.ownerName ?? "" }));
+  return { removed: await takeTokensOff(bound) };
+}
+
+/**
+ * **DISMISS A HELD DEMON** (02's Bound Demon: *dismissing it is a Half-Action*; O-789). The one
+ * dismissal door, pressed from the demon's banner. Everything is judged before the Half-Action
+ * (`rules/bound.mjs#dismissRefusal`, D-768's order): a held demon, standing on some scene, a GM
+ * online where this client is a player, and the owner's turn having a Half-Action - asked through
+ * `workflows.turnBudgetRefusal` and paid through `workflows.spendTurnBudget`, which free a GM out of
+ * the turn as every Use does. Then its tokens come off every scene and out of every fight, through
+ * the GM's client for a player. The world actor and the bond stay, so the next **Bound Demon**
+ * summons the same demon again (D-2196).
+ *
+ * @param {Actor} creature  the demon, or a token's actor of it
+ * @returns {Promise<{removed: number}|null>}
+ */
+export async function dismissBound(creature) {
+  const bound = worldActorOf(creature);
+  const bond = bondOf(bound);
+  const owner = bond?.ownerUuid ? await fromUuid(bond.ownerUuid) : null;
+  const words = { name: bound?.name ?? "", owner: owner?.name ?? bond?.ownerName ?? "" };
+  const workflows = game.system.azeroth.workflows;
+  const refused = dismissRefusal({
+    bond: owner ? bond : null,
+    standing: standsAnywhere(bound),
+    gmAbsent: gmAbsentFor({ owned: [false], isGM: game.user.isGM, gmActive: Boolean(game.users.activeGM) }),
+    budget: owner ? workflows.turnBudgetRefusal(owner, "half") : null
+  });
+  if (refused) {
+    if (refused.reason === "Budget") ui.notifications?.warn(game.i18n.format(refused.budget.reason, refused.budget.params ?? {}));
+    else ui.notifications?.warn(game.i18n.format({ NotHeld: "AZEROTH.Bound.Dismiss.NotHeld", NotStanding: "AZEROTH.Bound.Dismiss.NotStanding", NoGM: "AZEROTH.Bound.Dismiss.NoGM" }[refused.reason], words));
+    return null;
+  }
+  // The turn the Half-Action is paid in, read before the spend (O-789's refund).
+  const { paidStampFor, giveBackTurn } = await import("../effects/turn-refund.mjs");
+  const paid = paidStampFor(owner, "half");
+  if (!(await workflows.spendTurnBudget(owner, "half"))) return null;
+  let result = null;
+  let failure = null;
+  try {
+    result = await askGM(DISMISS_QUERY, dismissQueryHandler, { uuid: bound.uuid });
+  } catch (err) {
+    failure = err?.message ?? String(err);
+  }
+  // **A FAILED WRITE GIVES THE HALF-ACTION BACK** (O-789; the lead: *"it should, doesn't need to
+  // post a card"*): the query threw, no GM answered, or no token came off. The world is read again
+  // first, since a query can time out after the GM wrote: a demon standing nowhere now was
+  // dismissed, and nothing goes back.
+  if (failure !== null || !((Number(result?.removed) || 0) > 0)) {
+    const landed = !standsAnywhere(bound);
+    if (landed) {
+      ui.notifications?.info(game.i18n.format("AZEROTH.Bound.Dismiss.Done", words));
+      return result ?? { removed: 0 };
+    }
+    const back = await giveBackTurn(owner, { action: "half", paid, landed });
+    const reason = failure ?? game.i18n.localize("AZEROTH.Bound.Dismiss.NothingRemoved");
+    ui.notifications?.warn(game.i18n.format(back.given ? "AZEROTH.Bound.Dismiss.FailedRefunded" : "AZEROTH.Bound.Dismiss.Failed", { ...words, reason }));
+    return null;
+  }
+  ui.notifications?.info(game.i18n.format("AZEROTH.Bound.Dismiss.Done", words));
+  return result;
 }
 
 /**

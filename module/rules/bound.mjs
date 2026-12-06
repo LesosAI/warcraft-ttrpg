@@ -186,6 +186,185 @@ export function summonRefusal({ names = [], known = [], bosses = [], room = Infi
 }
 
 /**
+ * **A HELD DEMON IS SUMMONED AGAIN, NEVER MADE TWICE** (02's Bound Demon: *spend 4 Mana to
+ * summon a demon you know ... One at a time, and dismissing it is a Half-Action*; the lead's
+ * playtest: *"Summoning a demon using warlock class feature should place the existing bound
+ * demon of the type ... It should use the same bound token so edits like names carry with
+ * it"*). Only a binding that is HELD re-summons: a counted bond kept until released, of a
+ * kind in `RESUMMON_KINDS`. Ritual of Summoning's three (uncounted, gone at the encounter's
+ * end) are called fresh each time, and so is everything else.
+ */
+export const RESUMMON_KINDS = Object.freeze(["demon"]);
+
+/**
+ * Whether a feature's binding re-summons a creature the owner already holds.
+ *
+ * @param {{kind?: string, until?: string|null, uncounted?: boolean}|null} binding  `bindingFor`'s
+ * @returns {boolean}
+ */
+export function resummons(binding) {
+  return Boolean(binding) && RESUMMON_KINDS.includes(binding.kind) && (binding.until ?? null) === null && binding.uncounted !== true;
+}
+
+/**
+ * The held creatures a pick names, in the order given: the bound world actor itself (a menu's
+ * world row carries its uuid), else one made from the 14 entry the pick names (a table row
+ * carries the entry's uuid, which the bond records as `entryUuid`), else - where the bond
+ * records no entry - one whose entry name is the pick's name. Only counted bonds held until
+ * released: a creature Command Demon took for a Long Rest is not the Bound Demon's.
+ *
+ * @param {{uuid?: string|null, name?: string}|null} pick
+ * @param {Array<{uuid: string, entryUuid?: string|null, entryName?: string|null, until?: string|null, uncounted?: boolean}>} held
+ * @returns {Array<object>}
+ */
+export function heldForPick(pick, held = []) {
+  if (!pick) return [];
+  const rows = (held ?? []).filter(h => h && typeof h.uuid === "string" && h.uncounted !== true && (h.until ?? null) === null);
+  const uuid = typeof pick.uuid === "string" && pick.uuid ? pick.uuid : null;
+  return rows.filter(h => (uuid && (h.uuid === uuid || h.entryUuid === uuid))
+    || (!h.entryUuid && typeof pick.name === "string" && pick.name && h.entryName === pick.name));
+}
+
+/**
+ * **THE RE-SUMMON, JUDGED BEFORE ANYTHING IS PAID** (D-768's order). Null where the pick
+ * names no held creature, so the use binds a new one as before (and the bind still refuses
+ * past capacity). Otherwise the held creature to put on the board - the first not already
+ * standing on the summoner's scene - or a refusal: `Here` where every one the pick names
+ * already stands there (MY READING: never a second token, and nothing spent), `NoGround`
+ * where the summoner has no token to stand it beside, `NoGM` where a player has no GM
+ * online to create the token (`TOKEN_CREATE` is an Assistant's).
+ *
+ * @param {object|null} binding  `bindingFor`'s
+ * @param {object|null} pick
+ * @param {Array<object>} held  `heldForPick`'s rows
+ * @param {{here?: string[], ground?: boolean, gmAbsent?: boolean}} [o]
+ *   `here` the uuids of the held creatures with a token on the summoner's scene
+ * @returns {null|{creature: object, refuse?: "Here"|"NoGround"|"NoGM"}}
+ */
+export function resummonPlan(binding, pick, held = [], { here = [], ground = true, gmAbsent = false } = {}) {
+  if (!resummons(binding)) return null;
+  const matches = heldForPick(pick, held);
+  if (!matches.length) return null;
+  const standing = new Set(here ?? []);
+  const away = matches.find(m => !standing.has(m.uuid)) ?? null;
+  if (!away) return { creature: matches[0], refuse: "Here" };
+  if (ground !== true) return { creature: away, refuse: "NoGround" };
+  if (gmAbsent === true) return { creature: away, refuse: "NoGM" };
+  return { creature: away };
+}
+
+/**
+ * **THE NAME A HELD CREATURE'S NEW TOKEN TAKES** (the lead: *"edits like names carry with
+ * it"*). A token is made from the actor's prototype, and core never moves the prototype's
+ * name when the actor is renamed, so a demon renamed on its sheet came back under the
+ * entry's name. The prototype's own name stands where somebody set it; where it is empty or
+ * still the entry's name, the actor's name is used.
+ *
+ * @param {{prototypeName?: string|null, actorName?: string|null, entryName?: string|null}} o
+ * @returns {string}
+ */
+export function boundTokenName({ prototypeName = null, actorName = null, entryName = null } = {}) {
+  const proto = typeof prototypeName === "string" ? prototypeName : "";
+  const own = typeof actorName === "string" ? actorName : "";
+  if (own && (!proto || (entryName && proto === entryName))) return own;
+  return proto || own;
+}
+
+/**
+ * **WHETHER A HELD CREATURE IS DOWN** (O-789): at 0 Health, or wearing core's defeated mark.
+ * A held demon that is down is summoned again rather than refused for standing on the scene:
+ * its body on the board is not the demon standing there.
+ *
+ * @param {{health?: {value?: number}|null, statuses?: Iterable<string>, defeated?: string}} o
+ * @returns {boolean}
+ */
+export function creatureDown({ health = null, statuses = [], defeated = "dead" } = {}) {
+  if (new Set(statuses ?? []).has(defeated)) return true;
+  const value = Number(health?.value);
+  return Number.isFinite(value) && value <= 0;
+}
+
+/**
+ * **A HELD DEMON THAT DIED COMES BACK WHOLE** (O-789; the lead: *"If the Warlock summons an
+ * existing demon that has died, it should be brought back with full health and power."*). Null
+ * where the creature is not down: a living demon is placed as it stands, its wounds and its
+ * spent Power kept. Otherwise what the revival writes, in ONE update: Health to its maximum and
+ * Power to the derived maximum where it has any (a creature's Power is its Mana; `NpcData`
+ * seeds a fresh summon's to the same number). Momentum is left alone: 05 §11 GAINS it, and a
+ * fresh summon starts with none, never full.
+ *
+ * And the effects a fresh summon does not carry: every effect that carries a status - the
+ * conditions and core's defeated mark - and every Critical Injury (an effect flagged `injury`,
+ * 06 §8; the lead's *"Yes"*, O-789), except the owner's talents on the bond (`bond`) and an
+ * aura the aura door lays (`aura`), which a fresh summon carries too. A fresh demon is made from
+ * 14's block with no condition and no injury on it, and this mirrors that. An affliction (a poison
+ * or a disease carrier) and temporary Health are NOT shed: the lead's answer named the injury
+ * alone (MY READING).
+ *
+ * @param {{health?: {value?: number, max?: number}, powerMax?: number, statuses?: Iterable<string>,
+ *   effects?: Array<{id: string, statuses?: Iterable<string>, flags?: object}>, defeated?: string}} o
+ * @returns {null|{update: object, effectIds: string[]}}
+ */
+export function revivalPlan({ health = null, powerMax = 0, statuses = [], effects = [], defeated = "dead" } = {}) {
+  if (!creatureDown({ health, statuses, defeated })) return null;
+  const update = { "system.health.value": Math.max(0, Math.trunc(Number(health?.max) || 0)) };
+  const power = Math.trunc(Number(powerMax) || 0);
+  if (power > 0) update["system.power.value"] = power;
+  const effectIds = (effects ?? [])
+    .filter(e => e && typeof e.id === "string")
+    .filter(e => {
+      const own = e.flags?.["azeroth-rpg"] ?? {};
+      if (own.bond || own.aura) return false;
+      return [...(e.statuses ?? [])].length > 0 || own.injury === true;
+    })
+    .map(e => e.id)
+    .sort();
+  return { update, effectIds };
+}
+
+/**
+ * **ONE TOKEN OF A HELD CREATURE** (O-789; the lead agreed: a token left on another scene goes
+ * when the demon is placed here). The tokens of the actor to take off, by scene, keeping the ids
+ * named - the token just placed. Sorted by scene id, then token id, so the writes are the same
+ * on every run.
+ *
+ * @param {Array<{sceneId: string, id: string, actorId: string}>} tokens
+ * @param {{actorId: string, keep?: string[]}} o
+ * @returns {Array<{sceneId: string, ids: string[]}>}
+ */
+export function strayTokens(tokens = [], { actorId = null, keep = [] } = {}) {
+  if (!actorId) return [];
+  const kept = new Set(keep ?? []);
+  const by = new Map();
+  for (const t of tokens ?? []) {
+    if (!t || t.actorId !== actorId || kept.has(t.id) || typeof t.sceneId !== "string") continue;
+    if (!by.has(t.sceneId)) by.set(t.sceneId, []);
+    by.get(t.sceneId).push(t.id);
+  }
+  return [...by.keys()].sort().map(sceneId => ({ sceneId, ids: by.get(sceneId).sort() }));
+}
+
+/**
+ * **DISMISSING A HELD DEMON, JUDGED BEFORE ANYTHING IS SPENT** (02's Bound Demon: *dismissing it
+ * is a Half-Action*; O-789; D-768's order). Dismissing takes the demon's tokens off the board and
+ * out of any fight, and KEEPS the world actor and its bond, so the next **Bound Demon** summons the
+ * same demon again. Refused in words where the creature is not a held demon (`NotHeld`), where it
+ * stands on no scene (`NotStanding`), where a player has no GM online to take the token off
+ * (`NoGM`; `TOKEN_DELETE` is an Assistant's), and where the turn has no Half-Action left
+ * (`Budget`, carrying `turnBudgetRefusal`'s own refusal).
+ *
+ * @param {{bond?: object|null, standing?: boolean, gmAbsent?: boolean, budget?: {reason: string, params?: object}|null}} o
+ * @returns {null|{reason: "NotHeld"|"NotStanding"|"NoGM"}|{reason: "Budget", budget: object}}
+ */
+export function dismissRefusal({ bond = null, standing = false, gmAbsent = false, budget = null } = {}) {
+  if (!bond || !resummons({ kind: bond.kind, until: bond.until ?? null, uncounted: bond.uncounted === true })) return { reason: "NotHeld" };
+  if (standing !== true) return { reason: "NotStanding" };
+  if (gmAbsent === true) return { reason: "NoGM" };
+  if (budget) return { reason: "Budget", budget };
+  return null;
+}
+
+/**
  * **WHAT AN ELEMENTAL BOND MAY CALL: THE FOUR ELEMENT FAMILIES** (02's Elemental Bond:
  * *call an elemental of your tier from 14-BESTIARY*; 14 §9: *the four elements standing
  * up*; D-1796, the lead, 2026-11-22: *"No"* to the bond drawing every elemental 14 types

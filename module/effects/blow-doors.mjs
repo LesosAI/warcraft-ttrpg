@@ -45,6 +45,7 @@ import {
 // 04's Shared Burden: a SHARE of the blow moved, the rest kept, the share met by the
 // holder's own Armor Points and Ward (the Legacy branches' B6).
 import { burdenMet, keptAmount } from "../rules/blow-doors.mjs";
+import { shieldMovesOf } from "../rules/blocks.mjs";
 import { recordOf, regrossRecorded, withSteps } from "../rules/blow-records.mjs";
 import { buffetStacks } from "../rules/flame-buffet.mjs";
 import { wardBySchool } from "../rules/ward.mjs";
@@ -207,6 +208,8 @@ function movesOf(holder) {
   if (burden) out.push(burden);
   // 08 §20's The Raised Gauntlet (D-912): what the holder WEARS, read by its own reader.
   for (const row of holder.signatureMoves?.() ?? []) out.push(row);
+  // 14's Shield the Others (O-793): a creature's own words, read by label (`rules/blocks.mjs`).
+  if (holder.type === "npc") out.push(...shieldMovesOf(holder.system?.creatureAbilities ?? []));
   const feature = (holder.items ?? []).find(i => i.type === "feature" && i.name === RIGHTEOUS.feature) ?? null;
   if (feature) {
     out.push({
@@ -330,7 +333,7 @@ async function moveHere({ holder, target, kind, amount, moved, type, attack, spe
   }
   // **04's TIMELESS SENTINEL ASKS NOBODY** (stage 2c: *every attack ... targets you instead*):
   // the move is the effect's, so no question is put; every other move is a choice.
-  const askKey = { righteous: "AZEROTH.BlowDoor.AskRighteous", burden: "AZEROTH.BlowDoor.AskBurden", interposed: "AZEROTH.BlowDoor.AskInterposed", gauntlet: "AZEROTH.BlowDoor.AskGauntlet" }[kind] ?? "AZEROTH.BlowDoor.AskGuardian";
+  const askKey = { righteous: "AZEROTH.BlowDoor.AskRighteous", burden: "AZEROTH.BlowDoor.AskBurden", interposed: "AZEROTH.BlowDoor.AskInterposed", gauntlet: "AZEROTH.BlowDoor.AskGauntlet", shieldOthers: "AZEROTH.BlowDoor.AskShieldOthers" }[kind] ?? "AZEROTH.BlowDoor.AskGuardian";
   const yes = row.auto === true ? true : await confirmHere(holder, {
     title: row.name,
     text: game.i18n.format(askKey, {

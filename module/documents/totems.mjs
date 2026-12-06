@@ -26,10 +26,12 @@
  * it can read off a document instead — the label is the totem actor's own
  * name and the radius is bounded.
  *
- * **What the totem DOES is not automated** (D2 §12). The aura says where the
- * effect reaches. Whether a target inside it takes the Armor Point, the Boon
- * or the Health is the table's call, exactly as the thirty feet an Augment is
- * cast through has always been (D-674).
+ * **The Region is the picture; what the totem DOES is laid elsewhere.** Stoneskin,
+ * Windfury, Tremor and Mana Tide reach the friendly creatures round the planted
+ * token through the one aura door (`effects/auras.mjs`, `rules/totems.mjs
+ * #totemAuraOf`), measured footprint to footprint from the token this places;
+ * Searing attacks and Healing Stream heals off the totem's own block, and
+ * Grounding records why nothing lands (`TOTEM_REASONS`).
  */
 
 import { bondOf, worldActorOf } from "./bound.mjs";

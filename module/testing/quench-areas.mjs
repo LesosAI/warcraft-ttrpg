@@ -460,6 +460,62 @@ export function areasBatch(context) {
       }
     });
 
+    it("RAIN OF CHAOS (the lead's playtest): placing it posts the Test of every creature standing in it, and at SL 3 a creature entering takes 2 Fel until the end of the caster's next turn", async function () {
+      this.timeout(300000);
+      const chaos = await fromPack("azeroth-rpg.spells", "Rain of Chaos");
+      const warlock = await makeNpc("Sorceress");
+      await warlock.update({ name: "ZZ Chaos Sorceress" });
+      await fillPower(warlock);
+      const stander = await makeCharacter({ name: "ZZ Chaos Stander", classes: [["Warrior", 3]] });
+      const walker = await makeCharacter({ name: "ZZ Chaos Walker", classes: [["Warrior", 3]] });
+      const tokens = await place(scene, [
+        { actor: warlock, x: 200, y: 200, disposition: "HOSTILE" },
+        { actor: stander, x: 1100, y: 1100 },
+        { actor: walker, x: 500, y: 1100 }
+      ]);
+      let combat = null;
+      try {
+        // A Test pinned high against DC 1: SL 3 or better, so the ground burns.
+        const unpin = pinDie(18);
+        let card = null;
+        try {
+          card = await game.system.azeroth.workflows.castSpell({ actor: warlock, spell: chaos, dc: 1, targets: [] });
+        } finally {
+          unpin();
+        }
+        assert.ok(card, "Rain of Chaos was not cast");
+        made.push(card);
+        assert.isAtLeast(card.flags["azeroth-rpg"].sl, 3, "the cast did not reach SL 3, so this proves nothing about the burn");
+        const since = game.messages.size;
+        const region = await placeArea({ item: chaos, scene, origin: { x: 1100, y: 1100 }, flags: regionFlagsFromCard(card, warlock, chaos) });
+        assert.ok(region, "no Region was placed");
+        assert.equal(region.getFlag("azeroth-rpg", "lasts")?.rounds, 1, "the burning ground does not end with the caster's next turn");
+        assert.deepEqual(region.getFlag("azeroth-rpg", "placeTest")?.covered, [], "the card named nobody");
+        // The creature standing in it is posted its Reflex Test as the area lands, and nobody else.
+        const posted = await until(() => game.messages.contents.slice(since).find(m => m.flags?.["azeroth-rpg"]?.area?.trigger === "place"
+          && m.flags["azeroth-rpg"].area.actorUuid === stander.uuid), "the stander's Test as the area lands");
+        made.push(posted);
+        assert.equal(posted.flags["azeroth-rpg"].area.check.resilience, "reflex");
+        assert.equal(posted.flags["azeroth-rpg"].area.check.fail.rating, 3);
+        assert.include(posted.content, game.i18n.format("AZEROTH.AreaTest.DamageHalf", { rating: 3, school: game.i18n.localize(CONFIG.AZEROTH.damageTypes.fel) }), "the card does not say a success takes half");
+        await drainAreaWork();
+        assert.isFalse(game.messages.contents.slice(since).some(m => m.flags?.["azeroth-rpg"]?.area?.trigger === "place" && m.flags["azeroth-rpg"].area.actorUuid !== stander.uuid),
+          "a creature outside the area was posted a Test");
+        // In a fight, a creature walking in takes 2 Fel, with its Ward.
+        combat = await fightOver(scene, [walker]);
+        const token = tokenOf(walker);
+        const full = health(walker);
+        const expected = areaDamageOn({ actor: walker, caster: warlock, spell: region.getFlag("azeroth-rpg", "spell"), damage: { rating: 2, school: "fel" } }).damage;
+        assert.isAbove(expected, 0, "the walker's Ward takes all of the burn, so this proves nothing");
+        const judged = entering(token, entered => entered > 0);
+        assert.isTrue(await token.move({ x: 800, y: 1100 }), "the walk into the burning ground was refused");
+        await judged;
+        await until(() => health(walker) === full - expected, "the burning ground striking the walker");
+      } finally {
+        await clearBoard(scene, combat, tokens);
+      }
+    });
+
     it("posts Thornguard's Test on the creature's own Resist card at its turn, and a failure lands the damage and Entangled", async function () {
       this.timeout(300000);
       const thornguard = await fromPack("azeroth-rpg.spells", "Thornguard");

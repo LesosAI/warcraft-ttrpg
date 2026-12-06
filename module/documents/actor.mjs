@@ -4885,6 +4885,28 @@ export class AzerothActor extends Actor {
         console.warn("azeroth-rpg | Icebound Fortitude", err);
       }
     }
+    // **14's SHIELD WALLS AND STANCES, IN THE BLOW** (O-793; the lead: *"fix"*): a wall a creature's
+    // shield row laid (`effects/shield-walls.mjs`) halves the blows its scope names - *every attack*,
+    // *every weapon hit*, *every source* - or turns the next attack away whole, read after the mark,
+    // the move and Icebound Fortitude, so a Parry that negated the blow or a blow taken onto somebody
+    // else asks nothing, and halved as Icebound halves: before Armor Points and Ward where the card's
+    // record still describes the blow. Then Kam Deepfury's Defensive Stance (*Every attack that hits
+    // him deals 1 less damage*), an attack's alone and never `system.damageReduction`, which every
+    // source meets. Guarded: a door beyond this creature never cancels its blow.
+    if (!linkedTransfer && amount > 0) {
+      try {
+        const { shieldWallInBlow, stanceInBlow } = await import("../effects/shield-walls.mjs");
+        const walled = await shieldWallInBlow(this, { amount, struck, attack, spell, breath, ignite, mitigation, parts, wardTook });
+        amount = walled.amount;
+        if (walled.cut > 0) {
+          parts = walled.parts ?? parts;
+          wardTook = walled.wardTook ?? wardTook;
+        }
+        amount = stanceInBlow(this, { amount, struck, attack }).amount;
+      } catch (err) {
+        console.warn("azeroth-rpg | shield wall", err);
+      }
+    }
     // **07 §17's BONE SHIELD, IN THE BLOW** (*When an attack hits you, you take 6 less damage from that
     // attack*; run 4c-S): asked of the Necromancer struck, after the mark and any move, a yes casting the
     // spell there with its Reaction, its Mana and its Casting Test; what reaches this door is the blow

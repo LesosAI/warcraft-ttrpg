@@ -65,6 +65,8 @@
       {{#if identity.bond.horde.grafts}}<span class="azeroth-horde-banner-grafts">{{localize "AZEROTH.Horde.Panel.Grafts"}}: {{identity.bond.horde.grafts}}</span>{{/if}}
       {{!-- A totem bound with nowhere to stand (02 §7, D-708). --}}
       {{#if identity.bond.plantable}}<button type="button" class="azeroth-build" data-action="plantTotem">{{localize "AZEROTH.Totem.Plant"}}</button>{{/if}}
+      {{!-- A held demon taken off the board for a Half-Action, its bond kept (02's Bound Demon; O-789). --}}
+      {{#if identity.bond.dismissable}}<button type="button" class="azeroth-build" data-action="dismissBound" data-tooltip="{{localize "AZEROTH.Bound.Dismiss.Tooltip"}}">{{localize "AZEROTH.Bound.Dismiss.Label"}}</button>{{/if}}
       {{#if identity.bond.releasable}}<button type="button" class="azeroth-build" data-action="release">{{localize "AZEROTH.Bound.Release"}}</button>{{/if}}
     </div>
     {{else if identity.bindable}}

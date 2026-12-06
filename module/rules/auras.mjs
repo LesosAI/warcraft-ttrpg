@@ -57,6 +57,13 @@
  * | `schoolArmor` | `upgrade` on `system.schoolArmor.<school>` | `targetSnapshots`, then `resolveDamage` after the Ward |
  * | `floor` | `upgrade` on the Armor Points the ally HAS and on Ward in every school | the model's own numbers |
  * | `spellDamage` | `add` on `system.damageBonus.spell.all`, a character's alone | `castSpell`'s lane bonus |
+ * | `armor` | `add` on the Armor Points the creature HAS | the model's own numbers (Sacred Duty, Stoneskin) |
+ * | `attackTest` | `add` on `system.attackBonus` | every weapon Attack Test door (Windfury) |
+ *
+ * **A SHAMAN'S TOTEM IS A FOURTH SOURCE** (02 §7's Totems table; the lead's play-test: *Stoneskin
+ * totem did not apply the 1 AP bonus to friendly targets in the area*). `rules/totems.mjs
+ * #totemAuraOf` reads Stoneskin, Windfury and Tremor off the totem's own row, centred on the
+ * bound totem (`boundTotem:<name>`), and `most` caps the set at the row's *Up to 5* (`mostReached`).
  *
  * **Every change is in the `final` phase**, because every key is derived
  * (CLAUDE.md §15), and `upgrade`'s default priority (40) runs after every
@@ -209,16 +216,26 @@ function deepFreeze(value) {
 export function aura({
   feet, targets = "allies", centre = "self", excludeOwner = false, gate = null,
   boon = null, schoolArmor = null, floor = null, spellDamage = null, damageReduction = null,
-  armor = null, holderOnly = false, bane = null, healthFloor = null, ward = null, who = null
+  armor = null, holderOnly = false, bane = null, healthFloor = null, ward = null, who = null,
+  attackTest = null, most = null, spareTotems = false, defense = null, deter = null, tick = null
 } = {}) {
   // `bane` (door 20) and `healthFloor` (door 12) are carried only where a row names
   // one, so every descriptor before them keeps its exact shape. So are `ward` (Ward ADDED
   // in some schools) and `who` (who among those in reach), 04's Heart of the Grove's
-  // (the class talent audit, D-1892).
+  // (the class talent audit, D-1892). So are the totems' three (02 §7's Totems table,
+  // `rules/totems.mjs#totemAuraOf`): `attackTest` (Windfury's *add 1 to their weapon
+  // Attack Tests*), `most` (*Up to 5 targets*) and `spareTotems` (a totem is not one of them).
   return deepFreeze({
     feet, targets, centre, excludeOwner, gate, boon, schoolArmor, floor, spellDamage, damageReduction, armor, holderOnly,
     ...(bane ? { bane } : {}), ...(healthFloor ? { healthFloor } : {}),
-    ...(ward ? { ward } : {}), ...(who ? { who } : {})
+    ...(ward ? { ward } : {}), ...(who ? { who } : {}),
+    ...(attackTest ? { attackTest } : {}), ...(most ? { most } : {}), ...(spareTotems ? { spareTotems: true } : {}),
+    // 14's two shields that reach an ally (O-793): `defense` (the Scarlet Defender's *+1 to
+    // Defense*) and `deter` (Olaf's Shield Wall: *every attack against Olaf or an ally ... takes
+    // Bane*). Carried only where a row names one.
+    ...(defense ? { defense } : {}), ...(deter ? { deter } : {}),
+    // A start-of-turn tick (02 §7's Mana Tide, `{mana: 2}`; O-784), carried only where a row names one.
+    ...(tick ? { tick } : {})
   });
 }
 
@@ -474,6 +491,20 @@ export function auraPayloadOf(row = {}) {
   // Armor Points ADDED at every location the creature has (04's Sacred Duty, D-772).
   const armor = atLeast(src.armor, 1);
   if (armor) out.armor = armor;
+  // **A FLAT NUMBER ON THE WEAPON ATTACK TEST** (02 §7's Windfury totem: *add 1 to their weapon
+  // Attack Tests*): an `add` on the derived `system.attackBonus` both actor models carry and
+  // every weapon Attack Test door adds (08 §20's `+N Attack`, D-691).
+  const attackTest = atLeast(src.attackTest, 1);
+  if (attackTest) out.attackTest = attackTest;
+  // **14's SCARLET DEFENDER** (*an ally adjacent to it takes +1 to Defense*; O-793): an `add` on
+  // the derived Defense in the `final` phase, as Fleet Footed's is.
+  const defense = atLeast(src.defense, 1);
+  if (defense) out.defense = defense;
+  // **14's OLAF** (*every attack against Olaf or an ally within 5 feet of him takes Bane*; O-793):
+  // Deterrence's flag on each creature in reach (`effects/talent-states.mjs#DETERRED_FLAG`), which
+  // the roll dialog reads on an attack at it. A flag, never a change.
+  const deter = atLeast(src.deter, 1);
+  if (deter) out.deter = deter;
   const bane = cleanBane(src.bane);
   if (bane) out.bane = bane;
   const ward = cleanWardAdd(src.ward);
@@ -552,11 +583,14 @@ export function auraEndsAtTurn(effects = []) {
 }
 
 /** An aura's start-of-turn damage, resolved, or null (D-911) - or its HEALING (02 §7's Unholy
- * Presence: *regains 1 Health at the start of its turn*; door 10), which names no type. */
+ * Presence: *regains 1 Health at the start of its turn*; door 10), which names no type - or its
+ * MANA (02 §7's Mana Tide: *may recover 2 Mana on their turn*; O-784). */
 function cleanAuraTick(raw) {
   if (!raw || typeof raw !== "object") return null;
   const heal = atLeast(raw.heal, 1);
   if (heal) return { heal };
+  const mana = atLeast(raw.mana, 1);
+  if (mana) return { mana };
   const damage = atLeast(raw.damage, 1);
   const type = typeof raw.type === "string" && raw.type in AZEROTH.damageTypes ? raw.type : null;
   return damage && type ? { damage, type } : null;
@@ -647,6 +681,16 @@ export function auraTickFlag(row = {}, { by = null, name = "" } = {}) {
       source: typeof by === "string" && by ? by : null, name: String(name ?? "")
     };
   }
+  // **A MANA TICK** (02 §7's Mana Tide; O-784): uncounted, gone the moment the aura's diff lifts
+  // it, landed by `effects/ticks.mjs#landTicks` through the pool queue (`rules/ticks.mjs
+  // #manaTickGain`) on the creature's Mana pool alone.
+  if (tick.mana) {
+    return {
+      kind: "mana", type: null, amount: String(tick.mana), rounds: null, until: "", when: "startOfTurn",
+      hit: false, sl: null, spellpower: false, reason: "", via: "feature",
+      source: typeof by === "string" && by ? by : null, name: String(name ?? "")
+    };
+  }
   return {
     kind: "damage", type: tick.type, amount: String(tick.damage), rounds: null, until: "", when: "startOfTurn",
     hit: false, sl: null, spellpower: false, reason: "", via: "item",
@@ -720,6 +764,11 @@ export function auraReaches(aura, candidate = {}) {
   }
   if (!self && aura.targets === "party" && candidate.party !== true) return false;
   if (!self && aura.targets === "allies" && candidate.ally !== true) return false;
+  // **A TOTEM IS NOT ONE OF A TOTEM'S TARGETS** (02 §7's Totems table; MY READING, for the lead):
+  // a totem has 1 Health, no Defense, no weapon and no Resilience, so the Armor Point, the
+  // `+1` and the Boon do nothing for it, and counting it would spend one of the five on
+  // nothing. `candidate.totem` is the pass's own reading of the bond.
+  if (aura.spareTotems === true && candidate.totem === true) return false;
   // **WHO AMONG THOSE IN REACH** (D-911): Warchief's Hammer's *every ally ... who
   // belongs to the Horde* (the holder too: *you and every ally*), Rivendare's
   // Dread's *each LIVING enemy*. A fact the pass did not measure never holds.
@@ -736,6 +785,11 @@ export function auraReaches(aura, candidate = {}) {
   // **ONLY THE HOLDER'S OWN RAISED DEAD** (The Darkmaster's Rod; D-2158): a creature whose bond
   // is `raised` and names this holder, measured by the pass.
   if (aura.who?.raised === true && candidate.raised !== true) return false;
+  // **ONLY A CREATURE HOLDING A MANA POOL, AND ONLY ONE STILL STANDING** (02 §7's Mana Tide: *may
+  // recover 2 Mana*; O-784): `mana` is `rules/pools.mjs#manaPool`'s answer, measured by the pass,
+  // and `up` refuses a creature the pass reads as down (defeated, or a creature at 0 Health).
+  if (aura.who?.mana === true && candidate.mana !== true) return false;
+  if (aura.who?.up === true && candidate.down === true) return false;
   const feet = candidate.feet;
   if (typeof feet !== "number" || !Number.isFinite(feet)) return false;
   return feet <= aura.feet;
@@ -791,6 +845,10 @@ export function auraChanges(row = {}, { type = null, apLocations = null } = {}) 
       if ((apLocations ?? []).includes(location)) change(`system.ap.${location}`, "add", p.armor);
     }
   }
+  // 02 §7's Windfury totem: the standing `+N Attack` beside a character's composed modifier
+  // and beside a creature's printed Bonus. Both models derive it before the `final` phase.
+  if (p.attackTest) change("system.attackBonus", "add", p.attackTest);
+  if (p.defense) change("system.defense", "add", p.defense);
   // The movement phase's two numbers (07's Hallowed Ground and Hoarfrost): a
   // Ward GAINED is an `add` where Tree of Life's floor is an `upgrade`, and a
   // Speed that drops by 10 feet adds -10 to the derived Speed.
@@ -817,7 +875,7 @@ export function auraGives(row = {}, candidate = {}) {
   return Boolean(p.boon) || Boolean(p.bane) || Boolean(p.healing) || Boolean(p.standFree) || Boolean(p.healthFloor)
     || Boolean(p.immune) || Boolean(p.hold) || Boolean(p.taunt) || Boolean(p.tick)
     || Boolean(p.ignoresGround) || Boolean(p.unmovable) || Boolean(p.meleeTyped) || Boolean(p.loseImmune)
-    || Boolean(p.ends)
+    || Boolean(p.ends) || Boolean(p.deter)
     || auraChanges(row, candidate).length > 0;
 }
 
@@ -957,16 +1015,33 @@ export function diffAuras(wanted = [], held = []) {
  * @param {Array<object>} sources  resolved (`ownerAuras`), or an item's aura row
  * @param {Array<{uuid: string, self?: boolean, party?: boolean, ally?: boolean,
  *   feet?: number|null, type?: string, apLocations?: string[]}>} candidates
+ * @param {{chosen?: Map<string, Set<string>>|null}} [options]  `chosen`, by a counted source's
+ *   key, the set `heldMostReached` answered for this round (O-784). A chosen set IS the reach
+ *   judgement for its source: a member who has walked out of the radius keeps the aura until
+ *   the next round.
  * @returns {Map<string, Array<object>>} keyed by the candidate's uuid; a
  *   candidate nothing reaches is absent.
  */
-export function auraPlan(sources = [], candidates = []) {
+export function auraPlan(sources = [], candidates = [], { chosen = null } = {}) {
   const out = new Map();
+  // **A COUNTED SET** (02 §7's totems: *Up to 5 targets within 30 feet*): a source with `most`
+  // reaches only that many of those it would reach, by `mostReached`, or by the round's held
+  // choice where the writer hands one (`heldMostReached`, O-784).
+  const capped = new Map();
+  for (const source of sources) {
+    const most = atLeast(source?.most, 1);
+    if (!most) continue;
+    const held = chosen?.get?.(source?.key) ?? null;
+    capped.set(source, held instanceof Set ? held : mostReached(source, candidates, most));
+  }
   for (const candidate of candidates) {
     if (!candidate?.uuid) continue;
     const rows = [];
     for (const source of sources) {
-      if (!auraReaches(source, candidate)) continue;
+      // A counted source's set was judged whole (reach, gates and the five) where it was chosen.
+      if (capped.has(source)) {
+        if (!capped.get(source).has(candidate.uuid)) continue;
+      } else if (!auraReaches(source, candidate)) continue;
       if (!auraGives(source, candidate)) continue;
       rows.push({
         key: source.key,
@@ -983,6 +1058,121 @@ export function auraPlan(sources = [], candidates = []) {
   return out;
 }
 
+/**
+ * **WHICH OF THOSE AN AURA REACHES ARE THE `most` IT TAKES** (02 §7's Totems table: *Up to 5
+ * targets within 30 feet of the totem gain 1 AP*). 02 gives the count and no pick, so this is
+ * MY READING, for the lead: the nearest to the centre, a tie going to the name and then to the
+ * uuid, so two passes over the same board choose the same five and the diff has nothing to do.
+ * Only a candidate the source both reaches and gives something counts against the five, and a
+ * creature that is down (`down`: defeated, or a creature at 0 Health) takes none of them. This
+ * is the FRESH judgement; the writer asks `heldMostReached`, which holds it for the round (O-784).
+ *
+ * @param {object} source
+ * @param {Array<{uuid: string, feet?: number|null, name?: string, down?: boolean}>} candidates
+ * @param {number} most
+ * @returns {Set<string>} the uuids it takes
+ */
+export function mostReached(source, candidates = [], most = Infinity) {
+  const reached = (candidates ?? []).filter(c => c?.uuid && c.down !== true && auraReaches(source, c) && auraGives(source, c));
+  reached.sort(nearestFirst);
+  return new Set(reached.slice(0, Math.max(0, most)).map(c => c.uuid));
+}
+
+/** Nearest first, a tie to the name and then to the uuid (`mostReached`'s order). */
+function nearestFirst(a, b) {
+  const order = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+  const fa = Number.isFinite(a?.feet) ? a.feet : Infinity;
+  const fb = Number.isFinite(b?.feet) ? b.feet : Infinity;
+  return (fa === fb ? 0 : fa < fb ? -1 : 1) || order(String(a?.name ?? ""), String(b?.name ?? "")) || order(String(a?.uuid), String(b?.uuid));
+}
+
+/**
+ * **THE ROUND A COUNTED AURA'S CHOICE IS HELD FOR** (O-784; the lead: *"have it check once per
+ * round, so its only one refresh per entire round"*). In the holder's started fight it is that
+ * fight's round; out of one it is one round of the world's clock, 05's six seconds
+ * (`area-ticks.mjs#ROUND_SECONDS`, which the caller hands in), the same reading
+ * `durations.mjs#clockRounds` and Second Strike's clock round make (D-778). Null where neither
+ * can be named, and then nothing is held.
+ *
+ * @param {{fight?: {id: string, round: number, started: boolean}|null, time?: number, roundSeconds?: number}} facts
+ * @returns {string|null}  `fight:<id>:<round>` or `clock:<n>`
+ */
+export function auraRoundStamp({ fight = null, time = 0, roundSeconds = 0 } = {}) {
+  const round = Math.trunc(Number(fight?.round));
+  if (fight?.started === true && fight.id && Number.isFinite(round) && round >= 1) return `fight:${fight.id}:${round}`;
+  const per = Number(roundSeconds);
+  if (!(per > 0)) return null;
+  return `clock:${Math.floor((Number(time) || 0) / per)}`;
+}
+
+/**
+ * Whether a creature chosen this round STAYS chosen: it is still on the scene (a measured
+ * distance, at ANY distance), still not down, still the holder's ally and still given something.
+ * Only the distance is waived: a moved token keeps the aura until the next round (O-784).
+ */
+function staysChosen(source, candidate) {
+  if (!candidate?.uuid || candidate.down === true) return false;
+  if (typeof candidate.feet !== "number" || !Number.isFinite(candidate.feet)) return false;
+  const anywhere = { ...candidate, feet: 0 };
+  return auraReaches(source, anywhere) && auraGives(source, anywhere);
+}
+
+/**
+ * **WHICH CREATURES A COUNTED AURA TAKES THIS ROUND** (02 §7's *Up to 5 targets*; O-784, the
+ * lead: *"have it check once per round, so its only one refresh per entire round"*).
+ *
+ * - `held` is who carries the source's laid effect now, each with the round stamp it was chosen
+ *   in (`flags.azeroth-rpg.aura.round`). Where any of them carries THIS round's stamp, the
+ *   choice was made this round and is HELD: those members keep it wherever they walk, and a
+ *   member who is gone from the scene, down, no longer an ally or no longer given anything is
+ *   dropped at once. A dropped place is not refilled until the next round.
+ * - Otherwise (a new round, a totem just planted, or a choice that found nobody) it is judged
+ *   afresh by `mostReached`: nearest first, ties by name.
+ *
+ * A reload reads the same stamps off the same effects, so it holds the same set rather than
+ * judging again; a fresh judgement of the same board is `mostReached`, which is deterministic.
+ *
+ * @param {object} source  resolved, with `most`
+ * @param {Array<object>} candidates  measured, as `mostReached` takes them
+ * @param {number} most
+ * @param {{held?: Array<{uuid: string, round?: string|null}>, round?: string|null}} [state]
+ * @returns {{members: Set<string>, judged: boolean, round: string|null}}  `judged` is true
+ *   where the set was chosen afresh on this call
+ */
+export function heldMostReached(source, candidates = [], most = Infinity, { held = [], round = null } = {}) {
+  const stamp = typeof round === "string" && round ? round : null;
+  const current = stamp ? new Set((held ?? []).filter(h => h?.uuid && h.round === stamp).map(h => h.uuid)) : new Set();
+  if (!current.size) return { members: mostReached(source, candidates, most), judged: true, round: stamp };
+  const kept = (candidates ?? []).filter(c => current.has(c?.uuid) && staysChosen(source, c)).sort(nearestFirst);
+  return { members: new Set(kept.slice(0, Math.max(0, most)).map(c => c.uuid)), judged: false, round: stamp };
+}
+
+/**
+ * **THE ROUND STAMP A KEPT EFFECT MUST TAKE** (O-784): a held row the diff keeps whose
+ * wanted row was chosen in another round. The stamp is not part of `auraSignature`, so a new
+ * round's choice that keeps a creature restamps its effect in place rather than deleting and
+ * re-making it.
+ *
+ * @param {Array<object>} wanted  planned rows, `round` on a counted source's
+ * @param {Array<{id: string, key: string, round?: string|null}>} held
+ * @param {string[]} [removed]  the ids `diffAuras` removes
+ * @returns {Array<{id: string, round: string}>}
+ */
+export function auraRestamps(wanted = [], held = [], removed = []) {
+  const gone = new Set(removed ?? []);
+  const stampOf = new Map();
+  for (const row of wanted ?? []) if (row?.key && typeof row.round === "string" && row.round && !stampOf.has(row.key)) stampOf.set(row.key, row.round);
+  const out = [];
+  const seen = new Set();
+  for (const row of held ?? []) {
+    if (!row?.id || !row.key || seen.has(row.key) || gone.has(row.id)) continue;
+    seen.add(row.key);
+    const stamp = stampOf.get(row.key);
+    if (stamp && row.round !== stamp) out.push({ id: row.id, round: stamp });
+  }
+  return out;
+}
+
 /** How much a row gives, for choosing between two rows of one group. */
 export function auraMagnitude(row = {}) {
   const p = auraPayloadOf(row);
@@ -990,8 +1180,9 @@ export function auraMagnitude(row = {}) {
     + (p.floor?.ap ?? 0) + (p.floor?.ward ?? 0) + (p.spellDamage ?? 0) + (p.armor ?? 0)
     + (p.bane?.banes ?? 0) + (p.ward?.amount ?? 0) + Math.abs(p.speed ?? 0) + (p.healing ? 1 : 0) + (p.standFree ? 1 : 0)
     + (p.healthFloor ? 1 : 0) + (p.immune ? 1 : 0) + (p.hold ? 1 : 0) + (p.taunt?.banes ?? 0)
-    + (p.attackDamage ?? 0) + (p.tick?.damage ?? 0) + (p.tick?.heal ?? 0)
-    + (p.ignoresGround ? 1 : 0) + (p.unmovable ? 1 : 0) + (p.meleeTyped?.amount ?? 0);
+    + (p.attackDamage ?? 0) + (p.tick?.damage ?? 0) + (p.tick?.heal ?? 0) + (p.tick?.mana ?? 0)
+    + (p.ignoresGround ? 1 : 0) + (p.unmovable ? 1 : 0) + (p.meleeTyped?.amount ?? 0) + (p.attackTest ?? 0)
+    + (p.defense ?? 0) + (p.deter ?? 0);
 }
 
 /**
@@ -1102,9 +1293,15 @@ export function ownerAuras(sources = [], facts = {}) {
       holderOnly: a.holderOnly === true,
       // Who among those in reach (D-911): a faction, or only the living. Carried
       // only where it names one, so every source before it keeps its shape.
-      ...(a.who && (a.who.faction || a.who.living === true || a.who.undead === true || a.who.healTick === true || a.who.raised === true)
+      ...(a.who && (a.who.faction || a.who.living === true || a.who.undead === true || a.who.healTick === true || a.who.raised === true
+        || a.who.mana === true || a.who.up === true)
         ? { who: { faction: a.who.faction ?? null, living: a.who.living === true, ...(a.who.undead === true ? { undead: true } : {}),
-          ...(a.who.healTick === true ? { healTick: true } : {}), ...(a.who.raised === true ? { raised: true } : {}) } } : {}),
+          ...(a.who.healTick === true ? { healTick: true } : {}), ...(a.who.raised === true ? { raised: true } : {}),
+          // 02 §7's Mana Tide (O-784): a Mana pool, and not down.
+          ...(a.who.mana === true ? { mana: true } : {}), ...(a.who.up === true ? { up: true } : {}) } } : {}),
+      // A totem's *Up to 5 targets* and its sparing of totems (02 §7), carried only where named.
+      ...(atLeast(a.most, 1) ? { most: atLeast(a.most, 1) } : {}),
+      ...(a.spareTotems === true ? { spareTotems: true } : {}),
       // What `effects/auras.mjs` reads to know a follow-up pass may be owed.
       readsOwnArmor: ownArmor,
       ...auraPayloadOf({ ...a, schoolArmor })

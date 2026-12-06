@@ -297,6 +297,13 @@
           {{localize "AZEROTH.Signature.AnswerButton" name=s.name}}
         </button>
         {{/each}}
+        {{!-- 14's Shield Block and Mograine Shield Wall (O-793): the creature's own row,
+              pressed on the attack it answers through `workflows.useAbility`. --}}
+        {{#each r.shieldRows as |s|}}
+        <button type="button" data-action="shieldAnswer" data-target-index="{{r.index}}" data-ability-index="{{s.index}}">
+          {{localize "AZEROTH.ShieldDoor.Button" name=s.name}}
+        </button>
+        {{/each}}
         {{#if r.phaseShift}}
         <button type="button" data-action="phaseShift" data-target-index="{{r.index}}">
           {{localize "AZEROTH.PhaseShift.Button"}}

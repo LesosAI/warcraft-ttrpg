@@ -59,7 +59,7 @@ export const THEMATIC_SPELL_ANIMATIONS = Object.freeze({
       snd("psfx.impacts.magicaleffects.psychic")
     ])]),
     loop: Object.freeze({binding: "sustain-region", layers: Object.freeze([
-      fx("jb2a.template_circle.aura.01.loop.large.bluepurple", "region", {area: 1, mask: true, opacity: 0.35})
+      fx("jb2a.template_circle.aura.01.loop.large.bluepurple", "region", {area: 1, mask: true, below: true, opacity: 0.35})
     ])}),
     requires: Object.freeze(["the card's Place area at the point the cast recorded", "mental-channel endpoints", "suspend/resume state"])
   }),

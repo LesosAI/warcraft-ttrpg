@@ -648,7 +648,8 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
     const made = build(proposal);
     // What the item is doing right now is not the base's business.
     const current = this.item.system;
-    for (const key of ["equipped", "offHand", "quantity"]) {
+    // The GM's `bagSlotsEach` is the GM's, not the base's: a forge keeps it.
+    for (const key of ["equipped", "offHand", "quantity", "bagSlotsEach"]) {
       if (key in made.system && current[key] !== undefined) made.system[key] = current[key];
     }
     const s = this.#state;

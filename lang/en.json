@@ -505,6 +505,7 @@
     "Reload": {
       "Unloaded": "Reload this weapon before firing again.",
       "Action": "Reload — spend one Half-Action",
+      "Button": "Reload",
       "Review": "Review interrupted weapon use",
       "Progress": "Reload: {remaining} Half-Actions remaining.",
       "Pending": "Weapon use is unresolved. A GM must review it before continuing.",
@@ -518,7 +519,17 @@
       "Acknowledge": "I checked and reconciled the attack, ammunition and action budget.",
       "Confirm": "Record decision",
       "Cancel": "Cancel",
-      "Reviewed": "Weapon use reviewed. Reload state now reflects your decision."
+      "Reviewed": "Weapon use reviewed. Reload state now reflects your decision.",
+      "BossButton": "Reload with a Boss Action",
+      "BossAction": "Spend one Boss Action to reload this weapon in full. It costs no Half-Action and no Reaction.",
+      "BossLoaded": "{boss} spends a Boss Action and reloads {name} in full.",
+      "BossShort": "{boss} has no Boss Action left this round.",
+      "BossNone": "{boss} holds no Boss Actions.",
+      "BossTurnTaken": "{boss} already took a Boss Action after this turn.",
+      "BossLoadedAlready": "This weapon is already loaded. Nothing was spent.",
+      "BossNoGM": "A GM must be online to reload this weapon. Nothing was spent.",
+      "BossUnpaid": "{boss} could not spend a Boss Action. Nothing was spent and the weapon is still unloaded.",
+      "BossPaymentQuestion": "Was one Boss Action actually spent on this reload?"
     },
     "HungerMastered": {
       "Title": "The Hunger Mastered",
@@ -943,21 +954,31 @@
       "Row": "Elemental Blademaster — Attack Test"
     },
     "RestorativeTotem": {
-      "HealthOffer": "Restore {amount} Health to up to {targets} targets within {range} feet during this turn.",
-      "ManaOffer": "Recover {amount} Mana from a totem within {range} feet during this turn.",
+      "RoundOffer": "{ownerName}'s {totemName}: one creature within {range} feet of the totem recovers {amount} Health. Up to {targets} creatures may recover this round, each once.",
+      "ChargesLeft": "Charges left this round: {left} of {targets}.",
+      "NobodyHurt": "Nobody within {range} feet of the totem is hurt.",
+      "RecoveredBy": "{name} recovered {amount} Health.",
+      "Expired": "This round has ended. Its Healing Stream recovery can no longer be used.",
+      "Spent": "Every charge of this round's Healing Stream recovery has been used.",
+      "Again": "{name} has already recovered from this round's Healing Stream.",
+      "NoRoundCard": "Healing Stream is used from its round card, which is posted at the start of each round of a started fight. There is no current card for this totem.",
+      "NoneYours": "You own no creature within reach of this totem.",
+      "Refuse": {
+        "Range": "{name} is not within {range} feet of the totem.",
+        "Level": "{name} is not on the totem's level.",
+        "IceBlock": "{name} is inside Ice Block and cannot recover.",
+        "Unhurt": "{name} is not hurt.",
+        "Down": "The totem is down.",
+        "NotYours": "You may choose only a creature you own."
+      },
       "Choose": "Choose recovery",
       "Restore": "Restore",
       "Cancel": "Cancel",
-      "Targets": "Choose targets",
+      "Targets": "Choose the creature that recovers",
       "TargetNumber": "Target {n}",
-      "Pool": "Mana pool",
-      "SelectPool": "Choose a Mana pool",
-      "Mana": "Mana",
-      "OutOfReach": "Not eligible for this recovery",
-      "Unavailable": "This recovery is no longer available. Check the turn, totem, targets, and range.",
-      "Already": "This totem's recovery has already been used for this turn.",
+      "Unavailable": "This recovery is no longer available. Check the round, the totem, the creature and the range.",
+      "Already": "This recovery has already been applied.",
       "Uncertain": "This recovery has an unconfirmed application. The GM must review it before making any further adjustment.",
-      "Restored": "Recovery applied.",
       "Review": "Review interrupted recovery",
       "MarkReviewed": "Mark resolved",
       "ReviewInstructions": "Check each target's current resources using the links below. Make any needed adjustments on their sheets, then mark this recovery resolved. This control will not restore resources or repeat the recovery.",
@@ -967,7 +988,7 @@
       "Confirmed": "Confirmed recovery",
       "NotStarted": "Not started",
       "Unconfirmed": "Application unconfirmed",
-      "OfferFailed": "A totem recovery prompt could not be posted. Check the totem and current turn."
+      "OfferFailed": "A Healing Stream round card could not be posted. Check the totem and the fight."
     },
     "ElementalMastery": {
       "ExtraTurn": "Elemental Mastery — extra turn"
@@ -1715,6 +1736,8 @@
         "Part": {
           "Ability": "{ability} {value}",
           "Rank": "Rank {value}",
+          "ProfessionRank": "{profession} Rank {value}",
+          "SkillRank": "{skill} Rank {value}",
           "Tool": "{rarity} tool {value}"
         },
         "Strip": {
@@ -1742,7 +1765,7 @@
           "Row": "Tier {tier} · levels {min} to {max}",
           "Held": "held",
           "Opens": "opens at level {level}",
-          "Note": "Your tier follows your level and costs nothing. It opens recipes and skills. The Rank is what you roll."
+          "Note": "Your tier follows your level and costs nothing. It opens recipes and skills. You add the Rank to every Craft Test and Gathering Test. A Gathering Test also adds its skill's Rank."
         },
         "Skills": {
           "Heading": "Profession skills",
@@ -2000,6 +2023,8 @@
       "ProfessionsPackStale": "Migration 0.17.0 found compendium packs built before the professions, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to migrate the careers.",
       "BestiaryAudit": "Migration 0.16.1.1 brought {creatures} creature(s) up to the 2026-11 bestiary. {kept} field(s) a GM had changed were kept as they are, and {unmatched} row(s) could not be matched. The console names each one.",
       "BestiaryHealth": "Migration 0.16.2.4 raised the Health of {raised} creature(s) by a quarter, as the bestiary now prints it. {kept} creature(s) whose Health a GM had changed were kept as they are. The console names each one.",
+      "BestiaryReload": "Migration 0.18.4 gave {written} creature attack(s) and {items} creature weapon(s) the Reload the bestiary now prints: 2 for a Chaff, Soldier or Standard, 1 for an Elite or Boss. {kept} whose Reload a GM had changed were kept as they are. The console names each one.",
+      "BestiaryReloadPackStale": "Migration 0.18.4 found a bestiary pack built before the Reload by weight class, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to give the creatures the Reload the bestiary prints.",
       "LegacyTitles": "A Legacy is a talent branch now, and its ranks are gone. These characters held a Legacy title: {names}. Each keeps the Legacy item as lore, and a character of its people who holds its class has the branch on the Progress tab, untaken."
     },
     "School": {
@@ -3756,7 +3781,9 @@
         "NoRoomHere": "{name} does not fit there.",
         "NotMount": "{name} is not a mount or a vehicle. Only a trained mount, a war mount, a working animal or a vehicle is brought along or left in the Stable.",
         "NotWorn": "{name} is not something you wear or hold.",
-        "MountNotCarried": "{name} is a mount, and a mount is never carried. Bring it with you, or leave it in the Stable."
+        "MountNotCarried": "{name} is a mount, and a mount is never carried. Bring it with you, or leave it in the Stable.",
+        "NoRoomAtSize": "There is no bag slot for {name} at that size. Make room first.",
+        "SlotsGmOnly": "Only the GM sets how many bag slots {name} takes."
       }
     },
     "Slot": {
@@ -3848,6 +3875,8 @@
       "BlockButton": "Block with {name} (−{n})",
       "ParryButton": "Parry with {name}",
       "Blocked": "{name} blocks with {with}: the next blow that lands takes {n} less.",
+      "OwnShield": "its shield",
+      "ShieldBlockLaid": "{name} raises its shield: the next attack that hits it deals no damage.",
       "ParryHeld": "{name} parries with {with}: {total} against {dc}. The attack deals no damage.",
       "ParryMissed": "{name} parries with {with}: {total} against {dc}. The blow lands.",
       "ParryTitle": "Parry with {name}",
@@ -3870,6 +3899,8 @@
         "NoShield": "{name} is carrying no shield, and Block needs one.",
         "NoMelee": "{name} has no melee weapon in hand, and Parry needs one.",
         "Unarmed": "{name} holds only an unarmed strike, such as claws, and Parry needs a melee weapon in hand.",
+        "ShieldRangedOnly": "{name} carries a shield but every attack it has is thrown or shot, and Parry needs a melee attack.",
+        "ParryCard": "{name} Parries with its own attack from the incoming attack's card, against that attack's total. Press Parry on the card.",
         "NoMomentumClass": "{name} builds no Momentum, and Parry belongs to the classes that do.",
         "NoMomentum": "{name} has no point left to spend on a Parry.",
         "NoWeapon": "{name} has nothing in hand to strike with.",
@@ -3886,7 +3917,8 @@
         "MarkStands": "{name} already has {mark} waiting on the next attack that hits, and it is spent first.",
         "ParryRanged": "{name} can Parry a melee attack only: nothing they hold lets them Parry a ranged one.",
         "ParryTooFar": "{name} can Parry a ranged attack only when it is made within {feet} feet ({talent}).",
-        "ParryRangedSpent": "{name} has Parried as many ranged attacks this round as {talent} allows."
+        "ParryRangedSpent": "{name} has Parried as many ranged attacks this round as {talent} allows.",
+        "Flexible": "{name} cannot Block that attack: it was made with a Flexible weapon."
       },
       "Laid": "A Bane on the next {kind} Test",
       "LaidBy": "{source}: {n} Bane on the next {kind} Test",
@@ -4212,6 +4244,27 @@
       "BossTag": "a Boss: never bound",
       "NotElementalFamily": "{name} cannot be bound as an elemental: an Elemental Bond calls only the Earth, Fire, Water and Air elementals, never a named leader, a plant, or a bog or tar creature.",
       "AlreadyHeld": "{owner} already holds {name}.",
+      "Resummon": {
+        "Here": "{name} is already on this scene with {owner}. {feature} summons nothing and nothing is spent.",
+        "NoGround": "{owner} has no token on this scene, so {feature} has nowhere to put {name}. Nothing is spent.",
+        "Placed": "{owner} summons {name} again. It stands beside them.",
+        "NotPlaced": "{owner} summons {name} again, but no token could be placed. Drag {name} onto the scene by hand.",
+        "Refunded": "Nothing was placed, so {owner} gets back {mana} Mana and {halves} Half-Actions of the turn.",
+        "Revived": "{name} had died, and returns with full Health and Power and no Critical Injury.",
+        "Moved": "{name} stands in one place only: its other token is taken off the board."
+      },
+      "Dismiss": {
+        "Label": "Dismiss",
+        "Tooltip": "A Half-Action of the warlock's turn. The demon leaves the board and any fight, and stays bound: Bound Demon summons it again.",
+        "NotHeld": "{name} is not a demon {owner} holds with Bound Demon, so there is nothing to dismiss. Nothing is spent.",
+        "NotStanding": "{name} stands on no scene, so there is nothing to dismiss. Nothing is spent.",
+        "NoGM": "Dismissing {name} needs a GM online to take its token off. Nothing is spent.",
+        "Gone": "The demon to dismiss no longer exists.",
+        "Failed": "{name} could not be taken off the board: {reason}",
+        "FailedRefunded": "{name} could not be taken off the board: {reason} {owner} gets the Half-Action back.",
+        "NothingRemoved": "no token came off.",
+        "Done": "{owner} dismisses {name}. It stays bound, and Bound Demon summons it again."
+      },
       "NoOwner": "No character to bind to.",
       "NotOwner": "Only the character's owner may bind or release for them.",
       "NoEntry": "14-BESTIARY holds no {name} to bind.",
@@ -4730,9 +4783,15 @@
       "AttackDamage": "Your attacks deal {n} more damage.",
       "Tick": "Takes {n} {type} damage at the start of each of its turns while within reach of {owner}.",
       "TickHeal": "Regains {n} Health at the start of its turn ({owner}).",
+      "TickMana": "Recovers {n} Mana at the start of its turn ({owner}).",
       "IgnoresGround": "Ignores Difficult ground.",
       "Unmovable": "Cannot be moved against its will.",
-      "MeleeTyped": "Deals {n} {type} damage on each melee hit."
+      "MeleeTyped": "Deals {n} {type} damage on each melee hit.",
+      "ArmorAdd": "Your Armor Points rise by {ap} at every location you have.",
+      "AttackTest": "+{n} to your weapon Attack Tests.",
+      "Defense": "+{n} to Defense.",
+      "Deter": "Attacks against you take {n} Bane.",
+      "Nearest": "It reaches the {n} friendly creatures nearest the totem when it is planted and at the start of each round, and they keep it until the next round."
     },
     "NpcTab": {
       "statistics": "Statistics",
@@ -4812,9 +4871,11 @@
       "BagSlots": "Bag slots",
       "BagSlotsTakes": "Takes {n} bag slots",
       "BagSlotsTakesOne": "Takes 1 bag slot",
+      "BagSlotsTakesNone": "Takes no bag slots",
       "BagSlotsNone": "Not carried",
       "BagSlotsAdds": "Adds {n} bag slots while worn",
       "BagSlotsCarries": "Adds {n} bag slots while it is with you",
+      "BagSlotsEach": "Bag slots each (GM)",
       "SchoolPoints": "Points",
       "BonusSpellpower": "Spellpower bonus (GM)",
       "BonusSpellpowerSchool": "Spellpower school (GM)",
@@ -4973,12 +5034,14 @@
       "Cross": "{name} tries to cross {spell}: a {resilience} Resilience Test against DC {dc}.",
       "Struck": "{name} hits {holder} with a melee attack, and {spell} answers: a {resilience} Resilience Test against DC {dc}.",
       "CasterTurn": "{caster}'s turn begins and {name} stands within reach of {spell}: a {resilience} Resilience Test against DC {dc}.",
+      "Place": "{name} stands in {spell} as it lands: a {resilience} Resilience Test against DC {dc}.",
       "Stop": "it does not cross",
       "PutBack": "{name} does not cross {spell}, and is back on its own side.",
       "NotPutBack": "{name} does not cross {spell}, but could not be moved back: put its token on its own side of the edge by hand.",
       "OnFail": "On a failure: {outcome}.",
       "OnPass": "On a success: {outcome}.",
       "Damage": "{rating} {school} damage",
+      "DamageHalf": "half of {rating} {school} damage, rounded down",
       "Bane": "a Bane on {test} {until}",
       "Lose": "it loses its turn",
       "Landed": "{name} is {conditions} ({spell}).",
@@ -5417,6 +5480,7 @@
       "Spellpower": "your Spellpower adds to it",
       "LaidBy": "laid by Apply",
       "Untyped": "{name} takes {amount} damage from {source}.",
+      "Mana": "{name} recovers {n} Mana ({source}).",
       "Ended": "{source} on {name} has run its course.",
       "PoisonLanded": "{poison} takes hold of {name}: {amount} damage at the start of each of its next {rounds} turn(s).",
       "NotYours": "You cannot end a tick on {name}: it is not yours to write on.",
@@ -6011,6 +6075,10 @@
         "Name": "Hold a drag to the turn's Half-Actions",
         "Hint": "In a started fight, on the mover's own turn, refuse a drag further than the turn's remaining Half-Actions pay for. Turn it off to leave the distance to the table."
       },
+      "GmOutOfTurn": {
+        "Name": "The GM acts out of turn",
+        "Hint": "In a started fight, a GM may attack, cast, use a feature, Guard or Ready for any creature, a player's character included, when it is not that creature's turn. It is never refused for the turn and spends nothing from the creature's turn. On its own turn it is charged as usual, and a Reaction is always spent. A player's own action is never free. Turn it off to hold the GM to turn order too."
+      },
       "CraftingDowntime": {
         "Name": "Crafting only in downtime",
         "Hint": "With this on, the GM opens and closes downtime from the Actor directory, and a craft or a project's Test outside it is refused. Gathering is never held to downtime."
@@ -6024,6 +6092,17 @@
       }
     },
     "Cast": {
+      "Window": {
+        "NoGM": "{name}: no GM is online to open the casting reaction window. Nothing was spent and no Casting Test was rolled.",
+        "CannotCast": "{name}: the casting reaction window refused the cast. The caster may be at 0 Health, or its token or the spell could not be confirmed. Nothing was spent.",
+        "Reconcile": "{name}: an earlier cast's reaction window on this caster is still open. It clears itself about three minutes after it opened. Nothing was spent.",
+        "Busy": "{name}: another cast's reaction window is opening for this caster. Try again in a moment. Nothing was spent.",
+        "Uncertain": "{name}: the casting reaction window could not be confirmed. Nothing was spent and no Casting Test was rolled.",
+        "GivenBack": "{name} was refused after its reaction window opened. {n} reacting creature(s) got back the Reaction and the use they spent.",
+        "NotGivenBack": "{name} was refused after its reaction window opened, and the window could not be closed. Check the reacting creatures' Reactions and uses by hand.",
+        "GateMissing": "The gate's Casting Test has no open reaction window, so it was not rolled.",
+        "GateRefused": "{name}: a gate's casting reaction window could not be opened. Nothing was spent."
+      },
       "ArcaneMissilesTargets": "Choose a primary target and, optionally, one different creature within 15 feet of it. The second creature takes the fourth dart only at SL 3 or better.",
       "SelfTokenRequired": "Place and select this creature's token before using its self-targeted spell.",
       "NoHealth": "{name} costs {health} Health and that would leave you below 1.",
@@ -6131,6 +6210,11 @@
       "Guarded": "Guarding",
       "Guard": "Guard",
       "GuardTip": "Guard: a Half-Action, a Bane on attackers until your next turn, all Momentum lost",
+      "BlockTip": "Block: your Reaction. The next blow that lands takes less damage, 4 unless the shield or an ability says more. Needs a shield.",
+      "BlockWith": "Block uses {name}: the next blow that lands takes {n} less.",
+      "BlockNoShield": "Block needs a shield equipped on the Gear tab.",
+      "ParryWith": "Parry uses {name}: press Parry on the incoming attack's card, an Attack Test against its total for 1 Momentum.",
+      "ParryNoMelee": "Parry needs a melee attack, and every attack this creature has is thrown or shot.",
       "GuardedCard": "{name} Guards: attackers have a Bane until their next turn, and their Momentum is gone.",
       "GuardedKept": "{name} Guards: attackers have a Bane until their next turn. Unbroken keeps the Rage.",
       "UnbrokenAsk": "Keep your Rage? Unbroken is once an encounter.",
@@ -7536,6 +7620,20 @@
       "Arriving": "{name} arrives on the next round and takes no turn this round.",
       "Rode": "{target} rides {feet} feet along the line ({name}).",
       "Disengaged": "{boss} moves without provoking ({name}): drag the token, then press Attack.",
+      "DisengagedMove": "{boss} moves without provoking ({name}): drag the token.",
+      "ReloadPending": "{boss}'s {name} reloads a weapon whose last reload or shot waits on a GM's Review. Nothing was spent.",
+      "ReloadNoGM": "{boss}'s {name} reloads a weapon, and a GM must be online to reload it. Nothing was spent.",
+      "Reload": {
+        "Done": "{boss} reloads its {row} in full ({name}). It costs no other Boss Action.",
+        "Loaded": "{boss}'s {row} was already loaded, so nothing was reloaded ({name}).",
+        "NoRow": "{boss} holds no {row} that reloads, so nothing was reloaded ({name}).",
+        "Pending": "{boss}'s Boss Action is spent, but the {row}'s reload was not confirmed. A GM must review the weapon ({name})."
+      },
+      "CoveringFire": {
+        "NoGM": "{boss} fires the {row} with no Reload paid first, and a GM must be online to mark it unloaded after. Nothing was rolled.",
+        "Unloaded": "{boss}'s {row} is fired and unloaded: its next shot needs its Reload.",
+        "NotMarked": "{boss}'s {row} was fired, but the GM's client could not mark it unloaded. Its next shot does not yet owe a Reload."
+      },
       "AllyAttacks": "{target} takes its Attack now, and its attack Test takes Boon ({name}).",
       "MarkedText": "Every creature on {boss}'s side takes Boon on attack Tests against this creature, and the first of those attacks to hit deals {n} extra damage.",
       "Marked": "{target} is named: {boss}'s side takes Boon against it until the end of the round ({name}).",
@@ -8216,6 +8314,30 @@
       "Line": "Marked: {name}, until your next Short or Long Rest.",
       "OneTarget": "{name} names one creature: target exactly one."
     },
+    "ShieldDoor": {
+      "Button": "Raise the shield ({name})",
+      "AskedInBlow": "{name} is a Reaction offered when an attack hits an ally within 5 feet. This button spends nothing.",
+      "Answered": "{name}'s shield took the hit, and it deals no damage",
+      "Halved": "{ability}: {name} takes half damage, {n} less.",
+      "Negated": "{ability}: the attack deals {name} no damage.",
+      "Stance": "Defensive Stance: the attack deals {name} {n} less damage.",
+      "Laid": {
+        "halve": "{name} raises its shield. Until the wall ends, the blows it names deal {name} half damage.",
+        "negate": "{name} raises its shield. The next attack that hits {name} this round deals no damage.",
+        "aura": "{name} plants its shield. Until the end of the round, every attack against {name} or an ally within {feet} feet takes a Bane.",
+        "bane": "{name} raises its shield. Until the start of its next turn, every attack Test against {name} takes {n} Bane."
+      },
+      "Refuse": {
+        "Card": "{ability} is pressed on the card of the attack it answers. Nothing was spent.",
+        "Down": "{name} is at 0 Health. Nothing was spent.",
+        "NoDamage": "{ability}: that card records no damage for {name}. Nothing was spent.",
+        "AtMost": "{ability}: {name} has more than {n} Health. Nothing was spent.",
+        "Half": "{ability}: {name} has more than half Health ({n}). Nothing was spent.",
+        "NotBrought": "{ability}: that attack does not bring {name} to half Health ({n}) or less. Nothing was spent.",
+        "NotThisCard": "{reaction}: that card does not record a hit on {name}. Nothing was spent.",
+        "Spent": "{reaction}: that hit on {name} is already settled. Nothing was spent."
+      }
+    },
     "Deterrence": {
       "Line": "Attacks against {name} take {n} Bane until the start of their next turn.",
       "Name": "{name}: {n} Bane on attacks against you"
@@ -8744,6 +8866,7 @@
       "Late": "{name} did not answer in time: nothing was spent, and the blow lands where it was aimed.",
       "Moved": "{holder} takes the blow aimed at {name} ({talent}): {n} damage.",
       "AskGuardian": "{talent}: {name} is hit for {n} damage within your reach. Take the hit in full? It costs {cost} {pool} and your Reaction.",
+      "AskShieldOthers": "{talent}: an attack hits {name} for {n} damage within 5 feet of {holder}. Take the hit in its place? It costs your Reaction.",
       "AskRighteous": "{talent}: {name} is struck within your reach. Make yourself its target and take {n} damage, your Ward 1 against its school counted? It costs {cost} {pool} and your Reaction.",
       "AskBurden": "{talent}: {name} is struck within your reach. Take {n} of that damage onto yourself, the rest staying with them? It costs {cost} {pool} and your Reaction.",
       "AskInterposed": "{talent}: {name} is attacked within your reach. Swap places with them and take the attack's {n} damage yourself? It costs {cost} {pool} and your Reaction.",
@@ -8848,6 +8971,26 @@
         "Outsized": "{name} is more than one size larger than what moves it, and is not moved ({source}).",
         "OwnAbility": "{name} cannot be moved against its will, and is not moved ({source}).",
         "Nothing": "{name} is not moved ({source})."
+      }
+    },
+    "Exposure": {
+      "GMOnly": "Only a GM can ask for an exposure Test.",
+      "BadRequest": "The exposure request is not valid ({reason}).",
+      "Asking": "Asking {n} player(s) to make the exposure Test.",
+      "Asked": "The GM asks {name} for an exposure Test against DC {dc}.",
+      "Expired": "The GM stopped waiting for {name}'s exposure Test, so it was not rolled.",
+      "Nobody": "Nobody was asked.",
+      "Ruling": "The GM's ruling",
+      "RulingBoons": "{n} Boon(s) from the GM",
+      "RulingBanes": "{n} Bane(s) from the GM",
+      "TitleNote": "({parts})",
+      "Status": {
+        "Rolled": "Rolled: {names}",
+        "Cancelled": "Closed the dialog: {names}",
+        "Expired": "Too late to roll: {names}",
+        "None": "No Test for {names}",
+        "NoAnswer": "No answer from {names}",
+        "Refused": "Refused the request: {names}"
       }
     },
     "Escape": {

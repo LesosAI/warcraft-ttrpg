@@ -1,4 +1,5 @@
 import { spellLockBanes, spellLockAftermath } from "../rules/spell-lock.mjs";
+import { sweptWindows, WINDOW_DONE_STAGES } from "../rules/cast-window.mjs";
 import { SPELL_LOCK_RECEIPTS } from "./spell-lock-state.mjs";
 
 export const SPELL_LOCK_WINDOWS = "spellLockWindows";
@@ -8,11 +9,17 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const writer = actor => globalThis.game?.user?.isGM === true
   && game.users?.activeGM?.id === game.user.id && fromUuidSync(actor?.uuid) === actor;
 const refuse = reason => ({ ok: false, reason });
+/** The GM's clock a row is stamped with and swept by: the server's where the world has one. */
+const clock = () => Number(globalThis.game?.time?.serverTime) || Date.now();
 
 /** The network adapter supplies ownership, cast-evidence and geometry checks.
  * This ledger owns ordering and replay protection on the active GM. In-flight
- * records survive reload; uncertain writes require reconciliation. */
-async function transact({ actor, castId, requesterId, validate }, work) {
+ * records survive reload; uncertain writes require reconciliation.
+ *
+ * **A STUCK ROW IS SWEPT FIRST** (O-788): before any work, on the active GM inside the actor's busy guard, every
+ * row `rules/cast-window.mjs#windowRowFate` clears is written out of the caster's windows, so an earlier
+ * window whose request has long timed out no longer refuses this one as `reconcile`. `now` is injected for tests. */
+async function transact({ actor, castId, requesterId, validate, now = clock }, work) {
   if (!identity(actor?.uuid) || !identity(castId) || !identity(requesterId)
     || typeof validate !== "function" || !writer(actor)) return refuse("invalid");
   if (busy.has(actor.uuid)) return refuse("busy");
@@ -21,6 +28,14 @@ async function transact({ actor, castId, requesterId, validate }, work) {
   try {
     let expected = structuredClone(read());
     if (!Array.isArray(expected)) return refuse("windows");
+    const stamp = Number(typeof now === "function" ? now() : now);
+    const swept = sweptWindows(expected, stamp);
+    if (swept.cleared.length) {
+      await actor.setFlag("azeroth-rpg", SPELL_LOCK_WINDOWS, swept.rows);
+      if (!writer(actor) || !same(read(), swept.rows)) throw Error("Spell Lock sweep unconfirmed");
+      console.warn(`azeroth-rpg | Spell Lock: cleared ${swept.cleared.length} stuck reaction window(s) on ${actor.name ?? actor.uuid}`);
+      expected = structuredClone(swept.rows);
+    }
     const unchanged = () => writer(actor) && same(read(), expected);
     const valid = () => unchanged() && validate() === true && unchanged();
     const save = async (index, record) => {
@@ -32,7 +47,7 @@ async function transact({ actor, castId, requesterId, validate }, work) {
       expected = next;
     };
     if (!valid()) return refuse("changed");
-    return await work({ rows: expected, valid, save });
+    return await work({ rows: expected, valid, save, stamp });
   } catch { return refuse("writeUncertain"); }
   finally { busy.delete(actor.uuid); }
 }
@@ -42,13 +57,14 @@ async function transact({ actor, castId, requesterId, validate }, work) {
  * the exact open cast to pass into claimSpellLock. Each returned claim is
  * checked against the reactor's persisted payment receipt before sealing.
  * Multiple ready windows are allowed for nested Tests within one operation. */
-export async function openSpellLockWindow({ actor, castId, requesterId, validate, collect } = {}) {
+export async function openSpellLockWindow({ actor, castId, requesterId, validate, collect, now } = {}) {
   if (typeof collect !== "function") return refuse("invalid");
-  return transact({ actor, castId, requesterId, validate }, async ({ rows, valid, save }) => {
+  return transact({ actor, castId, requesterId, validate, now }, async ({ rows, valid, save, stamp }) => {
     if (rows.some(row => row?.castId === castId)) return refuse("alreadyClaimed");
-    if (rows.some(row => !["ready", "complete"].includes(row?.stage))) return refuse("reconcile");
+    if (rows.some(row => row?.stage !== "ready" && !WINDOW_DONE_STAGES.includes(row?.stage))) return refuse("reconcile");
     const index = rows.length;
-    const record = { castId, casterUuid: actor.uuid, requesterId, stage: "collecting", claims: [], banes: null, aftermath: [] };
+    // `at` is when the window opened, which the sweep reads (O-788).
+    const record = { castId, casterUuid: actor.uuid, requesterId, stage: "collecting", claims: [], banes: null, aftermath: [], at: stamp };
     await save(index, record);
     if (!valid()) return refuse("changed");
     const cast = { id: castId, casterUuid: actor.uuid, phase: "open" };
@@ -81,21 +97,23 @@ export async function openSpellLockWindow({ actor, castId, requesterId, validate
  * The resolver performs Spirit resistance and any resulting Silence, returning
  * their confirmed outcome. A failed or uncertain resolver is never replayed.
  * Already-ready nested windows may be completed independently by their owner. */
-export async function finishSpellLockWindow({ actor, castId, requesterId, validate, resolve = null } = {}) {
+export async function finishSpellLockWindow({ actor, castId, requesterId, validate, resolve = null, now } = {}) {
   resolve ??= async args => {
     const { resolveSpellLockAftermath } = await import("./spell-lock-aftermath.mjs");
     return resolveSpellLockAftermath({ ...args, actor });
   };
   if (typeof resolve !== "function") return refuse("invalid");
-  return transact({ actor, castId, requesterId, validate }, async ({ rows, valid, save }) => {
+  return transact({ actor, castId, requesterId, validate, now }, async ({ rows, valid, save, stamp }) => {
     const index = rows.findIndex(row => row?.castId === castId);
     if (index < 0) return refuse("missing");
     const record = structuredClone(rows[index]);
     if (record.casterUuid !== actor.uuid || record.requesterId !== requesterId) return refuse("owner");
     if (record.stage === "complete") return refuse("alreadyResolved");
+    if (record.stage === "cancelled") return refuse("cancelled");
     if (record.stage !== "ready") return refuse("reconcile");
     const cast = { id: castId, casterUuid: actor.uuid, phase: "resolved" };
     record.stage = "resolving";
+    record.stageAt = stamp;
     await save(index, record);
     for (let i = 0; i < record.claims.length; i += 1) {
       if (!valid()) return refuse("changed");
@@ -116,5 +134,52 @@ export async function finishSpellLockWindow({ actor, castId, requesterId, valida
     record.stage = "complete";
     await save(index, record);
     return { ok: true, castId, aftermath: structuredClone(record.aftermath) };
+  });
+}
+
+/**
+ * **A WINDOW WHOSE CAST NEVER HAPPENED, CLOSED AND GIVEN BACK** (O-788; D-768's order). The caster's door opened
+ * this window and then refused the cast before its Casting Test was built (Bone Shield's deadline passed while the
+ * reactors answered, the Essence was spent meanwhile, a coordinator's claim moved, the budget was spent by another
+ * door). Each paid claim is given back through `refund` (`spell-lock-reactions.mjs#refundSpellLockReaction`), its
+ * aftermath row marked `refunded`, and the row ends `cancelled`, which blocks nothing. Write-ahead like a finish: the
+ * row is `cancelling` while the gives run, so a give that cannot be confirmed leaves it for the sweep and never
+ * gives twice. A cancelled row asked again answers as done; a resolved one is refused.
+ *
+ * @returns {Promise<{ok: boolean, reason?: string, castId?: string, refunded?: number, already?: boolean}>}
+ *   `refunded` counts the reactors given anything back
+ */
+export async function cancelSpellLockWindow({ actor, castId, requesterId, validate, refund = null, now } = {}) {
+  refund ??= async args => {
+    const { refundSpellLockReaction } = await import("./spell-lock-reactions.mjs");
+    return refundSpellLockReaction(args);
+  };
+  if (typeof refund !== "function") return refuse("invalid");
+  return transact({ actor, castId, requesterId, validate, now }, async ({ rows, valid, save, stamp }) => {
+    const index = rows.findIndex(row => row?.castId === castId);
+    if (index < 0) return refuse("missing");
+    const record = structuredClone(rows[index]);
+    if (record.casterUuid !== actor.uuid || record.requesterId !== requesterId) return refuse("owner");
+    if (record.stage === "cancelled") return { ok: true, castId, refunded: 0, already: true };
+    if (record.stage === "complete") return refuse("alreadyResolved");
+    if (record.stage !== "ready") return refuse("reconcile");
+    record.stage = "cancelling";
+    record.stageAt = stamp;
+    await save(index, record);
+    let refunded = 0;
+    for (let i = 0; i < record.claims.length; i += 1) {
+      if (!valid()) return refuse("changed");
+      const result = await refund({ claim: structuredClone(record.claims[i]) });
+      if (!valid()) return refuse("changed");
+      if (result?.ok !== true) return refuse("refundUncertain");
+      const given = { reaction: result.reaction === true, use: result.use === true };
+      if (given.reaction || given.use) refunded += 1;
+      record.aftermath[i] = { reactorUuid: record.claims[i].reactorUuid, stage: "refunded", ...given };
+      await save(index, record);
+    }
+    if (!valid()) return refuse("changed");
+    record.stage = "cancelled";
+    await save(index, record);
+    return { ok: true, castId, refunded };
   });
 }

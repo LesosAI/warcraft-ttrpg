@@ -396,11 +396,12 @@ export const NECRO_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
       fx("jb2a.fog_cloud.01.white", { place: "region", area: 1, filter: "PLAGUE_Y", hold: 900, fadeOut: 400 }),
       snd(POISON, { volume: 0.55 })
     ])],
-    loop: loop("sustain-region", [fx("jb2a.fog_cloud.01.white", { place: "region", area: 1, mask: true, filter: "PLAGUE_Y", opacity: 0.6 })])
+    loop: loop("sustain-region", [fx("jb2a.fog_cloud.01.white", { place: "region", below: true, area: 1, mask: true, filter: "PLAGUE_Y", opacity: 0.6 })])
   },
   "field-of-bones": {
     cues: [cue("region", [
-      fx("jb2a.ice_spikes.radial.burst.white", { place: "region", area: 0.9, filter: "BONE" }),
+      // Spikes rising from the ground for 4.0 seconds: under the tokens (O-794).
+      fx("jb2a.ice_spikes.radial.burst.white", { place: "region", area: 0.9, filter: "BONE", below: true }),
       snd(BREACH, { volume: 0.65 })
     ])]
   },
@@ -442,13 +443,14 @@ export const NECRO_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
   },
   "plague-wind": {
     cues: [cue("region", [
-      fx("jb2a.breath_weapons.poison.cone.green", { place: "region-cone", travel: "stretch", filter: "DARK" }),
+      // A 9.3 s breath clip on the ground: under the tokens (O-794).
+      fx("jb2a.breath_weapons.poison.cone.green", { place: "region-cone", travel: "stretch", filter: "DARK", below: true }),
       snd(POISON, { volume: 0.65 })
     ])]
   },
   "grave-tide": {
     cues: [cue("region", [
-      fx("jb2a.template_line.ice.01.blue", { place: "region-line", travel: "stretch", filter: "BONE" }),
+      fx("jb2a.template_line.ice.01.blue", { place: "region-line", below: true, travel: "stretch", filter: "BONE" }),
       snd("psfx.creature.movement.burrow.001.ranged", { volume: 0.6 })
     ])]
   },
@@ -456,7 +458,7 @@ export const NECRO_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
   "terror-of-the-grave": {
     cues: [
       cue("region", [
-        fx("jb2a.template_circle.symbol.normal.skull.purple", { place: "region", area: 0.9, opacity: 0.85 }),
+        fx("jb2a.template_circle.symbol.normal.skull.purple", { place: "region", below: true, area: 0.9, opacity: 0.85 }),
         snd("psfx.incantations.masculine.001.demonic.harm.001", { volume: 0.55 })
       ]),
       cue("resist", [
@@ -510,7 +512,7 @@ export const NECRO_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
   ])),
   "plague-of-undeath": {
     cues: [cue("region", [
-      fx("jb2a.template_circle.smoke.001.complete.400px.001.greenpurple", { place: "region", area: 1, filter: "PLAGUE_Y" }),
+      fx("jb2a.template_circle.smoke.001.complete.400px.001.greenpurple", { place: "region", below: true, area: 1, filter: "PLAGUE_Y" }),
       fx("jb2a.particles.outward.greenyellow.01.01", { place: "region", area: 0.8, opacity: 0.7, delay: 200 }),
       snd(POISON, { volume: 0.6 })
     ])]

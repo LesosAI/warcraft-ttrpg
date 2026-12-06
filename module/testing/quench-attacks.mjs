@@ -27,7 +27,7 @@ import { cleanup, giveTurn, made, makeBoss, makeCharacter, makeNpc, dialogFor, f
 import { attackWithDialog, castWithDialog, npcAttackWithDialog, reactionRows } from "../applications/actions.mjs";
 // Where a distance between tokens is measured (D-732).
 import { distanceBetween, enemyDistances } from "../applications/roll-dialog.mjs";
-import { ROLL_DIALOG_SETTING } from "../settings.mjs";
+import { GM_OUT_OF_TURN_SETTING, ROLL_DIALOG_SETTING } from "../settings.mjs";
 // A Parry pressed on a real attack card (D-724).
 import { CARD_ACTIONS } from "../dice/chat.mjs";
 
@@ -339,6 +339,11 @@ export function attacksPerRoundBatch(context) {
       // a card the fight has moved past bought a free blow on another
       // creature's turn - and a lone one would have spent a Half-Action of a
       // turn nobody was taking.
+      // **THE PLAYERS' RULE** (the lead's playtest note, 2026-12): this batch runs as the GM, and a GM out of a
+      // creature's turn is free (`rules/gm-turn.mjs`), so the world's switch is off for this test alone.
+      const gmFreeHeld = game.settings.get("azeroth-rpg", GM_OUT_OF_TURN_SETTING);
+      await game.settings.set("azeroth-rpg", GM_OUT_OF_TURN_SETTING, false);
+      try {
       const actor = await makeCharacter({ name: "ZZ Out Of Turn", classes: [["Rogue", 3]] });
       const main = await arm(actor, "Longsword");
       const off = await arm(actor, "Dagger");
@@ -402,6 +407,42 @@ export function attacksPerRoundBatch(context) {
       assert.include(offTurn, game.i18n.localize("AZEROTH.Budget.Refuse.NotYourTurn"),
         `the off-turn blow was not refused in words: ${JSON.stringify(offTurn)}`);
       assert.equal(me.budget.halfActions, halves, "the refused main-hand blow spent a Half-Action anyway");
+      } finally {
+        await game.settings.set("azeroth-rpg", GM_OUT_OF_TURN_SETTING, gmFreeHeld);
+      }
+    });
+
+    it("LETS THE GM ATTACK OUT OF A CREATURE'S TURN, spending nothing from its budget (the lead's playtest note)", async function () {
+      this.timeout(180000);
+      // *"The GM should be able to attack and cast spells outside of turn order if he wants to without being
+      // blocked."* This batch runs as the GM, so with the world's switch on the blow lands on the foe's turn
+      // and the creature's Half-Actions and Attacks stand untouched. Who owns the creature is not asked
+      // (O-787; the lead: *"Yes I agree"*): a player's character, connected or not, is free the same way,
+      // and only a player's own request answered on this client is held to the turn.
+      const gmFreeHeld = game.settings.get("azeroth-rpg", GM_OUT_OF_TURN_SETTING);
+      await game.settings.set("azeroth-rpg", GM_OUT_OF_TURN_SETTING, true);
+      try {
+        const actor = await makeCharacter({ name: "ZZ GM Out Of Turn", classes: [["Warrior", 3]] });
+        const main = await arm(actor, "Longsword");
+        const foe = await makeNpc("Kobold");
+        const combat = await fightWith([actor, foe]);
+        await giveTurn(combat, foe);
+        const me = combatantOf(combat, actor);
+        const halves = me.budget.halfActions;
+        const attacks = me.budget.attacks ?? 0;
+        const unpin = pinDie(18);
+        let cards = [];
+        try {
+          cards = await cardsFrom(actor, () => attackWithDialog(actor, main));
+        } finally {
+          unpin();
+        }
+        assert.lengthOf(cards, 1, "the GM's blow on another creature's turn was refused");
+        assert.equal(me.budget.halfActions, halves, "the GM's off-turn blow spent a Half-Action");
+        assert.equal(me.budget.attacks ?? 0, attacks, "the GM's off-turn blow was counted on the creature's turn");
+      } finally {
+        await game.settings.set("azeroth-rpg", GM_OUT_OF_TURN_SETTING, gmFreeHeld);
+      }
     });
 
     /* ---- 14 §1: a creature Attacks as 05 gives it -------------------------- */

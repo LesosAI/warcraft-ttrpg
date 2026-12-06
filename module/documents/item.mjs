@@ -45,7 +45,7 @@ import {prostheticWieldAllowed} from "../rules/prosthetics.mjs";
  */
 
 import { wornXorKept } from "../rules/containers.mjs";
-import { BASE_SLOTS, REFUSALS, admit, judge, judgeDelete } from "../rules/slots.mjs";
+import { BASE_SLOTS, REFUSALS, admit, bagSlotsEachRefusal, judge, judgeDelete } from "../rules/slots.mjs";
 import { SORT_STEP, nextSort } from "../rules/bags.mjs";
 // A find still on offer is taken from the loot window, never dragged (D-721).
 import { underOffer } from "../rules/loot-offer.mjs";
@@ -338,6 +338,15 @@ export class AzerothItem extends Item {
       const refused = clawsUpdateRefusal(changes);
       if (refused) {
         ui.notifications?.warn(game.i18n.format(refused, { name: this.name }));
+        return false;
+      }
+    }
+    // **ONLY A GM SETS WHAT A THING TAKES** (the lead's playtest): a player's write that would move
+    // `bagSlotsEach` is refused in words with nothing written (`slots.mjs#bagSlotsEachRefusal`).
+    if (PHYSICAL.has(this.type)) {
+      const sizeRefused = bagSlotsEachRefusal(this.system ?? {}, changes, { isGM: user?.isGM === true });
+      if (sizeRefused) {
+        sayRefusal(sizeRefused, { name: this.name });
         return false;
       }
     }

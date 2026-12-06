@@ -35,12 +35,14 @@
     </li>
     {{/if}}
     {{#each system.attacks}}
-    <li class="azeroth-attack">
+    <li class="azeroth-attack" data-attack-row="{{@index}}">
       <button type="button" data-action="rollAttack" data-attack="{{@index}}">{{this.name}}</button>
       <span class="azeroth-attack-bonus">{{azerothSigned this.bonus}}</span>
       <span class="azeroth-attack-damage">{{azerothDash this.damage}}</span>
       <span class="azeroth-attack-traits">{{#each this.traits}}{{this}}{{#unless @last}}, {{/unless}}{{else}}&mdash;{{/each}}</span>
       <span class="azeroth-attack-range">{{#if this.range}}{{this.range}} ft{{else}}&mdash;{{/if}}</span>
+      {{!-- What this row owes its Reload, by the row's index (the lead's playtest). --}}
+      {{> systems/azeroth-rpg/templates/actor/partials/attack-reload.hbs reload=(lookup @root.blockReloads @index)}}
     </li>
     {{/each}}
     {{!-- **AND WHAT A GM PUT IN ITS HANDS** (the lead's N2, 2026-09-10): an
@@ -64,6 +66,7 @@
       <span class="azeroth-attack-damage">{{azerothDash row.damage}}</span>
       <span class="azeroth-attack-traits">{{#each row.traits}}{{this}}{{#unless @last}}, {{/unless}}{{else}}&mdash;{{/each}}</span>
       <span class="azeroth-attack-range">{{#if row.range}}{{row.range}} ft{{else}}&mdash;{{/if}}</span>
+      {{> systems/azeroth-rpg/templates/actor/partials/attack-reload.hbs reload=row.reload}}
     </li>
     {{/each}}
     {{#unless hasAttacks}}
@@ -82,6 +85,30 @@
     <span>{{localize "AZEROTH.Sheet.ExtraAttack"}}</span>
     <span class="azeroth-note">{{#if extraAttackFromBlock}}{{localize "AZEROTH.Sheet.ExtraAttackFromBlock"}}{{else}}{{localize "AZEROTH.Sheet.ExtraAttackNote"}}{{/if}}</span>
   </label>
+
+  {{!-- 05's Guard and 06 SS6's Block from the creature's own sheet (the lead's
+        playtest), the character's doors: Guard spends a Half-Action in a fight,
+        Block the Reaction, and the next blow that lands takes the reduction. Block
+        needs a shield equipped on the Gear tab; without one the line says so in
+        words and the door refuses in words. --}}
+  <div class="azeroth-combat-state azeroth-npc-fight">
+    <button type="button" data-action="guard" data-tooltip="{{localize "AZEROTH.Combat.GuardTip"}}">{{localize "AZEROTH.Combat.Guard"}}</button>
+    <button type="button" data-action="block" data-tooltip="{{localize "AZEROTH.Combat.BlockTip"}}">{{localize "AZEROTH.Reaction.Block"}}</button>
+    {{#if fight.shield}}
+    <span class="azeroth-note">{{localize "AZEROTH.Combat.BlockWith" name=fight.shield n=fight.reduction}}</span>
+    {{else}}
+    <span class="azeroth-note">{{localize "AZEROTH.Combat.BlockNoShield"}}</span>
+    {{/if}}
+    {{!-- A creature 14 gives a shield Parries with its melee row from the incoming attack's card
+          (the lead's 795); there is no Parry button here, because a Parry needs that attack's total. --}}
+    {{#if fight.bearer}}
+    {{#if fight.parryWith}}
+    <span class="azeroth-note" data-parry-with>{{localize "AZEROTH.Combat.ParryWith" name=fight.parryWith}}</span>
+    {{else}}
+    <span class="azeroth-note" data-parry-with>{{localize "AZEROTH.Combat.ParryNoMelee"}}</span>
+    {{/if}}
+    {{/if}}
+  </div>
 
   {{!-- **THE SPELLS LINE IS A TAB NOW** (D-705). It was one paragraph of
         inline Cast buttons here, with 07's entry on each name's tooltip:

@@ -30,6 +30,8 @@ import { sustainEntryTransferPending } from "../rules/sustain-entry-transfer.mjs
 import {
   areaLapsed, checkOutcome, checksFor, enterFor, hasAreaTick, relationOf, tickFor
 } from "../rules/area-ticks.mjs";
+// The creatures standing in an area as it is placed (the lead's playtest of Rain of Chaos).
+import { placeTestTargets } from "../rules/area-place.mjs";
 import { creatureSnapshot, kindsOf } from "../rules/creature-kinds.mjs";
 import { resolveDamage } from "../rules/mitigation.mjs";
 import { resolveRecordedDamage } from "../rules/damage-record.mjs";
@@ -174,7 +176,10 @@ export function areaDamageOn({ actor, caster = null, spell = {}, damage, signatu
     slAddsToDamage: false,
     extras: [...typed, ...signatureExtras], wardBySchool: wardBySchool(s.ward), schoolArmorBySchool: schoolArmorBySchool(s.schoolArmor),
     // 04's Drawn Across on the caster (*the damage it deals is halved*; door 25).
-    dealtHalved: dealtHalvedBy(caster)
+    dealtHalved: dealtHalvedBy(caster),
+    // A placed area's Test passed (07's *and half of that, rounded down, on a success*;
+    // `rules/area-place.mjs`): the worth halved before Armor Points and Ward, as the card's is.
+    passedHalf: damage?.half === true
   });
 }
 
@@ -392,7 +397,7 @@ function untilWords(until, casterName) {
 function outcomeWords(outcome, casterName) {
   const parts = [];
   if (outcome.damage) {
-    parts.push(game.i18n.format("AZEROTH.AreaTest.Damage", {
+    parts.push(game.i18n.format(outcome.damage.half === true ? "AZEROTH.AreaTest.DamageHalf" : "AZEROTH.AreaTest.Damage", {
       rating: outcome.damage.rating, school: game.i18n.localize(AZEROTH.damageTypes[outcome.damage.school] ?? outcome.damage.school ?? "")
     }));
   }
@@ -494,7 +499,9 @@ const AREA_TEST_WORDS = Object.freeze({
   turn: "AZEROTH.AreaTest.Turn",
   enter: "AZEROTH.AreaTest.Enter",
   cross: "AZEROTH.AreaTest.Cross",
-  casterTurn: "AZEROTH.AreaTest.CasterTurn"
+  casterTurn: "AZEROTH.AreaTest.CasterTurn",
+  // Standing in the area as it is placed (`placeAreaTests`).
+  place: "AZEROTH.AreaTest.Place"
 });
 
 /**
@@ -816,6 +823,54 @@ export async function casterTurnTests(scene, caster, token = null) {
   return posted;
 }
 
+/** The casts whose placement Tests this client has claimed, so two passes never post twice. */
+const PLACE_CLAIMS = new Set();
+
+/**
+ * **THE TESTS OF THE CREATURES STANDING IN AN AREA AS IT IS PLACED** (07: *Every creature in
+ * the area makes a Reflex Resilience Test against your Spell DC. On a failure it takes 3 Fel
+ * damage, and half of that, rounded down, on a success*; the lead's playtest of Rain of Chaos),
+ * on the active GM's client once the Region exists. The Region records the check and the
+ * creatures the card already handles (`rules/area-place.mjs#placeTestPlan`, written by
+ * `dice/chat.mjs#regionFlagsFromCard`); every other creature inside, standing and not hidden by
+ * the GM, the caster included, is posted its Resist card, and the card's own door lands the
+ * outcome (`areaTestOutcome`). **Once a cast**: the claim is written on the spell's card before
+ * the first Test is posted, so an area taken off and put down again, or copied, posts nothing.
+ * Answers how many cards were posted.
+ *
+ * @param {RegionDocument} region
+ * @returns {Promise<number>}
+ */
+export async function placeAreaTests(region) {
+  if (!isWriter()) return 0;
+  const f = region?.flags?.[SCOPE] ?? {};
+  const plan = f.placeTest ?? null;
+  const scene = region?.parent ?? null;
+  if (!f.cast || !plan?.check?.resilience || !scene?.tokens || !sceneInWorld(scene) || !regionInWorld(region)) return 0;
+  if (PLACE_CLAIMS.has(f.cast)) return 0;
+  const message = f.messageId ? game.messages?.get(f.messageId) ?? null : null;
+  if (message?.flags?.[SCOPE]?.placeTested === true) return 0;
+  PLACE_CLAIMS.add(f.cast);
+  if (message) await message.setFlag(SCOPE, "placeTested", true);
+  const caster = actorOf(f.caster);
+  const rows = [...scene.tokens].map(t => {
+    let inside = false;
+    try {
+      inside = Boolean(t.actor) && t.testInsideRegion(region) === true;
+    } catch {
+      inside = false;
+    }
+    return { id: t.id, actorUuid: t.actor?.uuid ?? null, inside, hidden: t.hidden === true, down: isDown(t.actor) };
+  });
+  let posted = 0;
+  for (const id of placeTestTargets(rows, { covered: plan.covered ?? [] })) {
+    const token = scene.tokens.get(id);
+    if (!token?.actor || !tokenInWorld(token) || !regionInWorld(region)) continue;
+    if (await postAreaTest({ actor: token.actor, token, region, check: plan.check, trigger: "place", caster })) posted++;
+  }
+  return posted;
+}
+
 /** The fight a move on this scene is judged in: the mover's own, else the scene's started one. */
 function fightOn(scene, actor) {
   const own = actor?.activeFight?.() ?? null;
@@ -1074,6 +1129,8 @@ async function springTrap({ region, trap, document, actor, path, fight, scene, E
  *   move a token out of an area as surely as a walk does.
  * - **`deleteRegion`** / **`updateRegion`**: an area that goes or grows takes
  *   its *until it leaves* with it, or keeps it on who is still inside.
+ * - **`createRegion`**: the Tests of the creatures standing in an area as it is
+ *   placed, where the Region records them (`placeAreaTests`).
  */
 export function registerAreaStrikeHooks() {
   Hooks.on("moveToken", (document, movement, operation) => {
@@ -1086,6 +1143,11 @@ export function registerAreaStrikeHooks() {
   Hooks.on("deleteRegion", region => {
     if (!isWriter() || !region?.parent) return;
     sweepLeavers({ scenes: [region.parent] }).catch(() => 0);
+  });
+  // The Tests of the creatures standing in an area as it is placed (`placeAreaTests`).
+  Hooks.on("createRegion", region => {
+    if (!isWriter() || !region?.flags?.[SCOPE]?.placeTest) return;
+    placeAreaTests(region).catch(err => console.warn("azeroth-rpg | an area's placement Tests did not finish", err));
   });
   Hooks.on("updateRegion", (region, changes) => {
     if (!isWriter() || !region?.parent || !("shapes" in (changes ?? {}))) return;

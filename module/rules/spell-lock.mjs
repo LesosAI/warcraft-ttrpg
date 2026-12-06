@@ -29,6 +29,28 @@ export function spellLockBanes(claims = [], cast = {}) {
   return { banes: reactors.length * SPELL_LOCK.banes, reactors };
 }
 
+/**
+ * **WHAT A SPELL LOCK SPENT ON A CAST THAT NEVER HAPPENED GETS BACK** (O-788; D-768's order: a cast refused
+ * after its reaction window opened is refused with nothing spent, and that includes what a reactor spent on it).
+ *
+ * - The Short Rest use comes back while the ability is below its maximum (a rest that refilled it gives nothing).
+ * - The Reaction comes back only while the fight's round and turn are the ones it was paid in (`fightThen`, the
+ *   reactor's own stamp on its receipt) and the reactor's budget shows it spent. A turn that moved may have
+ *   refreshed it and spent it again on something else, so nothing is given then (MY READING). Out of a fight a
+ *   Reaction costs nothing, so there is nothing to give.
+ *
+ * @param {{claim?: object, fightThen?: string|null, fightNow?: string|null, reactionRestorable?: boolean,
+ *   useValue?: number, useMax?: number}} o
+ * @returns {{ok: boolean, reaction: boolean, use: boolean}}
+ */
+export function spellLockRefund({ claim, fightThen = null, fightNow = null, reactionRestorable = false, useValue, useMax } = {}) {
+  if (claim?.stage !== "paid" || claim.reactionPaid !== true || claim.usePaid !== true
+    || !identity(claim.reactorUuid) || !identity(claim.castId)) return { ok: false, reaction: false, use: false };
+  const reaction = identity(fightThen) && fightNow === fightThen && reactionRestorable === true;
+  const use = Number.isInteger(useValue) && Number.isInteger(useMax) && useValue >= 0 && useValue < useMax;
+  return { ok: true, reaction, use };
+}
+
 /** After the current cast resolves, resolve Spirit resistance independently
  * of whether that cast succeeded. Immunity prevents Silence, not the Bane. */
 export function spellLockAftermath(claim, cast = {}, { resistancePassed, silenceImmune = false } = {}) {
