@@ -380,6 +380,8 @@ import { cardPressUnrecordable } from "../effects/card-presses.mjs";
 import { wieldRefusal } from "../rules/wield.mjs";
 import { CHALLENGE_FLAG, CHALLENGE_TURN_MARK, WATCH_FLAG, bearingTo, challengeRefusal, cleanMark, markOf, markReplaced, marksFrom, watchRefusal } from "../rules/marks.mjs";
 import { readUpkeep } from "../rules/upkeep.mjs";
+// A Sustained spell whose Ward is an aura the caster holds (07's Resistance Aura, D-2232).
+import { SPELL_AURA_KEY, readSustainedAura } from "../rules/sustained-auras.mjs";
 import { SLOWED_FEET_FLAG, readSpeedDrop, speedDropAt } from "../rules/slowing.mjs";
 import { clockRounds, minuteSpan, roundsOrClock, untilEndOfNextTurnOrRound, untilNextTurnOrRound } from "../effects/durations.mjs";
 // 02 §5's Blood Fury for an orc with no Momentum pool (the lead, 2026-11-02; D-798).
@@ -475,6 +477,7 @@ import { worldActorOf } from "../documents/bound.mjs";
 import { abilityKeyOf, attackPrivacyKey, cleanFromFeature, corpseRecord, featureKeyOf, featurePrivacyKey, risenRecord, tokenRef } from "../rules/animation-records.mjs";
 import { PRESENTATION_ONLY_ABILITIES, CREATURE_PRESENTATION_AREAS } from "../rules/creature-animation-table.mjs";
 import { castingBonusOf } from "../rules/item-bonuses.mjs";
+import { augmentModifierFor } from "../rules/augments.mjs";
 // 14 §1's Boss Actions, for every Boss (D-809): the points' one writer, the doors a
 // plan names, and the reads an attack makes of what a Boss Action laid.
 import { bossRefusalWords, claimBossPoints } from "../effects/boss-points.mjs";
@@ -4189,7 +4192,10 @@ export async function castSpell({
   boons = 0,
   banes = 0,
   overchannel = 0,
-  augment = 0,
+  // The dialog's Augment box (07 §3, D-674). **NULL IS "NOBODY ASKED"** (the lead, 2026-12-06:
+  // *"augment adds to all casting tests."*): a door that casts with no dialog (Claim the Fallen,
+  // Mirror of Self) counts the Augment in hand through the one reader, as a skipped dialog does.
+  augment = null,
   targets = null,
   provenanceExtra = [],
   // The Damage lines a talent put on the dialog and the roller left ticked
@@ -5775,7 +5781,9 @@ export async function castSpell({
   if (!attackCalculation) {
     if (ability) modifiers.push({ label: AZEROTH.abilities[ability], value: abilityMod });
     modifiers.push({ label: "AZEROTH.Sheet.Proficiency", value: proficiency });
-    if (Number(augment)) modifiers.push({ label: "AZEROTH.Cast.Augment", value: Number(augment) });
+    // The box's number where a dialog handed one in, else the Augment in hand (`augmentModifierFor`).
+    const augmentNow = augment === null || augment === undefined ? (augmentModifierFor(actor)?.value ?? 0) : Number(augment);
+    if (augmentNow) modifiers.push({ label: "AZEROTH.Cast.Augment", value: augmentNow });
   } else if (Number.isFinite(Number(modifier)) && Number(modifier)) {
     modifiers.push({label:"AZEROTH.Dialog.Circumstance",value:Number(modifier)});
   }
@@ -7152,7 +7160,11 @@ export async function castSpell({
       // sustaining this spell you pay N Mana* - and Health, for Felfire Aura and
       // Felstep - read now and charged at each turn's start (`rules/upkeep.mjs`);
       // null where the entry names none, which costs 05's 1.
-      upkeep: readUpkeep(sys.effect)
+      upkeep: readUpkeep(sys.effect),
+      // **AND THE AURA IT HOLDS** (07's Resistance Aura, D-2232; the lead: *"Aura should apply as allies
+      // come in and out of the radius."*): read now, off the entry, for the same reason as the tick above,
+      // and laid by the aura door (`effects/auras.mjs`) while this entry stands.
+      ...(readSustainedAura(sys.effect, sys.duration) ? { [SPELL_AURA_KEY]: readSustainedAura(sys.effect, sys.duration) } : {})
     });
     // 05 SS12: one effect at a time unless a feature says otherwise; beginning
     // one more than you may hold ends the oldest (D-628). **AND WHAT A TALENT
@@ -8001,6 +8013,10 @@ export async function gateCastingTest(actor, { dc, window = null }) {
   const modifiers = [];
   if (casting) modifiers.push({ label: AZEROTH.abilities[casting], value: actor.system.abilities?.[casting]?.mod ?? 0 });
   modifiers.push({ label: "AZEROTH.Sheet.Proficiency", value: actor.system.proficiency ?? 0 });
+  // The Augment in hand (the lead, 2026-12-06: *"augment adds to all casting tests."*): no
+  // dialog opens, so it counts as a skipped dialog counts it.
+  const augmentRow = augmentModifierFor(actor);
+  if (augmentRow) modifiers.push(augmentRow);
   // A Casting Test made while Engaged takes its Bane (06 §5), as every casting roll does.
   const engaged = engagedNow(actor);
   const roll = AzerothRoll.build({ dc, modifiers, boons: 0, banes: (engaged ? 1 : 0) + spellLock.banes, kind: "casting", rollData: actor.getRollData(), roller: actor, chosen: null });
@@ -12717,6 +12733,10 @@ export async function useFeature({
     const modifiers = [];
     if (casting) modifiers.push({ label: AZEROTH.abilities[casting], value: actor.system.abilities?.[casting]?.mod ?? 0 });
     modifiers.push({ label: "AZEROTH.Sheet.Proficiency", value: actor.system.proficiency ?? 0 });
+    // The Augment in hand (the lead, 2026-12-06: *"augment adds to all casting tests."*), through
+    // the reader `useFeatureWithDialog` lists it with, so a Use with no dialog counts it too.
+    const augmentRow = augmentModifierFor(actor);
+    if (augmentRow) modifiers.push(augmentRow);
     resolvedDC = dc ?? sys.dc ?? castingDC({ tier: actor.system.tier ?? 1, targetDefense: first?.defense ?? null });
     roll = AzerothRoll.build({ dc: resolvedDC, modifiers, boons, banes: banes + spellLock.banes, kind: "casting", rollData: actor.getRollData(), roller: actor, chosen: featureLines });
     spellLock.settled = true; // the Test's now; nothing gives it back (O-788)
@@ -14440,6 +14460,10 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
     // casts as on a spell.
     const abilityCasting = castingBonusOf(actor?.system?.itemBonus?.casting);
     if (abilityCasting) modifiers.push({ label: "AZEROTH.Cast.ItemBonus", value: abilityCasting });
+    // The Augment a creature CARRIES equipped (the lead, 2026-12-06: *"augment adds to all casting
+    // tests."*). A block names none, so this is a row only where a GM gave it one.
+    const augmentRow = augmentModifierFor(actor);
+    if (augmentRow) modifiers.push(augmentRow);
     resolvedDC = dc ?? castingDC({ tier: actor.system.tier ?? 1, targetDefense: first?.defense ?? null });
     // **06 §5: A CASTING TEST MADE WHILE ENGAGED TAKES A BANE** (D-732's review).
     // This door has no dialog, so the measured Bane is added here and named on
@@ -16627,6 +16651,10 @@ export async function doomguardBindingTest(actor, { dc = 15, window = null, name
   const modifiers = [];
   if (casting) modifiers.push({ label: AZEROTH.abilities[casting], value: actor.system.abilities?.[casting]?.mod ?? 0 });
   modifiers.push({ label: "AZEROTH.Sheet.Proficiency", value: actor.system.proficiency ?? 0 });
+  // The Augment in hand (the lead, 2026-12-06: *"augment adds to all casting tests."*): a standing
+  // row, listed by the dialog and counted on a skipped one, as Proficiency is.
+  const augmentRow = augmentModifierFor(actor);
+  if (augmentRow) modifiers.push(augmentRow);
   const title = game.i18n.format("AZEROTH.Doomguard.TestTitle", { name, feature });
   let result = null;
   const run = async ({ dc: dcNow = dc, modifiers: lines = modifiers, boons = 0, banes = 0, provenanceExtra = [], chosen = null } = {}) => {

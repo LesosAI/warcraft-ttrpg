@@ -50,7 +50,7 @@ import { coins } from "../helpers/coins.mjs";
 import { accepts, containerOf, isContainer } from "../rules/containers.mjs";
 // What a thing takes and where it may go, in bag slots (05, 08 §11; D-735).
 import { BASE_SLOTS, isMount, ledger, slotsIn } from "../rules/slots.mjs";
-import { canCarry, castingAugment, heldAugment } from "../rules/augments.mjs";
+import { augmentModifierFor, canCarry, castingAugmentFor, heldAugment } from "../rules/augments.mjs";
 import { isWornSlot } from "../rules/worn.mjs";
 // What a row is worth putting on the hotbar (the lead, 2026-09-13). The PURE
 // half; the write is `module/macros.mjs`, reached through `game.system.azeroth`.
@@ -543,7 +543,8 @@ function heldFor(actor, name) {
 function shownAugment(actor) {
   const gear = actor.items.filter(i => i.type === "gear");
   // The tier prices a named §20 Augment, *at the bonus section 9 sets for your tier* (D-2152).
-  const augment = castingAugment(gear, actor.classNames ?? [], { tier: actor.system?.tier ?? null });
+  // `castingAugmentFor` is the one reader every Casting Test door asks (the lead, 2026-12-06).
+  const augment = castingAugmentFor(actor);
   const item = augment ? (heldAugment(gear)?.item ?? null) : null;
   return augment && item ? { ...augment, name: shownName(item) } : augment;
 }
@@ -2098,7 +2099,9 @@ export async function castItemSpell(actor, item, index, event = null) {
     ...(statedDc !== null ? { dc: statedDc } : {}),
     fallbackDC: castingDC({ tier: sys.tier }),
     fallbackSource: "spell",
-    casting: { tier: sys.tier, mana: 0, pool: null, canPay: true, health, perPoint: overchannelPerPoint(sys.tier), maxPoints: 0 },
+    // The Augment in hand reaches an item's casting too (the lead, 2026-12-06: *"augment adds to
+    // all casting tests."*): the Casting Test is the caster's, so the box opens carrying it.
+    casting: { tier: sys.tier, mana: 0, pool: null, canPay: true, health, perPoint: overchannelPerPoint(sys.tier), maxPoints: 0, augment: shownAugment(actor) },
     // **`FromItemRow`, not `FromItem`**: a provenance label is localised bare, so *From {name}*
     // printed its placeholder beside the item's name on every item-spell card until 0.15.6.
     provenanceExtra: [{ label: "AZEROTH.Card.FromItemRow", value: null, formula: cardName(item) }],
@@ -2159,6 +2162,11 @@ export async function useFeatureWithDialog(actor, item, event = null, { targets 
   const modifiers = [];
   if (casting) modifiers.push({ label: AZEROTH.abilities[casting], value: actor.system.abilities?.[casting]?.mod ?? 0 });
   modifiers.push({ label: "AZEROTH.Sheet.Proficiency", value: actor.system.proficiency ?? 0 });
+  // The Augment in hand, a standing row the dialog lists (the lead, 2026-12-06: *"augment adds to
+  // all casting tests."*). For the dialog to show: `useFeature` builds the roll's own rows through
+  // the same reader, so a feature used with no dialog counts it too.
+  const augmentRow = augmentModifierFor(actor);
+  if (augmentRow) modifiers.push(augmentRow);
   return rollWithDialog(actor, {
     kind: "casting",
     title: item.name,
@@ -3310,7 +3318,9 @@ export async function castFreeSpell(actor, name, { by = "", target = null, event
       ...(statedDc !== null ? { dc: statedDc } : {}),
       fallbackDC: castingDC({ tier: sys.tier }),
       fallbackSource: "spell",
-      casting: { tier: sys.tier, mana: 0, pool: null, canPay: true, health: actor.system.health?.value ?? 0, perPoint: overchannelPerPoint(sys.tier), maxPoints: 0 },
+      // A free cast is still the caster's Casting Test, so the Augment in hand counts (the lead,
+      // 2026-12-06: *"augment adds to all casting tests."*).
+      casting: { tier: sys.tier, mana: 0, pool: null, canPay: true, health: actor.system.health?.value ?? 0, perPoint: overchannelPerPoint(sys.tier), maxPoints: 0, augment: shownAugment(actor) },
       provenanceExtra: [{ label: "AZEROTH.Cast.FreeRow", value: null, formula: by }],
       free: { by },
       // 02 §7's empower lines reach a free cast too (*when you cast a spell*), with nothing priced in Mana.

@@ -122,6 +122,7 @@ import * as v0183b from "./0.18.3-bags-and-provisions.mjs";
 import * as v0184r from "./0.18.4-bestiary-reload.mjs";
 import * as v01851d from "./0.18.5.1-bestiary-demons.mjs";
 import * as v01852g from "./0.18.5.2-greater-blessing.mjs";
+import * as v01861p from "./0.18.6.1-paladin-blessing-spells.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -374,7 +375,12 @@ const CHAIN = [
   // 0.18.5.2: the class adjustment pass on held classes and talents (D-2221, D-2224 to D-2229) - Blessing moves to
   // Greater Blessing with its rank carried, the reworded talents take the pack's words, and the eight classes the pass
   // rewrote take the pack's features, demons and totems, which the feature sync reads. Defers on stale packs.
-  { version: "0.18.5.2", module: v01852g }
+  { version: "0.18.5.2", module: v01852g },
+  // 0.18.6.1: the Paladin's two retired spells (D-2232, O-801 closed) - an embedded or world copy of Blessing of
+  // Kings or Blessing of Might (by name, identifier and 07 source) is deleted with nothing granted in its place, a
+  // creature's Spells line names Resistance Aura and Hand of Protection instead, and each actor touched is named to
+  // the GMs in a whispered line. Defers on a stale spells pack.
+  { version: "0.18.6.1", module: v01861p }
 ];
 
 /**

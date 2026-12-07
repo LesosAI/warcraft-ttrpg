@@ -96,6 +96,7 @@ import { chainLightningFinishBatch } from "./quench-chain-lightning-finish.mjs";
 // The class adjustment pass (D-2221 to D-2229): its doors and its pictures, live.
 import { classPassAnimationsBatch, classPassBatch } from "./quench-class-pass.mjs";
 import { classPassCreaturesBatch } from "./quench-class-pass-creatures.mjs";
+import { paladinSpellsBatch } from "./quench-paladin-spells.mjs";
 import { reactionBatch } from "./quench-reactions.mjs";
 import { creatureGearBatch } from "./quench-npc-gear.mjs";
 import { creatureSwingBatch } from "./quench-npc-swing.mjs";
@@ -535,6 +536,9 @@ export function registerQuenchTests() {
     });
     quench.registerBatch("azeroth-rpg.class-pass-creatures", classPassCreaturesBatch, {
       displayName: "AZEROTH: The class adjustment pass's demons and totems - a totem's minute and Totem Mastery's 60 feet, Windfury's wind, the loose Doomguard, Felstorm, Axe Toss and the Infernal - read back off the recorder (D-2222, D-2223, D-2226)"
+    });
+    quench.registerBatch("azeroth-rpg.paladin-spells", paladinSpellsBatch, {
+      displayName: "AZEROTH: 07's Resistance Aura and Hand of Protection - the laid Ward under the Sustain, the physical carrier, the attack and cast refused, and their pictures through the real doors (D-2232)"
     });
     quench.registerBatch("azeroth-rpg.move-through", moveThroughBatch, {
       displayName: "AZEROTH: 05's Moving through a space at the move door, with Veil of Mist, Underfoot and the GM's drag (FIXC, O-476)"

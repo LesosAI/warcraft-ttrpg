@@ -302,3 +302,42 @@ export function castingAugment(items = [], classNames = [], { tier = null } = {}
     ...(held.holds ? { holds: held.holds } : {})
   };
 }
+
+/**
+ * The label every Casting Test's Augment row carries: the cast dialog's box, the
+ * card's provenance and every feature door's modifier row say the same word.
+ */
+export const AUGMENT_LABEL = "AZEROTH.Cast.Augment";
+
+/**
+ * **THE AUGMENT AN ACTOR CASTS THROUGH** (07 §3, D-674, D-850): `castingAugment` read off
+ * a document-like actor - its carried gear, its classes and its tier - so every door that
+ * rolls a Casting Test asks ONE reader. Pure: it reads `items`, `classNames` and
+ * `system.tier` and nothing of Foundry's. A creature with no class is not refused
+ * (`canCarry`), and holds one only where it carries one equipped.
+ *
+ * @param {{items?: Iterable, classNames?: string[], system?: {tier?: number}}} actor
+ * @returns {ReturnType<typeof castingAugment>}
+ */
+export function castingAugmentFor(actor) {
+  if (!actor) return null;
+  const gear = [...(actor.items ?? [])].filter(i => i?.type === "gear");
+  return castingAugment(gear, actor.classNames ?? [], { tier: actor.system?.tier ?? null });
+}
+
+/**
+ * **THE AUGMENT ADDS TO EVERY CASTING TEST** (the lead, 2026-12-06: *"augment adds to all
+ * casting tests."*): the one modifier row a Casting Test made outside the spell dialog's
+ * box takes - a feature's Use, a gate's Test, the Doomguard's binding, a creature's
+ * casting ability - or null where nothing is added. The Hourglass adds 0 (D-849), so it
+ * gives no row; a by-tier Augment with no tier known gives none either. It reaches the
+ * Casting Test alone (07 §3): never damage, never Mana.
+ *
+ * @param {object} actor  as `castingAugmentFor` reads it
+ * @returns {{label: string, value: number}|null}
+ */
+export function augmentModifierFor(actor) {
+  const held = castingAugmentFor(actor);
+  const value = Math.trunc(Number(held?.value)) || 0;
+  return value ? { label: AUGMENT_LABEL, value } : null;
+}

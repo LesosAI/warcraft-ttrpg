@@ -119,6 +119,8 @@ import { isUnidentified } from "../rules/identify.mjs";
 // effect holds up, the `immuneTo` flag Temporal Sanctuary lays and the Taunt Bane Bastion lays.
 import { sandAuraSources } from "./sand-auras.mjs";
 import { SAND_AURA_FLAG } from "../rules/sand-auras.mjs";
+// 07's Resistance Aura (D-2232): the aura a held Sustain gives, read off the caster's `sustaining` entry.
+import { spellAuraSources } from "../rules/sustained-auras.mjs";
 import { IMMUNE_FLAG } from "../rules/legacy-uses.mjs";
 import { LAID_BANE_FLAG } from "../rules/banes.mjs";
 // The Death Knight's two laid presences (02 §7's Unholy Presence and March of the Damned; doors
@@ -231,6 +233,11 @@ export function auraSourcesOf(actor) {
   // **A SUSTAINED SAND SPELL'S AURA** (07 §12: Temporal Sanctuary, Bastion of Hours; O-265): the
   // caster's own laid effect, stamped by the card's Apply, held up while it stands.
   for (const source of sandAuraSources(actor)) out.push(source);
+  // **A SUSTAINED SPELL'S AURA** (07's Resistance Aura, D-2232; the lead, 2026-12-06: *"Aura should apply as
+  // allies come in and out of the radius."*): one source for each held cast, keyed by the cast, for as long
+  // as the caster's `sustaining` entry stands. Every door that ends the Sustain removes the entry, and the
+  // next pass lifts the Ward; the aura has no lift of its own.
+  for (const source of spellAuraSourcesOf(actor)) out.push(source);
   // **THE DEATH KNIGHT'S PRESENCES** (02 §7's Unholy Presence and March of the Damned; doors 10
   // and 12): the knight's own laid effect, held up while it stands, one source a radius.
   for (const source of presenceAuraSources(plainEffects(actor), { uuid: actor.uuid, name: actor.name })) {
@@ -293,8 +300,15 @@ function shieldAurasOf(actor) {
   });
 }
 
+/** The held Sustains' auras (`rules/sustained-auras.mjs`), each in the spell's own icon where the caster holds the item. */
+function spellAuraSourcesOf(actor) {
+  return spellAuraSources(actor?.getFlag?.("azeroth-rpg", "sustaining") ?? [], { uuid: actor?.uuid },
+    entry => actor?.items?.get?.(entry.spellId)?.img || AURA_FALLBACK_ICON);
+}
+
 function holdsAura(actor) {
   if (!actor) return false;
+  if (spellAuraSourcesOf(actor).length) return true;
   if (shieldAurasOf(actor).length) return true;
   if ([...(actor.effects ?? [])].some(e => healingAreaWardSource(e, actor.uuid))) return true;
   if ((actor.system?.signatureEffects?.auras ?? []).length) return true;
@@ -1096,8 +1110,10 @@ export function registerAuraHooks() {
       // this cannot answer itself.
       || ("name" in (changes ?? {}) && holdsAura(actor))
       // A SUSTAIN TAKEN OR ENDED (04's Big Bad Voodoo, *While you Sustain it*; door 12):
-      // the gate an aura of the holder's reads.
-      || (flagMoved(changes, "sustaining") && holdsAura(actor));
+      // the gate an aura of the holder's reads. **WHATEVER THE HOLDER HOLDS AFTER IT** (07's
+      // Resistance Aura, D-2232): a Sustain that WAS the aura leaves nothing for `holdsAura` to
+      // find once it ends, and the pass is what lifts its Ward from every ally.
+      || flagMoved(changes, "sustaining");
     if (moved) nudge();
   });
   // **A BOUND CREATURE DELETED** (02 §7's totems, Demonic Pact's demon): core leaves its tokens

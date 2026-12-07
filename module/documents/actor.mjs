@@ -164,7 +164,7 @@ import { askDeathHold, burialSpares } from "../effects/death-holds.mjs";
 import { THIRD_STEP_FLAG, deathStepDue, thirdStepAt } from "../rules/death-holds.mjs";
 import { OFFER, offerStands } from "../rules/spirit-realm.mjs";
 import { damageTransferStages } from "../rules/damage-transfer-stages.mjs";
-import { invulnerabilityPotionActive, preventPhysicalDamage } from "../rules/invulnerability-potion.mjs";
+import { invulnerabilityPotionActive, physicalProtectionSource, preventPhysicalDamage } from "../rules/invulnerability-potion.mjs";
 import { consumeAttackTransfer } from "../effects/attack-transfer.mjs";
 import { dyingNow, etherealOn, realmRefusalFor } from "../effects/spirit-realm.mjs";
 import { postPrompt } from "../effects/prompts.mjs";
@@ -4751,7 +4751,11 @@ export class AzerothActor extends Actor {
       amount = protectedDamage.damage;
       parts = protectedDamage.parts;
       if (!protectedDamage.prevented) return;
-      ui.notifications?.info(game.i18n.format("AZEROTH.Use.InvulnerabilityPrevented", { name: this.name, n: protectedDamage.prevented }));
+      // 07's Hand of Protection lays the same carrier and names itself (D-2232); the potion's names nothing.
+      const source = physicalProtectionSource(this.effects);
+      ui.notifications?.info(source
+        ? game.i18n.format("AZEROTH.Use.PhysicalPrevented", { name: this.name, source, n: protectedDamage.prevented })
+        : game.i18n.format("AZEROTH.Use.InvulnerabilityPrevented", { name: this.name, n: protectedDamage.prevented }));
     };
     // Direct callers and cards captured before the potion may still carry
     // physical damage. Filter typed components before scalar actor reductions.

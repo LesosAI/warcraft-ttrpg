@@ -207,8 +207,28 @@ export const EXPANDED_SPELL_ANIMATIONS = Object.freeze({
   "aura-of-courage": group("holy", "spirit"),
   "barrier": spell("holy", "shield", "region", "region", 1, "sustain-region"),
   "beacon-of-light": spell("holy", "cast", "target", "cast|effect", 1),
-  "blessing-of-kings": group("holy", "cast"),
-  "blessing-of-might": group("holy", "cast"),
+  // 07's Hand of Protection (D-2232): a gold dome closes over the ally as the spell lands. A timed spell in this
+  // table carries no loop (only a Sustained one does), so the dome is the arrival alone. Not a Blessing's look:
+  // the bubble, never the bless glow or the orb.
+  "hand-of-protection": Object.freeze({
+    cues: [cue("cast|effect", [
+      fx("jb2a.markers.bubble.intro.blue", {place: "target", scale: 1.4, filter: "GOLD_B"}),
+      snd("psfx.1st-level-spells.shield-spell.intro.v1.003")
+    ])]
+  }),
+  // 07's Resistance Aura (D-2232): a rune at the Paladin on the cast, and a gold ring round them while the
+  // Sustain holds - forty feet across for its 20 ft, under the tokens as Devotion Aura's is. The Ward is the
+  // aura door's, laid as allies come and go (the lead: *"Aura should apply as allies come in and out of the
+  // radius."*), so there is no Apply to cue and the ring is what says who is inside.
+  "resistance-aura": Object.freeze({
+    cues: [cue("cast", [
+      fx("jb2a.ward.rune.yellow.01", {place: "source", scale: 1, hold: 1200, fadeOut: 400}),
+      snd("psfx.1st-level-spells.bless.v1.002")
+    ])],
+    loop: Object.freeze({binding: "sustain-self", layers: Object.freeze([
+      fx("jb2a.template_circle.aura.03.outward.001.loop.combined.blue", {place: "holder", sizeFt: 40, below: true, filter: "GOLD_B", opacity: 0.35})
+    ])})
+  }),
   "condemnation": spell("holy", "impact", "region", "region", 1),
   "deliverance": spell("holy", "lightheal", "region", "region", 1),
   "divine-shield": spell("holy", "shield", "source", "cast", 1),

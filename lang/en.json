@@ -2028,6 +2028,9 @@
       "BestiaryDemons": "Migration 0.18.5.1 gave {creatures} Doomguard, Infernal, Felguard or Windfury Totem the block the bestiary now prints. {kept} field(s) or row(s) a GM had changed were kept as they are. The console names each one.",
       "BestiaryDemonsPackStale": "Migration 0.18.5.1 found a bestiary pack built before the greater demons and the Windfury Totem changed, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to give the creatures their new blocks.",
       "ClassPassPackStale": "Migration 0.18.5.2 found talents or classes packs built before the class adjustment pass, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to move Blessing to Greater Blessing and give the held classes their new features.",
+      "PaladinSpellsPackStale": "Migration 0.18.6.1 found a spells pack built before Resistance Aura and Hand of Protection replaced Blessing of Kings and Blessing of Might, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to remove the retired spells.",
+      "PaladinSpellsDeleted": "Migration 0.18.6.1 removed {spells} from {name}. Resistance Aura and Hand of Protection replace the retired Blessing of Kings and Blessing of Might, and a Paladin learns them as any other spell.",
+      "PaladinSpellsSwapped": "Migration 0.18.6.1: the Spells line of {name} names {successors} in place of the retired {spells}.",
       "BestiaryReloadPackStale": "Migration 0.18.4 found a bestiary pack built before the Reload by weight class, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to give the creatures the Reload the bestiary prints.",
       "LegacyTitles": "A Legacy is a talent branch now, and its ranks are gone. These characters held a Legacy title: {names}. Each keeps the Legacy item as lore, and a character of its people who holds its class has the branch on the Progress tab, untaken."
     },
@@ -7357,6 +7360,7 @@
       "NoMana": "No Mana pool to restore",
       "ComboFilled": "Combo Points filled to {n}",
       "InvulnerabilityPrevented": "{name}: Invulnerability Potion prevented {n} physical damage.",
+      "PhysicalPrevented": "{name}: {source} prevented {n} Physical damage.",
       "Fatigue": "{n} Fatigue removed",
       "NoFatigue": "No Fatigue track to relieve",
       "Ended": "{condition} ended",

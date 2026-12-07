@@ -8,8 +8,9 @@
  *   Long Rest, your spells and features that cost Mana cost half as much, rounded up, to a minimum of 1*
  *   (`arcaneMasteryPrice`, `ARCANE_MASTERY`);
  * - **Blessing** (the Paladin, level 3) and 04's **Greater Blessing**: the three blessings keyed by their
- *   OWN identifiers (`BLESSING_OPTIONS`; O-801 - *Blessing of Might* and its kin are also spell names in
- *   07, and nothing here looks a blessing up by name), what each gives at a tier and a rank
+ *   OWN identifiers (`BLESSING_OPTIONS`; O-801 - *Blessing of Might* and *Blessing of Kings* were also
+ *   spell names in 07 until D-2232 retired both, and nothing here looks a blessing up by name), what each
+ *   gives at a tier and a rank
  *   (`blessingAmount`), the one-blessing-of-yours rule (`blessingReplaces`), Kings on a Resilience Test
  *   (`kingsBonus`), Might once a round on a weapon hit (`mightBonus`) and Wisdom at a Short Rest
  *   (`wisdomRegain`);
@@ -97,9 +98,10 @@ export const BLESSING = Object.freeze({
 });
 
 /**
- * **THE THREE BLESSINGS, KEYED BY THEIR OWN IDENTIFIERS** (O-801): 07 prints spells named *Blessing of
- * Might*, *Blessing of Wisdom* and *Blessing of Kings*, so a resolver that looked an option up by name in
- * the spells pack would find the spell. Every reader takes `key`; `name` is the lang key the chooser draws.
+ * **THE THREE BLESSINGS, KEYED BY THEIR OWN IDENTIFIERS** (O-801, closed by D-2232): 07 printed spells
+ * named *Blessing of Might* and *Blessing of Kings*, so a resolver that looked an option up by name in the
+ * spells pack found the spell. D-2232 replaced both with Hand of Protection and Resistance Aura; the key
+ * stays the identifier. Every reader takes `key`; `name` is the lang key the chooser draws.
  */
 export const BLESSING_OPTIONS = Object.freeze([
   Object.freeze({ key: "blessing-option-might", kind: "might", name: "AZEROTH.Blessing.Might", text: "AZEROTH.Blessing.MightText" }),

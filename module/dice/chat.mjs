@@ -173,6 +173,8 @@ import { FLOOR_FLAG } from "../rules/blow-doors.mjs";
 import { UNDISPELLABLE_FLAG } from "../rules/dispel.mjs";
 // 07's Nature's Grasp (the B9a pass): the trigger the Apply lays, and a struck Test whose hit was withdrawn.
 import { STRUCK_TEST_FLAG, cleanStruckTest, struckRefusal } from "../rules/struck-tests.mjs";
+// 07's Hand of Protection (D-2232): its Physical clause laid as the flag the damage door already reads.
+import { laidProtectionFlags, laidProtectionOf } from "../rules/laid-protection.mjs";
 import { cleanForced } from "../rules/forced-movement.mjs";
 import { forceFromRegion, forceMove, forcedWords, regionCentreOf } from "../effects/forced-movement.mjs";
 import { ESCAPE_FLAG, SHED_DC_FLAG, cleanShedDc, cleanEscape, escapeRefusal, escapeAction, escapeOfEffect, escapeEffectMatches, higherShedDc, escapeLabelKey } from "../rules/escapes.mjs";
@@ -4924,7 +4926,11 @@ async function applySpellEffectFromCard(button, message) {
         // **THE TEST THE NEXT BLOW ASKS** (07's Nature's Grasp; the B9a pass): the cast's
         // own record, which the active GM's door answers at the next melee hit on this
         // creature (`effects/struck-tests.mjs`) - the spell ending with it.
-        ...(cleanStruckTest(flags.struckTest ?? null) ? { [STRUCK_TEST_FLAG]: cleanStruckTest(flags.struckTest) } : {})
+        ...(cleanStruckTest(flags.struckTest ?? null) ? { [STRUCK_TEST_FLAG]: cleanStruckTest(flags.struckTest) } : {}),
+        // **07's HAND OF PROTECTION** (D-2232): *the target takes no Physical damage* is the Invulnerability
+        // Potion's carrier, which the damage door reads, read off the entry's own words and ending with this
+        // effect. *Cannot attack or cast* is the GM's to police (the lead: *"the GM can police that"*).
+        ...laidProtectionFlags(laidProtectionOf(flags.effectHTML ?? ""), flags.spellName ?? "")
       } }
     }]);
     // **THE TEMPORARY HEALTH IT CARRIES** (D-777), riding the effect just laid: 05's

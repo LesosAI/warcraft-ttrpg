@@ -34,6 +34,8 @@ import { evaluateExpression } from "./expressions.mjs";
 import { spellRetaliationFrom } from "./spell-retaliation.mjs";
 // A Demon Hunter spell whose own door lays its effect (D-1540): the stamp carries no Apply.
 import { dhLaysOwnEffect } from "./demon-hunter-spells.mjs";
+// A Sustained spell whose Ward is an aura the caster holds (D-2232): the aura door lays it, never the Apply.
+import { readSustainedAura, spellAuraSentence } from "./sustained-auras.mjs";
 
 /** The six abilities an amount may name (`rules/expressions.mjs`). */
 const ABILITY_NAMES = Object.freeze(["str", "dex", "con", "int", "wis", "cha"]);
@@ -200,7 +202,10 @@ export function seedApplies(effectText, duration = {}, target = "") {
   // Ward 3 against Frost, and breaking a five-foot section opens a gap*; §17's Ossuary Wall: *Each
   // 10-foot section has ... Ward 2 against Shadow*; run F4b): the Ward in a sentence about a wall's
   // sections is the wall's, and the Apply laid it on whoever was targeted.
-  const wardText = sentences(text).filter(s => !/\bsection\b/i.test(s)).join(" ");
+  // **AN AURA'S SENTENCE IS NOT THE TARGET'S EITHER** (07's Resistance Aura, D-2232): *Allies within 20 feet
+  // of you gain Ward 2 ...* is laid by the aura door as allies come and go (`rules/sustained-auras.mjs`).
+  const auraSentence = spellAuraSentence(text);
+  const wardText = sentences(text).filter(s => !/\bsection\b/i.test(s) && s !== auraSentence).join(" ");
   for (const w of wardText.matchAll(WARD_LIST)) {
     for (const word of w[2].replace(/\*\*/g, "").split(/,\s*(?:and\s+|or\s+)?|\s+(?:and|or)\s+/)) {
       const school = word.trim().toLowerCase();
@@ -272,6 +277,9 @@ export function seedSpellEffects({ effect = "", duration = {}, target = "", dama
     applies: sustainedSlow ? { changes: [{ key: "system.speed", type: "add", value: String(-Number(sustainedSlow[1])) }], statuses: [] }
       // 07 §15's Demon Hunter spells whose own door lays the effect (D-1540): no generic Apply beside it.
       : dhLaysOwnEffect(effect) ? null
+      // 07's Resistance Aura (D-2232; the lead: *"Aura should apply as allies come in and out of the radius."*):
+      // the aura door lays its Ward on whoever stands in the radius, so the card carries no one-off Apply.
+      : readSustainedAura(effect, duration) ? null
       : besideRetaliation?.changes?.length ? besideRetaliation
       : hasDamage ? null : seedApplies(effect, duration, target),
     rider: hasDamage ? seedRider(effect) : null,

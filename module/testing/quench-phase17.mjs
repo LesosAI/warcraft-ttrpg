@@ -4,8 +4,8 @@
  * worth its grade on the Casting Test and on nothing else.
  */
 
-import { cleanup, firstFromPack, gearTab, give, inspect, makeCharacter, openSheet, pinDie, settle, PACK_FOR, KNOWN } from "./fixtures.mjs";
-import { castWithDialog } from "../applications/actions.mjs";
+import { cleanup, firstFromPack, gearTab, give, inspect, made, makeCharacter, openSheet, pinDie, settle, PACK_FOR, KNOWN } from "./fixtures.mjs";
+import { castFreeSpell, castWithDialog, useFeatureWithDialog } from "../applications/actions.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 import { checkText } from "./geometry.mjs";
 
@@ -262,6 +262,125 @@ export function augmentBatch(context) {
       } finally {
         await sheet.close();
       }
+    });
+
+    // THE LEAD, 2026-12-06: *"augment adds to all casting tests."* A feature's Casting Test, a gate's,
+    // the Doomguard's binding Test and a free cast all count the Augment in the Ranged slot, through
+    // the one reader (`rules/augments.mjs#augmentModifierFor`); `augment-casting.test.mjs` holds the
+    // census of the doors.
+    describe("every Casting Test counts it (the lead, 2026-12-06)", function () {
+      const AUGMENT = "AZEROTH.Cast.Augment";
+      const rowOf = roll => (roll?.options?.provenance ?? roll?.provenance ?? []).find(r => r.label === AUGMENT) ?? null;
+      const openDialog = () => [...foundry.applications.instances.values()]
+        .find(a => a.rendered && String(a.id).startsWith("azeroth-roll-") && a.element?.querySelector('button[data-action="roll"]')) ?? null;
+      const rollDialog = async () => { await until(openDialog, "the roll dialog", 10000); return openDialog(); };
+      /** The dialog's own modifier list, as label -> the signed number it draws. */
+      const listed = dialog => {
+        const out = {};
+        const list = dialog.element.querySelector(".azeroth-dialog-modifiers");
+        for (const dt of list?.querySelectorAll("dt") ?? []) out[dt.textContent.trim()] = dt.nextElementSibling?.textContent?.trim() ?? "";
+        return out;
+      };
+      const gateWindow = () => ({ ok: true, castId: "ZZAUGMENTWINDOW0", banes: 0 });
+      const keepCards = actor => made.push(...game.messages.filter(m => m.speaker?.actor === actor.id));
+
+      it("the Doomguard's binding Test lists the Warlock's Grimoire and counts it", async function () {
+        this.timeout(90000);
+        const workflows = game.system.azeroth.workflows;
+        const warlock = await makeCharacter({ name: "ZZ Aug Doomguard", classes: [["Warlock", 5]] });
+        const grimoire = await giveAugment(warlock, "Grimoire (+2)");
+        await grimoire.update({ "system.equipped": true });
+        await settle();
+        const restore = pinDie(10);
+        try {
+          // Through the dialog: the Augment is a standing line in its own list, labelled and numbered.
+          await game.settings.set("azeroth-rpg", ROLL_DIALOG_SETTING, "always");
+          const pending = workflows.doomguardBindingTest(warlock, { dc: 15, window: gateWindow(), name: "Doomguard", feature: "Bound Demon" });
+          const dialog = await rollDialog();
+          assert.equal(listed(dialog)[game.i18n.localize(AUGMENT)], "+2", "the binding Test's dialog does not list the Grimoire's +2");
+          dialog.element.querySelector('button[data-action="roll"]').click();
+          const withOne = await pending;
+          assert.ok(withOne?.roll, "the binding Test rolled nothing");
+          assert.equal(rowOf(withOne.roll)?.value, 2, "the card's provenance carries no Augment row of 2");
+
+          // A skipped dialog counts it as well, and with it put away the row is gone and the total 2 lower.
+          await game.settings.set("azeroth-rpg", ROLL_DIALOG_SETTING, "skip");
+          const skipped = await workflows.doomguardBindingTest(warlock, { dc: 15, window: gateWindow(), name: "Doomguard", feature: "Bound Demon" });
+          assert.equal(rowOf(skipped.roll)?.value, 2, "a skipped binding Test dropped the Augment");
+          await grimoire.update({ "system.equipped": false });
+          await settle();
+          const without = await workflows.doomguardBindingTest(warlock, { dc: 15, window: gateWindow(), name: "Doomguard", feature: "Bound Demon" });
+          assert.isNull(rowOf(without.roll), "an Augment was counted with none in hand");
+          assert.equal(skipped.roll.total - without.roll.total, 2, "the Grimoire did not reach the binding Test");
+        } finally {
+          restore();
+          keepCards(warlock);
+        }
+      });
+
+      it("a feature's Casting Test and a gate's count it, and the feature's dialog lists it", async function () {
+        this.timeout(90000);
+        const workflows = game.system.azeroth.workflows;
+        const priest = await makeCharacter({ name: "ZZ Aug Mend", classes: [["Priest", 1]] });
+        const reliquary = await giveAugment(priest, "Reliquary (+1)");
+        await reliquary.update({ "system.equipped": true });
+        const mendOf = () => priest.items.find(i => i.type === "feature" && i.name === "Mend") ?? null;
+        await until(mendOf, "Mend granted");
+        const mend = mendOf();
+        await settle();
+        const pool = priest.system.powers.find(p => p.name === "mana");
+        await priest.updatePool({ itemId: pool.itemId, kind: "power", value: pool.max });
+        // The feature's own dialog, opened from the door the sheet's Use presses: the line is listed.
+        await game.settings.set("azeroth-rpg", ROLL_DIALOG_SETTING, "always");
+        const opened = useFeatureWithDialog(priest, mend);
+        const dialog = await rollDialog();
+        try {
+          assert.equal(listed(dialog)[game.i18n.localize(AUGMENT)], "+1", "Mend's dialog does not list the Reliquary's +1");
+        } finally {
+          await dialog.close();
+          await opened.catch(() => null);
+        }
+        const self = {
+          tokenId: null, sceneId: null, actorId: priest.id, name: priest.name, defense: 10,
+          apByLocation: { body: 0, head: 0, limb: 0 }, absent: [], wardBySchool: {}, schoolArmor: {}, immune: [], vulnerable: [],
+          statuses: [], conditions: {}, size: null, swarm: false, creatureType: null, acted: null, speedDropped: false,
+          health: { value: priest.system.health.value, max: priest.system.health.max }
+        };
+        const restore = pinDie(15);
+        try {
+          // The Use itself, with no dialog: the roll's own rows carry it.
+          const card = await workflows.useFeature({ actor: priest, item: mend, targets: [self] });
+          assert.ok(card, "Mend was refused");
+          made.push(card);
+          assert.equal(rowOf(card.rolls[0])?.value, 1, "Mend's Casting Test carries no Augment row of 1");
+          // A gate's Casting Test, made straight (04's Everlasting Affliction's gate, D-778).
+          const gate = await workflows.gateCastingTest(priest, { dc: 10, window: gateWindow() });
+          assert.equal(rowOf(gate)?.value, 1, "the gate's Casting Test carries no Augment row of 1");
+        } finally {
+          restore();
+          keepCards(priest);
+        }
+      });
+
+      it("a free cast's box opens carrying it, as the spell's own cast does", async function () {
+        this.timeout(60000);
+        const source = await firstFromPack(PACK_FOR.spell, d => d.system.school === "fire" && d.system.tier === 1);
+        const mage = await makeCharacter({ name: "ZZ Aug Free", classes: [["Mage", 3]], spells: [source.name] });
+        const focus = await giveAugment(mage, "Focus (+2)");
+        await focus.update({ "system.equipped": true });
+        await settle();
+        await game.settings.set("azeroth-rpg", ROLL_DIALOG_SETTING, "always");
+        const pending = castFreeSpell(mage, source.name, { by: "ZZ" });
+        const dialog = await rollDialog();
+        try {
+          const box = dialog.element.querySelector('input[name="augment"]');
+          assert.ok(box, "the free cast's dialog carries no Augment box");
+          assert.equal(Number(box.value), 2, "the free cast's box opened without the Focus's +2");
+        } finally {
+          await dialog.close();
+          await pending.catch(() => null);
+        }
+      });
     });
   });
 }

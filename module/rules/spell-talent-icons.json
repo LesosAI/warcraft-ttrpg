@@ -368,23 +368,19 @@
     ],
     "reason": "The old art is a blue blade and shield. Blessing of Freedom lets someone continue moving; the replacement’s feather conveys lightness and release."
   },
-  "spell:blessing-of-kings": {
-    "name": "Blessing of Kings",
+  "spell:resistance-aura": {
+    "name": "Resistance Aura",
     "source": "07-MAGIC",
-    "icon": "spell_holy_avengersshield",
-    "previousIcons": [
-      "spell_holy_avengersshield"
-    ],
-    "reason": "A gold shield bearing a formal emblem fits the Boon to Resilience Tests granted to each target."
+    "icon": "spell_holy_auramastery",
+    "previousIcons": [],
+    "reason": "A golden figure stands inside rings of light. Resistance Aura wards every ally near the paladin against fire, frost and shadow, which the radiating aura shows."
   },
-  "spell:blessing-of-might": {
-    "name": "Blessing of Might",
+  "spell:hand-of-protection": {
+    "name": "Hand of Protection",
     "source": "07-MAGIC",
-    "icon": "spell_holy_avenginewrath",
-    "previousIcons": [
-      "spell_holy_avenginewrath"
-    ],
-    "reason": "The icon is a golden book or writ. Blessing of Might is a bestowed blessing before strenuous action, and the written emblem reads as a formal grant."
+    "icon": "spell_holy_greaterblessingofsanctuary",
+    "previousIcons": [],
+    "reason": "A pale shield glows on a blue field. Hand of Protection closes a dome of light over one ally so blows glance away, which the raised shield shows."
   },
   "spell:blizzard": {
     "name": "Blizzard",
