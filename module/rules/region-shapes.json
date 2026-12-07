@@ -1,11 +1,12 @@
 {
   "note": "HAND-AUTHORED (D-680). NO PARSER MAY WRITE THIS FILE. regions.json is generated from 12A and 12B and is rewritten on every packs:parse; this one holds the boundaries, which the chapters do not carry and which no parser can derive. Keeping the two apart is what stops a morning's drawing being destroyed by the next parse.",
 
-  "seeds_are_a_draft": "Every seed below is a FIRST DRAFT placed by eye against the two plates, not authored truth. The plates draw no region borders and group regions the book separates, so where a region sits is a judgement. Open the boundary editor (npm run preview, /map-editor) and drag them; the map redraws off this file alone.",
+  "seeds_are_a_draft": "Every seed below is a FIRST DRAFT placed by eye against the two plates, not authored truth. The plates draw no region borders and group regions the book separates, so where a region sits is a judgement. Open the boundary editor (npm run preview, /map-editor) and drag them; the map redraws off this file. Then run npm run map:bake: each plate's 'grid' is the partition baked from these seeds, and until it is re-baked the window warns and works the regions out from the plate at half resolution.",
 
   "plates": {
     "eastern-kingdoms": {
       "src": "systems/azeroth-rpg/assets/art/map/eastern-kingdoms.jpg",
+      "grid": "systems/azeroth-rpg/assets/art/map/eastern-kingdoms.regions.bin",
       "width": 3264,
       "height": 6528,
       "exclude": [
@@ -14,6 +15,7 @@
     },
     "kalimdor": {
       "src": "systems/azeroth-rpg/assets/art/map/kalimdor.jpg",
+      "grid": "systems/azeroth-rpg/assets/art/map/kalimdor.regions.bin",
       "width": 3264,
       "height": 4544,
       "exclude": [

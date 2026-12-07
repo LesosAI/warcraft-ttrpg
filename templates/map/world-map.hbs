@@ -104,10 +104,14 @@
         <div class="azeroth-map-viewport">
           <div class="azeroth-map-stage">
             <img class="azeroth-map-image" src="{{plate.src}}" alt="" draggable="false">
+            {{!-- Both overlays are sized to the baked grid, half the plate, and
+                 stretched over it by the stylesheet (D-2233). --}}
             <canvas class="azeroth-map-hot"></canvas>
             <canvas class="azeroth-map-accent"></canvas>
-            {{!-- Transparent, on top, and the only layer that takes a pointer. --}}
-            <canvas class="azeroth-map-base"></canvas>
+            {{!-- Transparent, on top, and the only layer that takes a pointer.
+                 A plain box: nothing is ever drawn on it, and as a canvas it
+                 held 85 MB of backing store for nothing. --}}
+            <div class="azeroth-map-base"></div>
           </div>
           {{!-- Only the settlements the GM has chosen to mark.
 

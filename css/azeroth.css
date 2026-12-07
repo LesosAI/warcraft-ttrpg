@@ -9422,11 +9422,12 @@
       opacity: 1;
     }
   }
-  .azeroth-map-accent {
+  .azeroth-map-accent.is-lit {
     animation: azeroth-map-pulse 2.8s ease-in-out infinite;
   }
   @media (prefers-reduced-motion: reduce) {
-    .azeroth-map-accent {
+    .azeroth-map-accent,
+    .azeroth-map-accent.is-lit {
       animation: none;
       opacity: 0.85;
     }
@@ -9908,7 +9909,10 @@
   .azeroth-map-viewport .azeroth-map-pin {
     --pin-dot: 7px;
     position: absolute;
-    transform: translate(calc(var(--pin-dot) / -2), -50%);
+    left: 0;
+    top: 0;
+    transform: translate(var(--pin-x, 0px), var(--pin-y, 0px)) translate(calc(var(--pin-dot) / -2), -50%);
+    transition: none;
     transform-origin: center;
     display: flex;
     align-items: center;

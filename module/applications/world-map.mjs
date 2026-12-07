@@ -24,6 +24,14 @@
  * whichever seed is nearest, masked to the land the plate itself shows, so
  * the coastline is pixel-accurate and nobody had to trace it. See
  * `rules/map-geometry.mjs` for why, and `region-shapes.json` to move one.
+ *
+ * **A client never works the partition out** (D-2233). `npm run map:bake`
+ * does it once, at the plate's full resolution, and writes a half-resolution
+ * grid beside each plate (`rules/map-grid.mjs`); this window fetches that
+ * file, and the template's `<img>` is the only decode of the plate. The two
+ * overlay canvases are the grid's size, never the plate's, and survive a
+ * render with the stage they sit in, so a GM's write that re-renders every
+ * open map neither reallocates nor repaints them.
  */
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -32,14 +40,15 @@ import { AZEROTH } from "../config.mjs";
 import { mapState, setMapState } from "../settings.mjs";
 import { worldChapterNamed } from "./rules-journals.mjs";
 import shapes from "../rules/region-shapes.json" with { type: "json" };
+import { areaShares, ownerAtPoint } from "../rules/map-geometry.mjs";
 import {
-  areaShares, assignOwners, borderMask, landMask, ownerAtPoint, regionBounds
-} from "../rules/map-geometry.mjs";
+  decodeGrid, finishGrid, gridSize, gridStale, inflateGrid, partition, plateSeeds
+} from "../rules/map-grid.mjs";
 import {
   CONTINENTS, CONTROLS, FIELDS,
   controlOf, exposureFor, isFieldVisible, isOverridden, isRegionVisible,
   isSettlementVisible, linkOf, noteOf, partyExposure, pinnedSettlements,
-  regionOf, regionsOn, regionsVisibleTo, setControl, setFieldVisible,
+  regionOf, regionsVisibleTo, setControl, setFieldVisible,
   setHideByDefault, setLink, setNote, setParty, setRegionVisible,
   setAllSettlementsVisible, setSettlementLink, setSettlementVisible, settlementLink, tally
 } from "../rules/regions.mjs";
@@ -56,31 +65,103 @@ const TEMPLATE = "systems/azeroth-rpg/templates/map/world-map.hbs";
 const HOVER_ALPHA = 0.30;
 const SELECTED_ALPHA = 0.42;
 
-/**
- * How wide a lit region's edge is drawn, as a fraction of the plate's width.
- *
- * **Never a pixel count.** It was 2, tuned against the 828px plates, and 2
- * pixels of a 3264px plate is a quarter of that on screen — sub-pixel at the
- * fit zoom, which is the fault that made the whole partition invisible the
- * first time round. The ratio is what was tuned, so the ratio is what is
- * stored, and the border looks the same on any art (D-684).
+/*
+ * The border's width is `rules/map-grid.mjs#borderFor`, a ratio of the grid's
+ * own width (D-684), and is baked into the grid with it.
  */
-const BORDER_RATIO = 2 / 828;
-
-/** The border for one plate, in that plate's own pixels. */
-const borderFor = width => Math.max(1, Math.round(BORDER_RATIO * width));
 
 /**
- * **A DECODED PLATE IS KEPT FOR THE SESSION, NOT FOR THE WINDOW** (2026-11-04). Each
- * window used to decode both plates afresh: 3264 x 6528 is 85 MB of pixels a canvas, an
- * 85 MB `ImageData` and two more arrays the size of the plate, per window, and the
- * Quench world-map batch opens thirty windows in a minute. The garbage outlived the
- * collector - the renderer's working set reached 5 GB and, with the machine's virtual
- * memory already short, the browser was killed and the run hung. What is cached is only
- * what the window reads (`owners`, `borders`, `bounds`, the image): the raw pixels and
- * the scratch canvas are let go the moment the ground is shared out.
+ * **A PLATE'S REGIONS ARE KEPT FOR THE SESSION, NOT FOR THE WINDOW** (2026-11-04),
+ * and each continent is read ONCE however many windows ask at the same moment: the
+ * cache holds the promise. What it holds is only what the window reads, at the half
+ * grid's size: `owners`, `borders`, `bounds`, the seeds and the plate's entry in
+ * `region-shapes.json`. No decoded image, no pixels and no scratch canvas are ever
+ * kept (D-2233); the plate's one decode is the template's `<img>`.
+ *
+ * Before the bake each window decoded both plates afresh, 85 MB of pixels a canvas,
+ * an 85 MB `ImageData` and two flood-fill arrays the size of the plate, and the
+ * Quench world-map batch opens thirty windows in a minute: the renderer reached
+ * 5 GB and the browser was killed.
  */
 const PLATE_CACHE = new Map();
+
+/**
+ * A plate's baked grid, or why it cannot be used.
+ *
+ * The path is relative, exactly as the template's `<img>` is, so a server
+ * behind a route prefix resolves both the same way.
+ */
+async function readBakedGrid(continent, meta, seeds) {
+  if (!meta.grid) return { reason: "is not named in region-shapes.json" };
+  let grid;
+  try {
+    const response = await fetch(meta.grid);
+    if (!response.ok) return { reason: `could not be read (HTTP ${response.status})` };
+    grid = decodeGrid(await inflateGrid(await response.arrayBuffer()));
+  } catch (err) {
+    return { reason: `could not be read (${err?.message ?? err})` };
+  }
+  const stale = gridStale(grid.header, { continent, meta, seeds });
+  return stale ? { reason: stale } : { grid };
+}
+
+/** The plate as an image, or null where it will not load. */
+function loadImage(src) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+/**
+ * The regions worked out from the plate itself, at HALF resolution: only where
+ * the baked grid is missing or stale, which is a GM who has moved a seed in the
+ * boundary editor and not yet run `npm run map:bake`. The plate is drawn onto a
+ * canvas the grid's size and the same pure geometry runs over that, so the
+ * answer has the grid's shape and every reader takes it unchanged; it costs a
+ * quarter of what the old full-resolution pass did, and it is let go at once.
+ */
+async function fallbackPlate(continent, meta, seeds) {
+  const image = await loadImage(meta.src);
+  // A missing plate must never be a broken window: the list and the panel
+  // work without it, and the map area says what is wrong.
+  if (!image) return { continent, meta, missing: true };
+  const size = gridSize(meta);
+  const scratch = document.createElement("canvas");
+  scratch.width = size.width;
+  scratch.height = size.height;
+  const ctx = scratch.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(image, 0, 0, size.width, size.height);
+  const { data } = ctx.getImageData(0, 0, size.width, size.height);
+  scratch.width = 0;
+  scratch.height = 0;
+  const owners = partition({ data, width: size.width, height: size.height }, { exclude: meta.exclude ?? [], seeds });
+  return {
+    continent, meta, seeds, width: size.width, height: size.height,
+    ...finishGrid(owners, size.width, size.height, seeds.length),
+    source: "fallback", missing: false
+  };
+}
+
+/** Read one continent's regions: the baked grid, else the plate at half resolution. */
+async function loadPlate(continent) {
+  const meta = shapes.plates[continent];
+  if (!meta) return null;
+  const seeds = plateSeeds(continent, shapes);
+  const baked = await readBakedGrid(continent, meta, seeds);
+  if (baked.grid) {
+    const { width, height, owners, borders, bounds } = baked.grid;
+    return { continent, meta, seeds, width, height, owners, borders, bounds, source: "baked", missing: false };
+  }
+  console.warn(`azeroth-rpg | world map: the baked region grid for ${continent} ${baked.reason}; `
+    + "working the regions out from the plate at half resolution. Run npm run map:bake.");
+  return fallbackPlate(continent, meta, seeds);
+}
 
 /**
  * Zoom limits and the step a click of the wheel takes.
@@ -169,8 +250,29 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
    */
   #view = { "eastern-kingdoms": { zoom: 1, x: 0, y: 0 }, kalimdor: { zoom: 1, x: 0, y: 0 } };
 
-  /** Per continent: the plate, its land mask, and who owns each pixel. */
+  /** Per continent: who owns each cell of the grid, its borders and its boxes. */
   #plates = new Map();
+
+  /**
+   * The stage this window drew last, and the continent it shows. A render
+   * writes a fresh stage and `#keepStage` puts this one back in its place, so
+   * the plate's `<img>` and the two overlay canvases, their backing store and
+   * what is painted on them, live as long as the continent is shown.
+   */
+  #stage = null;
+
+  /** What each overlay canvas holds: `{sig, box}`, so a repaint clears only its own box. */
+  #drawn = new WeakMap();
+
+  /**
+   * The stage's laid-out size and the frame's, read once per render or
+   * resize. A pan reads them on every pointer move, and reading `offsetWidth`
+   * there forced a layout a move.
+   */
+  #sizes = null;
+
+  /** Drops `#sizes` when the frame or the stage changes size. */
+  #observer = null;
 
   /**
    * The paint in flight. `_onRender` cannot await — core does not await it —
@@ -220,6 +322,18 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
     return areaShares(plate.owners, plate.seeds)
       .map(s => ({ ...s, name: regionOf(s.key)?.name ?? s.key }))
       .sort((a, b) => a.share - b.share);
+  }
+
+  /**
+   * Where a continent's regions came from: `baked` (the grid `npm run
+   * map:bake` wrote), `fallback` (worked out from the plate at half
+   * resolution, because the grid is missing or stale) or `missing`. The
+   * Quench batch asks it, because a stale grid still draws a working map.
+   */
+  async plateSource(continent = this.#local.continent) {
+    const plate = await this.#plate(continent);
+    if (!plate) return null;
+    return plate.missing ? "missing" : plate.source;
   }
 
   /* -------------------------------------------- */
@@ -291,64 +405,21 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
   /* -------------------------------------------- */
 
   /**
-   * Read a plate once: decode it, mask the land off its own sea colour, and
-   * give every land pixel to its nearest seed. About a second the first time
-   * a continent is opened and nothing thereafter.
+   * A continent's regions, read once a session: the baked grid, under 70 KB on
+   * the wire and tens of milliseconds, and never a decode of the plate.
    */
   async #plate(continent) {
     if (this.#plates.has(continent)) return this.#plates.get(continent);
-    if (PLATE_CACHE.has(continent)) {
-      this.#plates.set(continent, PLATE_CACHE.get(continent));
-      return PLATE_CACHE.get(continent);
+    let pending = PLATE_CACHE.get(continent);
+    if (!pending) {
+      pending = loadPlate(continent);
+      PLATE_CACHE.set(continent, pending);
     }
-    const meta = shapes.plates[continent];
-    if (!meta) return null;
-
-    const image = await new Promise(resolve => {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null);
-      img.src = meta.src;
-    });
-    if (!image) {
-      // A missing plate must never be a broken window: the list and the panel
-      // work without it, and the map area says what is wrong.
-      const empty = { continent, meta, missing: true };
-      this.#plates.set(continent, empty);
-      return empty;
-    }
-
-    const width = image.naturalWidth || meta.width;
-    const height = image.naturalHeight || meta.height;
-    const scratch = document.createElement("canvas");
-    scratch.width = width;
-    scratch.height = height;
-    const ctx = scratch.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(image, 0, 0, width, height);
-    const { data } = ctx.getImageData(0, 0, width, height);
-
-    const seeds = regionsOn(continent)
-      .filter(r => shapes.seeds[r.key])
-      .map(r => ({ key: r.key, x: shapes.seeds[r.key][0], y: shapes.seeds[r.key][1] }));
-    // The seeds go IN, so the size filter cannot take an island a region
-    // stands on — the Isle of Quel'Danas is smaller than some of the noise.
-    const land = landMask({ data, width, height }, { exclude: meta.exclude ?? [], keep: seeds });
-    const owners = assignOwners({ width, height, land, seeds });
-    const borders = borderMask(owners, width, height, borderFor(width));
-    // One box a region, so lighting the one under the cursor repaints its own
-    // corner rather than the whole million-pixel plate.
-    const bounds = regionBounds(owners, seeds.length, width, height);
-    // The scratch canvas holds 85 MB of backing store until the collector gets to it.
-    scratch.width = 0;
-    scratch.height = 0;
-
-    // `land` is NOT kept. `owners` already says it — a pixel is ground exactly
-    // when its owner is not -1 — and at 3264px the mask is 21MB a plate, held
-    // for the life of the window for nothing (D-684).
-    const plate = { continent, meta, image, width, height, seeds, owners, borders, bounds, missing: false };
+    const plate = await pending;
+    // A plate that could not be read is not kept for the session, so the next
+    // window to open tries again.
+    if ((!plate || plate.missing) && PLATE_CACHE.get(continent) === pending) PLATE_CACHE.delete(continent);
     this.#plates.set(continent, plate);
-    PLATE_CACHE.set(continent, plate);
     return plate;
   }
 
@@ -582,7 +653,9 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
       el.addEventListener("change", () => this.#readForm(el));
     }
 
+    this.#keepStage();
     this.#bindPlate();
+    this.#observe();
     // POSITION THE PINS NOW, not only inside the async paint. A render
     // replaces the pin elements with fresh ones carrying no inline position,
     // and `#paint` repositions them a tick later — so anything that looked
@@ -599,16 +672,87 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#applyView();
   }
 
-  /** Draw the fills, the borders and the selected region's accent. */
-  async #paint() {
-    const plate = await this.#plate(this.#local.continent);
-    if (!plate || plate.missing || !this.element) return;
+  /**
+   * Put the stage this window already drew back in place of the one the
+   * render just wrote, while the continent is the same.
+   *
+   * A render replaces the whole part, so every render used to bring two fresh
+   * overlay canvases that had to be sized (which allocates their backing
+   * store) and repainted, and any GM's write to the map's setting re-renders
+   * every open map. The stage carries nothing a render changes - the plate's
+   * `<img>`, the two canvases and the base - so the old one is simply kept.
+   */
+  #keepStage() {
+    const fresh = this.element.querySelector(".azeroth-map-stage");
+    if (!fresh) return;
+    const kept = this.#stage;
+    if (kept && kept.el !== fresh) {
+      if (kept.continent === this.#local.continent) {
+        fresh.replaceWith(kept.el);
+        return;
+      }
+      this.#release(kept.el);
+    }
+    this.#stage = { el: fresh, continent: this.#local.continent };
+  }
 
-    for (const cls of [".azeroth-map-hot", ".azeroth-map-accent", ".azeroth-map-base"]) {
+  /** Give a stage's canvases their backing store back. */
+  #release(stage) {
+    for (const canvas of stage.querySelectorAll("canvas")) {
+      canvas.width = 0;
+      canvas.height = 0;
+      this.#drawn.delete(canvas);
+    }
+  }
+
+  /** Watch the frame and the stage, so a resize re-measures and re-places the pins. */
+  #observe() {
+    this.#sizes = null;
+    if (typeof ResizeObserver === "undefined") return;
+    this.#observer ??= new ResizeObserver(() => {
+      this.#sizes = null;
+      if (this.element) this.#applyView();
+    });
+    this.#observer.disconnect();
+    for (const cls of [".azeroth-map-viewport", ".azeroth-map-stage"]) {
       const el = this.element.querySelector(cls);
-      if (el && "width" in el) {
-        el.width = plate.width;
-        el.height = plate.height;
+      if (el) this.#observer.observe(el);
+    }
+  }
+
+  _onClose(options) {
+    super._onClose(options);
+    this.#observer?.disconnect();
+    this.#observer = null;
+    if (this.#stage) this.#release(this.#stage.el);
+    this.#stage = null;
+    this.#sizes = null;
+  }
+
+  /**
+   * Size the overlays to the grid, then light the selected region and the one
+   * under the cursor. Each step is skipped where it is already done: a canvas
+   * is only sized when its size differs (assigning a size clears it and
+   * reallocates its backing store), and `#light` only repaints a layer whose
+   * region, colour or continent has changed.
+   */
+  async #paint() {
+    const continent = this.#local.continent;
+    const plate = await this.#plate(continent);
+    if (!plate || plate.missing || !this.element || continent !== this.#local.continent) return;
+
+    // THE GRID'S SIZE, NEVER THE PLATE'S (`map-grid.test.mjs` holds it). The
+    // CSS stretches the canvas over the plate; at the plate's own size the two
+    // overlays held 170 MB of backing store a continent.
+    const size = gridSize(plate.meta);
+    for (const cls of [".azeroth-map-hot", ".azeroth-map-accent"]) {
+      const canvas = this.element.querySelector(cls);
+      if (!canvas?.getContext) continue;
+      if (canvas.width !== size.width || canvas.height !== size.height) {
+        canvas.width = size.width;
+        canvas.height = size.height;
+        this.#drawn.delete(canvas);
+        canvas.classList.remove("is-lit");
       }
     }
     await this.#laidOut();
@@ -627,17 +771,17 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
    * sit in a row along the top of the plate — the horizontal half is right,
    * because the width is known from the moment the element exists (D-684).
    *
-   * It was survivable at 0.2MB a plate and is not at 6.4MB. `#plate()` has
-   * already decoded the same URL, so this is usually the cache and one frame.
+   * It was survivable at 0.2MB a plate and is not at 6.4MB. The `<img>` is the
+   * plate's only decode (D-2233), so the first open of a continent waits here
+   * for it; a kept stage's image is already complete and this is one frame.
    */
   async #laidOut() {
     const img = this.element?.querySelector(".azeroth-map-image");
     if (!img) return;
     if (!img.complete || !img.naturalHeight) {
       // BOUNDED. `ready()` awaits this through `#painting`, so a promise that
-      // never settles is a test that hangs rather than fails. `#plate()` has
-      // already fetched this URL and refused a missing one, so the wait is
-      // normally a cached frame and the ceiling never comes near.
+      // never settles is a test that hangs rather than fails. A missing plate
+      // fires `error` at once, so the ceiling is only ever a stalled server.
       await new Promise(resolve => {
         const timer = setTimeout(done, 15000);
         function done() {
@@ -658,22 +802,31 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
   /**
    * Paint ONE region onto a layer, and nothing else on it.
    *
-   * Bounded to that region's own box: a plate is over a million pixels and
-   * this runs on every mouse move.
+   * Bounded to that region's own box, and a layer that already shows this
+   * region in this colour is left alone. A repaint clears only the box it
+   * painted last, never the whole canvas, since one region is all a layer ever
+   * holds. The accent layer pulses only while it holds a region (`is-lit`).
    */
   #light(selector, plate, key, alpha) {
     const canvas = this.element?.querySelector(selector);
     if (!canvas?.getContext) return;
-    const ctx = canvas.getContext("2d");
-    ctx.clearRect(0, 0, plate.width, plate.height);
-    if (!key) return;
+    const index = key ? plate.seeds.findIndex(seed => seed.key === key) : -1;
+    const box = index >= 0 ? plate.bounds[index] : null;
+    const colours = box ? this.#colours() : null;
+    const [r, g, b] = box ? (colours[controlOf(this.world, key)] ?? colours.neutral) : [0, 0, 0];
+    const sig = box ? `${plate.continent}|${key}|${r},${g},${b}|${alpha}` : null;
+    const drawn = this.#drawn.get(canvas) ?? null;
+    if ((drawn?.sig ?? null) === sig) return;
 
-    const index = plate.seeds.findIndex(seed => seed.key === key);
-    if (index < 0) return;
-    const box = plate.bounds[index];
+    const ctx = canvas.getContext("2d");
+    if (drawn) {
+      const was = drawn.box;
+      ctx.clearRect(was.x0, was.y0, (was.x1 - was.x0) + 1, (was.y1 - was.y0) + 1);
+      this.#drawn.delete(canvas);
+    }
+    canvas.classList.toggle("is-lit", Boolean(box));
     if (!box) return;
 
-    const [r, g, b] = this.#colours()[controlOf(this.world, key)] ?? this.#colours().neutral;
     const w = (box.x1 - box.x0) + 1;
     const h = (box.y1 - box.y0) + 1;
     const layer = ctx.createImageData(w, h);
@@ -692,6 +845,7 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
       }
     }
     ctx.putImageData(layer, box.x0, box.y0);
+    this.#drawn.set(canvas, { sig, box });
   }
 
   /* -------------------------------------------- */
@@ -712,10 +866,34 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
    * give — and Fit goes here instead.
    */
   #fitZoom() {
-    const viewport = this.element?.querySelector(".azeroth-map-viewport");
+    const sizes = this.#measure();
+    if (!sizes?.h) return 1;
+    return Math.min(1, sizes.frameH / sizes.h);
+  }
+
+  /**
+   * The stage's laid-out size (`offsetWidth`, which the zoom's transform does
+   * not touch) and the frame's, read once and kept until a render or a resize.
+   *
+   * A pan calls `#applyView` on every pointer move, and each read of
+   * `offsetWidth` after the last move's write forced the browser to lay the
+   * window out again. Only a laid-out stage is kept: an image that has not
+   * loaded is zero tall, and a cached zero would stick.
+   */
+  #measure() {
     const stage = this.element?.querySelector(".azeroth-map-stage");
-    if (!viewport || !stage?.offsetHeight) return 1;
-    return Math.min(1, viewport.getBoundingClientRect().height / stage.offsetHeight);
+    const viewport = this.element?.querySelector(".azeroth-map-viewport");
+    if (!stage || !viewport) return null;
+    const cached = this.#sizes;
+    if (cached && cached.stage === stage && cached.viewport === viewport) return cached;
+    const frame = viewport.getBoundingClientRect();
+    const sizes = {
+      stage, viewport,
+      w: stage.offsetWidth, h: stage.offsetHeight,
+      frameW: frame.width, frameH: frame.height
+    };
+    if (sizes.h > 0 && sizes.frameH > 0) this.#sizes = sizes;
+    return sizes;
   }
 
   /**
@@ -725,8 +903,9 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
    * frame would repaint the lit region for nothing, and panning would crawl.
    */
   #applyView() {
-    const stage = this.element?.querySelector(".azeroth-map-stage");
-    if (!stage) return;
+    const sizes = this.#measure();
+    if (!sizes) return;
+    const { stage } = sizes;
     const v = this.#v;
     stage.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.zoom})`;
     // THE PINS ARE OUTSIDE THE STAGE, so nothing scales them and a marker is
@@ -740,8 +919,13 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
     // out as the translate alone, at both zooms, to six decimal places. Two
     // probes said the same thing. Taking the pins out of the scaled box
     // removes the argument rather than winning it.
-    const w = stage.offsetWidth * v.zoom;
-    const h = stage.offsetHeight * v.zoom;
+    //
+    // A pin is placed by its TRANSFORM (`--pin-x`, `--pin-y`; the stylesheet
+    // composes them with the dot's own anchor), never by `left` and `top`:
+    // those are layout properties, so writing them on every pointer move of a
+    // pan laid the window out again a move. A transform is composited.
+    const w = sizes.w * v.zoom;
+    const h = sizes.h * v.zoom;
     // A stage with no height means the plate has not laid out yet. Positioning
     // against it puts every pin at `y * 0`; SKIPPING leaves them with no
     // inline position at all, which stacks them in the container's corner
@@ -752,8 +936,8 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
     // reader (or a test) looks.
     if (h > 0) {
       for (const pin of this.element.querySelectorAll(".azeroth-map-pin")) {
-        pin.style.left = `${v.x + (Number(pin.dataset.x) * w)}px`;
-        pin.style.top = `${v.y + (Number(pin.dataset.y) * h)}px`;
+        pin.style.setProperty("--pin-x", `${v.x + (Number(pin.dataset.x) * w)}px`);
+        pin.style.setProperty("--pin-y", `${v.y + (Number(pin.dataset.y) * h)}px`);
       }
     } else if (!this.#awaitingLayout) {
       this.#awaitingLayout = true;
@@ -780,9 +964,13 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
     const v = this.#v;
     const next = Math.min(ZOOM.max, Math.max(this.#fitZoom(), v.zoom * factor));
     if (next === v.zoom) return;
-    const box = viewport.getBoundingClientRect();
-    const px = at ? at.x - box.left : box.width / 2;
-    const py = at ? at.y - box.top : box.height / 2;
+    // The frame's corner is read per wheel event, because the window may
+    // have been dragged; the layout is clean by then, since nothing a pan or
+    // a zoom writes is a layout property.
+    const box = at ? viewport.getBoundingClientRect() : null;
+    const sizes = this.#measure();
+    const px = at ? at.x - box.left : (sizes?.frameW ?? 0) / 2;
+    const py = at ? at.y - box.top : (sizes?.frameH ?? 0) / 2;
     // Keep the point under the cursor fixed.
     v.x = px - (((px - v.x) / v.zoom) * next);
     v.y = py - (((py - v.y) / v.zoom) * next);
@@ -793,13 +981,12 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Never let the plate be dragged away from the frame entirely. */
   #clampView() {
-    const viewport = this.element?.querySelector(".azeroth-map-viewport");
-    const stage = this.element?.querySelector(".azeroth-map-stage");
-    if (!viewport || !stage) return;
+    const sizes = this.#measure();
+    if (!sizes) return;
     const v = this.#v;
-    const frame = viewport.getBoundingClientRect();
-    const w = stage.offsetWidth * v.zoom;
-    const h = stage.offsetHeight * v.zoom;
+    const frame = { width: sizes.frameW, height: sizes.frameH };
+    const w = sizes.w * v.zoom;
+    const h = sizes.h * v.zoom;
     v.x = w <= frame.width ? (frame.width - w) / 2 : Math.min(0, Math.max(frame.width - w, v.x));
     v.y = h <= frame.height ? Math.max(0, (frame.height - h) / 2) : Math.min(0, Math.max(frame.height - h, v.y));
   }
@@ -904,13 +1091,22 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     viewport.addEventListener("pointercancel", () => { drag = null; });
 
+    // LEAVING CLEARS THE HOVER AND NOTHING ELSE. It used to run the whole
+    // paint, which re-sized (and so reallocated) every overlay canvas each time
+    // the pointer left the frame.
     viewport.addEventListener("pointerleave", () => {
       this.#local.hovered = null;
       this.#showHoverLabel(null);
-      this.#painting = this.#paint();
+      const plate = this.#plates.get(this.#local.continent);
+      if (plate && !plate.missing) this.#light(".azeroth-map-hot", plate, null, HOVER_ALPHA);
     });
 
-    surface.addEventListener("dblclick", () => this.#resetView());
+    // On the VIEWPORT, which a render replaces, never on the base: the base
+    // sits in the kept stage (`#keepStage`), so a listener bound to it on
+    // every render would pile up one reset a render.
+    viewport.addEventListener("dblclick", event => {
+      if (event.target.closest?.(".azeroth-map-base")) this.#resetView();
+    });
   }
 
   /** A plate event, shaped the way `regionAtPoint` wants it. */

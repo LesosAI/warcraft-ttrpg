@@ -13,6 +13,8 @@
 import { cleanup, settle } from "./fixtures.mjs";
 import { checkClipping, checkColumns, checkNotEmpty, checkText, formatFindings } from "./geometry.mjs";
 import { MAP_STATE_SETTING } from "../settings.mjs";
+import { gridSize } from "../rules/map-grid.mjs";
+import shapes from "../rules/region-shapes.json" with { type: "json" };
 import {
   RULES_FOLDER, importRulesJournals, isImportedChapter, worldChapterNamed
 } from "../applications/rules-journals.mjs";
@@ -86,10 +88,24 @@ export function worldMapBatch(context) {
           await app.ready();
           await settle();
 
+          // THE BASE IS A BOX AND THE OVERLAYS ARE THE GRID'S SIZE (D-2233). The
+          // base used to be a third full-plate canvas that nothing drew on, and
+          // the two overlays were the plate's own 3264px: 255 MB of backing
+          // store a continent. The regions come from the baked grid, never a
+          // decode of the plate; a `fallback` here is a grid left stale.
           const base = app.element.querySelector(".azeroth-map-base");
-          assert.ok(base, `${continent}: no base canvas`);
-          assert.isAbove(base.width, 100, `${continent}: the canvas has no size, so the plate did not decode`);
-          assert.equal(painted(base), 0, `${continent}: the plate is painted at rest`);
+          assert.ok(base, `${continent}: no base surface`);
+          assert.notEqual(base.tagName, "CANVAS", `${continent}: the base is a canvas again`);
+          assert.equal(await app.plateSource(continent), "baked",
+            `${continent}: the regions were not read from the baked grid; run npm run map:bake`);
+          const want = gridSize(shapes.plates[continent]);
+          for (const cls of [".azeroth-map-hot", ".azeroth-map-accent"]) {
+            const canvas = app.element.querySelector(cls);
+            assert.deepEqual([canvas.width, canvas.height], [want.width, want.height],
+              `${continent}: ${cls} is ${canvas.width}x${canvas.height}, not the grid's ${want.width}x${want.height}`);
+            assert.isAtMost(canvas.width * 2, shapes.plates[continent].width,
+              `${continent}: ${cls} is wider than half the plate`);
+          }
           assert.equal(painted(app.element.querySelector(".azeroth-map-hot")), 0,
             `${continent}: a region is lit with nothing under the cursor`);
           assert.equal(painted(app.element.querySelector(".azeroth-map-accent")), 0,
@@ -112,7 +128,23 @@ export function worldMapBatch(context) {
         // One region of thirty: present, and nowhere near the whole plate.
         assert.isAbove(share, 0.0005, "the selected region was not lit");
         assert.isBelow(share, 0.25, `the lit area is ${(share * 100).toFixed(1)}% of the plate; more than one region is lit`);
-        assert.equal(painted(app.element.querySelector(".azeroth-map-base")), 0, "the plate is painted underneath");
+        // The pulse runs only while a region is lit (D-2233).
+        assert.isTrue(accent.classList.contains("is-lit"), "the lit accent does not pulse");
+
+        // A RENDER KEEPS THE LAYERS. Every GM write re-renders every open map,
+        // and a render used to reallocate and repaint both overlays.
+        await app.render();
+        await app.ready();
+        assert.strictEqual(app.element.querySelector(".azeroth-map-accent"), accent,
+          "a render replaced the accent canvas rather than keeping it");
+        assert.equal(painted(accent), share, "a render changed what the accent holds");
+
+        // Selecting nothing clears it and stops the pulse.
+        await app.apply({ selected: "" });
+        await app.ready();
+        assert.equal(painted(app.element.querySelector(".azeroth-map-accent")), 0, "nothing is selected and a region is still lit");
+        assert.isFalse(app.element.querySelector(".azeroth-map-accent").classList.contains("is-lit"),
+          "the accent pulses with nothing selected");
       } finally {
         await app.close();
       }
@@ -193,7 +225,6 @@ export function worldMapBatch(context) {
         // Every region's own seed must resolve to itself: the seed is the
         // nearest point to itself by construction, so anything else means the
         // mask has removed the ground under it.
-        const shapes = (await import("../rules/region-shapes.json", { with: { type: "json" } })).default;
         const wrong = [];
         for (const region of REGIONS.filter(r => r.continent === "eastern-kingdoms")) {
           const [x, y] = shapes.seeds[region.key];
@@ -646,7 +677,7 @@ export function worldMapBatch(context) {
         // both "off by N px" and they have completely different causes; three
         // whole Quench runs went by without that being visible.
         const pin = app.element.querySelector('.azeroth-map-pin[data-settlement="Brill"]');
-        const seen = `pin left=${pin.style.left || "(none)"} top=${pin.style.top || "(none)"}, `
+        const seen = `pin x=${pin.style.getPropertyValue("--pin-x") || "(none)"} y=${pin.style.getPropertyValue("--pin-y") || "(none)"}, `
           + `${app.element.querySelectorAll(".azeroth-map-pin").length} pin(s), `
           + `plate ${plate.width.toFixed(0)}x${plate.height.toFixed(0)} at ${plate.left.toFixed(0)},${plate.top.toFixed(0)}`;
         assert.closeTo(gotX, wantX, 3,
@@ -719,17 +750,18 @@ export function worldMapBatch(context) {
         assert.closeTo(stored[1], wantNy, 0.005, `the click stored ${stored[1]} down, not ${wantNy.toFixed(4)}`);
 
         // Half two: that point is drawn where the plate now has it.
-        // RE-QUERY THE SURFACE. The placement re-renders, which replaces the
-        // canvas, and the reference taken before it is a detached node whose
-        // rect is all zeros — so the expectation came out as 0 rather than as
-        // a wrong number, which is at least loud.
+        // RE-QUERY THE SURFACE. The placement re-renders, which replaced the
+        // base before the stage was kept across renders (D-2233), and a
+        // detached node's rect is all zeros — so the expectation came out as 0
+        // rather than as a wrong number, which is at least loud. The window
+        // keeps the stage now; the re-query still costs nothing.
         const plate = app.element.querySelector(".azeroth-map-base").getBoundingClientRect();
         const dot = app.element.querySelector(
           '.azeroth-map-pin[data-settlement="Brill"] .azeroth-map-pin-dot');
         assert.ok(dot, "the placed marker is not drawn");
         const drawn = dot.getBoundingClientRect();
         const pin = app.element.querySelector('.azeroth-map-pin[data-settlement="Brill"]');
-        const seen = `stored ${JSON.stringify(stored)}, pin left=${pin.style.left || "(none)"} top=${pin.style.top || "(none)"}`;
+        const seen = `stored ${JSON.stringify(stored)}, pin x=${pin.style.getPropertyValue("--pin-x") || "(none)"} y=${pin.style.getPropertyValue("--pin-y") || "(none)"}`;
         assert.closeTo(drawn.left + (drawn.width / 2), plate.left + (stored[0] * plate.width), 3,
           `the marker is not drawn on the point it stored, in x — ${seen}`);
         assert.closeTo(drawn.top + (drawn.height / 2), plate.top + (stored[1] * plate.height), 3,
