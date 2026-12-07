@@ -166,6 +166,8 @@ import { shamanTalentsBatch } from "./quench-shaman-talents.mjs";
 // run by the lead.
 import { mageTalentsBatch } from "./quench-mage-talents.mjs";
 import { warlockTalentsBatch } from "./quench-warlock-talents.mjs";
+// A bound demon's numbers from 02 and its owner's tier step (D-2234).
+import { boundDemonNumbersBatch } from "./quench-bound-demon-numbers.mjs";
 // The damage door's rulings (D-777): temporary Health, a blow moved, divided or
 // held at 1, and a second amount of its own type. Written in Phase B1, run by
 // the lead.
@@ -703,6 +705,9 @@ export function registerQuenchTests() {
     });
     quench.registerBatch("azeroth-rpg.warlock-talents", warlockTalentsBatch, {
       displayName: "AZEROTH: The Warlock's thirty-six talents"
+    });
+    quench.registerBatch("azeroth-rpg.bound-demon-numbers", boundDemonNumbersBatch, {
+      displayName: "AZEROTH: A bound demon's numbers and its owner's tier (D-2234)"
     });
     quench.registerBatch("azeroth-rpg.damage-doors", damageDoorsBatch, {
       displayName: "AZEROTH: The damage door's rulings (D-777)"

@@ -4333,6 +4333,8 @@
         "DemonicAegis": "Demonic Aegis",
         "DemonicEmpowerment": "Demonic Empowerment",
         "DemonicAscendance": "Demonic Ascendance",
+        "DemonTier": "Owner's tier",
+        "DemonRole": "Bound demon's numbers",
         "CallOfFlame": "Call of Flame",
         "Signature": "Signature",
         "AttackPatch": "Attack changed",

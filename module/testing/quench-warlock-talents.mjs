@@ -23,6 +23,7 @@
 import { cleanup, drainAreaWork, giveTurn, made, makeCharacter, makeNpc, pinDie, settle, untilHook, warnings } from "./fixtures.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 import { CARD_ACTIONS } from "../dice/chat.mjs";
+import { BOUND_DEMON_NUMBERS } from "../rules/bound.mjs";
 
 /** Wait for a condition, or say what was being waited for. */
 async function until(fn, what, ms = 15000) {
@@ -373,16 +374,20 @@ export function warlockTalentsBatch(context) {
       const warlock = await warlockWith("ZZ WlT Sacrifice", { level: 11, ranks: { "Demonic Sacrifice": 1 } });
       const ghoul = await makeNpc("Plagued Ghoul");
       const demon = await summon(warlock, "Voidwalker");
-      await demon.update({ "system.ward.shadow": 2 });
-      await until(() => (demon.system.ward?.shadow ?? 0) >= 2, "the demon's Ward");
+      // **A BOUND DEMON'S NUMBERS COME FROM 02's TABLE** (D-2234): the bond's `demon-role` row lays the
+      // table's Ward less the STORED one at every owner sync, and `setPool` below writes the class array,
+      // which runs one. A hand edit of the stored Ward is pinned back to the table's 3 Shadow, so this
+      // test once wrote 2, read 3 and timed out. Read what the demon carries instead.
+      await until(() => (demon.system.ward?.shadow ?? 0) === BOUND_DEMON_NUMBERS.Voidwalker.ward.shadow, "the bound Voidwalker's Ward from 02's table");
       const combat = await fightWith([warlock, ghoul]);
       await giveTurn(combat, warlock);
       await setPool(warlock, "mana", 0);
+      const carried = demon.system.ward?.shadow ?? 0;
       const before = warlock.system.ward?.shadow ?? 0;
       const card = await use(warlock, "Demonic Sacrifice");
       assert.ok(card, "Demonic Sacrifice was refused");
       await until(() => poolOf(warlock, "mana").value === 2 * (warlock.system.tier ?? 1), "twice the tier in Mana");
-      await until(() => (warlock.system.ward?.shadow ?? 0) === before + 2, "the demon's Ward on the warlock");
+      await until(() => (warlock.system.ward?.shadow ?? 0) === before + carried, `the demon's Ward of ${carried} on the warlock`);
       assert.deepEqual((warlock.getFlag("azeroth-rpg", "sacrificed") ?? []).map(e => e.name), ["Voidwalker"]);
       const item = featureNamed(warlock, "Bound Demon");
       await fill(warlock, "mana");

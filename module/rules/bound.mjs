@@ -10,7 +10,7 @@
  * the Active Effects the owner's talents lay on the creature.
  */
 
-import { bandFor } from "./bestiary.mjs";
+import { BAND, bandFor } from "./bestiary.mjs";
 import { tierForLevel } from "./progression.mjs";
 // The Tinker's constructs (the Legacy branches' door 6): what the talents give them.
 import { SHAPE_KINDS } from "./shapes.mjs";
@@ -629,6 +629,154 @@ const override = (key, value) => ({ key, type: "override", value });
 export const AEGIS_WARD = Object.freeze({ rank: 2, ward: 1, schools: Object.freeze(["fel", "shadow"]) });
 const locations = ["body", "head", "limb"];
 
+/** A tier as 13 §5's band reads it: a whole number from 1 to 4, 1 where none is given. */
+const bandTier = t => Math.min(4, Math.max(1, Math.trunc(Number(t)) || 1));
+
+/**
+ * **A BOUND DEMON RISES WITH ITS OWNER'S TIER** (02's Demons, D-2234; the lead: *"tier scaling
+ * applies only when bound"*, *"damage and attack Bonus"*). For each tier the owner stands above
+ * the demon's own block tier, the demon adds 13 §5's per-tier step to its Damage Rating and to its
+ * attack Bonus, so a bound demon lands on the band for its owner's tier. The step is read off
+ * `BAND` (damage 5/7/9/11, Bonus 4/6/8/10: 2 a tier for each) and is never negative: a demon whose
+ * block tier is at or above its owner's adds nothing. Health is not stepped; Demonic Embrace
+ * carries that.
+ *
+ * @param {number} ownerTier  the owner's tier (`tierForLevel`)
+ * @param {number} blockTier  the demon's own `system.tier`
+ * @returns {{damage: number, bonus: number}}
+ */
+export function demonTierStep(ownerTier, blockTier) {
+  const owner = bandTier(ownerTier);
+  const block = bandTier(blockTier);
+  if (owner <= block) return { damage: 0, bonus: 0 };
+  return {
+    damage: BAND.damage[owner] - BAND.damage[block],
+    bonus: BAND.bonus[owner] - BAND.bonus[block]
+  };
+}
+
+/**
+ * **THE BOUND DEMON'S NUMBERS** (02's *Bound demon numbers* table, D-2234; the lead: *"wild demons keep
+ * their banded values; the balanced values apply ONLY while a demon is bound"*). The TARGET a bound demon
+ * stands at, by its 14 entry's name: Health, Defense, Armor Points by location, Ward by school, its first
+ * attack row's Bonus and Damage Rating, and the scores that move. What a row leaves out stays the block's.
+ * 14's wild block is untouched; `demonRoleChanges` lays the difference as an Active Effect on the bound
+ * creature alone. `demon-tier.test.mjs` holds this table to 02's own, number for number.
+ */
+export const BOUND_DEMON_NUMBERS = Object.freeze({
+  Imp: Object.freeze({ health: 6, attack: Object.freeze({ bonus: 5, damage: 5 }), abilities: Object.freeze({ dex: 16, int: 14 }) }),
+  Voidwalker: Object.freeze({
+    health: 24, defense: 13, ap: Object.freeze({ body: 5 }), ward: Object.freeze({ shadow: 3, fel: 2 }),
+    abilities: Object.freeze({ con: 18, wis: 12 })
+  }),
+  Succubus: Object.freeze({ health: 18, defense: 13, attack: Object.freeze({ bonus: 5, damage: 5 }), abilities: Object.freeze({ dex: 16 }) }),
+  Felhunter: Object.freeze({ health: 20, attack: Object.freeze({ bonus: 6, damage: 7 }) }),
+  Infernal: Object.freeze({ health: 60 }),
+  Doomguard: Object.freeze({ health: 35 }),
+  Felguard: Object.freeze({ health: 45 })
+});
+
+/**
+ * The bestiary pack ids of `BOUND_DEMON_NUMBERS`' seven entries, so the role is found by the ENTRY the
+ * creature was made from or adopted out of, never by what it is called: a demon renamed after binding, or
+ * a world actor named for itself and bound from its banner, is still the Voidwalker. `demon-tier.test.mjs`
+ * holds every id to `packs-src/bestiary`.
+ */
+export const BOUND_DEMON_IDS = Object.freeze({
+  mG0AdxIbF1gWviPJ: "Imp",
+  "7Y6sbO8cJkHTwYWt": "Voidwalker",
+  JGxV4tmTYTd9pLtp: "Succubus",
+  "82Hlgsz3eLf4eqc8": "Felhunter",
+  CjkaCPz4yTCVKYRC: "Infernal",
+  sXqGXCfDVPsmmPiZ: "Doomguard",
+  vaH2nS8Fb12hPIbj: "Felguard"
+});
+
+// A bestiary entry's pack id off its uuid: the reading of migration 0.16.1.1's `bestiaryEntryId`, which a
+// rule may not import; `demon-tier.test.mjs` holds the two to the same answers.
+const BESTIARY_UUID = /^Compendium\.azeroth-rpg\.bestiary\.(?:Actor\.)?([A-Za-z0-9]{16})$/;
+
+/**
+ * Which row of `BOUND_DEMON_NUMBERS` a bound demon takes. The bond's `entryUuid` decides wherever it names
+ * a bestiary entry (a creature made from the entry, or adopted from a world actor whose compendium source
+ * is one): that entry's row, or none where it is not one of the seven, as migration 0.16.1.1's `entryFor`
+ * reads a source. With no entry recorded, the bond's `entryName` is the fallback.
+ *
+ * @param {{entryUuid?: string|null, entryName?: string|null}} bond
+ * @returns {string|null}  a key of `BOUND_DEMON_NUMBERS`
+ */
+export function demonRoleEntry({ entryUuid = null, entryName = null } = {}) {
+  const id = BESTIARY_UUID.exec(String(entryUuid ?? ""))?.[1] ?? null;
+  if (id) return Object.hasOwn(BOUND_DEMON_IDS, id) ? BOUND_DEMON_IDS[id] : null;
+  return Object.hasOwn(BOUND_DEMON_NUMBERS, String(entryName ?? "")) ? entryName : null;
+}
+
+const isNum = v => typeof v === "number" && Number.isFinite(v);
+
+/**
+ * The changes that bring a bound demon from its STORED block to `BOUND_DEMON_NUMBERS`' target: each one
+ * the target less the stored base read at the sync, so a GM's edit to the block moves the effect with it
+ * and the two never drift. Every change is an `add`, never an `override`, so Demonic Embrace's Health and
+ * Demonic Aegis's Armor Points and Ward still land on top, and the tier step after it. A Ward on a school
+ * the block does not print and the attack Bonus are `final` (`NpcData` seeds an unprinted school at 0 and
+ * assigns `attackBonus` in `prepareDerivedData`); a score is `initial`, because `NpcData` reads the
+ * modifier off the score's total after it. A location or a score the block does not hold (null) is left
+ * alone. Empty for an entry the table does not name, or a creature already at every target.
+ *
+ * @param {string|null} entry  a key of `BOUND_DEMON_NUMBERS`, as `demonRoleEntry` reads it off the bond
+ * @param {{health?: number, defense?: number, ap?: object, ward?: object, abilities?: object,
+ *   attack?: {bonus?: number, damage?: number}|null}} base  the creature's stored numbers
+ * @returns {object[]}
+ */
+export function demonRoleChanges(entry, base = {}) {
+  const target = Object.hasOwn(BOUND_DEMON_NUMBERS, String(entry ?? "")) ? BOUND_DEMON_NUMBERS[entry] : null;
+  if (!target) return [];
+  const b = base ?? {};
+  const out = [];
+  const delta = (want, have) => (isNum(want) && isNum(have) ? want - have : 0);
+  const health = delta(target.health, b.health);
+  if (health) out.push(add("system.health.max", health));
+  const defense = delta(target.defense, b.defense);
+  if (defense) out.push(add("system.defense", defense));
+  for (const [loc, want] of Object.entries(target.ap ?? {})) {
+    const n = delta(want, b.ap?.[loc]);
+    if (n) out.push(add(`system.ap.${loc}`, n));
+  }
+  for (const [school, want] of Object.entries(target.ward ?? {})) {
+    const printed = isNum(b.ward?.[school]);
+    const n = want - (printed ? b.ward[school] : 0);
+    if (n) out.push(printed ? add(`system.ward.${school}`, n) : { key: `system.ward.${school}`, type: "add", value: n, phase: "final" });
+  }
+  for (const [score, want] of Object.entries(target.abilities ?? {})) {
+    const n = delta(want, b.abilities?.[score]);
+    if (n) out.push(add(`system.abilities.${score}.value`, n));
+  }
+  const bonus = delta(target.attack?.bonus, b.attack?.bonus);
+  const damage = delta(target.attack?.damage, b.attack?.damage);
+  if (damage) out.push(add("system.damageBonus", damage));
+  if (bonus) out.push({ key: "system.attackBonus", type: "add", value: bonus, phase: "final" });
+  return out;
+}
+
+/**
+ * The stored numbers `demonRoleChanges` reads, off a creature's `_source.system`: never the prepared
+ * data, which already carries the effect and would read the target as the base.
+ *
+ * @param {object} sys  the stored system
+ */
+export function demonRoleBase(sys = {}) {
+  const s = sys ?? {};
+  const first = Array.isArray(s.attacks) ? s.attacks[0] ?? null : null;
+  return {
+    health: s.health?.max ?? null,
+    defense: s.defense ?? null,
+    ap: { ...(s.ap ?? {}) },
+    ward: { ...(s.ward ?? {}) },
+    abilities: Object.fromEntries(Object.entries(s.abilities ?? {}).map(([k, a]) => [k, a?.value ?? null])),
+    attack: first ? { bonus: first.bonus ?? null, damage: first.damage ?? null } : null
+  };
+}
+
 /**
  * The effects the owner's talents lay on a bound creature, one per talent,
  * as v14 changes on the creature's stored numbers. `owner` is a snapshot:
@@ -686,6 +834,25 @@ export function boundEffects(kind, owner = {}, talents = [], creature = {}, enco
   }
 
   if (kind === "demon") {
+    // **THE BOUND DEMON'S NUMBERS** (02's table, D-2234): the role, off the entry the creature was made
+    // from (`creature.entryUuid`, the bond's name `creature.entry` where it records none) and its stored
+    // block (`creature.base`). Only while bound: the wild block in 14 is never changed.
+    const roleEntry = demonRoleEntry({ entryUuid: creature.entryUuid ?? null, entryName: creature.entry ?? null });
+    const role = demonRoleChanges(roleEntry, creature.base ?? {});
+    if (role.length) push("demon-role", "AZEROTH.Bound.Effect.DemonRole", role);
+    // **THE OWNER'S TIER** (D-2234): 13 §5's step a tier above the block's own, on the Damage
+    // Rating and the attack Bonus. The Bonus is `final`: `NpcData#prepareDerivedData` ASSIGNS
+    // `system.attackBonus` from the passives, so an `initial` add would be written over. The
+    // Damage Rating is a stored field the model only adds to, so it takes the default phase.
+    // Omitted where the step is 0, so a demon at its owner's tier carries no empty effect, and
+    // where the creature names no tier at all (Master of Wilds' guard above): nothing is guessed.
+    const step = creature.tier ? demonTierStep(tier, creature.tier) : { damage: 0, bonus: 0 };
+    if (step.damage || step.bonus) {
+      push("demon-tier", "AZEROTH.Bound.Effect.DemonTier", [
+        ...(step.damage ? [add("system.damageBonus", step.damage)] : []),
+        ...(step.bonus ? [{ key: "system.attackBonus", type: "add", value: step.bonus, phase: "final" }] : [])
+      ]);
+    }
     const embrace = rankOf(talents, "demonic-embrace");
     if (embrace) push("demonic-embrace", "AZEROTH.Bound.Effect.DemonicEmbrace", [add("system.health.max", third * embrace)]);
     const aegis = rankOf(talents, "demonic-aegis");

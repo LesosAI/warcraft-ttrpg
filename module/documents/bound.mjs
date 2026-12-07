@@ -17,7 +17,7 @@
  */
 
 import { AZEROTH } from "../config.mjs";
-import { BOUND_DEMON, bindingFor, bossRefusal, boundEffects, boundSignatureEffects, capacity, demonGate, dismissRefusal, eligible, healthAfterMaxChange, releaseDeletes, resummons, strayTokens } from "../rules/bound.mjs";
+import { BOUND_DEMON, bindingFor, bossRefusal, boundEffects, boundSignatureEffects, capacity, demonGate, demonRoleBase, dismissRefusal, eligible, healthAfterMaxChange, releaseDeletes, resummons, strayTokens } from "../rules/bound.mjs";
 // The Warlock's second-class level, for Bound Demon's greater demons (D-2222).
 import { secondaryLevel } from "../rules/progression.mjs";
 // A dismissal takes tokens off through the GM's client (O-789): asked before the Half-Action.
@@ -992,7 +992,14 @@ export async function syncBoundFor(owner, { encounter } = {}) {
     if (isThrallBond(bond)) continue;
     // The school chosen at the summoning rides the bond (04's Demonic Aegis at rank
     // 2, D-775), and `boundEffects` lays its Ward.
-    const creature = { name: bound.name, ap: bound._source.system?.ap ?? {}, weightClass: bound.system.weightClass, tier: bound.system.tier, school: bond?.school ?? null, id: bound.id, entry: bond?.entryName ?? null };
+    const creature = { name: bound.name, ap: bound._source.system?.ap ?? {}, weightClass: bound.system.weightClass, tier: bound.system.tier, school: bond?.school ?? null, id: bound.id, entry: bond?.entryName ?? null,
+      // The STORED block a bound demon's numbers are measured from (02's table, D-2234): `_source`, never
+      // the prepared data, which already carries the effect (`rules/bound.mjs#demonRoleBase`).
+      base: bond?.kind === "demon" ? demonRoleBase(bound._source.system ?? {}) : null,
+      // And the ENTRY it was made from or adopted out of, which names its row in that table where the
+      // name may not (a demon renamed, or a world actor named for itself; `demonRoleEntry`): the bond's
+      // record, else the actor's own compendium source.
+      entryUuid: bond?.entryUuid ?? bound._stats?.compendiumSource ?? null };
     // **AND WHAT THE OWNER IS WEARING** (D-698). Four Ahn'Qiraj set bonuses
     // improve a bound creature, and a Signature had no way to reach one; the
     // rows are in `boundEffects`' own shape and are diffed beside the
