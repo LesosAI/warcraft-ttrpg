@@ -11,7 +11,7 @@
  * - a Voidwalker at Health 24, Defense 13, Body AP 5, Ward 3 Shadow and 2 Fel, Con 18, with
  *   Demonic Embrace's third of the owner's Health on top;
  * - the tier row moved on a demon already bound when the owner's level crosses 10 to 11;
- * - a wild Voidwalker with no bond at 14's banded Health 8 and carrying neither row;
+ * - a wild Voidwalker with no bond at 14's banded Health 10 (D-2235) and carrying neither row;
  * - a bound demon renamed, its bond naming the new name, still taking its role by its entry.
  *
  * No die is rolled. Run alone with `QUENCH_BATCH=azeroth-rpg.bound-demon-numbers`. Every document
@@ -186,12 +186,12 @@ export function boundDemonNumbersBatch(context) {
       assert.isOk(rowEffect(imp, "demon-role"), "the role row went with the level change");
     });
 
-    it("WILD: a Voidwalker made from the pack with no bond keeps 14's Health 8 and carries neither row", async function () {
+    it("WILD: a Voidwalker made from the pack with no bond keeps 14's Health 10 (D-2235) and carries neither row", async function () {
       this.timeout(120000);
       const vw = await makeNpc("Voidwalker");
       await settle();
       assert.isNull(bondOf(vw), "the wild Voidwalker is bound");
-      assert.equal(vw.system.health.max, 8, "Health");
+      assert.equal(vw.system.health.max, 10, "Health");
       assert.equal(vw.system.defense, 12, "Defense");
       assert.equal(vw.system.ap.body, 4, "Body AP");
       assert.notOk(vw.system.ward?.fel, "a Fel Ward on the wild block");

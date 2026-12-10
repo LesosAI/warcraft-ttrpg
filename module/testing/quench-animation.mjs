@@ -1168,8 +1168,19 @@ export function animationBatch(context) {
           assert.ok(control, `the sheet draws no Use for ${feature.name}`);
           const posted = untilHook("createChatMessage", 30000, m => m.speaker?.actor === actor.id && m.flags?.["azeroth-rpg"]?.kind === "feature");
           recorder.reset();
-          control.click();
-          await until(() => pickState()?.mode === "point", `${feature.name}'s pick`);
+          // The reason first (CLAUDE.md 14): what the door said where no pick came.
+          const heard = [];
+          const originals = { warn: ui.notifications.warn, info: ui.notifications.info, error: ui.notifications.error };
+          for (const key of Object.keys(originals)) {
+            ui.notifications[key] = function (message, ...rest) { heard.push(String(message)); return originals[key].call(this, message, ...rest); };
+          }
+          try {
+            control.click();
+            await until(() => pickState()?.mode === "point", `${feature.name}'s pick`)
+              .catch(e => { throw new Error(`${e.message} [said: ${heard.join(" | ") || "nothing"}] [pools: ${JSON.stringify((actor.poolSnapshot?.() ?? []).map(p => [p.name, p.value, p.max]))}] [control disabled: ${control.disabled ?? "?"}]`); });
+          } finally {
+            Object.assign(ui.notifications, originals);
+          }
           pressBoard(point);
           // `untilHook` resolves with the hook's ARGUMENTS (`fixtures.mjs`): the card is
           // the first. Taking the list as the card read `flags` off an array (phase B7).
@@ -1244,14 +1255,21 @@ export function animationBatch(context) {
         this.timeout(240000);
         const rogue = await makeCharacter({ name: "ZZ Anim Shadowstepper", classes: [["Rogue", 20]] });
         const doc = await place(rogue, { x: 2200, y: 1800, side: "friendly" });
+        // 02: Shadowstep moves to a space within 5 feet of ONE creature the rogue can see within
+        // 60, so the Use needs a target (it was open ground until the class talent audit and the
+        // rebalance's live run, D-2235, found the pin stale): a kobold thirty feet east, its
+        // west neighbour being the square the pick lands on.
+        const mark = await makeNpc("Kobold");
+        const markDoc = await place(mark, { x: 2800, y: 1800, side: "hostile" });
         try {
-          // Shadowstep spends 4 Combo Points (02 §7).
+          // Shadowstep spends 2 Combo Points (02 §7).
           const combo = rogue.poolSnapshot().find(p => p.name === "comboPoints");
           assert.ok(combo, "a Rogue holds no Combo Points");
           await rogue.updatePool({ itemId: combo.itemId, kind: combo.kind, value: combo.max });
           await until(() => rogue.poolSnapshot().find(p => p.name === "comboPoints").value === combo.max, "the rogue's Combo Points");
           const step = await until(() => rogue.items.find(i => i.type === "feature" && i.name === "Shadowstep"), "Shadowstep granted");
           // 25 feet east, inside its 60 and in sight on a board with no walls.
+          canvas.tokens.setTargets([markDoc.id]);
           const card = await stepFromSheet(rogue, step, { x: 2750, y: 1850 });
           await until(() => doc.x === 2700 && doc.y === 1800, "the rogue displaced to the space picked");
           await assertStepCues(card, {
@@ -1262,30 +1280,30 @@ export function animationBatch(context) {
           assert.equal(recorder.cuesFor("use", "shadowstep")[0].steps[0].filter, "DARK");
           assert.equal(recorder.cuesFor("arrive", "shadowstep")[0].steps[0].filter, "SHADOW_B");
         } finally {
+          canvas?.tokens?.setTargets?.([]);
+          await markDoc.delete().catch(() => {});
           await doc.delete().catch(() => {});
         }
       });
 
       it("a feature with no row in the table says `no-row` rather than drawing nothing in silence", async function () {
         this.timeout(120000);
-        // 02's Second Wind: a Use with no row (yet), recorded and refused in a word.
-        const warrior = await makeCharacter({ name: "ZZ Anim Second Wind", classes: [["Warrior", 3]] });
+        // 02's Unbroken (level 11): a Use with no row, recorded and refused in a word. This
+        // was Second Wind until the class talent audit (0.16.2) gave it a row of its own, and
+        // the rebalance's live run (D-2235) found the pin stale. The next feature to gain a
+        // row fails here by name; `animation-table.mjs#FEATURE_ANIMATIONS` is the list.
+        const warrior = await makeCharacter({ name: "ZZ Anim Unbroken", classes: [["Warrior", 11]] });
         const doc = await place(warrior, { x: 2600, y: 900, side: "friendly" });
         try {
-          const wind = await until(() => warrior.items.find(i => i.type === "feature" && i.name === "Second Wind"), "Second Wind granted");
-          // Second Wind costs 6 Rage (02 §6): a fresh Warrior holds none, so the Use was
-          // refused for its price and posted nothing (B8b).
-          const rage = warrior.poolSnapshot().find(p => p.name === "rage");
-          await warrior.updatePool({ itemId: rage.itemId, kind: rage.kind, value: rage.max });
-          await until(() => warrior.poolSnapshot().find(p => p.name === "rage")?.value === rage.max, "the Warrior's Rage full");
+          const unbroken = await until(() => warrior.items.find(i => i.type === "feature" && i.name === "Unbroken"), "Unbroken granted");
           recorder.reset();
-          const card = await game.system.azeroth.workflows.useFeature({ actor: warrior, item: wind });
-          assert.ok(card, "Second Wind posted no card");
+          const card = await game.system.azeroth.workflows.useFeature({ actor: warrior, item: unbroken });
+          assert.ok(card, "Unbroken posted no card");
           made.push(card);
-          assert.equal(card.flags["azeroth-rpg"].featureKey, "second-wind");
-          await until(() => recorder.skipsFor("use").length >= 1, "the law's answer to Second Wind's Use");
+          assert.equal(card.flags["azeroth-rpg"].featureKey, "unbroken");
+          await until(() => recorder.skipsFor("use").length >= 1, "the law's answer to Unbroken's Use");
           assert.include(recorder.skipsFor("use"), "no-row");
-          assert.lengthOf(recorder.cuesFor("use", "second-wind"), 0);
+          assert.lengthOf(recorder.cuesFor("use", "unbroken"), 0);
         } finally {
           await doc.delete().catch(() => {});
         }

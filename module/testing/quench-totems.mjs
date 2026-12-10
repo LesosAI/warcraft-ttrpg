@@ -965,7 +965,9 @@ export function totemBatch(context) {
     it("gives the Mage 2 Mana at the start of its turn, then stops at its maximum, and nothing once the totem is destroyed (O-784)", async function () {
       this.timeout(300000);
       const { shaman, mage, totem } = await manaTideBoard("Tide Turn");
-      await until(() => manaTideFrom(mage, shaman), "Mana Tide's tick on the Mage", 20000);
+      // The reason first (CLAUDE.md 14): where everything stood and what the Mage held when the tick did not come.
+      await until(() => manaTideFrom(mage, shaman), "Mana Tide's tick on the Mage", 20000)
+        .catch(e => { throw new Error(`${e.message}; ${layoutOf(scene, [totem, shaman, mage])}; the Mage holds [${mage.effects.map(x => x.name).join(", ")}]; the shaman holds [${shaman.effects.map(x => x.name).join(", ")}]; every token on the scene ${JSON.stringify(scene.tokens.map(t => [t.name, Math.round(t.x), Math.round(t.y)]))}; Mana ${JSON.stringify(manaOf(mage))}`); });
       const pool = manaOf(mage);
       assert.ok(pool && pool.max >= 4, "the Mage fixture holds too little Mana to test");
       await mage.updatePool({ itemId: pool.itemId, kind: "power", value: pool.max - 3 });

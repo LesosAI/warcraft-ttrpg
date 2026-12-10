@@ -201,7 +201,7 @@ const ONCE_AN_ENCOUNTER = Object.freeze({ max: 1, per: "encounter" });
  * - `door: "aura"`: the wall effect is the source of an aura (`shieldAuraSources`), so the
  *   allies within `feet` take the Bane as long as it stands, the one aura door laying it.
  *
- * `trigger` is the row's *when*: `atMost` (*falls to 68 Health or less*), `half` (*half his
+ * `trigger` is the row's *when*: `atMost` (*falls to 29 Health or less*), `half` (*half his
  * Health or less*), and `byThisAttack` where the attack the card records must be the one that
  * brings him there (Mograine: *halves the damage of that attack and of every attack*).
  *
@@ -214,7 +214,7 @@ export const SHIELD_DOORS = Object.freeze({
   "Mograine Shield Wall": Object.freeze({ door: "span", card: true, cut: "halve", scope: "attack", span: "endOfNextTurn",
     trigger: Object.freeze({ half: true, byThisAttack: true }), action: "reaction", uses: ONCE_AN_ENCOUNTER }),
   "Anger'rel Shield Wall": Object.freeze({ door: "span", cut: "halve", scope: "attack", span: "endOfNextTurn",
-    trigger: Object.freeze({ atMost: 68 }), action: "reaction", uses: ONCE_AN_ENCOUNTER }),
+    trigger: Object.freeze({ atMost: 29 }), action: "reaction", uses: ONCE_AN_ENCOUNTER }),
   "Korth'azz Shield Wall": Object.freeze({ door: "span", cut: "halve", scope: "every", span: "endOfNextTurn",
     trigger: Object.freeze({ half: true }), action: "reaction", uses: ONCE_AN_ENCOUNTER }),
   "Zeliek Shield Wall": Object.freeze({ door: "span", cut: "halve", scope: "every", span: "endOfNextTurn",

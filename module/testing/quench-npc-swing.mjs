@@ -18,6 +18,7 @@ import { cleanup, fromPack, makeCharacter, makeNpc, pinDie, settle, PACK_FOR, KN
 import { attackWithDialog, reactionStateOf, takeOpportunity } from "../applications/actions.mjs";
 import { canReact, defensiveReactions } from "../rules/reactions.mjs";
 import { THINNED_RATING_DROP } from "../rules/swarm.mjs";
+import { versatileRating } from "../rules/wield.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 
 const until = async (fn, what, ms = 5000) => {
@@ -41,6 +42,14 @@ async function arm(actor, name) {
 function provenance(card) {
   return (card?.rolls?.[0]?.options?.provenance ?? []).map(p => ({ label: p.label, value: p.value ?? null, formula: p.formula ?? null }));
 }
+
+/**
+ * The Rating a weapon swings at in THIS actor's hands. 08 SS5's *Versatile (X)* swings at
+ * its two-handed Rating with the off hand empty (the lead, 2026-11-23), and a Longsword is
+ * Versatile (5): the card says 5 where the item's own Rating is 4, and every pin here named
+ * the 4 until the rebalance's live run found it (D-2235).
+ */
+const swungRating = (actor, weapon) => versatileRating(weapon, actor.items) ?? weapon.system.rating;
 
 /** What the card says the damage was built from: `"6 + 2"`. */
 function damageText(card) {
@@ -81,8 +90,8 @@ export function creatureSwingBatch(context) {
         const labels = provenance(card).map(p => p.label);
         assert.include(labels, "AZEROTH.Sheet.Proficiency", "the card does not say Proficiency was counted");
         assert.include(labels, "AZEROTH.Ability.Str.Label", "the card does not say a swing added Strength (06 §1)");
-        assert.match(damageText(card), new RegExp(`^${sword.system.rating} \\+ `),
-          `the damage is not the Longsword's ${sword.system.rating} plus the SL: ${damageText(card)}`);
+        assert.match(damageText(card), new RegExp(`^${swungRating(actor, sword)} \\+ `),
+          `the damage is not the Longsword's ${swungRating(actor, sword)} plus the SL: ${damageText(card)}`);
         assert.equal(card.content.includes("NaN"), false, "the card printed a NaN");
       } finally {
         unpin();
@@ -93,7 +102,7 @@ export function creatureSwingBatch(context) {
       this.timeout(60000);
       const actor = await makeNpc("Abomination");
       const sword = await arm(actor, "Longsword");
-      const rating = sword.system.rating;
+      const rating = swungRating(actor, sword);
       await actor.update({ "system.damageBonus": 2 });
       await until(() => actor.system.damageBonus === 2, "the creature's damage bonus");
       const unpin = pinDie(15);
@@ -113,7 +122,7 @@ export function creatureSwingBatch(context) {
       this.timeout(60000);
       const actor = await makeNpc("Kobold");
       const sword = await arm(actor, "Longsword");
-      const rating = sword.system.rating;
+      const rating = swungRating(actor, sword);
       // 13 §4: six Chaff make a swarm, and below half its Health it is Thinned.
       await actor.update({ "system.swarm.members": 6, "system.health.max": 18, "system.health.value": 4 });
       await until(() => actor.system.thinned === true, "the swarm to be Thinned");
@@ -219,7 +228,7 @@ export function creatureSwingBatch(context) {
         assert.equal(card.rolls[0].options.modifier,
           actor.system.abilities.str.mod + actor.system.proficiency,
           "a character's attack modifier moved");
-        assert.match(damageText(card), new RegExp(`^${sword.system.rating} \\+ `),
+        assert.match(damageText(card), new RegExp(`^${swungRating(actor, sword)} \\+ `),
           `a character's Damage Rating moved: ${damageText(card)}`);
         // `thinned` is a creature's own derived flag and reaches no character.
         assert.isUndefined(actor.system.thinned, "a character now carries a swarm's Thinned flag");

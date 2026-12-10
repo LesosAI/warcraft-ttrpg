@@ -123,6 +123,7 @@ import * as v0184r from "./0.18.4-bestiary-reload.mjs";
 import * as v01851d from "./0.18.5.1-bestiary-demons.mjs";
 import * as v01852g from "./0.18.5.2-greater-blessing.mjs";
 import * as v01861p from "./0.18.6.1-paladin-blessing-spells.mjs";
+import * as v0189r from "./0.18.9-bestiary-rebalance.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -380,7 +381,13 @@ const CHAIN = [
   // Kings or Blessing of Might (by name, identifier and 07 source) is deleted with nothing granted in its place, a
   // creature's Spells line names Resistance Aura and Hand of Protection instead, and each actor touched is named to
   // the GMs in a whispered line. Defers on a stale spells pack.
-  { version: "0.18.6.1", module: v01861p }
+  { version: "0.18.6.1", module: v01861p },
+  // 0.18.9: the bestiary rebalance by combat role (D-2235) - a held creature (a world actor, an unlinked token, a
+  // bound or raised one) still holding the old pack value of Health, a caster's Power, Defense, an Armor Point, a
+  // Ward, a score, Initiative, a skill Rank or an attack's Bonus or Damage Rating takes the pack copy's; its current
+  // Health and Power move with the maximum; a GM's own number is kept and logged. A Spells run, an ability's
+  // sentence and a trait list are not moved: a new drag from the pack carries them. Defers on a stale bestiary pack.
+  { version: "0.18.9", module: v0189r }
 ];
 
 /**

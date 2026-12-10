@@ -78,7 +78,7 @@ export function generatorBatch(context) {
       change(tier);
       await settle();
       const state = generator.state;
-      assert.equal(state.numbers.health, 243, "the Boss centre was not suggested");
+      assert.equal(state.numbers.health, 105, "the Boss centre was not suggested (13 §5: 105 at tier 2, D-2235)");
       const lines = [...generator.element.querySelectorAll(".azeroth-forge-cost")].map(e => e.textContent).join(" ");
       assert.include(lines, "DC 18", "the Boss line does not print the tier's DC");
       const actions = [
@@ -92,7 +92,7 @@ export function generatorBatch(context) {
       assert.isTrue(made2.ok, JSON.stringify(made2.reasons));
       made.push(made2.actor);
       const s = made2.actor.system;
-      assert.equal(s.health.max, 243);
+      assert.equal(s.health.max, 105);
       assert.isNull(s.threatShare);
       assert.equal(s.bossActions.length, 2);
       assert.equal(s.bossActions[1].cost, 2);
@@ -156,8 +156,9 @@ export function generatorBatch(context) {
       assert.equal(result.actor.id, whitemane.id);
       const s = whitemane.system;
       assert.equal(s.defense, 16);
-      assert.equal(s.health.max, 243);
-      assert.equal(s.health.value, 243, "an unhurt creature keeps full Health");
+      // Whitemane's own Health: the pacing model's floor for a tier 2 Boss (D-2235), 100.
+      assert.equal(s.health.max, 100);
+      assert.equal(s.health.value, 100, "an unhurt creature keeps full Health");
       assert.equal(s.bossActions.length, 2);
       assert.equal(s.bossActions.find(a => a.name === "Raise Mograine")?.cost, 2);
       assert.equal(s.power.max, 10);
@@ -729,7 +730,7 @@ export function generatorBatch(context) {
       findings = checkText(rework.element);
       assert.deepEqual(findings, [], findings.map(f => `${f.kind} ${f.detail}`).join("; "));
       assert.equal(rework.element.querySelector("input[name=name]")?.value, whitemane.name);
-      assert.equal(rework.element.querySelector("input[name=health]")?.value, "243");
+      assert.equal(rework.element.querySelector("input[name=health]")?.value, "100");
       await rework.close();
     });
 

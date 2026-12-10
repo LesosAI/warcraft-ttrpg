@@ -118,7 +118,8 @@ export function bestiaryTier12Batch({ describe, it, assert, before, after }) {
         const damage = card.flags["azeroth-rpg"].damage;
         assert.equal(damage.damage - damage.effectiveSL, 7, "unarmored rifle hit carries exactly base 5 plus Gift 2");
         await until(() => ammunition.system.quantity === 19, "one round spent");
-        await until(() => weaponReloadState(rifleman, rifle.id).remaining === 2, "two reload steps owed");
+        // 0.18.4 printed the rifle at Reload (1) (D-2193), so one step is owed.
+        await until(() => weaponReloadState(rifleman, rifle.id).remaining === 1, "one reload step owed");
         assert.isNull(await npcAttackWithDialog(rifleman, 0), "printed row bypasses Reload");
       } finally { unpin(); }
       const trapper = actors.get("Defias Trapper");

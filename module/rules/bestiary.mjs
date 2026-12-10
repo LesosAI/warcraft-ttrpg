@@ -54,8 +54,9 @@ export const WEIGHTS = Object.freeze({
 
 /** "A Boss": Health a centre, the DC and the actions off the tier, what an action deals. */
 export const BOSS = Object.freeze({
-  // Raised by a quarter, rounded half up (D-1900): 75, 194, 212, 246 before.
-  health:       Object.freeze({ 1: 94, 2: 243, 3: 265, 4: 308 }),
+  // Raised by a quarter (D-1900: 94, 243, 265, 308), then set from the pacing model (D-2235): a boss is 80% of
+  // what a mixed and a geared party of five deal in six rounds, never under 1.25 x the tier's Elite rung.
+  health:       Object.freeze({ 1: 55, 2: 105, 3: 140, 4: 155 }),
   spellDC:      Object.freeze({ ...AZEROTH.BOSS_DC }),
   power:        Object.freeze({ 1: 8, 2: 10, 3: 12, 4: 16 }),
   actions:      Object.freeze({ ...AZEROTH.BOSS_ACTIONS }),

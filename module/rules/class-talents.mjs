@@ -2758,6 +2758,11 @@ export function featureAims({ name = "", lays = null, attack = false, onUse = nu
   if (o.classPass === "blessing") return true;
   // 02's Death Grip names the one creature it pulls (the Death Knight plan's door 5).
   if (o.deathGrip) return true;
+  // 02's Shadowstep names the one creature it moves beside (B15, D-1880): the Use door refuses
+  // *names one creature* unless exactly one is handed over, and from the sheet it was handed
+  // nobody, so a Rogue could never press it whatever was targeted (found by the animation batch's
+  // Shadowstep case in the bestiary rebalance's live run, D-2235; D-774's fault again).
+  if (o.shadowstep) return true;
   // The Sovereign's (Phase 5): Hunt Mortal names the creature it marks, The Blood Royal the one it feeds on, and
   // 04's Bound to the Court the cursed creature it leashes. The Uses that gather their own creatures (Look Upon
   // Me, Blood Prison, Kneel, Bloodletting) are handed nobody.
