@@ -124,6 +124,7 @@ import * as v01851d from "./0.18.5.1-bestiary-demons.mjs";
 import * as v01852g from "./0.18.5.2-greater-blessing.mjs";
 import * as v01861p from "./0.18.6.1-paladin-blessing-spells.mjs";
 import * as v0189r from "./0.18.9-bestiary-rebalance.mjs";
+import * as v01810g from "./0.18.10-bestiary-gaps.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -387,7 +388,12 @@ const CHAIN = [
   // Ward, a score, Initiative, a skill Rank or an attack's Bonus or Damage Rating takes the pack copy's; its current
   // Health and Power move with the maximum; a GM's own number is kept and logged. A Spells run, an ability's
   // sentence and a trait list are not moved: a new drag from the pack carries them. Defers on a stale bestiary pack.
-  { version: "0.18.9", module: v0189r }
+  { version: "0.18.9", module: v0189r },
+  // 0.18.10: the bestiary rebalance's gaps, settled (D-2236, O-802 closed) - the nine Defenders that lacked one are
+  // given the pack's Stand Between row where they hold no ability of that label (an unlinked token whose delta holds
+  // its own abilities too), and the Qiraji Champion's Knock Away takes DC 20 where it is still the old pack row. A
+  // GM's own row is kept and logged. Defers on a stale bestiary pack.
+  { version: "0.18.10", module: v01810g }
 ];
 
 /**

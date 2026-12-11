@@ -409,9 +409,17 @@ export const DEFENDER_WALL = Object.freeze({
  * within 5 feet of Olaf is hit by an attack, Olaf takes the hit in its place*. The row
  * `effects/blow-doors.mjs#movesOf` adds for a creature that holds it: the whole hit, an attack's
  * alone, for the Reaction and nothing else.
+ *
+ * **14's STAND BETWEEN IS THE SAME MOVE** (D-2236; the lead: *"Settle them from lore and build the
+ * groups you recommend"*): nine Defenders whose lore puts them between a threat and the others print
+ * *As a Reaction when an ally within 5 feet of the <creature> is hit by an attack, the <creature>
+ * takes the hit in its place*, Olaf's sentence with the creature's own name, so it is read by this
+ * one row and needs no door of its own. It speaks of no shield, so it is not a shield word
+ * (`SHIELD_WORDS`) and makes nothing a shield bearer.
  */
 export const SHIELD_MOVES = Object.freeze({
-  "Shield the Others": Object.freeze({ kind: "shieldOthers", feet: 5 })
+  "Shield the Others": Object.freeze({ kind: "shieldOthers", feet: 5 }),
+  "Stand Between": Object.freeze({ kind: "shieldOthers", feet: 5 })
 });
 
 /** The moves a creature's own abilities give it, sorted by label. */

@@ -607,11 +607,13 @@ export function reactionBatch(context) {
       await until(() => combat.getCombatantsByActor(warder)[0].budget.reactions === 0, "the Reaction being spent");
       await until(() => warder.system.creatureAbilities[index].automation?.uses?.value === 0, "the encounter's use being struck");
 
-      // The SAME card again: already answered, nothing moves.
+      // The SAME card again: the first press WITHDREW the hit (`withdrawn: true`, read live on the
+      // card's row), so the refusal is the settled one; `Reaction.Refuse.Already` is judged after it
+      // and is for a hit that still stands. Nothing moves.
       const again = await noticesFrom("warn", async () => {
         await CARD_ACTIONS.shieldAnswer({ dataset: { targetIndex: "0", abilityIndex: String(index) } }, card);
       });
-      assert.equal(again[0], game.i18n.format("AZEROTH.Reaction.Refuse.Already", { name: warder.name, reaction: "Warder Shield Block" }),
+      assert.equal(again[0], game.i18n.format("AZEROTH.ShieldDoor.Refuse.Spent", { name: warder.name, reaction: "Warder Shield Block" }),
         "a second press on the same card was not refused in words");
       assert.equal(warder.getFlag("azeroth-rpg", "mitigate")?.messageId, card.id, "a refused press moved the mark");
 
@@ -786,6 +788,34 @@ export function reactionBatch(context) {
       await until(() => olaf.system.health.value < olafWas, "the hit landing on Olaf");
       assert.equal(ally.system.health.value, allyWas, "the ally still took the hit");
       await until(() => combat.getCombatantsByActor(olaf)[0].budget.reactions === 0, "Olaf's Reaction spent");
+    });
+
+    // D-2236's Stand Between: the same sentence as Shield the Others in the creature's own name, on nine
+    // Defenders, through the same door. The Kurzen Jungle Fighter also Blocks, and its one Reaction pays.
+    it("ASKS A KURZEN JUNGLE FIGHTER IN THE BLOW TO STAND BETWEEN, and moves the hit to it for its Reaction (D-2236)", async function () {
+      this.timeout(180000);
+      const attacker = await makeCharacter({ name: "ZZ React Attacker SB", classes: [["Warrior", 5]] });
+      const fighter = await makeNpc("Kurzen Jungle Fighter");
+      const ally = await makeNpc("Scourge Warder");
+      const scene = await sceneWith([
+        { actor: fighter, x: 1000, y: 1000 }, { actor: ally, x: 1100, y: 1000 },
+        { actor: attacker, x: 1800, y: 1000, side: "friendly" }
+      ]);
+      const combat = await fightOnScene(scene, [attacker, fighter, ally], attacker);
+      const index = fighter.system.creatureAbilities.findIndex(r => r.name === "Stand Between");
+      assert.isAtLeast(index, 0, "the pack's Kurzen Jungle Fighter holds no Stand Between");
+      const sheet = await openSheet(fighter);
+      assert.isNull(sheet.element.querySelector(`[data-action="useAbility"][data-list="creatureAbilities"][data-index="${index}"]`),
+        "the sheet draws a Use for a Reaction asked in the blow");
+      await sheet.close();
+      const allyWas = ally.system.health.value;
+      const fighterWas = fighter.system.health.value;
+      const blow = ally.applyDamage(9, { struck: true, attack: true, messageId: "ZZStandBetweenCard", by: attacker });
+      await answerAsk(fighter, "yes");
+      await blow;
+      await until(() => fighter.system.health.value < fighterWas, "the hit landing on the fighter");
+      assert.equal(ally.system.health.value, allyWas, "the ally still took the hit");
+      await until(() => combat.getCombatantsByActor(fighter)[0].budget.reactions === 0, "the fighter's Reaction spent");
     });
 
     // 14's Defender Shield Wall: *While the defender holds its shield, an ally adjacent to it takes

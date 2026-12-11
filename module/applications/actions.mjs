@@ -151,7 +151,7 @@ import { bondOf, boundOf } from "../documents/bound.mjs";
 // 06 SS6's Reaction table (D-693): Parry and Block, and what each one asks for.
 import { BLOCK_REDUCTION, PARRY_COST, SHIELDBEARER, canReact, defensiveReactions, meleeInHand, parryHolds, parryPoolFor, standingMarkRefusal } from "../rules/reactions.mjs";
 // 06 §6's Block, the one reading for a character and a creature (the lead's 786).
-import { bearerParryRows, blockFor, shieldBearerOf, shieldCardRows, strikeIsFlexible } from "../rules/blocks.mjs";
+import { bearerParryRows, blockFor, shieldAutomation, shieldBearerOf, shieldCardRows, strikeIsFlexible } from "../rules/blocks.mjs";
 // What a Parry or a Block writes back onto the card it answered (D-720).
 import { annotateMitigation } from "../dice/annotate.mjs";
 import { attackSpecFor, delegatedAbilitySpell, isPressable } from "../rules/ability-automation.mjs";
@@ -3179,7 +3179,10 @@ export async function useAbilityWithDialog(actor, list, index, event = null) {
   // A creature under Hex or Polymorph uses none of its abilities (D-808).
   if (actor?.refuseForcedShape?.("ability")) return null;
   const row = actor?.system?.[list]?.[index] ?? null;
-  const a = row?.automation ?? null;
+  // **14's SHIELD ROWS ARE PRICED BY THEIR LABEL** (O-793), here as on the sheet that draws the
+  // Use and in `workflows.useAbility`: a wall or Bly's Bane the pack stored as `kind: none` is
+  // pressable, and reading the stored row alone returned null for it with nothing said.
+  const a = (list !== "attacks" ? shieldAutomation(row) : null) ?? row?.automation ?? null;
   if (row && (a?.kind ?? "none") === "none") {
     const { PRESENTATION_ONLY_ABILITIES } = await import("../rules/creature-animation-table.mjs");
     if (PRESENTATION_ONLY_ABILITIES.includes(row.name)) return game.system.azeroth.workflows.useAbility({ actor, list, index, targets: [] });

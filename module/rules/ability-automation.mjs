@@ -425,7 +425,7 @@ const OWN_DOOR = Object.freeze({
 
 /**
  * **AN OWN DOOR IS ROUTED BY ITS LABEL ALONE, SO NO OTHER BLOCK MAY PRINT IT** (D-1781, D-1788).
- * Each door carries its own numbers (Knock Away's DC 18 and 10 feet, Cause Insanity's 4 Mana and
+ * Each door carries its own numbers (Knock Away's 10 feet and 11 damage, Cause Insanity's 4 Mana and
  * DC 20, Mortal Strike's Felaxe). Where 14 gave another block an ability of the same name with
  * other numbers, the lead's ruling was to rename it with the creature prefix (*Deathclasp Knock
  * Away*, *Hakkar Cause Insanity*, *Gordok Mortal Strike*), the Sentinel's convention, so the label
@@ -443,6 +443,14 @@ export function ownDoorFor(name) {
 
 /** Every name an own door reads, sorted. */
 export const OWN_DOOR_NAMES = Object.freeze(Object.keys(OWN_DOOR).sort());
+
+/**
+ * **THE OWN DOORS WHOSE DC IS THE ROW'S OWN** (the stamp's `dc` is the default where the words name
+ * none or several). Knock Away joined them with D-2236: the tier 4 Qiraji Champion prints DC 20 and
+ * the tier 3 giants DC 18, so the door reads the row's DC (`rules/molten-giant.mjs#knockAwayDC`)
+ * rather than one number for every block that prints the label.
+ */
+export const PROSE_DC_DOORS = Object.freeze(["Entangling Roots", "Sticky Tar", "Burning Tar", "Maggot Slime", "Banshee Curse", "Knock Away"]);
 
 /**
  * The own doors read by something other than their name written out, and where (D-807).
@@ -688,7 +696,7 @@ function seedAutomationBase(prose = "", { name = "" } = {}) {
   if (Object.hasOwn(OWN_DOOR, String(name).trim())
     && !(String(name).trim() === "Wild Regeneration" && delegatedAbilitySpell(prose))) {
     const own = { ...OWN_DOOR[String(name).trim()] };
-    if (["Entangling Roots", "Sticky Tar", "Burning Tar", "Maggot Slime", "Banshee Curse"].includes(String(name).trim())) {
+    if (PROSE_DC_DOORS.includes(String(name).trim())) {
       const dcs = distinct([...text.matchAll(/\bDC\s*(\d+)\b/g)].map(m => Number(m[1])));
       if (dcs.length === 1) own.dc = dcs[0];
     }

@@ -1,5 +1,5 @@
 /** One reviewed victim, one payment, damage followed by a wall-aware push. */
-import { KNOCK_AWAY as GIANT_KNOCK_AWAY, SENTINEL_KNOCK_AWAY } from "../rules/molten-giant.mjs";
+import { KNOCK_AWAY as GIANT_KNOCK_AWAY, SENTINEL_KNOCK_AWAY, knockAwayDC } from "../rules/molten-giant.mjs";
 import { activeSentinelPowers } from "./anubisath-pack.mjs";
 import { sleepRefusal } from "../rules/dreadlord-sleep.mjs";
 import { despairRefusal } from "../rules/ancient-despair.mjs";
@@ -42,6 +42,8 @@ export async function knockAwayQueryHandler({ actorUuid, index, source, targets 
   if (!Number.isInteger(index) || !Array.isArray(targets) || targets.length !== 1) return refuse("target");
   const sentinel = actor.system?.creatureAbilities?.[index]?.name === SENTINEL_KNOCK_AWAY.name;
   const KNOCK_AWAY = sentinel ? SENTINEL_KNOCK_AWAY : GIANT_KNOCK_AWAY;
+  // The Test's DC is the row's own (D-2236: the tier 4 Qiraji Champion's 20, the tier 3 giants' 18).
+  const dc = sentinel ? SENTINEL_KNOCK_AWAY.dc : knockAwayDC(actor.system?.creatureAbilities?.[index]);
   const scene = game.scenes?.get(source?.sceneId), origin = scene?.tokens.get(source?.tokenId);
   const token = targets[0]?.sceneId === scene?.id ? scene?.tokens.get(targets[0]?.tokenId) : null;
   const victim = token?.actor;
@@ -79,7 +81,7 @@ export async function knockAwayQueryHandler({ actorUuid, index, source, targets 
       { key: "cancel", name: "Cancel", description: "Spend nothing." },
       { key: "use", name: `Use against ${victim.name}`, description: sentinel
         ? "Spend one Action. Body DC 20 halves 11 Physical damage (plus standing Damage Rating bonuses) and prevents the 10-foot push."
-        : "Spend a Half-Action and one Short Rest use. Body DC 18 halves 11 Physical damage and prevents the 10-foot push." }
+        : `Spend a Half-Action and one Short Rest use. Body DC ${dc} halves 11 Physical damage and prevents the 10-foot push.` }
     ], null, { prompt: "GM: Confirm this enemy before paying." });
     if (confirm?.key !== "use") return refuse("cancelled");
     reason = validate(); if (reason) return refuse(reason);
@@ -93,7 +95,7 @@ export async function knockAwayQueryHandler({ actorUuid, index, source, targets 
     }
     consumed = true;
     reason = validate(); if (reason) return refuse(reason);
-    const card = await rollResilience({ actor: victim, resilience: KNOCK_AWAY.resilience, dc: KNOCK_AWAY.dc, subtitle: KNOCK_AWAY.name });
+    const card = await rollResilience({ actor: victim, resilience: KNOCK_AWAY.resilience, dc, subtitle: KNOCK_AWAY.name });
     result.test = card?.id ?? null;
     const resisted = card?.rolls?.[0]?.outcome?.success;
     if (typeof resisted !== "boolean") return refuse("unresolved");

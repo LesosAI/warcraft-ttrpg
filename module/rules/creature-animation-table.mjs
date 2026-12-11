@@ -353,7 +353,7 @@ export function creatureAnimations({ fx, snd, cue, SOUNDS }) {
   add(
     "Anger'rel Shield Wall|Anvilrage Shield Block|Blaumeux Shield Wall|Close the Way|"
     + "Deepfury Shield Wall|Evasion|Improved Blocking|Korth'azz Shield Wall|Mograine Shield Wall|"
-    + "Shield the Others|Warder Shield Block|Zeliek Shield Wall",
+    + "Shield the Others|Stand Between|Warder Shield Block|Zeliek Shield Wall",
     "jb2a.shield.01.intro.blue", SOUNDS.blunt, { filter: "DESATURATE", scale: 0.5, opacity: 0.6 });
   // A shot or a volley loosed: the bowstring at the creature; the attack card plays the missile.
   add(
