@@ -53,6 +53,7 @@ import { refuseDisarmedAttack } from "../effects/npc-disarm.mjs";
 import { stonemaulGrip } from "../rules/stonemaul-grip.mjs";
 import { shieldSlamShield } from "../rules/npc-shield-slam.mjs";
 import { castingModPlus, effectDuration, riderRating } from "../rules/spell-effects.mjs";
+import { NAMED_SCHOOL_FLAG, cleanNamedSchool, namedSchoolKeys, namedSchoolRow, namedWardChanges } from "../rules/named-school.mjs";
 import { abilityModifier } from "../rules/abilities.mjs";
 import { applyExposure, castingCorruption, thresholdsCrossed } from "../rules/corruption.mjs";
 import { explainDamage } from "../rules/mitigation.mjs";
@@ -116,6 +117,7 @@ import { resilienceAbility, resilienceRows } from "../rules/resilience.mjs";
 import { injuryConditions } from "../rules/injuries.mjs";
 import { injuryFightOf, injuryProvenance } from "../effects/injury-provenance.mjs";
 import { enrich } from "../helpers/enrich.mjs";
+import { cardTargetsLine } from "../helpers/card-targets.mjs";
 import { CONSECRATED, CONSECRATED_FLAG, SNARE, cardAttackAllowance, consecratedTrait, evaluateAmount, featurePayment, formsKnown, mainHandOf, payingPool, paysOnSuccess, resistDcFor, rungChoice, weaponRatingOf } from "../rules/class-features.mjs";
 // The Chromatic Champion's class features (02 §7; stage 2B): a class feature's own
 // `onUse`, and the law its doors read.
@@ -302,7 +304,7 @@ import { nameSymbiosisPartner } from "../effects/symbiosis.mjs";
 import { partnerRefusal } from "../rules/symbiosis.mjs";
 import { adopt, bind, bondOf, boundCount, boundOf, commandDemon, featureForKind, heldNames, release, sourceWeightClassOf, syncBoundFor } from "../documents/bound.mjs";
 // Bound Demon's greater demons and the Doomguard's binding Test (02's Greater Demon, D-2222): `demonGate`, `bindingTestFor`.
-import { bindingFor, bindingTestFor, bossRefusal, boundAttacksFor, capacity, creatureDown, demonGate, eligible, isBossEntry, resummonPlan, summonRefusal, totemBlock } from "../rules/bound.mjs";
+import { bindingFor, bindingTestFor, bossRefusal, boundAttacksFor, capacity, creatureDown, demonGate, eligible, heldDemonRefusal, heldForPick, isBossEntry, resummonPlan, resummons, summonRefusal, totemBlock } from "../rules/bound.mjs";
 // A totem is planted, and the ground it holds is drawn (02 §7, D-708).
 import { plantTotem, plantedLine } from "../documents/totems.mjs";
 import { totemAura } from "../rules/totems.mjs";
@@ -3294,6 +3296,8 @@ export async function rollTest({
         }
       : null,
     targets: list.map((t, index) => ({ ...t, index, damage: damageByTarget[index]?.damage ?? null })),
+    // Who the attack went at, in words, every reader's (D-2238). A Parry is a Reaction, not an attack.
+    targetsLine: kind === "attack" && !parry ? cardTargetsLine(actor, list, title) : null,
     // The off-hand blow this Attack carries (06 §1, D-711).
     offHandStrike: offHandWeapon ? { id: offHandWeapon.id, name: offHandWeapon.name } : null,
     // The next claw roll of this Off-Hand Attack (04's Ravenous; D-1166).
@@ -5131,6 +5135,29 @@ export async function castSpell({
     return null;
   }
 
+  // **A SCHOOL NAMED AS YOU CAST** (07's Dampen Magic, Prismatic Shield, Prismatic Cascade and Unweave;
+  // D-2237; the lead: *"Yes we need to build this"*): asked through the one chooser once the Mana and the
+  // cast's other refusals are judged, and before any review is reserved, the reaction window opens, the
+  // budget is spent or the Mana is paid, so a dismissed chooser refuses the cast with nothing spent (D-768).
+  // Every caller of the cast path reaches it here: the dialog, an item's casting, a free cast (Weaver's
+  // Sight) and a creature's Spells line. Recorded on the card, the Sustain and the laid effect.
+  const namedRow = namedSchoolRow(sys.identifier ?? null);
+  let namedSchool = null;
+  if (namedRow) {
+    const short = turnBudgetRefusal(actor, castAction);
+    if (short) {
+      ui.notifications?.warn(game.i18n.format(short.reason, short.params ?? {}));
+      return null;
+    }
+    const pick = await chooseOption(spell, namedSchoolKeys().map(key => ({ key, name: game.i18n.localize(AZEROTH.schools[key]), description: "" })),
+      null, { prompt: game.i18n.format("AZEROTH.NamedSchool.Prompt", { spell: spell.name }) });
+    namedSchool = cleanNamedSchool(pick?.key ?? null);
+    if (!namedSchool) {
+      ui.notifications?.info(game.i18n.format("AZEROTH.NamedSchool.Dismissed", { spell: spell.name }));
+      return null;
+    }
+  }
+
   let cureReview = null;
   if (spell.name === "Cure Poison") {
     const { prepareCurePoison } = await import("../effects/cure-poison-use.mjs");
@@ -6375,6 +6402,9 @@ export async function castSpell({
   // turn to end it on and it is the table's, said in words (Wing Clip's rule, D-773).
   const speedLines = [];
   const conditionLines = [...splitLines];
+  // The school named at the cast, in words (D-2237); Unweave's *may not benefit* is the table's call.
+  if (namedSchool) conditionLines.unshift(game.i18n.format(namedRow?.table ? "AZEROTH.NamedSchool.CardLineTable" : "AZEROTH.NamedSchool.CardLine", {
+    school: game.i18n.localize(AZEROTH.schools[namedSchool]), spell: spell.name }));
   // What a Void Surge spend on this cast lands beside its damage (04's Obsidian Skin and
   // Earthshatter; stage 3A), on every creature the card records.
   if (surgeDone) {
@@ -6553,7 +6583,9 @@ export async function castSpell({
   // Dispel's one write (`effects/dispel.mjs#endEffects`, on the GM's client where this one
   // does not own the creature). **And 04's Spellthief** on the Champion who ended something.
   // The second half - *may not benefit from a spell of the school you name* - is the
-  // entry's own words, carried by no condition, and stays the table's.
+  // entry's own words, carried by no condition, and stays the table's: the school is asked at
+  // the cast through the one chooser and printed on the card in words (D-2237).
+  // `rules/named-school.mjs#NAMED_SCHOOL_SPELLS`' `table` row; `named-school.test.mjs` pins it.
   if (success && sys.identifier === "unweave" && list.length) {
     const { endEffects, plainEffect } = await import("../effects/dispel.mjs");
     let endedAny = false;
@@ -7076,7 +7108,9 @@ export async function castSpell({
   // rank on the laid effect's damage reduction, and Void Eruption's Silenced on a
   // failed Test beside 07's Stunned.
   const adds = spellAddsFor(sys.applies?.changes ?? [], actor.takenTalents(), { name: spell.name });
-  const appliesChanges = adds.changes;
+  // The Ward a named school lays (07's Dampen Magic and Prismatic Cascade; D-2237), read off the chooser's
+  // answer and never off the sentence, which names no school.
+  const appliesChanges = [...adds.changes, ...namedWardChanges(namedRow, namedSchool)];
   for (const a of adds.by) roll.options.provenance.push({ label: a.name, value: null, formula: game.i18n.format("AZEROTH.Card.AddsRow", { n: a.amount }) });
   const failMore = spellOnFailFor(actor.takenTalents(), { name: spell.name });
   const failStatuses = [...new Set([...(sys.onFail?.statuses ?? []), ...(success ? failMore.statuses : [])])];
@@ -7161,6 +7195,9 @@ export async function castSpell({
       // Felstep - read now and charged at each turn's start (`rules/upkeep.mjs`);
       // null where the entry names none, which costs 05's 1.
       upkeep: readUpkeep(sys.effect),
+      // **THE SCHOOL NAMED AT THE CAST** (07's Prismatic Shield; D-2237): its rate at the Mana Shield door and
+      // its refusal at the spell condition doors read it off this entry.
+      ...(namedSchool ? { [NAMED_SCHOOL_FLAG]: namedSchool } : {}),
       // **AND THE AURA IT HOLDS** (07's Resistance Aura, D-2232; the lead: *"Aura should apply as allies
       // come in and out of the radius."*): read now, off the entry, for the same reason as the tick above,
       // and laid by the aura door (`effects/auras.mjs`) while this entry stands.
@@ -7370,6 +7407,8 @@ export async function castSpell({
     // area makes, and the escape a held or Stunned creature is given.
     crossLines: crossCardLines({ speedLines, conditionLines, forced, escape, stepLines, splashLines, namedLines, struckLines, raiseLines }),
     targets: list.map((t, index) => ({ ...t, index, damage: damageByTarget[index]?.damage ?? null, healAmount: healByTarget[index] ?? null })),
+    // Who the spell went at, in words, every reader's (D-2238).
+    targetsLine: cardTargetsLine(actor, list, spell.name),
     // **WHAT THE CARD OFFERS AFTER THE DIE** (D-774): Overload's second firing and
     // Ancestral Knowledge's Mana back, each a button that strikes a use.
     talentPresses,
@@ -7615,6 +7654,8 @@ export async function castSpell({
         // The SPELL's own school (D-946): a Death Knight is healed by another creature's
         // Death spell alone, and the card's Apply hands this to the one healing door.
         castSchool: sys.school ?? null,
+        // The school named at the cast (D-2237), read by the Apply.
+        ...(namedSchool ? { [NAMED_SCHOOL_FLAG]: namedSchool } : {}),
         spellName: spell.name,
         spellImg: spell.img,
         effectHTML: await enrich(sys.effect, { relativeTo: spell })
@@ -10552,6 +10593,9 @@ export async function useFeature({
   // The held demon 02's Bound Demon summons again, picked at 1b and put on the board once
   // the Use is paid for (the lead's playtest; `rules/bound.mjs#resummonPlan`).
   let resummoning = null;
+  // A demon Bound Demon binds anew, put beside the warlock as a held one is, and sending the earliest
+  // standing demon away where the capacity is full (D-2240; `documents/bound.mjs#sendAwayOverRoom`).
+  let newDemon = null;
   // The turn its action was paid in, where the plain budget door paid it, and the Mana the pool
   // write took (O-789's refund).
   let resummonPaid = null;
@@ -10682,6 +10726,13 @@ export async function useFeature({
     const bossPick = picks.find(p => p.boss === true);
     if (bossPick) {
       ui.notifications?.warn(game.i18n.format("AZEROTH.Bound.Boss", { name: bossPick.name ?? "" }));
+      return null;
+    }
+    // **ONE OF EACH DEMON** (D-2240): a world demon of a kind the warlock already holds is greyed in
+    // the chooser with its reason, and refused in those words rather than as a level not yet reached.
+    const twinPick = picks.find(p => p.sameDemon === true);
+    if (twinPick) {
+      ui.notifications?.warn(game.i18n.format("AZEROTH.Bound.SameDemon", { owner: actor.name, name: twinPick.heldName ?? "" }));
       return null;
     }
     const tooSoon = picks.find(p => p.available === false);
@@ -10871,6 +10922,14 @@ export async function useFeature({
     // pick could be several (D-643). A pick that binds nothing at all - an
     // option with no block behind it - still falls through to the card.
     if (boundRefused && !boundAll.length) return null;
+    // **A NEW DEMON STANDS BESIDE THE WARLOCK TOO** (D-2240; the lead: *"when a warlock summons a demon
+    // like voidwalker and they already have a bound demon of a different type like an imp, it should
+    // still let them"*): placed once the Use is paid for, through the held demon's own door, where the
+    // warlock has a token on this scene. A GM's own creature adopted from the world is bound as it
+    // stands (D-650) and is not moved.
+    if (binding && resummons(binding) && !resummoning && ownTokenDoc?.parent) {
+      newDemon = boundAll.find(b => b.kind === "demon" && b.option?.world !== true)?.actor ?? null;
+    }
     // Adaptable's one skill (D-636): the pick replaces.
     if (chosen.learn === "replace") {
       await item.update({ "system.known": [{ uuid: chosen.uuid, name: chosen.name }] });
@@ -11484,7 +11543,7 @@ export async function useFeature({
   // **THE TURN A HELD DEMON'S ACTION IS PAID IN** (O-789; the lead: *"it should"*), read before the
   // spend and only where the plain budget door below pays it: a placement the GM's client fails
   // gives it back (`effects/turn-refund.mjs`).
-  if (resummoning && !(ps.walk && mine) && !negating?.answeredWithLost && !freeAction && !runeKind && whPlan?.key !== "sign") {
+  if ((resummoning || newDemon) && !(ps.walk && mine) && !negating?.answeredWithLost && !freeAction && !runeKind && whPlan?.key !== "sign") {
     resummonPaid = (await import("../effects/turn-refund.mjs")).paidStampFor(actor, shiftFree ? null : actionNow);
   }
   // What the rune door spent, where the budget was paid inside it (the F2 review's must-fix 1).
@@ -11568,13 +11627,14 @@ export async function useFeature({
       if (sys.casting || gateWindows.length) await spendVitaeLicence(actor);
     } else if (spent > 0) await actor.updatePool({ itemId: pool.itemId, kind: pool.kind, value: payFromNow(poolNow.value, spent).value });
     // What a held demon's summoning paid off the pool, for O-789's refund: what the write took.
-    if (resummoning && spent > 0 && !runeKind && pool.name !== "vitae") {
+    if ((resummoning || newDemon) && spent > 0 && !runeKind && pool.name !== "vitae") {
       resummonMana = { pool, amount: Math.max(0, (Number(poolNow.value) || 0) - (Number(payFromNow(poolNow.value, spent).value) || 0)) };
     }
     if (spellstealCommit !== null && (!spellstealUseValid(actor, item, spellstealCommit)
-      || (actor.poolSnapshot?.() ?? []).find(p => p.itemId === pool.itemId && p.kind === pool.kind)?.value !== poolNow.value - spent)) return null;
+      || (actor.poolSnapshot?.() ?? []).find(p => p.itemId === pool.itemId && p.kind === pool.kind)?.value !== poolNow.value - spent)) { await dropWindows(); return null; }
+    // The two checks above and below give the reaction windows back too (D-2239): the Casting Test is never built.
     if (foresightCommit !== null && (!foresightCommitValid(actor, foresight, foresightCommit)
-      || (actor.poolSnapshot?.() ?? []).find(p => p.itemId === pool.itemId && p.kind === pool.kind)?.value !== poolNow.value - spent)) return null;
+      || (actor.poolSnapshot?.() ?? []).find(p => p.itemId === pool.itemId && p.kind === pool.kind)?.value !== poolNow.value - spent)) { await dropWindows(); return null; }
     // Hammer of Justice (04): 5 or more Zeal at once and 1 a rank returns (D-627).
     if (spent >= 5 && pool.name === "zeal") {
       const now = actor.poolSnapshot().find(p => p.itemId === pool.itemId && p.kind === pool.kind);
@@ -12545,6 +12605,7 @@ export async function useFeature({
     const loose = await (await import("../effects/doomguard-binding.mjs")).looseDoomguard({ warlock: actor, demon: doomguardLoose.demon });
     for (let i = boundAll.length - 1; i >= 0; i -= 1) if (boundAll[i].actor === doomguardLoose.demon) boundAll.splice(i, 1);
     if (resummoning === doomguardLoose.demon) resummoning = null;
+    if (newDemon === doomguardLoose.demon) newDemon = null;
     if (loose?.loose) {
       if (loose.tokenId) noteRisen({ sceneId: loose.sceneId, tokenIds: [loose.tokenId] });
       usedLines.push(game.i18n.format(loose.span === "encounter" ? "AZEROTH.Doomguard.LooseLine" : "AZEROTH.Doomguard.LooseLineMinute", { name: doomguardLoose.demon.name, owner: actor.name }));
@@ -12598,28 +12659,38 @@ export async function useFeature({
   // placed only now, once the Full Action and the Mana are paid. **One that died comes back
   // with full Health and Power, and every other token of it comes off** (O-789; the lead), on
   // the same client and in the same call: nothing extra is paid for a revival.
-  if (resummoning) {
-    const placed = await placeSummon({ summoner: actor, actor: resummoning, count: 1, sceneId: ownTokenDoc?.parent?.id ?? null, revive: true, alone: true });
+  // **AND A DEMON BOUND ANEW STANDS THERE THE SAME WAY** (D-2240): `newDemon`, through the same door and the
+  // same refund. **A SUMMONING PAST THE CAPACITY SENDS THE EARLIEST STANDING DEMON AWAY** (D-2240; the lead:
+  // *"the previous demon type is removed from the active scene"*): `swap` asks the GM's client to do it in
+  // the same call, once the new token stands; the demon sent away stays bound, and the card says it left.
+  const summonedDemon = resummoning ?? newDemon;
+  if (summonedDemon) {
+    const again = Boolean(resummoning);
+    const placed = await placeSummon({ summoner: actor, actor: summonedDemon, count: 1, sceneId: ownTokenDoc?.parent?.id ?? null, revive: true, alone: true, swap: true });
     // **AN INFERNAL FALLING INTO A STARTED FIGHT LANDS ONCE** (the cleanup's review): its own Arrival
     // (`effects/infernal-arrival.mjs`) plays the fall of fire and stone as it joins the fight, so the Bound
     // Demon card does not stand it up in a second blast. Out of a fight, or into one not yet started, it rises
     // here as every demon does.
     const { isInfernalArrival } = await import("../rules/infernal.mjs");
     const fightStarted = Boolean(placed?.inFight) && Array.from(game.combats ?? []).some(c => c.started && c.combatants.some(cb => cb.tokenId === ownTokenDoc?.id));
-    if (!(fightStarted && (resummoning.system?.creatureAbilities ?? []).some(isInfernalArrival))) noteRisen(placed);
+    if (!(fightStarted && (summonedDemon.system?.creatureAbilities ?? []).some(isInfernalArrival))) noteRisen(placed);
     // **NOT PLACED, ITS PRICE GOES BACK** (O-789; the lead: *"it should, doesn't need to post a
     // card"*): the world read again (a query can time out after the GM wrote), then the action
-    // and the Mana given back, said on this card.
+    // and the Mana given back, said on this card. A demon bound anew stays bound (D-2240, MY READING:
+    // the price is the summoning's, and Bound Demon summons it again).
     const back = placed?.count ? null : await (await import("../effects/turn-refund.mjs")).refundResummon(actor, {
-      demon: resummoning, sceneId: ownTokenDoc?.parent?.id ?? null,
+      demon: summonedDemon, sceneId: ownTokenDoc?.parent?.id ?? null,
       action: shiftFree ? null : actionNow, paid: resummonPaid, mana: resummonMana
     });
-    usedLines.push(game.i18n.format(placed?.count || back?.landed ? "AZEROTH.Bound.Resummon.Placed" : "AZEROTH.Bound.Resummon.NotPlaced", { owner: actor.name, name: resummoning.name }));
+    const landedLine = again ? "AZEROTH.Bound.Resummon.Placed" : "AZEROTH.Bound.Summon.Placed";
+    const lostLine = again ? "AZEROTH.Bound.Resummon.NotPlaced" : "AZEROTH.Bound.Summon.NotPlaced";
+    usedLines.push(game.i18n.format(placed?.count || back?.landed ? landedLine : lostLine, { owner: actor.name, name: summonedDemon.name }));
     if (back && !back.landed && (back.halves || back.mana)) {
       usedLines.push(game.i18n.format("AZEROTH.Bound.Resummon.Refunded", { owner: actor.name, halves: back.halves, mana: back.mana }));
     }
-    if (placed?.revived) usedLines.push(game.i18n.format("AZEROTH.Bound.Resummon.Revived", { name: resummoning.name }));
-    if (placed?.removed) usedLines.push(game.i18n.format("AZEROTH.Bound.Resummon.Moved", { name: resummoning.name }));
+    if (placed?.revived) usedLines.push(game.i18n.format("AZEROTH.Bound.Resummon.Revived", { name: summonedDemon.name }));
+    if (placed?.removed) usedLines.push(game.i18n.format("AZEROTH.Bound.Resummon.Moved", { name: summonedDemon.name }));
+    for (const gone of placed?.sentAway ?? []) usedLines.push(game.i18n.format("AZEROTH.Bound.Swap.Left", { name: gone.name }));
   }
   // **ONE OF YOUR CONSTRUCTS TAKES A HALF-ACTION AT ONCE** (04's Remote Control at
   // rank 2; door 6): one more Half-Action on the construct's own budget AND on the
@@ -13417,6 +13488,8 @@ export async function useFeature({
     applies: laidFeatureTick ? { self: false, targets: list.map((t, index) => ({ index, name: t.name })) } : null,
     // Each target's own share of the heal (D-774), where the heal splits.
     targets: list.map((t, index) => ({ ...t, index, healAmount: healByTarget[index] ?? null })),
+    // Who the Use went at, in words, every reader's (D-2238).
+    targetsLine: cardTargetsLine(actor, list, item.name),
     // **D-779's BUTTONS**: Lightwell's charge (the lead: *"Other players spend a
     // half-action to expend a charge."*) and Snake Trap's poison Test on each
     // creature caught (*"Yes, Dexterity"*).
@@ -14659,6 +14732,8 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
     effect: await enrich(row.description, { relativeTo: actor }),
     note: [a.note, shieldNote].filter(Boolean).join(" ") || null,
     targets: lst.map((t, i) => ({ ...t, index: i })),
+    // Who the ability went at, in words, every reader's (D-2238).
+    targetsLine: cardTargetsLine(actor, lst, row.name),
     provenance: roll?.provenance ?? []
   });
 
@@ -15175,6 +15250,8 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
     effect: veiled ? null : await enrich(item.system.description, { relativeTo: item }),
     note: [veiled ? null : (use.note || null), ...lines].filter(Boolean).join(" \u00b7 ") || null,
     targets: lst.map((t, i) => ({ ...t, index: i })),
+    // Who the thing was used on, in words, every reader's (D-2238).
+    targetsLine: cardTargetsLine(actor, lst, shown),
     provenance: []
   });
 
@@ -15782,6 +15859,8 @@ export async function useSignature({ actor, item, targets = null, approved = nul
     effect: await enrich(runText, { relativeTo: item }),
     note: [use.note || null, ...lines].filter(Boolean).join(" \u00b7 ") || null,
     targets: lst.map((t, i) => ({ ...t, index: i })),
+    // Who the Signature went at, in words, every reader's (D-2238).
+    targetsLine: cardTargetsLine(actor, lst, item.name),
     provenance: []
   });
 
@@ -15931,7 +16010,9 @@ export async function postSignatureTest({ actor, item = null, label = "", target
     action: null, cost: null, uses: null, rolled: false, heal: null, speakerName: actor.name, damage: null, resist,
     area: null, attack: false, summon: null,
     effect: runText ? await enrich(runText, item ? { relativeTo: item } : {}) : null,
-    note: null, targets: [{ ...target, index: 0 }], provenance: []
+    note: null, targets: [{ ...target, index: 0 }], provenance: [],
+    // Who the Signature's Test is asked of, in words, every reader's (D-2238).
+    targetsLine: cardTargetsLine(actor, [target], title)
   });
   return ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
@@ -16378,6 +16459,33 @@ export async function featureMenu(actor, item) {
         const heldHere = boundOf(actor, "demon").some(b => b.uuid === e.uuid);
         options.push({ ...option, level: 1, available: heldHere || fit.ok, ...(!heldHere && fit.reason === "Boss" ? { boss: true } : {}),
           tag: heldHere ? game.i18n.localize("AZEROTH.Feature.Bonded") : (fit.ok ? option.tag : ineligibleTag(fit.reason, e)) });
+      }
+    }
+    // **ONE OF EACH DEMON, SUMMONED AGAIN** (D-2240; the lead: *"They can only have one bound demon of each
+    // type"*): Bound Demon's row for a demon already held summons that demon again (`resummonPlan`) and says
+    // so; a GM's own demon of a kind already held is greyed with its reason; nothing is greyed for a full
+    // capacity, which counts what stands on the scene and sends the earliest away. Ritual of Summoning's
+    // greater table is untouched.
+    if (!greaterOnly) {
+      const heldRows = boundOf(actor, "demon").map(b => ({
+        uuid: b.uuid, name: b.name, entryUuid: bondOf(b)?.entryUuid ?? null, entryName: bondOf(b)?.entryName ?? null,
+        until: bondOf(b)?.until ?? null, uncounted: bondOf(b)?.uncounted === true
+      }));
+      const worldSource = new Map(worldCreatures(["demon"], { owner: actor }).map(e => [e.uuid, e.source ?? null]));
+      for (const [i, o] of options.entries()) {
+        if (o.boss) continue;
+        const held = heldForPick({ uuid: o.uuid ?? null, name: o.name }, heldRows)[0] ?? null;
+        if (held) {
+          options[i] = { ...o, available: true, tag: game.i18n.format("AZEROTH.Bound.SummonAgainTag", { name: held.name }) };
+          continue;
+        }
+        if (!o.world) continue;
+        const source = worldSource.get(o.uuid) ?? null;
+        const twin = heldDemonRefusal({
+          uuid: o.uuid, entryName: o.name,
+          entryUuid: typeof source === "string" && source.startsWith("Compendium.azeroth-rpg.bestiary.") ? source : null
+        }, heldRows);
+        if (twin) options[i] = { ...o, available: false, sameDemon: true, heldName: twin.held.name, tag: game.i18n.format("AZEROTH.Bound.SameDemonTag", { name: twin.held.name }) };
       }
     }
     const heldDemons = heldNames(actor, "demon");
@@ -18103,6 +18211,8 @@ export async function useManeuver({ actor, key, targets = null } = {}) {
     opposedDC: AZEROTH.OPPOSED_DC,
     sunder,
     targets: list.map((t, index) => ({ ...t, index, size: sizeNote(userSize, t.size ?? "medium", { targetResist: t.resistSize ?? null }) })),
+    // Who the maneuver went at, in words, every reader's (D-2238).
+    targetsLine: cardTargetsLine(actor, list, name),
     speakerName: actor.name
   });
   return ChatMessage.create({

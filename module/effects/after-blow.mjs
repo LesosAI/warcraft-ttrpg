@@ -19,6 +19,7 @@
  */
 
 import { feetBetweenFootprints, footprintOf } from "../canvas/footprints.mjs";
+import { cardTargetsLine } from "../helpers/card-targets.mjs";
 import { killingBlowRage, zealFromBlow } from "../rules/momentum.mjs";
 // What a kill and a friendly target's fall give (04's Follow Through, Rampage
 // and Vengeance; D-772), and the next attack's promise they lay.
@@ -657,6 +658,8 @@ export async function strikeCard({ holder, targets = [], amount = 0, type = null
     config: AZEROTH, title: name, subtitle,
     damage: { final: damageByTarget[0]?.damage ?? n, explanation },
     targets: targets.map((t, index) => ({ ...t, index, damage: damageByTarget[index]?.damage ?? null })),
+    // Who the strike went at, in words, every reader's (D-2238).
+    targetsLine: cardTargetsLine(holder, targets, name),
     speakerName: holder.name
   });
   return ChatMessage.create({

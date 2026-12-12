@@ -21,10 +21,18 @@ const fightStamp = actor => {
  * for walls, blindness and invisibility. A decline (including closing that
  * prompt) spends nothing. Range and scene level are measured, not overridden
  * by the prompt. Returned claims are the payment helper's confirmed receipts.
- * null means the world changed or a payment became uncertain: do not roll. */
+ * null means the world changed or a payment became uncertain: do not roll.
+ *
+ * **WHAT IT PAID AND WHY IT GAVE UP ARE TOLD TO THE LEDGER** (D-2239): `paid(claim)` is awaited the moment a
+ * reactor's payment is confirmed, so a give-up after it still gives that payment back
+ * (`spell-lock-window.mjs#openSpellLockWindow`), and `progress.reason` is `sceneChanged` where the scene moved
+ * under a prompt (a token, a wall, the clock or the turn), which the caster is told in words. The scene is still
+ * judged whole: a token anywhere on it moving refuses the cast (MY READING, D-2239: the GM's judgement of sight
+ * is kept honest; the cast may be made again at once). */
 export async function collectSpellLockReactions({ actor, source, cast, valid, measure = feetApart,
   chooseOption = null, spendTurnBudget = null, turnBudgetRefusal = null, reveal = endLesserInvisibility,
-  post = postSpellLockReaction } = {}) {
+  post = postSpellLockReaction, paid = null, progress = null } = {}) {
+  const changed = () => { if (progress && typeof progress === "object") progress.reason = "sceneChanged"; return null; };
   if (!gmHere() || typeof valid !== "function" || !valid() || cast?.phase !== "open"
     || cast.casterUuid !== actor?.uuid || fromUuidSync(actor.uuid) !== actor) return null;
   // An unplaced creature has no measured reaction targets, as with reach.
@@ -48,7 +56,7 @@ export async function collectSpellLockReactions({ actor, source, cast, valid, me
   }
   const claims = [], reacted = new Set();
   for (const token of tokens) {
-    if (!stable()) return null;
+    if (!stable()) return changed();
     const reactor = token.actor;
     if (!reactor || reactor === actor || reacted.has(reactor.uuid)) continue;
     const abilities = reactor.system?.creatureAbilities ?? [];
@@ -82,11 +90,11 @@ export async function collectSpellLockReactions({ actor, source, cast, valid, me
         { key: "decline", name: game.i18n.localize("AZEROTH.AxeToss.Decline"), description: game.i18n.localize("AZEROTH.AxeToss.DeclineText") },
         { key: "react", name: game.i18n.localize("AZEROTH.AxeToss.React"), description: game.i18n.localize("AZEROTH.AxeToss.ReactText") }
       ], null, { prompt: game.i18n.format("AZEROTH.AxeToss.Prompt", { name: token.name ?? reactor.name, caster: casterToken.name ?? actor.name }) });
-    if (!stable()) return null;
+    if (!stable()) return changed();
     if (!choice || choice.key === "decline") continue;
     if (choice.key !== "react") return null;
     visible = true;
-    if (!eligible()) return null;
+    if (!eligible()) return changed();
     const result = await claimSpellLock({ actor: reactor, cast, validate: eligible, fight: originalFight, reactor: def.name,
       payReaction: async () => {
         if (!eligible()) return false;
@@ -122,6 +130,8 @@ export async function collectSpellLockReactions({ actor, source, cast, valid, me
       }
       return null;
     }
+    // Told to the ledger before anything else is awaited, so a give-up from here on gives it back.
+    if (typeof paid === "function") await paid(result.claim);
     try {
       const message = await post({ actor: reactor, caster: actor, claim: result.claim,
         source: { sceneId: scene.id, tokenId: token.id }, target: source });
@@ -131,7 +141,7 @@ export async function collectSpellLockReactions({ actor, source, cast, valid, me
     }
     claims.push(result.claim); reacted.add(reactor.uuid);
   }
-  return stable() ? claims : null;
+  return stable() ? claims : changed();
 }
 
 /**

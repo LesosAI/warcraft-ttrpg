@@ -3,6 +3,7 @@
   {{> systems/azeroth-rpg/templates/chat/partials/card-header.hbs title=title subtitle=subtitle}}
 
   <div class="azeroth-card-body">
+    {{> systems/azeroth-rpg/templates/chat/partials/targets-line.hbs line=targetsLine}}
     {{#if bloodPactSpell}}
     <div class="azeroth-card-actions" data-blood-pact-review data-gm-only hidden>
       <button type="button" data-action="reviewBloodPactSpell">{{localize "AZEROTH.BloodPactSpell.Review"}}</button>

@@ -2,7 +2,7 @@ import { openSpellLockWindow, finishSpellLockWindow, cancelSpellLockWindow, SPEL
 import { collectSpellLockReactions } from "./spell-lock-reactions.mjs";
 import { postSpellLockResult } from "./spell-lock-feedback.mjs";
 import { VITAE_TO_ZERO_FLAG, paidItselfToZero } from "../rules/vitae.mjs";
-import { SPELL_LOCK_REQUEST_MS, SPELL_LOCK_REQUEST_LIFETIME_MS, tokenSpeaksFor } from "../rules/cast-window.mjs";
+import { SPELL_LOCK_ANSWER_MS, SPELL_LOCK_REQUEST_MS, SPELL_LOCK_REQUEST_LIFETIME_MS, tokenSpeaksFor } from "../rules/cast-window.mjs";
 
 export const SPELL_LOCK_QUERY = "azeroth-rpg.spellLock";
 const gmHere = () => globalThis.game?.user?.isGM === true && game.users?.activeGM?.id === game.user.id;
@@ -72,7 +72,10 @@ export async function spellLockQueryHandler(data = {}, { user } = {}) {
       && (!source || (tokenSpeaksFor(origin, actor) && game.scenes?.get(source.sceneId)?.tokens?.get(source.tokenId) === origin));
     if (!valid()) return refuse("testOrSource");
     if (licensed) await actor.unsetFlag("azeroth-rpg", VITAE_TO_ZERO_FLAG);
+    // A request from another client stops waiting at the query's timeout, so its window must be answered inside it
+    // (D-2239); the GM's own cast is answered in-process and waits as long as the GM does.
     return openSpellLockWindow({ actor, castId, requesterId: user.id, validate: valid,
+      answerWithinMs: user.id === game.user.id ? null : SPELL_LOCK_ANSWER_MS,
       collect: args => collectSpellLockReactions({ ...args, actor, source }) });
   }
   // **A CAST REFUSED AFTER ITS WINDOW OPENED** (O-788): the window's owner asks it closed, and every reactor it

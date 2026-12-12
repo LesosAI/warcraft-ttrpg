@@ -205,7 +205,9 @@ const rankOf = (talents, identifier) => {
 
 /**
  * How many of a kind a character may hold at once: one, and a second with
- * Second Beast (04) or Master Summoner at rank 2; **as many totems as the
+ * Second Beast (04) or Master Summoner at rank 2 - **for a demon, how many may
+ * STAND on the summoner's scene at once, never how many are held** (D-2240:
+ * one of each demon is held, `heldDemonRefusal`); **as many totems as the
  * character's tier** (02 §7, D-709 — the lead's call, replacing one totem
  * with four from Totem Mastery at level 11); summons without limit.
  *
@@ -326,8 +328,8 @@ export function heldForPick(pick, held = []) {
 
 /**
  * **THE RE-SUMMON, JUDGED BEFORE ANYTHING IS PAID** (D-768's order). Null where the pick
- * names no held creature, so the use binds a new one as before (and the bind still refuses
- * past capacity). Otherwise the held creature to put on the board - the first not already
+ * names no held creature, so the use binds a new one as before (and the bind refuses a second
+ * of a demon already held, D-2240). Otherwise the held creature to put on the board - the first not already
  * standing on the summoner's scene - or a refusal: `Here` where every one the pick names
  * already stands there (MY READING: never a second token, and nothing spent), `NoGround`
  * where the summoner has no token to stand it beside, `NoGM` where a player has no GM
@@ -441,6 +443,85 @@ export function strayTokens(tokens = [], { actorId = null, keep = [] } = {}) {
     by.get(t.sceneId).push(t.id);
   }
   return [...by.keys()].sort().map(sceneId => ({ sceneId, ids: by.get(sceneId).sort() }));
+}
+
+/**
+ * **ONE OF EACH DEMON HELD, AND THE CAPACITY IS HOW MANY STAND** (D-2240; the lead: *"They can
+ * only have one bound demon of each type, and unless they have talents or features that let them
+ * have more than 1 at a time, the previous demon type is removed from the active scene. The
+ * limitation should be how many separate demons are active on the scene at one time, not bound in
+ * total."*). Bound Demon holds any number of demons, one of each; `capacity("demon")` (1, 2 with
+ * Master Summoner at rank 2) counts the living held demons standing on the summoner's scene, and a
+ * summoning past it sends the earliest standing one away, still held. Only a held demon counts
+ * (`resummons`): Command Demon's and a Ritual of Summoning's are counted against nothing.
+ */
+
+const text = v => (typeof v === "string" ? v.trim() : "");
+const heldCounted = h => Boolean(h) && h.uncounted !== true && (h.until ?? null) === null;
+
+/**
+ * Whether two demons are the same demon: the same 14 entry where both record one, else the same
+ * entry name (a demon adopted from the world with no bestiary source records only its name).
+ *
+ * @param {{entryUuid?: string|null, entryName?: string|null}} a
+ * @param {{entryUuid?: string|null, entryName?: string|null}} b
+ * @returns {boolean}
+ */
+export function sameDemon(a, b) {
+  if (!a || !b) return false;
+  const ua = text(a.entryUuid);
+  const ub = text(b.entryUuid);
+  if (ua && ub) return ua === ub;
+  const na = text(a.entryName);
+  return Boolean(na) && na === text(b.entryName);
+}
+
+/**
+ * **A SECOND OF A DEMON ALREADY HELD IS REFUSED** (D-2240): null where the warlock holds no demon of
+ * the incoming one's kind, else the held one. The incoming creature itself (`uuid`, an adoption of a
+ * creature already held) is never its own twin.
+ *
+ * @param {{uuid?: string|null, entryUuid?: string|null, entryName?: string|null}} incoming
+ * @param {Array<{uuid: string, entryUuid?: string|null, entryName?: string|null, until?: string|null, uncounted?: boolean}>} held
+ * @returns {null|{reason: "SameDemon", held: object}}
+ */
+export function heldDemonRefusal(incoming = {}, held = []) {
+  const own = text(incoming?.uuid);
+  const twin = (held ?? []).find(h => heldCounted(h) && !(own && h.uuid === own) && sameDemon(h, incoming)) ?? null;
+  return twin ? { reason: "SameDemon", held: twin } : null;
+}
+
+/**
+ * The held demons standing on the summoner's scene, the earliest placed first. `order` is the
+ * position of the creature's first token in the scene's token collection, which is the order the
+ * tokens were created in (MY READING: a token carries no creation time in v14, and the collection
+ * appends each new token); null where it has no token there. A demon down there is a body, not a
+ * demon standing (O-789), and the one being summoned (`exclude`) is never counted against itself.
+ *
+ * @param {Array<{uuid: string, until?: string|null, uncounted?: boolean, down?: boolean, order?: number|null}>} held
+ * @param {{exclude?: string|null}} [o]
+ * @returns {Array<object>}
+ */
+export function standingDemons(held = [], { exclude = null } = {}) {
+  return (held ?? [])
+    .filter(h => heldCounted(h) && typeof h.uuid === "string" && h.uuid !== exclude && h.down !== true && Number.isInteger(h.order) && h.order >= 0)
+    .sort((a, b) => (a.order - b.order) || (a.uuid < b.uuid ? -1 : a.uuid > b.uuid ? 1 : 0));
+}
+
+/**
+ * The standing demons a summoning sends away so no more than `room` stand once it lands: the
+ * earliest placed first (MY READING of *the previous demon type is removed*, for Master Summoner's
+ * two). Nothing where there is room.
+ *
+ * @param {Array<object>} standing  `standingDemons`'
+ * @param {number} room  `capacity("demon", ...)`
+ * @param {{incoming?: number}} [o]
+ * @returns {Array<object>}
+ */
+export function demonsToSend(standing = [], room = 1, { incoming = 1 } = {}) {
+  const cap = Math.max(0, Math.trunc(Number(room)) || 0);
+  const over = (standing ?? []).length + Math.max(0, Math.trunc(Number(incoming)) || 0) - cap;
+  return over > 0 ? (standing ?? []).slice(0, over) : [];
 }
 
 /**

@@ -165,6 +165,11 @@ import { shamanTalentsBatch } from "./quench-shaman-talents.mjs";
 // The Mage's and the Warlock's thirty-six (D-775): written in Phases 10 and 11,
 // run by the lead.
 import { mageTalentsBatch } from "./quench-mage-talents.mjs";
+import { namedSchoolBatch } from "./quench-named-school.mjs";
+import { cardTargetsBatch } from "./quench-card-targets.mjs";
+import { windowStuckBatch } from "./quench-window-stuck.mjs";
+// One of each demon held, and the capacity is how many stand (D-2240).
+import { demonSwapBatch } from "./quench-demon-swap.mjs";
 import { warlockTalentsBatch } from "./quench-warlock-talents.mjs";
 // A bound demon's numbers from 02 and its owner's tier step (D-2234).
 import { boundDemonNumbersBatch } from "./quench-bound-demon-numbers.mjs";
@@ -702,6 +707,18 @@ export function registerQuenchTests() {
     });
     quench.registerBatch("azeroth-rpg.mage-talents", mageTalentsBatch, {
       displayName: "AZEROTH: The Mage's thirty-six talents"
+    });
+    quench.registerBatch("azeroth-rpg.named-school", namedSchoolBatch, {
+      displayName: "AZEROTH: A school named as you cast (D-2237)"
+    });
+    quench.registerBatch("azeroth-rpg.card-targets", cardTargetsBatch, {
+      displayName: "AZEROTH: Who a card's action was aimed at (D-2238)"
+    });
+    quench.registerBatch("azeroth-rpg.window-stuck", windowStuckBatch, {
+      displayName: "AZEROTH: A casting reaction window never locks the caster up (D-2239)"
+    });
+    quench.registerBatch("azeroth-rpg.demon-swap", demonSwapBatch, {
+      displayName: "AZEROTH: One of each demon held, and the capacity is how many stand (D-2240)"
     });
     quench.registerBatch("azeroth-rpg.warlock-talents", warlockTalentsBatch, {
       displayName: "AZEROTH: The Warlock's thirty-six talents"

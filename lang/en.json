@@ -4263,6 +4263,16 @@
       "BossTag": "a Boss: never bound",
       "NotElementalFamily": "{name} cannot be bound as an elemental: an Elemental Bond calls only the Earth, Fire, Water and Air elementals, never a named leader, a plant, or a bog or tar creature.",
       "AlreadyHeld": "{owner} already holds {name}.",
+      "SameDemon": "{owner} already holds {name}, and a warlock holds one demon of each kind. Summon {name} again with Bound Demon. Nothing is spent.",
+      "SameDemonTag": "already held as {name}",
+      "SummonAgainTag": "held: summons {name} again",
+      "Summon": {
+        "Placed": "{owner} summons {name}. It stands beside them.",
+        "NotPlaced": "{owner} binds {name}, but no token could be placed. Drag {name} onto the scene by hand."
+      },
+      "Swap": {
+        "Left": "{name} leaves the scene and stays bound."
+      },
       "Resummon": {
         "Here": "{name} is already on this scene with {owner}. {feature} summons nothing and nothing is spent.",
         "NoGround": "{owner} has no token on this scene, so {feature} has nowhere to put {name}. Nothing is spent.",
@@ -4490,6 +4500,11 @@
       "Action": "Action",
       "Range": "Range",
       "Target": "Target",
+      "Targets": {
+        "Line": "{who} targets {targets} with {what}.",
+        "Many": "{name} ×{count}",
+        "Separator": ", "
+      },
       "Duration": "Duration",
       "Exposure": "Corruption exposure",
       "Resisted": "Resisted",
@@ -6118,7 +6133,9 @@
       "Window": {
         "NoGM": "{name}: no GM is online to open the casting reaction window. Nothing was spent and no Casting Test was rolled.",
         "CannotCast": "{name}: the casting reaction window refused the cast. The caster may be at 0 Health, or its token or the spell could not be confirmed. Nothing was spent.",
-        "Reconcile": "{name}: an earlier cast's reaction window on this caster is still open. It clears itself about three minutes after it opened. Nothing was spent.",
+        "Reconcile": "{name}: an earlier cast's reaction window on this caster is still giving back a reacting creature's Reaction or settling its result. Nothing was spent. It clears itself about three minutes after it opened; cast again then.",
+        "NotClosed": "{name}: the cast was not made, and a Reaction a creature spent on it could not be confirmed given back, so the GM should check the reacting creatures by hand. Nothing was spent by the caster; the window clears itself about three minutes after it opened.",
+        "SceneChanged": "{name}: the scene changed while the GM was answering the casting reactions (a token moved, a wall, the turn or the clock), so the cast was not made. Nothing was spent, any Reaction a creature spent on it was given back, and you may cast again now.",
         "Busy": "{name}: another cast's reaction window is opening for this caster. Try again in a moment. Nothing was spent.",
         "Uncertain": "{name}: the casting reaction window could not be confirmed. Nothing was spent and no Casting Test was rolled.",
         "GivenBack": "{name} was refused after its reaction window opened. {n} reacting creature(s) got back the Reaction and the use they spent.",
@@ -6474,6 +6491,15 @@
     "Unweave": {
       "Ended": "{spell}: every spell effect on {name} ends ({effects}).",
       "Nothing": "{spell}: no spell effect on {name} could be ended."
+    },
+    "NamedSchool": {
+      "Prompt": "{spell}: name a school.",
+      "Dismissed": "{spell} is not cast: no school was named. Nothing was spent.",
+      "CardLine": "Named school: {school}.",
+      "CardLineTable": "Named school: {school}. A creature that fails the Test may not benefit from a {school} spell; the GM keeps track.",
+      "EffectName": "{spell} ({school})",
+      "Negated": "{spell}: {name} takes none of the {n} damage of the named school.",
+      "ConditionRefused": "{spell}: {name} cannot gain {condition} from a {school} spell."
     },
     "DisruptWeave": {
       "Label": "Disrupt Weave",

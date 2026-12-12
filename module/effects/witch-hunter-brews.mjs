@@ -24,6 +24,7 @@
  */
 
 import { AZEROTH } from "../config.mjs";
+import { cardTargetsLine } from "../helpers/card-targets.mjs";
 import { gmAbsentFor } from "../rules/gm-writes.mjs";
 import { resolveDamage } from "../rules/mitigation.mjs";
 import { passedHalf } from "../rules/resisted.mjs";
@@ -759,7 +760,9 @@ async function throwBomb({ actor, maker, item, stamped, targets = [], lines = []
     uses: left === null ? null : { value: left, max: left + 1 }, rolled: false, heal: null, speakerName: actor.name,
     damage, resist, resistRows, area, attack: false, inflicts,
     effect: null, note: [t("AZEROTH.WitchHunter.Bomb.Reach", { range: bomb.range, radius: bomb.radius }), ...lines].filter(Boolean).join(" · "),
-    targets: lst.map((tg, i) => ({ ...tg, index: i })), provenance: []
+    targets: lst.map((tg, i) => ({ ...tg, index: i })), provenance: [],
+    // Who the bomb went at, in words, every reader's (D-2238).
+    targetsLine: cardTargetsLine(actor, lst, item.name)
   });
   return ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),

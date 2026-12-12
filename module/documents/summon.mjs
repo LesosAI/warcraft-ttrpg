@@ -26,7 +26,7 @@
  * is taken stays the table's (D-691).
  */
 
-import { actorFolder, bondOf, takeTokensOff, worldActorOf } from "./bound.mjs";
+import { actorFolder, bondOf, sendAwayOverRoom, takeTokensOff, worldActorOf } from "./bound.mjs";
 import { prototypeTokenFor } from "../rules/bestiary.mjs";
 import { boundTokenName, resummons, revivalPlan } from "../rules/bound.mjs";
 // The ring every placed creature takes (the Legacy branches' door 4), one law for
@@ -111,7 +111,7 @@ function summonerToken(summoner, sceneId = null) {
  * Action's call, exactly as before: imported once into the Summoned folder and rung
  * round the summoner.
  */
-export async function summonQueryHandler({ summonerUuid, entry = null, count = 1, side = "summoner", actorUuid = null, at = null, sceneId = null, from = null, revive = false, alone = false } = {}, { user = null } = {}) {
+export async function summonQueryHandler({ summonerUuid, entry = null, count = 1, side = "summoner", actorUuid = null, at = null, sceneId = null, from = null, revive = false, alone = false, swap = false } = {}, { user = null } = {}) {
   const summoner = await fromUuid(summonerUuid);
   if (!summoner || summoner.documentName !== "Actor") throw new Error(game.i18n.localize("AZEROTH.Summon.NoSummoner"));
   if (user && !summoner.testUserPermission(user, "OWNER")) throw new Error(game.i18n.localize("AZEROTH.Bound.NotOwner"));
@@ -197,11 +197,30 @@ export async function summonQueryHandler({ summonerUuid, entry = null, count = 1
       tokenId: t.id, sceneId: scene.id, actorId: actor.id, ...arrives
     })));
   }
+  // **A SUMMONING PAST THE CAPACITY SENDS THE EARLIEST STANDING DEMON AWAY** (D-2240; the lead: *"the
+  // previous demon type is removed from the active scene"*): once the new token stands, on this client
+  // and in this call, so a failed placement sends nothing away. Where the sending away fails, the new
+  // token comes back off and the call throws, so the warlock's door gives the price back (D-2210).
+  let sentAway = [];
+  if (held && swap === true && placed.length) {
+    try {
+      sentAway = await sendAwayOverRoom(worldActorOf(summoner), scene, { incoming: actor });
+    } catch (err) {
+      const ids = new Set(placed.map(t => t.id));
+      for (const c of game.combats ?? []) {
+        const out = c.combatants.filter(cb => ids.has(cb.tokenId)).map(cb => cb.id);
+        if (out.length) await c.deleteEmbeddedDocuments("Combatant", out).catch(() => {});
+      }
+      const left = [...ids].filter(id => scene.tokens.has(id));
+      if (left.length) await scene.deleteEmbeddedDocuments("Token", left).catch(() => {});
+      throw err;
+    }
+  }
   // **ONE TOKEN OF A HELD DEMON** (O-789; the lead agreed): every other token of the actor, on any
   // scene, comes off once the new one stands - after it, so a failed placement takes nothing away.
   // A body left down on this scene goes the same way.
   const removed = held && alone === true && placed.length ? await takeTokensOff(actor, { keep: placed.map(t => t.id) }) : 0;
-  return { count: placed.length, name: actor.name, inFight: Boolean(fight), tokenIds: placed.map(t => t.id), sceneId: scene.id, revived, removed };
+  return { count: placed.length, name: actor.name, inFight: Boolean(fight), tokenIds: placed.map(t => t.id), sceneId: scene.id, revived, removed, sentAway };
 }
 
 /**
@@ -212,12 +231,14 @@ export async function summonQueryHandler({ summonerUuid, entry = null, count = 1
  * (`summonQueryHandler`). `sceneId` is the scene the summoner's token stood on where
  * the call was made (the B2 review): the GM's client finds the token there first.
  */
-export async function placeSummon({ summoner, entry = null, count = 1, side = "summoner", actor = null, at = null, sceneId = null, from = null, revive = false, alone = false }) {
+export async function placeSummon({ summoner, entry = null, count = 1, side = "summoner", actor = null, at = null, sceneId = null, from = null, revive = false, alone = false, swap = false }) {
   const payload = {
     summonerUuid: summoner.uuid, entry, count, side, actorUuid: actor?.uuid ?? null, at: at ? { x: at.x, y: at.y } : null,
     sceneId: typeof sceneId === "string" && sceneId ? sceneId : null,
     // A held demon summoned again (O-789): brought back whole where it died, and one token only.
     revive: revive === true, alone: alone === true,
+    // A held demon past the warlock's capacity sends the earliest standing one away (D-2240).
+    swap: swap === true,
     // `thirdRound` (D-811) is placed when the card lets it be, at the round they arrive in, and
     // acts at once: no `arrives` mark, which only `nextRound` writes.
     from: from === "nextRound" || from === "now" || from === "thirdRound" ? from : null

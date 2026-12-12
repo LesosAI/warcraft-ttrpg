@@ -559,7 +559,7 @@ export function boundBatch(context) {
       assert.isFalse(feature.system.known.some(k => k.uuid === wolf.uuid), "the feature still knows the wolf");
     });
 
-    it("a Warlock binds an Imp, a second waits on Master Summoner at rank 2, Demonic Embrace raises its Health, and the Felguard joins the menu with its talent", async function () {
+    it("a Warlock binds an Imp, a Voidwalker beside it and never a second Imp (D-2240), Demonic Embrace raises its Health, and the Felguard joins the menu with its talent", async function () {
       this.timeout(120000);
       const warlock = await makeCharacter({ name: "ZZ Bound Warlock", classes: [["Warlock", 5]] });
       await until(() => featureNamed(warlock, "Bound Demon") && talentNamed(warlock, "Felguard"), "the Warlock's features and talents", 15000);
@@ -576,10 +576,12 @@ export function boundBatch(context) {
       const imp = await B().bind({ owner: warlock, feature, entry: await entryNamed("Imp"), kind: "demon", until: null });
       assert.ok(imp, "no Imp was bound");
       made.push(imp);
-      assert.isNull(await B().bind({ owner: warlock, feature, entry: await entryNamed("Voidwalker"), kind: "demon", until: null }), "a second demon was allowed");
-      await talentNamed(warlock, "Master Summoner").update({ "system.taken": 2 });
+      // **ONE OF EACH DEMON HELD** (D-2240; the lead: *"The limitation should be how many separate demons
+      // are active on the scene at one time, not bound in total."*): a second Imp is refused, and a
+      // Voidwalker is held beside the Imp with no Master Summoner.
+      assert.isNull(await B().bind({ owner: warlock, feature, entry: await entryNamed("Imp"), kind: "demon", until: null }), "a second Imp was allowed");
       const voidwalker = await B().bind({ owner: warlock, feature, entry: await entryNamed("Voidwalker"), kind: "demon", until: null });
-      assert.ok(voidwalker, "Master Summoner at rank 2 did not open a second bond");
+      assert.ok(voidwalker, "a Voidwalker was refused beside a held Imp");
       made.push(voidwalker);
       const base = imp.system.health.max;
       await talentNamed(warlock, "Demonic Embrace").update({ "system.taken": 3 });

@@ -36,6 +36,7 @@
 import { BLOCK_REDUCTION, SHIELDBEARER, SHIELDBEARER_REDUCTION, blockReduction } from "./reactions.mjs";
 // A bearer's melee rows are the ones struck in the hand (D-731's reading of a row).
 import { rowAttackModes } from "./strikes.mjs";
+import { namedShare } from "./named-school.mjs";
 
 /** 08 §5's Deflecting, by grade: *Block reduces damage by 6 rather than 4*, and 8 at Greater. */
 export const DEFLECTING_BASE = Object.freeze({ lesser: 6, greater: 8 });
@@ -328,6 +329,8 @@ export function shieldWallData(name, spec) {
  */
 export function wallAnswers(wall, { struck = false, attack = false, weapon = false } = {}) {
   if (!wall || !["halve", "negate"].includes(wall.cut)) return false;
+  // A wall scoped to a school answers that school's share alone (`schoolWallCuts`), never the whole blow.
+  if (wall.school) return false;
   if (wall.scope === "every") return true;
   if (wall.scope === "weapon") return weapon === true;
   return struck === true && attack === true;
@@ -349,6 +352,30 @@ export function wallCut(walls = [], blow = {}) {
   if (negate) return { id: negate.id ?? null, wall: negate.wall, negate: true, halve: false };
   const halve = live.find(w => w.wall.cut === "halve") ?? null;
   return halve ? { id: halve.id ?? null, wall: halve.wall, negate: false, halve: true } : null;
+}
+
+/**
+ * **A WALL SCOPED TO A SCHOOL** (07's Prismatic Cascade: *the first time each target would take damage
+ * of that school it takes none at all*; D-2237): a negating wall carrying `school`, with a blow left,
+ * answers the first blow that carries damage of that school, and takes that school's share of it
+ * (`named-school.mjs#namedShare`) - the rest of the blow lands. One wall a school, sorted by name and
+ * id so the one spent is the same every time; a blow carrying none of the school spends nothing.
+ *
+ * @param {Array<{id?: string, wall: object}>} walls
+ * @param {{amount: number, type?: string|null, parts?: Array|null}} blow
+ * @returns {Array<{id: string|null, wall: object, school: string}>}
+ */
+export function schoolWallCuts(walls = [], { amount = 0, type = null, parts = null } = {}) {
+  const out = [];
+  const live = (walls ?? []).filter(w => w?.wall?.cut === "negate" && typeof w.wall.school === "string" && w.wall.school
+    && (Math.trunc(Number(w.wall.count ?? 1)) || 0) > 0)
+    .sort((a, b) => String(a.wall.name).localeCompare(String(b.wall.name)) || String(a.id ?? "").localeCompare(String(b.id ?? "")));
+  for (const w of live) {
+    if (out.some(o => o.school === w.wall.school)) continue;
+    if (namedShare({ amount, type, parts, school: w.wall.school }) <= 0) continue;
+    out.push({ id: w.id ?? null, wall: w.wall, school: w.wall.school });
+  }
+  return out;
 }
 
 /**

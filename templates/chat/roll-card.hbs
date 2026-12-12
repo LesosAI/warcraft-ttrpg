@@ -3,6 +3,7 @@
   {{> systems/azeroth-rpg/templates/chat/partials/card-header.hbs title=title subtitle=subtitle}}
 
   <div class="azeroth-card-body">
+    {{> systems/azeroth-rpg/templates/chat/partials/targets-line.hbs line=targetsLine}}
     <div class="azeroth-card-headline">
       <span class="azeroth-total">{{total}}</span>
       <span class="azeroth-versus">{{localize "AZEROTH.Roll.DC"}} {{azerothDash dc}}</span>

@@ -15,6 +15,10 @@ export const CAST_WINDOW_REFUSALS = Object.freeze({
   owner: "AZEROTH.Cast.Window.CannotCast",
   reconcile: "AZEROTH.Cast.Window.Reconcile",
   busy: "AZEROTH.Cast.Window.Busy",
+  // D-2239: the scene changed while the GM was answering a reactor's prompt (a token moved, a Blink among them).
+  sceneChanged: "AZEROTH.Cast.Window.SceneChanged",
+  // D-2239: a closed window whose give-back could not be confirmed, left `cancelling` for the sweep.
+  notClosed: "AZEROTH.Cast.Window.NotClosed",
   uncertain: "AZEROTH.Cast.Window.Uncertain"
 });
 
@@ -86,6 +90,57 @@ export function tokenSpeaksFor(token, actor) {
   if (!token || !actor) return false;
   if (token.actor === actor) return true;
   return token.actorLink !== true && token.baseActor === actor;
+}
+
+/**
+ * **HOW LONG THE GM'S LEDGER MAY TAKE TO ANSWER AN OPEN** (D-2239): the caster's client gives up at
+ * `SPELL_LOCK_REQUEST_MS`, counted from before the request reached the GM, so a window the reactors answered
+ * later than this past its opening is one nobody will roll. The ledger gives back what was paid for it and ends
+ * the row `cancelled` rather than sealing it `ready`. The grace is the margin for the request's travel.
+ */
+export const SPELL_LOCK_ANSWER_MS = SPELL_LOCK_REQUEST_MS - SPELL_LOCK_STUCK_GRACE_MS;
+
+/**
+ * **A ROW WHOSE COLLECTOR IS GONE** (D-2239; the lead: *"If a user closes out of a reaction use window it locks up
+ * ... they get a reaction timing error 'that clears in 3 minutes'"*). The active GM's ledger holds one guard per
+ * caster for the whole of an open, collector included, so a `collecting` row it finds while it holds that guard
+ * has no collector on this client: a reload, or an earlier build that left it so. Such a row of the SAME
+ * requester's, on the same caster, whose cast is not in `live`, is closed by that requester's next open (its
+ * paid claims given back) instead of refusing it for three minutes. Another requester's row is left to the sweep.
+ * Pure.
+ *
+ * @param {object|null} row  one entry of `flags.azeroth-rpg.spellLockWindows`
+ * @param {{casterUuid: string, requesterId: string, live?: Set<string>|string[]}} o
+ *   `live` the cast ids whose collector is still running on this client
+ * @returns {boolean}
+ */
+export function deadCollectingRow(row, { casterUuid, requesterId, live = [] } = {}) {
+  if (row?.stage !== "collecting" || typeof row.castId !== "string" || !row.castId) return false;
+  if (row.casterUuid !== casterUuid || row.requesterId !== requesterId || typeof requesterId !== "string") return false;
+  const running = live instanceof Set ? live.has(row.castId) : (Array.isArray(live) && live.includes(row.castId));
+  return !running;
+}
+
+/**
+ * **WHAT AN ABANDONED WINDOW OWES ITS REACTORS** (D-2239): the claims the collector reported as paid (written on
+ * the row as each was paid) and any it returned, one per reactor, only those for THIS cast. Never two for one
+ * reactor, so nothing is given back twice; a claim naming another cast is no debt of this row's. Pure; the
+ * first of a reactor's claims is kept, in the order given.
+ *
+ * @param {object[]} recorded  the row's `claims`
+ * @param {object[]} returned  what the collector returned, if anything
+ * @param {{id: string, casterUuid: string}} cast
+ * @returns {object[]}
+ */
+export function owedClaims(recorded = [], returned = [], cast = {}) {
+  const owed = [], seen = new Set();
+  for (const claim of [...(Array.isArray(recorded) ? recorded : []), ...(Array.isArray(returned) ? returned : [])]) {
+    if (!claim || typeof claim.reactorUuid !== "string" || claim.castId !== cast.id || claim.casterUuid !== cast.casterUuid) continue;
+    if (seen.has(claim.reactorUuid)) continue;
+    seen.add(claim.reactorUuid);
+    owed.push(claim);
+  }
+  return owed;
 }
 
 /**

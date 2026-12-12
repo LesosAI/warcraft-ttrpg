@@ -458,8 +458,9 @@ export function creaturePlansBatch(context) {
     const serverNow = () => Number(game.time?.serverTime) || Date.now();
     const reactionsOf = (combat, actor) => combat.getCombatantsByActor(actor)?.[0]?.budget?.reactions ?? null;
     const manaOf = actor => (actor.poolSnapshot?.() ?? []).find(p => p.name === "mana") ?? null;
-    /** A row an earlier cast left collecting, opened `age` milliseconds ago. */
-    const stuck = (actor, age) => ({ castId: STUCK, casterUuid: actor.uuid, requesterId: game.user.id, stage: "collecting",
+    /** A row an earlier cast left collecting, opened `age` milliseconds ago. Another requester's: the caster's own
+     * dead row is closed by its next cast at once (D-2239), so the sweep is proved on a row only it clears. */
+    const stuck = (actor, age) => ({ castId: STUCK, casterUuid: actor.uuid, requesterId: "ZZsomebodyElse1", stage: "collecting",
       claims: [], banes: null, aftermath: [], at: serverNow() - age });
     const LONG_AGO = SPELL_LOCK_REQUEST_MS + SPELL_LOCK_STUCK_GRACE_MS + 5000;
 

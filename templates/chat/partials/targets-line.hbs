@@ -1,0 +1,6 @@
+{{!-- Who the card's action was aimed at, every reader's (D-2238): `rules/card-targets.mjs`. Each
+      name is its own element naming the tokens it stands for, so `dice/chat.mjs` recounts a hidden
+      token out of a player's copy. Plain text: no control. --}}
+{{#if line}}
+<p class="azeroth-card-targets" data-targets-line>{{line.before}}<span class="azeroth-card-targets-list">{{#each line.groups as |g|}}{{#unless @first}}{{../line.separator}}{{/unless}}<span class="azeroth-card-target" data-name="{{g.name}}" data-members="{{g.membersAttr}}">{{g.label}}</span>{{/each}}</span>{{line.after}}</p>
+{{/if}}

@@ -17,7 +17,8 @@
  * at its last.
  */
 
-import { SHIELD_WALL_FLAG, attackLessOf, shieldAnswerMark, shieldWallData, wallCut } from "../rules/blocks.mjs";
+import { SHIELD_WALL_FLAG, attackLessOf, schoolWallCuts, shieldAnswerMark, shieldWallData, wallCut } from "../rules/blocks.mjs";
+import { withoutSchool } from "../rules/named-school.mjs";
 import { iceboundBlow } from "../rules/death-knight-talents.mjs";
 import { isWeaponBlow } from "../rules/sovereign-talents.mjs";
 import { untilEndOfNextTurnOrRound, untilEndOfRound, untilNextTurnOrRound } from "./durations.mjs";
@@ -124,10 +125,27 @@ export async function requestShieldAnswer(message, targetIndex, abilityIndex) {
  *   ignite?: boolean, mitigation?: object|null, parts?: Array|null, wardTook?: number}} blow
  * @returns {Promise<{amount: number, cut: number, parts: Array|null, wardTook: number}>}
  */
-export async function shieldWallInBlow(target, { amount = 0, struck = false, attack = false, spell = false, breath = false, ignite = false,
+export async function shieldWallInBlow(target, { amount = 0, type = null, struck = false, attack = false, spell = false, breath = false, ignite = false,
   mitigation = null, parts = null, wardTook = 0 } = {}) {
-  const n = Math.max(0, Math.trunc(Number(amount)) || 0);
-  const out = { amount: n, cut: 0, parts, wardTook };
+  let n = Math.max(0, Math.trunc(Number(amount)) || 0);
+  let schoolCut = 0;
+  // **A WALL SCOPED TO A SCHOOL FIRST** (07's Prismatic Cascade; D-2237): its school's share of the blow
+  // comes off and the wall is spent - kept, at a count of 0, because the effect also carries the spell's
+  // Ward. What is left of the blow meets the creature's other walls below.
+  for (const cut of schoolWallCuts(wallsOn(target), { amount: n, type, parts })) {
+    const taken = withoutSchool({ amount: n, type, parts, school: cut.school });
+    if (taken.share <= 0) continue;
+    n = taken.amount;
+    parts = taken.parts;
+    schoolCut += taken.share;
+    const effect = cut.id ? target.effects?.get?.(cut.id) : null;
+    if (effect) {
+      if (cut.wall.keep === true) await effect.update({ [`flags.${SCOPE}.${SHIELD_WALL_FLAG}.count`]: 0 });
+      else await effect.delete();
+    }
+    ui.notifications?.info(game.i18n.format("AZEROTH.NamedSchool.Negated", { name: target.name, spell: cut.wall.name, n: taken.share }));
+  }
+  const out = { amount: n, cut: schoolCut, parts, wardTook };
   if (n <= 0) return out;
   const weapon = isWeaponBlow({ attack, spell, breath: Boolean(breath), ignite, struck });
   const chosen = wallCut(wallsOn(target), { struck, attack, weapon });
@@ -140,13 +158,13 @@ export async function shieldWallInBlow(target, { amount = 0, struck = false, att
       else await effect.delete();
     }
     ui.notifications?.info(game.i18n.format("AZEROTH.ShieldDoor.Negated", { name: target.name, ability: chosen.wall.name, n }));
-    return { amount: 0, cut: n, parts: Array.isArray(parts) ? parts.map(p => (p && typeof p === "object" ? { ...p, damage: 0 } : p)) : parts, wardTook };
+    return { amount: 0, cut: schoolCut + n, parts: Array.isArray(parts) ? parts.map(p => (p && typeof p === "object" ? { ...p, damage: 0 } : p)) : parts, wardTook };
   }
   const { recordOf, resolveRecord } = await import("../rules/blow-records.mjs");
   const record = recordOf(mitigation);
   const blow = iceboundBlow({ amount: n, input: record?.input ?? null, resolve: record ? (input => resolveRecord(record, input)) : null, parts, wardTook });
   if (blow.cut > 0) ui.notifications?.info(game.i18n.format("AZEROTH.ShieldDoor.Halved", { name: target.name, ability: chosen.wall.name, n: blow.cut }));
-  return { amount: n - blow.cut, cut: blow.cut, parts: blow.parts, wardTook: blow.wardTook };
+  return { amount: n - blow.cut, cut: schoolCut + blow.cut, parts: blow.parts, wardTook: blow.wardTook };
 }
 
 /**

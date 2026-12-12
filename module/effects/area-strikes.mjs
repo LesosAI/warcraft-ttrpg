@@ -41,6 +41,7 @@ import { castSlOf } from "../rules/spell-sl.mjs";
 // A sand spell's Physical damage meets Armor Points at the Body, never a Ward (07 §9, D-864).
 import { PHYSICAL, spellDamageLane } from "../rules/spell-damage-type.mjs";
 import { bonusSchool } from "../rules/schools.mjs";
+import { prismaticRefuses } from "./named-school.mjs";
 import { buffetStacks } from "../rules/flame-buffet.mjs";
 import { wardBySchool } from "../rules/ward.mjs";
 import { schoolArmorBySchool } from "../rules/auras.mjs";
@@ -633,6 +634,8 @@ function casterTurnStart(caster, fight) {
  */
 async function landCondition(actor, id, until, area, caster, { messageId = null } = {}) {
   if (!AZEROTH.conditions?.[id]) return null;
+  // 07's Prismatic Shield: no condition from a spell of the school its caster named (D-2237).
+  if (prismaticRefuses(actor, area?.spell?.school ?? null, id)) return null;
   const had = actor.statuses?.has?.(id) === true;
   const fight = actor.activeFight?.() ?? null;
   const timing = until === "endOfNextTurn" ? "endOfNextTurn" : until === "endOfTurn" ? "endOfTurn"

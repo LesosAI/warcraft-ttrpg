@@ -1,6 +1,7 @@
 /** The prepared meal's one Reaction follows a confirmed hit, never another attack. */
 import {activeEquipmentEffects,equipmentState} from "../rules/special-equipment.mjs";
 import {areaFor} from "../rules/areas.mjs";
+import { cardTargetsLine } from "../helpers/card-targets.mjs";
 import {resolveDamage} from "../rules/mitigation.mjs";
 import {resistKey} from "../rules/records.mjs";
 import {rowWithdrawn} from "../rules/miss.mjs";
@@ -71,7 +72,9 @@ export async function chiliReactionHandler({messageUuid}={}, {user}={}){
     const content=await foundry.applications.handlebars.renderTemplate("systems/azeroth-rpg/templates/chat/feature-card.hbs",{
       config:AZEROTH,title:"Dragonbreath Chili",subtitle:actor.name,action:"reaction",rolled:false,
       damage:{final:2,explanation:game.i18n.localize(AZEROTH.damageTypes.fire)},resist,resistRows,area,attack:false,inflicts:[],
-      effect:game.i18n.localize("AZEROTH.SpecialEquipment.Chili"),targets:targets.map((t,index)=>({...t,index})),provenance:[]});
+      effect:game.i18n.localize("AZEROTH.SpecialEquipment.Chili"),targets:targets.map((t,index)=>({...t,index})),provenance:[],
+      // Who the breath went at, in words, every reader's (D-2238).
+      targetsLine:cardTargetsLine(actor,targets,"Dragonbreath Chili")});
     const card=await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),content,flags:{[NS]:{
       kind:"feature",featureKey:"dragonbreath-chili",title:"Dragonbreath Chili",targets,source:f.source,
       notAttack:true,

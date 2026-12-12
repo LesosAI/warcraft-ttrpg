@@ -287,6 +287,11 @@
   .azeroth.azeroth-card .azeroth-card-text {
     margin: 0 0 4px;
   }
+  .azeroth.azeroth-card .azeroth-card-targets {
+    margin: 0 0 4px;
+    overflow-wrap: anywhere;
+    color: var(--azeroth-ink);
+  }
   .azeroth.azeroth-card .azeroth-card-source {
     margin: 6px 0 0;
     font-size: 13px;

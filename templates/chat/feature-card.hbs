@@ -3,6 +3,7 @@
   {{> systems/azeroth-rpg/templates/chat/partials/card-header.hbs title=title subtitle=subtitle}}
 
   <div class="azeroth-card-body">
+    {{> systems/azeroth-rpg/templates/chat/partials/targets-line.hbs line=targetsLine}}
     <dl class="azeroth-spell-fields">
       {{#if action}}<dt>{{localize "AZEROTH.Card.Action"}}</dt><dd>{{localize (lookup config.actions action)}}</dd>{{/if}}
       {{#if cost}}<dt>{{cost.label}}</dt><dd>{{cost.text}}</dd>{{/if}}

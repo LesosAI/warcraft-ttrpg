@@ -14,6 +14,8 @@ const TEMPLATES = [
   "systems/azeroth-rpg/templates/chat/partials/verdict.hbs",
   "systems/azeroth-rpg/templates/chat/partials/heal.hbs",
   "systems/azeroth-rpg/templates/chat/partials/card-header.hbs",
+  // Who a card's action was aimed at, on every attack, spell, feature and maneuver card (D-2238).
+  "systems/azeroth-rpg/templates/chat/partials/targets-line.hbs",
   // A card's controls drawn at render time by the hook's show functions
   // (`helpers/card-partials.mjs`; the lead's option A, 2026-10-31). Drawn
   // SYNCHRONOUSLY off the registered partial, so one missing here is drawn only

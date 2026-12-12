@@ -17,7 +17,7 @@
  */
 
 import { AZEROTH } from "../config.mjs";
-import { BOUND_DEMON, bindingFor, bossRefusal, boundEffects, boundSignatureEffects, capacity, demonGate, demonRoleBase, dismissRefusal, eligible, healthAfterMaxChange, releaseDeletes, resummons, strayTokens } from "../rules/bound.mjs";
+import { BOUND_DEMON, bindingFor, bossRefusal, boundEffects, boundSignatureEffects, capacity, creatureDown, demonGate, demonRoleBase, demonsToSend, dismissRefusal, eligible, healthAfterMaxChange, heldDemonRefusal, releaseDeletes, resummons, standingDemons, strayTokens } from "../rules/bound.mjs";
 // The Warlock's second-class level, for Bound Demon's greater demons (D-2222).
 import { secondaryLevel } from "../rules/progression.mjs";
 // A dismissal takes tokens off through the GM's client (O-789): asked before the Half-Action.
@@ -139,6 +139,58 @@ export function boundOf(owner, kind = null) {
 /** How many of a kind count against the owner's capacity. */
 export function boundCount(owner, kind) {
   return boundOf(owner, kind).filter(a => !bondOf(a)?.uncounted).length;
+}
+
+/**
+ * The owner's demons as `rules/bound.mjs#heldDemonRefusal` and `#standingDemons` read them (D-2240):
+ * the bond's entry, span and count, whether it is down, and - with a scene - where its first token
+ * stands in that scene's token collection (the order the tokens were made in).
+ *
+ * @param {Actor} owner
+ * @param {Scene|null} [scene]
+ * @returns {Array<{uuid: string, name: string, actor: Actor, entryUuid: string|null, entryName: string|null,
+ *   until: string|null, uncounted: boolean, down: boolean, order: number|null}>}
+ */
+export function heldDemonRows(owner, scene = null) {
+  const order = new Map();
+  let i = 0;
+  for (const t of scene?.tokens ?? []) {
+    if (!order.has(t.actorId)) order.set(t.actorId, i);
+    i += 1;
+  }
+  return boundOf(owner, "demon").map(a => {
+    const bond = bondOf(a);
+    return {
+      uuid: a.uuid, name: a.name, actor: a, entryUuid: bond?.entryUuid ?? null, entryName: bond?.entryName ?? null,
+      until: bond?.until ?? null, uncounted: bond?.uncounted === true,
+      down: creatureDown({ health: a.system?.health ?? null, statuses: a.statuses ?? [], defeated: CONFIG.specialStatusEffects?.DEFEATED ?? "dead" }),
+      order: order.has(a.id) ? order.get(a.id) : null
+    };
+  });
+}
+
+/**
+ * **A SUMMONING PAST THE CAPACITY SENDS THE EARLIEST STANDING DEMON AWAY** (D-2240; the lead: *"the
+ * previous demon type is removed from the active scene"*). Run on the GM's client by the summon door
+ * once the incoming demon's token stands: the owner's other held demons standing on that scene, the
+ * capacity read off the owner's own talents here (never the asker's word), and each one sent away
+ * taken off the board through `takeTokensOff` - the world actor and its bond kept, as a Dismiss keeps
+ * them. Resolves to what went, in the order it went.
+ *
+ * @param {Actor} owner  the warlock
+ * @param {Scene} scene  the scene the incoming demon was placed on
+ * @param {{incoming?: Actor|null}} [o]
+ * @returns {Promise<Array<{uuid: string, name: string, removed: number}>>}
+ */
+export async function sendAwayOverRoom(owner, scene, { incoming = null } = {}) {
+  if (!owner || !scene) return [];
+  const room = capacity("demon", { level: owner.system?.level ?? 1, talents: talentsOf(owner) });
+  const standing = standingDemons(heldDemonRows(owner, scene), { exclude: incoming?.uuid ?? null });
+  const out = [];
+  for (const row of demonsToSend(standing, room)) {
+    out.push({ uuid: row.uuid, name: row.name, removed: await takeTokensOff(row.actor) });
+  }
+  return out;
 }
 
 /**
@@ -327,7 +379,14 @@ export async function bindQueryHandler({ ownerUuid, featureId = null, entryUuid 
     if (!fit.ok) throw new Error(game.i18n.format("AZEROTH.Bound.NotElementalFamily", { name }));
   }
   const room = capacity(kind, { level: owner.system.level ?? 1, talents: talentsOf(owner) });
-  if (!uncounted && boundCount(owner, kind) >= room) {
+  // **ONE OF EACH DEMON, NEVER A COUNT** (D-2240; the lead: *"The limitation should be how many
+  // separate demons are active on the scene at one time, not bound in total."*): a demon is refused
+  // only where one of its kind is held already; the capacity is how many STAND, judged by the summon
+  // door (`sendAwayOverRoom`).
+  if (kind === "demon" && !uncounted) {
+    const twin = heldDemonRefusal({ entryUuid: entry?.uuid ?? null, entryName: entry?.name ?? block?.name ?? null }, heldDemonRows(owner));
+    if (twin) throw new Error(game.i18n.format("AZEROTH.Bound.SameDemon", { owner: owner.name, name: twin.held.name }));
+  } else if (!uncounted && boundCount(owner, kind) >= room) {
     throw new Error(game.i18n.format("AZEROTH.Bound.Full", { owner: owner.name, count: room, kind: game.i18n.localize(AZEROTH.boundKinds[kind] ?? kind), names: heldNames(owner, kind).join(", ") }));
   }
   // **A RAISE'S OWN COUNT, JUDGED HERE** (04's Dark Minion: *You may control one per
@@ -574,7 +633,17 @@ export async function adopt({ owner, actor, kind, feature = null, until = null, 
   // **A CREATURE THAT COUNTS AGAINST NOTHING** (04's Command Demon: *does not
   // count against the number of Bound Demons you may hold*; D-775) is bound at any
   // count, as Ritual of Summoning's three are (D-643).
-  if (!uncounted && boundCount(owner, kind) >= room) {
+  // **ONE OF EACH DEMON** (D-2240): a held demon is refused a twin, never a count.
+  const adoptedFrom = actor._stats?.compendiumSource ?? null;
+  const twin = kind === "demon" && !uncounted ? heldDemonRefusal({
+    uuid: actor.uuid, entryName: actor.name,
+    entryUuid: typeof adoptedFrom === "string" && adoptedFrom.startsWith("Compendium.azeroth-rpg.bestiary.") ? adoptedFrom : null
+  }, heldDemonRows(owner)) : null;
+  if (twin) {
+    ui.notifications?.warn(game.i18n.format("AZEROTH.Bound.SameDemon", { owner: owner.name, name: twin.held.name }));
+    return null;
+  }
+  if (kind !== "demon" && !uncounted && boundCount(owner, kind) >= room) {
     ui.notifications?.warn(game.i18n.format("AZEROTH.Bound.Full", { owner: owner.name, count: room, kind: game.i18n.localize(AZEROTH.boundKinds[kind]), names: heldNames(owner, kind).join(", ") }));
     return null;
   }

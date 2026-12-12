@@ -4915,7 +4915,7 @@ export class AzerothActor extends Actor {
     if (!linkedTransfer && amount > 0) {
       try {
         const { shieldWallInBlow, stanceInBlow } = await import("../effects/shield-walls.mjs");
-        const walled = await shieldWallInBlow(this, { amount, struck, attack, spell, breath, ignite, mitigation, parts, wardTook });
+        const walled = await shieldWallInBlow(this, { amount, type, struck, attack, spell, breath, ignite, mitigation, parts, wardTook });
         amount = walled.amount;
         if (walled.cut > 0) {
           parts = walled.parts ?? parts;
@@ -5110,7 +5110,8 @@ export class AzerothActor extends Actor {
       }
     }
     const {manaShieldFor}=await import('../effects/mana-shield-payment.mjs');
-    const shield=manaShieldFor(this,amount);
+    // 07's Prismatic Shield reads the blow's type and parts for the school its entry names (D-2237).
+    const shield=manaShieldFor(this,amount,{type,parts});
     if(shield)amount=shield.damage;
     // The Health floor a standing effect sets (`rules/sealing-flame.mjs#damageAboveHealthFloor`).
     amount = damageAboveHealthFloor(this.system?.health?.value, amount, healthFloor);

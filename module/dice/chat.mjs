@@ -7,6 +7,8 @@
  */
 
 import { farReach } from "../rules/necromancer-lines.mjs";
+import { cardTargetsBag, cardTargetsLine } from "../helpers/card-targets.mjs";
+import { membersAttr, parseMembers, visibleGroups } from "../rules/card-targets.mjs";
 import { placeItemArea } from "../canvas/place.mjs";
 // The Tests of the creatures standing in an area as it is placed, and how long an Instant area's entry lasts.
 import { entrySpanRounds, placeTestPlan } from "../rules/area-place.mjs";
@@ -228,6 +230,9 @@ import { preyMarksOf, resistCanReachCore, sovereignCardFlags } from "../rules/so
 import { dhCardFlags } from "../rules/demon-hunter-scope.mjs";
 // 04's Turn Their Fire (the Demon Hunter plan's Phase 5): the rank asked before its door loads.
 import { dhRankOfItems } from "../rules/demon-hunter-talents.mjs";
+import { SHIELD_WALL_FLAG } from "../rules/blocks.mjs";
+import { NAMED_SCHOOL_FLAG, cleanNamedSchool, namedSchoolRow, namedSchoolWall } from "../rules/named-school.mjs";
+import { prismaticRefuses } from "../effects/named-school.mjs";
 
 /**
  * Whether the card's row this button names was turned into a miss (the Legacy
@@ -337,6 +342,8 @@ export function registerChatHooks() {
     // press it; the whole block was stripped from everybody but the caster, so
     // it never worked. What the Tests came to is written first, above the rows
     // and outside them, so every reader keeps it whatever is stripped below.
+    // Who the card's action went at, without a token hidden from this reader (D-2238).
+    showTargetsLine(html);
     showResists(message, html);
     // What each recorded Test settles on the card's buttons (the B6 fix): a governed
     // condition's Inflict gone from its row, a passed creature's Apply at the half.
@@ -538,6 +545,39 @@ function hiddenFromReader(record) {
   if (game.user.isGM || !record?.tokenId) return false;
   const scene = (record.sceneId && game.scenes.get(record.sceneId)) || canvas?.scene || null;
   return scene?.tokens?.get(record.tokenId)?.hidden === true;
+}
+
+/**
+ * **WHO THE CARD'S ACTION WAS AIMED AT, AS THIS READER MAY READ IT** (D-2238). The card stores
+ * `rules/card-targets.mjs`'s line whole, every name its own element naming the tokens it stands
+ * for (`data-members`). A token the GM has hidden is read to the GM alone, by the rule the Resist
+ * lines take (`hiddenFromReader`): for anybody else each name is recounted without it, a name with
+ * nobody left goes, and the line goes where nobody is left at all. Plain text, so no audience
+ * strip reaches it.
+ */
+function showTargetsLine(html) {
+  if (game.user?.isGM) return;
+  const bag = cardTargetsBag();
+  for (const line of html.querySelectorAll("[data-targets-line]")) {
+    const list = line.querySelector(".azeroth-card-targets-list");
+    if (!list) continue;
+    const groups = [...list.querySelectorAll(".azeroth-card-target")]
+      .map(el => ({ name: el.dataset.name ?? el.textContent ?? "", count: 1, members: parseMembers(el.dataset.members) }));
+    const seen = visibleGroups(groups, hiddenFromReader, bag);
+    if (!seen.changed) continue;
+    if (!seen.groups.length) { line.remove(); continue; }
+    const parts = [];
+    seen.groups.forEach((g, i) => {
+      if (i) parts.push(document.createTextNode(bag.separator));
+      const span = document.createElement("span");
+      span.className = "azeroth-card-target";
+      span.dataset.name = g.name;
+      span.dataset.members = membersAttr(g.members);
+      span.textContent = g.label;
+      parts.push(span);
+    });
+    list.replaceChildren(...parts);
+  }
 }
 
 /**
@@ -2650,6 +2690,8 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
       const laidByFailure = {};
       for (const id of flags.onFail?.statuses ?? []) {
         if (!AZEROTH.conditions?.[id]) continue;
+        // 07's Prismatic Shield: no condition from a spell of the school its caster named (D-2237).
+        if (prismaticRefuses(actor, flags.castSchool ?? null, id)) continue;
         if (flags.identifier === "fear" && id === "frightened") {
           await layFear(actor, { escape, spellUuid: flags.spellUuid, spellImg: flags.spellImg, timing });
           continue;
@@ -2772,7 +2814,8 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
       if (slRider && slRiderHolds(slRider, { sl: riderAt, success: flags.success === true })) {
         const spellName = flags.spellName ?? "";
         if (slRider.kind === "failCondition") {
-          const effect = await applyCondition(actor, slRider.status, { until: untilEndOfNextTurnOrRound(actor) });
+          const effect = prismaticRefuses(actor, flags.castSchool ?? null, slRider.status) ? null
+            : await applyCondition(actor, slRider.status, { until: untilEndOfNextTurnOrRound(actor) });
           if (effect) ui.notifications?.info(game.i18n.format("AZEROTH.SlRider.FailLanded", { name: actor.name, spell: spellName, condition: game.i18n.localize(AZEROTH.conditions[slRider.status] ?? slRider.status) }));
         } else if (slRider.kind === "failNoReaction") {
           const prior = (actor.effects ?? []).filter(e => e.flags?.["azeroth-rpg"]?.reactionBar?.cardUuid === message.uuid).map(e => e.id);
@@ -4375,10 +4418,13 @@ async function talentPressFromCard(button, message) {
     // Overload: the second firing, on a card of its own.
     const targets = flags.targets ?? [];
     const byTarget = row.byTarget ?? [];
+    const overloadTitle = game.i18n.format("AZEROTH.Overload.Title", { spell: flags.spellName ?? "" });
     const content = await foundry.applications.handlebars.renderTemplate("systems/azeroth-rpg/templates/chat/feature-card.hbs", {
-      config: AZEROTH, title: game.i18n.format("AZEROTH.Overload.Title", { spell: flags.spellName ?? "" }), subtitle: row.name,
+      config: AZEROTH, title: overloadTitle, subtitle: row.name,
       damage: { final: byTarget[0]?.damage ?? row.rating, explanation: game.i18n.format("AZEROTH.Overload.Explanation", { n: row.rating }) },
       targets: targets.map((t, index) => ({ ...t, index })),
+      // Who the second firing went at, in words, every reader's (D-2238).
+      targetsLine: cardTargetsLine(caster, targets, overloadTitle),
       speakerName: caster.name
     });
     return ChatMessage.create({
@@ -4690,6 +4736,9 @@ async function applyConditionFromCard(button, message) {
       ui.notifications?.info(game.i18n.format("AZEROTH.Signature.RefusedFrom", { name: actor.name, condition: game.i18n.localize(AZEROTH.conditions[id]), source: refusedBy }));
       continue;
     }
+    // 07's Prismatic Shield: no condition from a spell of the school its caster named (D-2237).
+    if (button.dataset.self === undefined && message.flags?.["azeroth-rpg"]?.kind === "spell"
+      && prismaticRefuses(actor, message.flags["azeroth-rpg"].castSchool ?? null, id)) continue;
     // *For one minute* (door 26): the fight's ten rounds, or the world's minute,
     // keyed on the creature the condition lands on.
     // *Until the end of its next turn* - this creature's own (04's Shadowfury; the class talent audit, D-1891).
@@ -4873,14 +4922,20 @@ async function applySpellEffectFromCard(button, message) {
     if (stale.length) await actor.deleteEmbeddedDocuments("ActiveEffect", stale);
     const timing = (holder ? untilEndOfNextTurn(holder) : null) ?? spanOn(actor, flags.duration ?? null, casterOf(message)) ?? {};
     // A condition the body refuses stays off (10 §4, §6).
-    const statuses = (applies.statuses ?? []).filter(id => AZEROTH.conditions?.[id] && !(actor.system?.conditionImmunities ?? []).includes(id));
+    const statuses = (applies.statuses ?? []).filter(id => AZEROTH.conditions?.[id] && !(actor.system?.conditionImmunities ?? []).includes(id)
+      && !prismaticRefuses(actor, flags.castSchool ?? null, id));
+    // **THE SCHOOL NAMED AT THE CAST** (D-2237): its name on the effect, and Prismatic Cascade's
+    // once-only negation as a wall scoped to that school, which the one damage door spends.
+    const namedSchool = cleanNamedSchool(flags[NAMED_SCHOOL_FLAG] ?? null);
+    const namedWall = namedSchoolWall(namedSchoolRow(flags.identifier ?? null), namedSchool, flags.spellName ?? "");
     const {spellRetaliationCarrier} = await import('../rules/spell-retaliation-sources.mjs');
     // A Self spell's carrier on its own caster (07 §12's Scouring Veil; D-864).
     const retaliationCarrier = flags.spellRetaliation?.descriptor?.recipient === 'target'
       || (flags.spellRetaliation?.descriptor?.recipient === 'caster' && flags.sustained !== true && flags.spellRetaliation?.casterUuid === actor.uuid)
       ? spellRetaliationCarrier(flags,message.uuid,actor.uuid) : null;
     const [laid] = await actor.createEmbeddedDocuments("ActiveEffect", [{
-      name: flags.spellName ?? message.flavor ?? "Spell",
+      name: namedSchool ? game.i18n.format("AZEROTH.NamedSchool.EffectName", { spell: flags.spellName ?? "", school: game.i18n.localize(AZEROTH.schools[namedSchool]) })
+        : (flags.spellName ?? message.flavor ?? "Spell"),
       img: flags.spellImg ?? "icons/svg/aura.svg",
       origin,
       description: flags.effectHTML ?? "",
@@ -4896,6 +4951,8 @@ async function applySpellEffectFromCard(button, message) {
         // WHICH CAST LAID IT (D-724, D-726): the spell, the card's own cast key
         // and the card, so the effect answers to the cast that made it.
         identifier: flags.identifier ?? null, cast: flags.cast ?? null, messageId: message.id,
+        ...(namedSchool ? { [NAMED_SCHOOL_FLAG]: namedSchool } : {}),
+        ...(namedWall ? { [SHIELD_WALL_FLAG]: namedWall } : {}),
         ...(flags.sustained === true ? { sustained: true } : {}),
         // A held cast's conditions laid by the Apply hold the creature too (O-303): its Sustain
         // ends once nobody carries one (`rules/held-sustains.mjs`); never an area's.

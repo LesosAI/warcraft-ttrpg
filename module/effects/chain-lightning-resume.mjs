@@ -14,6 +14,7 @@
  * handler claims the record before calling it, and `execution.valid()` is asked after every await.
  */
 import { AZEROTH } from "../config.mjs";
+import { cardTargetsLine } from "../helpers/card-targets.mjs";
 import { resolveRecordedDamage } from "../rules/damage-record.mjs";
 import { isResumeRecord, resumeDamageOptions, resumeExplainedRating, resumedCardFlags, resumedSourceLine } from "../rules/chain-lightning-resume.mjs";
 import { attackResolutionSeed } from "./attack-resolution-state.mjs";
@@ -61,6 +62,8 @@ export async function postResumedCard({ actor, card, execution } = {}) {
       damage: first ? { final: first.damage, explanation: [spellDamageExplanation(first, resumeExplainedRating(record)),
         first.bypass === true ? game.i18n.localize("AZEROTH.Card.Bypass") : null].filter(Boolean).join(" · ") } : null,
       targets: targets.map((t, index) => ({ ...t, index, damage: damageByTarget[index]?.damage ?? null, healAmount: null })),
+      // The arcs as re-resolved, never the line the unresolved card stored (D-2238).
+      targetsLine: cardTargetsLine(actor, targets, record.context?.title ?? spell.name),
       source: resumedSourceLine(record.context.source, { unresolved: game.i18n.localize("AZEROTH.ChainLightning.RouteUnresolved"),
         resumed: game.i18n.localize("AZEROTH.ChainLightning.Resumed") })
     };

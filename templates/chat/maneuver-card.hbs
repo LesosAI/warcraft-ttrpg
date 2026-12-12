@@ -3,6 +3,7 @@
   {{> systems/azeroth-rpg/templates/chat/partials/card-header.hbs title=title subtitle=subtitle}}
 
   <div class="azeroth-card-body">
+    {{> systems/azeroth-rpg/templates/chat/partials/targets-line.hbs line=targetsLine}}
     <p class="azeroth-card-text">{{text}}</p>
 
     {{#if isPress}}
