@@ -172,6 +172,8 @@ import { drainHeal, lifestealPay } from "../effects/legacy-uses.mjs";
 // The ONE ally rule, for a door that holds both actors (D-755, D-777).
 import { allyOf } from "../canvas/engaged.mjs";
 import { restCard } from "../dice/rest-card.mjs";
+// A rest takes its hour or its eight hours of the world's clock (05 §16; D-2241).
+import { passRestTime, restTimeGain } from "../effects/world-clock.mjs";
 import { burnTether, longRest, shortRest, refillRatesFor, turnRefill } from "../rules/rest.mjs";
 // A San'layn's rest (02 §5; D-1141 to D-1144): the blood it needs, judged before anything is spent.
 import { BLOOD_SINCE_REST_FLAG, bloodNeeded, bloodRestPlan, bloodSinceRestOf, vialDraws, vialUnits } from "../rules/rest.mjs";
@@ -2697,7 +2699,12 @@ export class AzerothActor extends Actor {
     // **02 §7's FIELD BREWS, TOME AND STUDIED AT THE REST'S END** (the Witch Hunter plan's wave 2a-A): the brewing window
     // keyed by this rest's generation, the Tome's learning chance, and the card's lines (`witchHunterRest`).
     if (this.type === "character") await import("../effects/witch-hunter-brews.mjs").then(m => m.witchHunterRest(this, "short", { generation: restGeneration(this), gains: r.gains })).catch(err => console.warn("azeroth-rpg | Witch Hunter rest", err));
+    // **A SHORT REST TAKES ITS HOUR** (05 §16; D-2241): said on the card, and the world's clock moved once the
+    // rest is done, so every span that ends with the hour ends after the rest has done its work.
+    const restTime = restTimeGain(this, "short");
+    if (restTime) r.gains.push(restTime);
     await restCard({ actor: this, kind: "short", gains: r.gains, restored, cleared, count, ate, drank, blood: bloodTaken });
+    if (restTime) await passRestTime(this, "short");
     return this;
     });
   }
@@ -2866,6 +2873,10 @@ export class AzerothActor extends Actor {
       // **02 §7's FIELD BREWS, TOME AND STUDIED AT THE REST'S END** (the Witch Hunter plan's wave 2a-A).
       await import("../effects/witch-hunter-brews.mjs").then(m => m.witchHunterRest(this, "long", { generation: restGeneration(this), gains: r.gains })).catch(err => console.warn("azeroth-rpg | Witch Hunter rest", err));
     }
+    // **A LONG REST TAKES ITS EIGHT HOURS** (05 §16; D-2241): said here, moved at the very end below, after the
+    // Haven's cure and every exposure, so a poison the rest cures is not ticked eight times first.
+    const restTime = restTimeGain(this, "long");
+    if (restTime) r.gains.push(restTime);
     await restCard({ actor: this, kind: "long", gains: r.gains, restored, cleared, diseased, blood: bloodTaken });
     // 07's Haven and Sanctification: *any that take a Long Rest end it with every disease and
     // poison gone* (Sanctification: and one Critical Injury healed). D12 Phase 6.
@@ -2957,6 +2968,7 @@ export class AzerothActor extends Actor {
     const gadgeteer = this.items.find(i => i.type === "feature" && i.system?.choice === "gadgets");
     const bench = this.takenTalents?.().some(t => t.className === "Rogue" && t.identifier === "the-bench" && t.taken > 0);
     if (gadgeteer && bench) await game.system.azeroth.workflows.useFeature({ actor: this, item: gadgeteer, gadgetRest: true });
+    if (restTime) await passRestTime(this, "long");
     return this;
     });
   }

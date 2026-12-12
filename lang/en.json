@@ -4110,6 +4110,7 @@
       "BloodNoneNeeded": "None needed: the GM's Long Rest takes no blood",
       "NoBlood": "No blood: no Health and no Power recovered.",
       "NoBloodLong": "Not enough blood: no Health, no Power and no Fatigue recovered. Everything else the rest gives back came back.",
+      "TimePasses": "{span} passes.",
       "HatredFel": "{n} Hatred held: {fel} Fel Corruption, not resisted.",
       "BlessingWisdom": "{name}: {n} {pool} regained.",
       "BlessingsEnded": "{n} blessings given by this Paladin end.",
@@ -6117,6 +6118,10 @@
         "Name": "The GM acts out of turn",
         "Hint": "In a started fight, a GM may attack, cast, use a feature, Guard or Ready for any creature, a player's character included, when it is not that creature's turn. It is never refused for the turn and spends nothing from the creature's turn. On its own turn it is charged as usual, and a Reaction is always spent. A player's own action is never free. Turn it off to hold the GM to turn order too."
       },
+      "RestClock": {
+        "Name": "Rests move the world's clock",
+        "Hint": "A Short Rest takes 1 hour and a Long Rest 8 hours (05). When a character rests, the world's clock moves by that much, so every spell, totem, poison and effect that lasts a set time ends when its time is up instead of waiting for you to remove it. A party resting together moves the clock once, and a character who rests twice moves it twice. Turn it off to move the clock only with the time macro."
+      },
       "CraftingDowntime": {
         "Name": "Crafting only in downtime",
         "Hint": "With this on, the GM opens and closes downtime from the Actor directory, and a craft or a project's Test outside it is refused. Gathering is never held to downtime."
@@ -7650,6 +7655,27 @@
       "ReactText": "Spend one Reaction to impose one Bane on this Casting Test.",
       "Prompt": "GM: Does {name} use Axe Toss against {caster}?",
       "Where": "Axe Toss is offered to the GM when a creature within 30 feet makes a Casting Test. Choose it in that reaction window; this button spends nothing."
+    },
+    "Time": {
+      "GmOnly": "Only a GM can move the world's clock.",
+      "BadSpan": "That is not a span of time the clock can move by.",
+      "BadRest": "That is not a kind of rest.",
+      "NoGM": "No GM is online, so the world's clock did not move for this rest.",
+      "RestFailed": "The rest is done, but the world's clock did not move: {reason}",
+      "Unit": {
+        "Day": "{n} d",
+        "Hour": "{n} h",
+        "Minute": "{n} min",
+        "Second": "{n} s"
+      },
+      "Card": {
+        "Speaker": "Time",
+        "Passes": "Time passes",
+        "Rewound": "Time turns back",
+        "Elapsed": "Elapsed",
+        "Now": "Now",
+        "RewoundNote": "Effects and afflictions that already ended stay ended."
+      }
     },
     "Totem": {
       "Plant": "Plant it",

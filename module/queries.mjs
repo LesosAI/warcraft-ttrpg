@@ -286,6 +286,8 @@ import {registerSpecialEquipment} from "./effects/special-equipment.mjs";
 import { DRAIN_HEAL_QUERY, drainHealQueryHandler } from "./effects/warlock-drain.mjs";
 // 02's Hibernate, offered to each ally on the client that answers for them (D-1895).
 import { HIBERNATE_QUERY, hibernateQueryHandler } from "./effects/hibernate.mjs";
+// A character's rest moves the world's clock by its hour or its eight hours, on the GM's client (D-2241).
+import { REST_CLOCK_QUERY, restClockHandler } from "./effects/world-clock.mjs";
 
 /** Register at init. */
 export function registerQueries() {
@@ -295,6 +297,7 @@ export function registerQueries() {
     .then(({ registerPrivateSpellKeyMenu }) => registerPrivateSpellKeyMenu())
     .catch(error => console.warn("azeroth-rpg | private spell key menu unavailable", error));
   CONFIG.queries[HARVEST_QUERY] = harvestQueryHandler;
+  CONFIG.queries[REST_CLOCK_QUERY] = restClockHandler;
   CONFIG.queries[SHADOW_QUERY] = shadowQueryHandler;
   CONFIG.queries[SHADOW_CONSENT] = shadowConsentHandler;
   registerShadowCardHooks();

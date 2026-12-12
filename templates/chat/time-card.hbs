@@ -1,0 +1,12 @@
+{{!-- The time card (D-2241): the GM moved the world's clock by hand. Accent: bronze, as the rest card. --}}
+<div class="azeroth azeroth-card azeroth-card-rest" data-message-kind="time">
+  {{> systems/azeroth-rpg/templates/chat/partials/card-header.hbs title=title subtitle=note}}
+
+  <div class="azeroth-card-body">
+    <dl class="azeroth-spell-fields">
+      <dt>{{localize "AZEROTH.Time.Card.Elapsed"}}</dt><dd>{{elapsed}}</dd>
+      {{#if now}}<dt>{{localize "AZEROTH.Time.Card.Now"}}</dt><dd>{{now}}</dd>{{/if}}
+    </dl>
+    {{#if rewound}}<p class="azeroth-note">{{localize "AZEROTH.Time.Card.RewoundNote"}}</p>{{/if}}
+  </div>
+</div>

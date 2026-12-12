@@ -27,6 +27,10 @@ export const MAP_AT_LOGIN_SETTING = "worldMapAtLogin";
 export const MOVEMENT_LIMIT_SETTING = "movementLimit";
 /** Whether a GM acting out of a creature's turn is held to turn order (the lead's playtest note, 2026-12). */
 export const GM_OUT_OF_TURN_SETTING = "gmOutOfTurn";
+/** Whether a rest moves the world's clock by its hour or its eight hours (D-2241). */
+export const REST_CLOCK_SETTING = "restAdvancesClock";
+/** The rest the clock was last moved for, so a party's rest is one rest (D-2241). */
+export const REST_WINDOW_SETTING = "restWindow";
 /** The find the players are being offered, one at a time or none (D-721). */
 export const LOOT_OFFER_SETTING = "lootOffer";
 /** Whether this screen plays cues and loops at all (D-729). */
@@ -273,6 +277,26 @@ export function registerSettings() {
     default: true
   });
 
+  // WORLD (D-2241): a Short Rest is an hour and a Long Rest eight (05 SS16), and every span laid on the
+  // clock (a spell's minute, a totem's minute, a poison's hour) ends as the clock passes it. On by default;
+  // off leaves the clock to the GM's macro alone.
+  game.settings.register("azeroth-rpg", REST_CLOCK_SETTING, {
+    name: "AZEROTH.Setting.RestClock.Name",
+    hint: "AZEROTH.Setting.RestClock.Hint",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true
+  });
+  // The window of the last rest that moved the clock (`rules/world-time.mjs`): a record the GM's client
+  // keeps, never shown.
+  game.settings.register("azeroth-rpg", REST_WINDOW_SETTING, {
+    scope: "world",
+    config: false,
+    type: Object,
+    default: {}
+  });
+
   // WORLD (D-721): the find on offer is one fact the whole table is looking
   // at, and the window every invited player opens is drawn from it. The
   // Setting document is the synchronisation - `onChange` runs on EVERY client
@@ -456,6 +480,18 @@ export function downtimeState() {
 export function movementLimited() {
   try {
     return game.settings.get("azeroth-rpg", MOVEMENT_LIMIT_SETTING) !== false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Whether a rest moves the world's clock (D-2241). On by default, and on where the setting is not
+ * registered yet.
+ */
+export function restClockEnabled() {
+  try {
+    return game.settings.get("azeroth-rpg", REST_CLOCK_SETTING) !== false;
   } catch {
     return true;
   }

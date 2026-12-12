@@ -4,6 +4,7 @@
  */
 
 import { AZEROTH } from "../config.mjs";
+import { spanWords } from "../effects/world-clock.mjs";
 
 const { renderTemplate } = foundry.applications.handlebars;
 
@@ -113,6 +114,9 @@ export async function restCard({
     else if (g.kind === "tomeLearnOpen") flags.push(game.i18n.localize("AZEROTH.Rest.TomeLearnOpen"));
     // A San'layn's rest without its blood (02 §5; D-1141, D-1144): what it did not restore.
     else if (g.kind === "noBlood") flags.push(game.i18n.localize(kind === "long" ? "AZEROTH.Rest.NoBloodLong" : "AZEROTH.Rest.NoBlood"));
+    // The hour or the eight hours the rest took (05 §16; D-2241). A flag, so it never counts as a recovery
+    // and *Nothing to recover* still says so.
+    else if (g.kind === "restTime") flags.push(game.i18n.format("AZEROTH.Rest.TimePasses", { span: spanWords(g.seconds) }));
   }
   if (kind === "long" && actor.type === "character" && actor.system?.resolve != null) {
     lines.push({ label: game.i18n.localize("AZEROTH.Rest.Resolve"), value: String(actor.system.resolve) });

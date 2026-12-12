@@ -106,6 +106,7 @@ const TEMPLATES = [
   "systems/azeroth-rpg/templates/actor/partials/craft-project.hbs",
   "systems/azeroth-rpg/templates/chat/craft-card.hbs",
   "systems/azeroth-rpg/templates/chat/rest-card.hbs",
+  "systems/azeroth-rpg/templates/chat/time-card.hbs",
   "systems/azeroth-rpg/templates/chat/maneuver-card.hbs",
   "systems/azeroth-rpg/templates/chat/prompt-card.hbs",
   // The character creator's ten panes (D-636), one partial a step.

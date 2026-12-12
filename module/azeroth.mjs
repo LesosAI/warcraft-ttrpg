@@ -122,6 +122,8 @@ import { registerSandAuraHooks } from "./effects/sand-auras.mjs";
 // The hotbar (the lead, 2026-09-13): the system had no macro code at all.
 import * as macros from "./macros.mjs";
 import { promptExposure } from "./effects/exposure-prompt.mjs";
+import { advanceClock, spanWords } from "./effects/world-clock.mjs";
+import { parseSpan } from "./rules/world-time.mjs";
 import { registerHotbarDrop } from "./macros.mjs";
 import { attackWithDialog, castWithDialog, npcAttackWithDialog } from "./applications/actions.mjs";
 import * as affixes from "./rules/affixes.mjs";
@@ -383,6 +385,9 @@ Hooks.once("init", () => {
     // ticked character to make the Test, so the roll dialog lists that player's own Boons, Banes and
     // class and race lines (2026-12-05).
     exposure: { prompt: promptExposure },
+    // The GM's time macro (`tools/macros/advance-time.js`, D-2241): move the world's clock by a span either
+    // way, read a typed span, say one in words. A rest moves it through `effects/world-clock.mjs#passRestTime`.
+    time: { advance: advanceClock, parse: parseSpan, words: spanWords },
     // The animation layer (D-729): the law, the tables, the records, the
     // reconciler and the stop door. `director.setPlayer` is how a batch swaps
     // the real Sequencer player for `testing/animation-recorder.mjs`.
