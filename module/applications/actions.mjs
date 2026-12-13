@@ -1425,10 +1425,15 @@ export async function takeOpportunity(actor, { tokenId = null, sceneId = null, d
     // Reaction*; the Legacy branches' door 22): the round's free mark, taken through
     // the queued door, in place of the Reaction - and where another press took it
     // first, the Reaction is paid.
-    const freeOpportunity = freeReactionOf(actor, "opportunityAttack");
-    const freeTaken = Boolean(freeOpportunity?.combatant?.isOwner) && (await freeOpportunity.combatant.markRoundOnce(freeOpportunity.mark))?.added === true;
-    if (!freeTaken && !(await game.system.azeroth.workflows.spendTurnBudget(actor, "reaction"))) return null;
-    if (freeTaken) ui.notifications?.info(game.i18n.format("AZEROTH.Reaction.FreeBy", { talent: freeOpportunity.name }));
+    const pursuit = await import("../effects/school-expansion.mjs").then(m =>
+      m.offerPursuit(actor, token, { messageId, event, castWithDialog }));
+    if (pursuit === false) return null;
+    if (!pursuit) {
+      const freeOpportunity = freeReactionOf(actor, "opportunityAttack");
+      const freeTaken = Boolean(freeOpportunity?.combatant?.isOwner) && (await freeOpportunity.combatant.markRoundOnce(freeOpportunity.mark))?.added === true;
+      if (!freeTaken && !(await game.system.azeroth.workflows.spendTurnBudget(actor, "reaction"))) return null;
+      if (freeTaken) ui.notifications?.info(game.i18n.format("AZEROTH.Reaction.FreeBy", { talent: freeOpportunity.name }));
+    }
     await actor.setFlag("azeroth-rpg", "reacted", { messageId: messageId ?? null, reaction: "opportunityAttack" });
 
     // **AN OPPORTUNITY ATTACK PREFERS THE HAND AND NEVER FORCES IT** (D-731's
@@ -1471,6 +1476,7 @@ export async function takeOpportunity(actor, { tokenId = null, sceneId = null, d
       const off = relentlessOffHand(actor, weapon);
       if (off) await attackWithDialog(actor, off, event, { budget: "none", atDistance: distance, mode: handIfAny(attackModes(off.system)), opportunity: true, offHand: true });
     }
+    if (pursuit?.success && opportunityCard) await pursuit.follow();
     return opportunityCard;
   } finally {
     // Only where this replaced them, and only while the same scene is still
@@ -1802,7 +1808,8 @@ export async function castWithDialog(actor, spell, event = null, { targets = nul
   const classes = (actor.classItems ?? []).map(c => ({
     itemId: c.id, name: c.name, schools: c.system?.schools ?? [], castingAbility: c.system?.castingAbility ?? null
   }));
-  const grant = grantingClass(classes, sys.school, sys.classes ?? null);
+  const borrowed = !itemCast && (await import("../effects/school-expansion.mjs")).indexed(actor, spell);
+  const grant = borrowed ? classes.find(c => c.name === "Mage") : grantingClass(classes, sys.school, sys.classes ?? null);
   // The Mana pool, read the one way the cast reads it (the B1 review): a creature's
   // Power pool whatever its block names it (`casting.mjs#castingManaPool`).
   const pool = castingManaPool({ creature: actor.type === "npc", powers: actor.system.powers ?? [], snapshot: actor.poolSnapshot?.() ?? [], grantItemId: grant?.itemId ?? null });
@@ -1892,13 +1899,13 @@ export async function castWithDialog(actor, spell, event = null, { targets = nul
   // asks for Mana*; the Legacy branches' door 8), with the ability it casts with.
   const inForm = actor.inShapeshiftForm === true;
   // And a class that pays in its Momentum (D-944).
-  const talentPool = spellPayment(spellPoolFor(talentsNow, { name: spell.name, school: sys.school ?? null }), actor.classItems ?? [], { school: sys.school ?? null, classes: sys.classes ?? null });
+  const talentPool = borrowed ? null : spellPayment(spellPoolFor(talentsNow, { name: spell.name, school: sys.school ?? null }), actor.classItems ?? [], { school: sys.school ?? null, classes: sys.classes ?? null });
   // The class item's own pool where the payment names one (the Demon Hunter's Energy beside a Rogue's).
   const payPool = talentPool ? ((actor.poolSnapshot?.() ?? []).find(p => p.name === talentPool.pool && (talentPool.itemId == null || p.itemId === talentPool.itemId))
     ?? (actor.poolSnapshot?.() ?? []).find(p => p.name === talentPool.pool) ?? null) : null;
   // **02's ARCANE MASTERY** (the class adjustment pass, D-2225): half the Mana, rounded up, to a minimum of 1,
   // read the way `castSpell` pays it - only a price paid in Mana, never in a form or another pool.
-  const mana = !inForm && (!talentPool?.pool || talentPool.pool === "mana") && arcaneMasteryHeld(actor.effects ?? []) ? arcaneMasteryPrice(manaFull) : manaFull;
+  const mana = borrowed ? sys.mana : !inForm && (!talentPool?.pool || talentPool.pool === "mana") && arcaneMasteryHeld(actor.effects ?? []) ? arcaneMasteryPrice(manaFull) : manaFull;
   if (mana < manaFull) promises.push(game.i18n.format("AZEROTH.ArcaneMastery.Note", { from: manaFull, to: mana }));
   const price = spellPrice(mana, { inShapeshiftForm: inForm, pool: talentPool?.pool ?? null });
   const ferocity = price.pool === "ferocity"

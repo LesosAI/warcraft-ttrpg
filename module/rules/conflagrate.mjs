@@ -13,7 +13,7 @@ export function conflagrateState({effects = [], burning = false} = {}) {
   });
   const immolates = fires.filter(effect => {
     const flags = effect.flags?.['azeroth-rpg'];
-    return flags.identifier === 'immolate' && flags.sustained === true
+    return flags.identifier === 'immolate' && (flags.sustained === true || flags.burntOffering === true)
       && typeof flags.cast === 'string' && flags.cast.length > 0
       && typeof effect.origin === 'string' && effect.origin.length > 0 && effect.id;
   }).map(effect => ({effectId: effect.id, cast: effect.flags['azeroth-rpg'].cast, casterUuid: effect.origin}))

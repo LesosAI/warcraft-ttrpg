@@ -1240,6 +1240,11 @@ export async function rollTest({
   if(!validateDeviceChoices(actor,{kind,skill},chosen)){
     ui.notifications?.warn(game.i18n.localize("AZEROTH.SpecialEquipment.Refused"));return null;
   }
+  if (kind === "resilience" || kind === "skill") {
+    const extra = await import("../effects/school-expansion.mjs").then(m=>m.situational(actor,kind,resilience ?? skill));
+    if (extra === null) return null;
+    boons += extra;
+  }
   // Dialog choices carry the pending effect they offered, so stale cached
   // Boons cannot survive a concurrent roll consuming that meal.
   const equipmentAutomatic = equipmentPrepared ? [] : equipmentModifiers({
@@ -1718,6 +1723,9 @@ export async function rollTest({
     if (will) allModifiers.push({ label: will.name, value: will.amount });
   }
 
+  const openings = riderAttack ? await import("../effects/school-expansion.mjs").then(m =>
+    m.attackOpenings(actor, targetActorOf(list[0]), Boolean(weaponId))) : null;
+  boons += openings?.boons ?? 0;
   let roll = AzerothRoll.build({
     dc,
     modifiers: allModifiers,
@@ -1757,7 +1765,11 @@ export async function rollTest({
   // **ARMOR POINTS A GATE LETS THE BLOW IGNORE** (04's The Long Watch: *your attacks
   // against it ignore 2 Armor Points*; the Legacy branches' door 17).
   const gatePierce = kind === "attack" && !parry ? pierceFor(talentsHeld, { facts: gateFacts, scope: abilities }) : { pierce: 0, by: [] };
-  const talentPierce = riderPierceN + hiddenRow.pierce + gatePierce.pierce;
+  const talentPierce = riderPierceN + hiddenRow.pierce + gatePierce.pierce + (openings?.pierce ?? 0);
+  if (openings?.boons) roll.options.provenance.push({ label: openings.names.join(", "), value: null,
+    formula: game.i18n.format("AZEROTH.NextAttack.BoonRow", { n: openings.boons }) });
+  if (openings?.pierce) roll.options.provenance.push({ label: openings.names[0], value: null,
+    formula: game.i18n.format("AZEROTH.NextAttack.PierceRow", { n: openings.pierce }) });
   if (riderPierceN > 0) roll.options.provenance.push({ label: riderPaidAll.filter(p => p.line?.onHit?.pierce).map(p => p.name).join(", "), value: null, formula: game.i18n.format("AZEROTH.NextAttack.PierceRow", { n: riderPierceN }) });
   if (hiddenRow.pierce > 0) roll.options.provenance.push({ label: hiddenRow.by.join(", "), value: null, formula: game.i18n.format("AZEROTH.NextAttack.PierceRow", { n: hiddenRow.pierce }) });
   if (gatePierce.pierce > 0) roll.options.provenance.push({ label: gatePierce.by.join(", "), value: null, formula: game.i18n.format("AZEROTH.NextAttack.PierceRow", { n: gatePierce.pierce }) });
@@ -4183,6 +4195,7 @@ export async function secondReactionSpend(actor, named) {
 export async function castSpell({
   actor,
   spell,
+  schoolTrigger = null,
   sealingFlameClaim = null,
   // **07's DEVOUR THE SPELL, CAST AT A CREATURE'S TURN START** (D-1717, D-1726): the claim the turn's gate hands
   // (`effects/devour-the-spell-reaction.mjs#devourCast`), held to this moment before anything is paid.
@@ -4342,6 +4355,9 @@ export async function castSpell({
     if (capped) { ui.notifications?.warn(capped); return null; }
   }
   const sys = spell.system;
+  const expansion = await import("../effects/school-expansion.mjs");
+  const borrowed = !viaItem && !free && expansion.indexed(actor, spell);
+  if (schoolTrigger?.index && !borrowed) return null;
   const {sealingFlameFrom} = await import('../rules/sealing-flame.mjs');
   const sealingFlame = sealingFlameFrom(spell);
   if (sealingFlame) {
@@ -4370,14 +4386,14 @@ export async function castSpell({
   const classes = (actor?.classItems ?? []).map(c => ({
     itemId: c.id, name: c.name, schools: c.system?.schools ?? [], castingAbility: c.system?.castingAbility ?? null
   }));
-  const grant = grantingClass(classes, school, sys.classes ?? null);
+  const grant = borrowed ? classes.find(c => c.name === "Mage") : grantingClass(classes, school, sys.classes ?? null);
   // **A SPELL A TALENT PAYS IN ANOTHER POOL, AND CASTS WITH ANOTHER ABILITY** (04's
   // Shadowcraft: *Cast them with Wisdom, paying Focus where 07-MAGIC asks for
   // Mana*; the Legacy branches' door 8): the talent's pool and ability, where it
   // names this spell. An item's casting and a free cast pay nothing either way.
   // **AND A CLASS THAT PAYS IN ITS MOMENTUM** (D-944): the Death Knight's Runic Power, 1 for 1.
   // **AND THE DEMON HUNTER'S ENERGY** (R1), for a spell the class itself learns (`casting.mjs#classSpellPayment`).
-  const talentPool = viaItem || free ? null : spellPayment(spellPoolFor(actor?.takenTalents?.() ?? [], { name: spell.name, school }), actor?.classItems ?? [], { school, classes: sys.classes ?? null });
+  const talentPool = viaItem || free || borrowed ? null : spellPayment(spellPoolFor(actor?.takenTalents?.() ?? [], { name: spell.name, school }), actor?.classItems ?? [], { school, classes: sys.classes ?? null });
   const ability = talentPool?.ability ?? grant?.castingAbility ?? null;
   const abilityMod = ability ? (actor.system.abilities?.[ability]?.mod ?? 0) : 0;
   const proficiency = actor.system.proficiency ?? 0;
@@ -4572,7 +4588,7 @@ export async function castSpell({
   // more again for each point of Spellpower: Shadow you carry*; run 4c-S): on the cursed caster's own
   // spell, before its discounts, a free cast and an item's casting paying none.
   const tonguesMore = viaItem || free ? 0 : curseOn(actor.effects ?? [], "tongues");
-  const manaListed = spellManaCost({ mana: (sys.mana ?? 0) + tonguesMore, name: spell.name, school: discountSchool }, actor.system?.signatureEffects, { viaItem: Boolean(viaItem) || Boolean(free), next: take.amount, less: discountRead.amount });
+  const manaListed = borrowed ? sys.mana : spellManaCost({ mana: (sys.mana ?? 0) + tonguesMore, name: spell.name, school: discountSchool }, actor.system?.signatureEffects, { viaItem: Boolean(viaItem) || Boolean(free), next: take.amount, less: discountRead.amount });
   const fleshAsked = !viaItem && !free && (talentLines ?? []).includes(FLESH_OFFERING.identifier) ? (talentsNow.find(t => t.identifier === FLESH_OFFERING.identifier && t.className === FLESH_OFFERING.className) ?? null) : null;
   const fleshLess = fleshAsked ? manaListed - fleshOfferingPrice(manaListed, fleshAsked.taken) : 0;
   const discount = fleshLess > 0 ? { ...discountRead, amount: discountRead.amount + fleshLess } : discountRead;
@@ -4696,6 +4712,10 @@ export async function castSpell({
   // of you. The spell costs 1 less Mana per rank, to a minimum of 1*): the line ticked lowers the
   // price here, and the corpse is chosen below, after the pool's refusals and before the budget.
   const fleshLine = linesNow.taken.find(l => l.kind === "fleshOffering") ?? null;
+  if (borrowed && (freeLine || freeCastLine || actor.inShapeshiftForm)) {
+    ui.notifications.warn(game.i18n.localize("AZEROTH.Schools.Printed"));
+    return null;
+  }
   const manaBase = freeLine || freeCastLine ? 0 : manaDue;
   // The item naming this spell, read again further down for what it adds to the
   // Health the spell restores (D-698's heal half).
@@ -4730,7 +4750,7 @@ export async function castSpell({
   // talent's Focus, Vitae), never an item's own spell or a free cast.
   const masteryHalves = !viaItem && !free && !freeLine && !freeCastLine && actor.inShapeshiftForm !== true
     && (!talentPool?.pool || talentPool.pool === "mana") && arcaneMasteryHeld(actor.effects ?? []);
-  const mana = masteryHalves ? arcaneMasteryPrice(manaBeforeMastery) : manaBeforeMastery;
+  const mana = borrowed ? sys.mana + oc.mana : masteryHalves ? arcaneMasteryPrice(manaBeforeMastery) : manaBeforeMastery;
   // 07 §8's OWN Health price, where the entry names one: *Casting it costs you
   // 2 Health* (Doom Bolt). Sixteen spells say it and nothing read a word of
   // it, so every one of them was free (the lead, 2026-09-07). It is paid with
@@ -5178,6 +5198,8 @@ export async function castSpell({
 
   // Reviewed utility choices live only on the GM's receipt. Cancellation is
   // before budget/Mana payment; the cast card carries only its opaque ticket.
+  const schoolPlan = await expansion.prepare({actor, spell, list, source, trigger: schoolTrigger});
+  if (schoolPlan === false) return null;
   const utilityTools = await import("../effects/thematic-utility.mjs");
   const utilityReview = await utilityTools.prepareThematicUtility({actor, spell, source, targets: list});
   if (utilityReview && !utilityReview.ok) {
@@ -5554,6 +5576,7 @@ export async function castSpell({
   }
   // A claim that moved refuses the cast with nothing spent (D-768): the round's rung marks go back too, and
   // what the cast reserved (the final review), and the reaction window (O-788) - all in `releaseUnpaid`.
+  if (borrowed && !expansion.indexed(actor, spell)) { await releaseRungs(); await releaseUnpaid(); return null; }
   if (chainExecution && !chainExecution.valid()) { await releaseRungs(); await releaseUnpaid(); return null; }
   if (dispersionExecution && !validDispersionExecution(dispersionExecution, actor, spell)) { await releaseRungs(); await releaseUnpaid(); return null; }
   if (chainExecution) chainExecution.started = true;
@@ -5907,6 +5930,7 @@ export async function castSpell({
   if (focused) roll.options.provenance.push({ label: freeLine.name, value: null, formula: game.i18n.format("AZEROTH.TalentLine.FreeRow", { n: manaDue }) });
   if (freeCast) roll.options.provenance.push({ label: freeCastLine.name, value: null, formula: game.i18n.format("AZEROTH.FreeCast.Row", {
     n: manaDue, pool: game.i18n.localize(AZEROTH.poolTypes[freeCastLine.pool ?? "mana"] ?? freeCastLine.pool ?? "mana") }) });
+  if (borrowed) await actor.unsetFlag("azeroth-rpg", "indexOfDalaran");
   await roll.evaluate();
   // **SOUL FIRE** (04: *Your next spell this turn counts its Casting Test as
   // reaching SL 3*; D-775): the Test counts as a success at SL 3 - or at the SL
@@ -6843,7 +6867,7 @@ export async function castSpell({
   // turn there, crossing it or striking the caster - the area's own Test card makes it
   // then (D-756, D-757) - so their card offers none, and Thornguard's failure no longer
   // lays its Entangled on whoever was targeted (`rules/resisted.mjs#castTestOf`).
-  const castTest = castTestOf(sys);
+  const castTest = sys.identifier === "earthbind" ? null : castTestOf(sys);
   // **AND NOT WHERE A DEMON HUNTER SPELL ASKS NONE** (07 §15's Siphon the Weave: *If the creature is the spell's
   // caster, it makes a Spirit Resilience Test*; D-1548): a spell on another creature ends with no Test.
   const resist = success && castTest && dhPlan?.noResist !== true
@@ -7505,6 +7529,7 @@ export async function castSpell({
         } : {}),
         cast,
         success,
+        ...(schoolPlan ? { schoolSpell: sys.identifier, schoolSL: sl, schoolDC: spellDC } : {}),
         ...(sealingFlame && sealingFlameClaim ? {sealingFlame:{...sealingFlameClaim,descriptor:sealingFlame}} : {}),
         source: source ?? null,
         // **WHERE THE SPELL MOVED ITS CASTER AND ITS PARTY** (07's Shadow Walk and Dark
@@ -7708,6 +7733,12 @@ export async function castSpell({
     } catch (error) {
       console.warn("azeroth-rpg | cure", error);
     }
+  }
+  if (spellCard && success && ["cinderpact","soulfire"].includes(sys.identifier)) {
+    await expansion.consumeOffering(actor,spellCard);
+  }
+  if (spellCard && success && schoolPlan) {
+    await expansion.resolveCast({actor, spell, card: spellCard, plan: schoolPlan});
   }
   if (spellCard && cureReview?.ticket) {
     try {

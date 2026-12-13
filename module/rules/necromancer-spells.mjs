@@ -823,6 +823,7 @@ export function pastDeadline(deadline = null, now = 0) {
  * functional"*) leaves none.
  */
 export const NECRO_SPELL_AUTOMATION = Object.freeze({
+  "ossuary-guard": { doors: ["necro:ossuary"] },
   /* ---- 07 §17, tier 1 ---- */
   "bone-shards": { doors: ["card:damage"] },
   "grave-rot": { doors: ["card:damage", "necro:corpseRing"] },
@@ -903,6 +904,7 @@ export const NECRO_DESCRIPTOR_PREFIXES = Object.freeze(["card:damage", "card:res
  * function of that file, comments blanked (`tools/strip-comments.mjs`), so a label is a caller.
  */
 export const NECRO_SPELL_DOORS = Object.freeze({
+  "necro:ossuary": [{ file: "module/effects/school-expansion.mjs", fn: "guard", contains: "guardSplit(damage, f.ossuary.amount)" }],
   "necro:corpseRing": [
     { file: "module/effects/necromancer-spells.mjs", fn: "judgeNecroSpell", contains: "const ring = readCorpseRing(sys.target, sys.effect);" },
     { file: "module/dice/workflows.mjs", fn: "castSpell", contains: "const judgedNecro = await judgeNecroSpell({ actor, spell, list, source, answers, farReaching: farReachingAsked });" }

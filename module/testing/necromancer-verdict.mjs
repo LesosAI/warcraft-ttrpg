@@ -178,6 +178,7 @@ export const SPELL_VERDICT = Object.freeze({
   "ghoul-rising": { live: s(["spells", "Ghoul Rising stands a Plagued Ghoul"], ["horde", "Raise Dead twice and Ghoul Rising"]) },
   "ghostly-servant": { live: s(["spells", "Ghostly Servant: a point picked"]) },
   "grave-ward": { live: s(["spells", "Grave Ward: the ward set"]) },
+  "ossuary-guard": { live: s(["spells", "Ossuary Guard"]) },
   "borrowed-senses": { live: s(["spells", "Borrowed Senses: through one of the caster's raised dead"]) },
   "deaths-tidings": { live: s(["spells", "Death's Tidings: a creature named"]) },
   /* tier 3 */

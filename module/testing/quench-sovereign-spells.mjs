@@ -318,6 +318,29 @@ export function sovereignSpellsBatch(context) {
       assert.equal(before - health(foe), 5 + s.system.tier - (foe.system.ward?.shadow ?? 0), "5 and the tier in Shadow");
     });
 
+    it("Crimson Warrant: the seal survives the loss of prey and grants no Hunt Mortal mark", async function () {
+      this.timeout(120000);
+      const s = await sovereign("ZZ Sov Seal", { level: 11, spells: ["Crimson Warrant"] });
+      const ally = await makeCharacter({name:"ZZ Seal Ally", classes:[["Warrior",4]],race:"Human"});
+      const foe = await creature("Bandit","Seal Prey");
+      await sceneWith([{actor:s,x:1000,y:1000},{actor:ally,x:1100,y:1000},{actor:foe,x:1300,y:1000,side:"hostile"}]);
+      await markPrey(s,foe);
+      const D = foundry.applications.api.DialogV2;
+      const confirm = D.confirm;
+      try {
+        D.confirm = async () => true;
+        const card = await castOk(s,"Crimson Warrant",{targets:[ally]});
+        const seal = await until(()=>effectOf(ally,e=>e.flags?.[SCOPE]?.schoolEffect?.id==="crimson-warrant"),"the seal");
+        await s.unsetFlag(SCOPE,"prey");
+        assert.ok(ally.effects.has(seal.id));
+        assert.ok(!ally.preyMark());
+        assert.ok(!card.content.includes(foe.name));
+      } finally {
+        D.confirm = confirm;
+        made.push(...game.messages.filter(m => m.flags?.[SCOPE]?.warrant?.target === ally.uuid));
+      }
+    });
+
     it("Royal Command (R65): its words asked before the Vitae, Charmed on a failure, and harm by the caster ends it", async function () {
       this.timeout(150000);
       const s = await sovereign("ZZ Sov Command", { level: 11, spells: ["Royal Command"] });

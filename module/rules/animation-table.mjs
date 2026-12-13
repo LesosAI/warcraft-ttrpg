@@ -737,6 +737,14 @@ function loop(binding, layers, { state = null } = {}) {
 export const SPELL_ANIMATIONS_PENDING = Object.freeze([]);
 
 export const SPELL_ANIMATIONS = Object.freeze({
+  "gift-of-the-winds": { cues: [cue("cast", [
+    fx("jb2a.template_circle.vortex.intro.blue", { place: "target", filter: "AIR", scale: 0.6 }),
+    snd("psfx.cantrips.gust.v1")
+  ])] },
+  "pack-trail": { cues: [cue("cast", [
+    fx("jb2a.fireflies.many.01.green", { place: "source", scale: 0.55 }),
+    snd("psfx.casting.water.001")
+  ])] },
   /* ================= Fire ================= */
   fireball: {
     cues: [cue("cast", [

@@ -2644,6 +2644,7 @@ export class AzerothActor extends Actor {
     if (reserve.mana > 0 && picks.drinks === true) r.gains.push({ kind: "talentMana", name: reserve.by.join(", "), amount: reserve.mana });
     if (hatredHeld) r.gains.push({ kind: "hatredFel", held: hatredHeld.counted, fel: hatredHeld.fel });
     const restBefore = this.system?.health?.value ?? 0;
+    if (this.getFlag("azeroth-rpg","indexOfDalaran")) await this.unsetFlag("azeroth-rpg","indexOfDalaran");
     if (this.type === "character") await this.updatePool(r.pools, { "system.health.value": r.health, "system.fatigue": Math.max(r.fatigue, this.system.fatigueFloor ?? 0) });
     else {
       // A creature's Power on a rest (2026-09-06): the Mana rule of 05 §16
@@ -2757,6 +2758,7 @@ export class AzerothActor extends Actor {
     });
     if (hatredHeld) r.gains.push({ kind: "hatredFel", held: hatredHeld.counted, fel: hatredHeld.fel });
     // Void's Fatigue does not clear on a Long Rest (10 §5): the floor holds.
+    if (this.getFlag("azeroth-rpg","indexOfDalaran")) await this.unsetFlag("azeroth-rpg","indexOfDalaran");
     if (this.type === "character") await this.updatePool(r.pools, { "system.health.value": r.health, "system.fatigue": Math.max(r.fatigue, this.system.fatigueFloor ?? 0) });
     else {
       const power = this.system?.power;
@@ -3464,7 +3466,9 @@ export class AzerothActor extends Actor {
       itemId: c.id, name: c.name, schools: c.system?.schools ?? [], castingAbility: c.system?.castingAbility ?? null,
       caster: c.system?.power?.caster ?? "none", index
     }));
-    const grant = grantingClass(classes, sys.school ?? null, sys.classes ?? null);
+    const index = this.getFlag("azeroth-rpg","indexOfDalaran");
+    const grant = index?.uuid && index.uuid === spell.uuid ? classes.find(c => c.name === "Mage")
+      : grantingClass(classes, sys.school ?? null, sys.classes ?? null);
     const tier = this.system?.tier ?? 1;
     const reach = castingReach({ caster: grant?.caster ?? "full", tier: grant?.index === 1 ? secondaryTier(tier) : tier });
     const refused = castCapRefusal({ spellTier: sys.tier ?? 1, reach });
@@ -4815,6 +4819,9 @@ export class AzerothActor extends Actor {
         { name: mitigate.name ?? "", from: amount, to: taken }));
       amount = taken;
     }
+    if (amount > 0 && attack && struck && !shared && !moved && type === "physical" && this.getActiveTokens) {
+      amount = await import("../effects/school-expansion.mjs").then(m=>m.intercept(this,amount));
+    }
     // **A BLOW TAKEN ONTO SOMEBODY ELSE** (04's Guardian, 02's Shield of the
     // Righteous; D-777, the lead: *"If the talent moves damage it should just move
     // the damage as directed"*). ASKED IN THE BLOW, before anything of it touches
@@ -5206,6 +5213,9 @@ export class AzerothActor extends Actor {
       }
     }
     await this.adjustHealth(-amount, { temp: soaked.temp, damage: true, manaShield:shield, by: by ?? dealtBy });
+    if (amount > 0 && (by ?? dealtBy)) {
+      await import("../effects/school-expansion.mjs").then(m=>m.reprisal(this,by ?? dealtBy));
+    }
     // **WHAT A HOLD LANDS ONCE THE HEALTH IS WRITTEN** (04's Too Beautiful to Die: *You gain 3 temporary Health
     // for each Tribute you spend*): after the blow's own temporary Health is written, never under it. Guarded.
     if (typeof hold?.afterWrite === "function") {

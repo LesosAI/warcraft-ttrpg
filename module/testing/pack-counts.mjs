@@ -34,8 +34,8 @@ export const PACK_COUNTS = Object.freeze({
     why: "04 §2's Gadgets table under the Tinker: eight original gadgets plus eight additions (2026-10-24)"
   },
   spells: {
-    count: 640,
-    why: "07 holds 640 across eight schools and five tiers, including the 24 approved thematic additions, the Chromatic Champion's five Earth-Warder spells (Stone Grip, Thunderlash, Earthmeld, Earthen Spike, Shattering Bolt), the Chronomancer's 34 sand spells (D-847), and the Death Knight's 47 (35 new Death spells, Raise Dracolich among them, and twelve Restricted to it in Frost and Shadow; D-918, D-922, D-932), and the Necromancer's 50 new Death spells (12, 11 and 12 at tiers 1 to 3, 9 at tier 4, 6 at tier 5), and the Sovereign's 54 (12, 15 and 14 at tiers 1 to 3, 8 at tier 4, 5 at tier 5; D-1131, and the second batch's 18, D-1340), and the Demon Hunter's 20 Restricted to it (8, 6 and 6 at tiers 1 to 3, paid in Energy; D-1437 to D-1449)"
+    count: 654,
+    why: "07 holds 654 spells across eight schools and five tiers. D-2242 adds 14 class spells to the 640 in the previous census."
   },
   // 03-PROFESSIONS replaced the 53 careers (D-1903); the careers pack is retired.
   professions: { count: 7, why: "03 §5's seven professions, Wilderness Survival among them (D-1904)" },

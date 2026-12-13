@@ -266,6 +266,10 @@ export const DK_SPELL_ANIMATIONS = Object.freeze({
 /* ------------------------------------------------------------------ */
 
 export const DK_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
+  "rime-pursuit": { cues: [cue("cast", [
+    fx("jb2a.ice_spikes.radial.burst.white", {place:"source", scale:0.6}),
+    snd("psfx.impacts.magicaleffects.cold")
+  ])] },
   /* ---- tier 2 ---- */
   "black-mist": {
     cues: [cue("region", [

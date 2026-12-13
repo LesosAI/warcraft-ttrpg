@@ -379,6 +379,10 @@ export const NECRO_SPELL_ANIMATIONS = Object.freeze({
 /* ------------------------------------------------------------------ */
 
 export const NECRO_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
+  "ossuary-guard": { cues: [cue("cast", [
+    fx("jb2a.toll_the_dead.green.skull_smoke", {place:"target", scale:0.8, filter:"DARK"}),
+    snd("psfx.impacts.magicaleffects.necrotic")
+  ])] },
   /* ---- tier 2 ---- */
   // Damage lands either way (half on a success), so the lash plays at cast.
   "soul-lash": {

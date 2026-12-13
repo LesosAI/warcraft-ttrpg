@@ -34,6 +34,7 @@ export const DH_SPELL_ITEMS = [
   { group: "tier 2", name: "Siphon the Weave", from: ["Siphon the Weave:"], expect: [cast("siphon-the-weave", "target")] },
   { group: "tier 2", name: "Unnatural Agility", from: ["Unnatural Agility:"], expect: [cast("unnatural-agility")] },
   { group: "tier 2", name: "Nether Snare", from: ["Nether Snare:"], expect: [cast("nether-snare"), resisted("nether-snare")] },
+  { group: "tier 2", name: "Nether Scar", from: ["Nether Scar"], expect: [cast("nether-scar")] },
   { group: "tier 2", name: "Eye Beam", from: ["Eye Beam:", "ANI: Eye Beam and Draw Soul"], expect: [cast("eye-beam"), resisted("eye-beam"), region("eye-beam")] },
   { group: "tier 2", name: "Flame Crash", from: ["Flame Crash:"], expect: [cast("flame-crash"), region("flame-crash:ground", { loop: true })] },
   { group: "tier 3", name: "Hunting Ground", from: ["Hunting Ground:"], expect: [cast("hunting-ground"), loopOf("hunting-ground")] },

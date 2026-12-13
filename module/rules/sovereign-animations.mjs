@@ -403,6 +403,10 @@ export const SOV_SPELL_ANIMATIONS = Object.freeze({
 /* ------------------------------------------------------------------ */
 
 export const SOV_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
+  "crimson-warrant": { cues: [cue("cast", [
+    fx("jb2a.markers.heart.pink.02", {place:"source", scale:0.5, filter:"SOV_BLOOD"}),
+    snd(WHISPER_F)
+  ])] },
   /* ---- tier 2 ---- */
   // The bolt, and a dark red ring at the target as it splashes on those beside it.
   "twilight-bloodbolt": {

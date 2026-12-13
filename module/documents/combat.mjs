@@ -2369,6 +2369,7 @@ export class AzerothCombat extends Combat {
   async _onStartTurn(combatant, context) {
     restoreCombatEffectTracking(combatant, {...context, combat: this});
     await super._onStartTurn(combatant, context);
+    await import("../effects/school-expansion.mjs").then(m=>m.turn(combatant.actor));
     // **A TURN THAT PASSES** (14 §1, D-809): a body a Boss Action called *acts on his
     // side from the next round*, and a creature Sent to a Room is out of the fight
     // until the round after next. Said in words, and the tracker moves on.
@@ -3396,6 +3397,7 @@ export class AzerothCombat extends Combat {
     // your next turn" ever ended (D-628). Hold the ended turn across the writes.
     const previous = this.previous ? foundry.utils.deepClone(this.previous) : null;
     try {
+      await import("../effects/school-expansion.mjs").then(m=>m.turn(combatant.actor,true));
       // "A target that has not yet acted" (Opening, 02 SS7) reads this.
       if (!combatant.getFlag("azeroth-rpg", "acted")) await combatant.setFlag("azeroth-rpg", "acted", true);
       // *Since the end of his last turn* (14's Regeneration, D-691): the

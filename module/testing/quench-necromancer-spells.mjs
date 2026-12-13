@@ -648,6 +648,39 @@ export function necromancerSpellsBatch(context) {
       await until(() => !scene.regions.has(region.id), "the marker taken up with it");
     });
 
+    it("Ossuary Guard: the servant takes four after mitigation and the ally takes the remainder", async function () {
+      this.timeout(150000);
+      const n = await necro("ZZ NS Ossuary", { level: 9, spells: ["Ossuary Guard"] });
+      const ally = await makeCharacter({ name: "ZZ NS Ward Ally", classes: [["Warrior", 4]], race: "Human" });
+      const body = await corpse("Bandit", "NS Guard Body");
+      await sceneWith([{ actor:n,x:300,y:500 }, { actor:body,x:500,y:500,side:"hostile" }, { actor:ally,x:700,y:500 }]);
+      const { skeletons } = await raiseTwo(n, body);
+      await bankMana(n);
+      const d = tokenOf(skeletons[0]).document;
+      await tokenOf(ally).document.move({ x:d.x + 100, y:d.y, action:"displace" });
+      const health = a => {
+        const { value, temp } = (tokenOf(a)?.actor ?? a).system.health;
+        return value + (temp ?? 0);
+      };
+      const before = health(ally), total = skeletons.reduce((v,a)=>v+health(a),0);
+      const D = foundry.applications.api.DialogV2;
+      const { confirm,prompt } = D;
+      const unpin = pinDie(19);
+      try {
+        D.confirm = async () => true;
+        D.prompt = async o => o.content.includes("value='3'") ? "3" : "0";
+        await ally.applyDamage(6,{struck:true,attack:true,type:"physical"});
+        assert.equal(before-health(ally),2);
+        assert.equal(total-skeletons.reduce((v,a)=>v+health(a),0),4);
+      } finally {
+        unpin();
+        D.confirm = confirm;
+        D.prompt = prompt;
+        made.push(...game.messages.filter(m => m.flags?.[SCOPE]?.schoolSpell === "ossuary-guard"
+          && m.flags[SCOPE].spellLockCaster === n.uuid));
+      }
+    });
+
     it("Grave Ward: the ward set, and the GM's Disturbed frightens the opener who fails and tells the caster", async function () {
       this.timeout(150000);
       const n = await necro("ZZ NS GraveWard", { level: 5, spells: ["Grave Ward"] });

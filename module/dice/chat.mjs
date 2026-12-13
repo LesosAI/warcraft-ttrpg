@@ -2657,7 +2657,9 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
     // review): a second press lands nothing.
     if (area && result && await recordAreaTest({ message, result })) await areaTestOutcome({ actor, message, result });
     // The dying track (06 SS8): a failure at the turn's start takes a Death Step.
-    if (button.dataset.purpose === "deathStep" && result && !result.rolls?.[0]?.outcome?.success) await actor.takeDeathStep?.();
+    if (button.dataset.purpose === "deathStep" && result?.rolls?.[0]?.outcome?.success === false) {
+      if (!await import("../effects/school-expansion.mjs").then(m=>m.votive(actor))) await actor.takeDeathStep?.();
+    }
     // A spell's failure lands the conditions its entry names (2026-09-06),
     // with the spell's own span on the fight's clock (D-628).
     if (button.dataset.purpose === "spell" && result && !result.rolls?.[0]?.outcome?.success) {
@@ -4084,6 +4086,7 @@ async function applyDamageToTargets(button, message, recordedAttack = false, tra
       // blow before Armor Points and Ward, so the door resolves it again with them (run F4a).
       mitigation: dealt?.mitigationSource ?? null
     });
+    if (flags.schoolSpell === "sand-needle") await import("../effects/school-expansion.mjs").then(m=>m.afterNeedle(actor,message));
     // Resolve only after Apply has accepted the hit, including a zero-damage
     // hit. A withdrawn Parry returned above; the GM checks it again on receipt.
     // Contact detonation belongs to the successful hit, before retaliatory

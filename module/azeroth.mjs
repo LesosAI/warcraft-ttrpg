@@ -144,6 +144,7 @@ import { registerBrowserButton } from "./applications/browser-button.mjs";
 import { AzerothCharacterCreator } from "./applications/creator.mjs";
 import { registerCreatorButton } from "./applications/creator-button.mjs";
 import { registerQueries } from "./queries.mjs";
+import { registerSchoolExpansion } from "./effects/school-expansion.mjs";
 import { registerRestorativeTotemHooks } from "./effects/restorative-totem-offers.mjs";
 import { recoverStarfallOffers, registerStarfallRecoveryHooks } from "./effects/starfall-recovery.mjs";
 import * as bound from "./documents/bound.mjs";
@@ -399,6 +400,7 @@ Hooks.once("init", () => {
   };
   // A player's bind runs on the GM's client through v14's User#query (D-643).
   registerQueries();
+  registerSchoolExpansion();
   registerRestorativeTotemHooks();
   registerStarfallRecoveryHooks();
 

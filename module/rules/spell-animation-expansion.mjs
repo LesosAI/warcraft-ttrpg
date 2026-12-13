@@ -154,6 +154,17 @@ function group(school, shape, includeSource = false) {
 
 // CATALOGUE
 export const EXPANDED_SPELL_ANIMATIONS = Object.freeze({
+  "burnt-offering": spell("fire", "flame", "target", "cast", 0.7),
+
+  "ley-concordance": spell("arcane", "detect", "source", "cast", 0.6),
+  "sand-needle": projectile("sand", "jb2a.magic_missile.purple", {filter: "SAND", scale: 0.6}),
+  "index-of-dalaran": spell("arcane", "cast", "source", "cast", 1.1),
+  "earthbind": spell("nature", "earth", "target", "cast", 1.6),
+  "veiled-thought": spell("shadow", "mental", "source", "cast", 0.5),
+
+  "lights-reprisal": spell("holy", "shield", "target", "cast", 0.8),
+  "votive-light": spell("holy", "lightheal", "target", "cast", 0.45),
+
   // frost
   "absolute-zero": spell("frost", "ice", "region", "region", 1),
   "chilblain": spell("frost", "ice", "target", "cast", 1),

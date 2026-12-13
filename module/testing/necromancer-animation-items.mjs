@@ -43,6 +43,7 @@ export const SPELL_ITEMS = [
   { group: "tier 2 spells", name: "Ghoul Rising", from: ["Ghoul Rising stands"], expect: [cast("ghoul-rising"), rise("ghoul-rising")] },
   { group: "tier 2 spells", name: "Ghostly Servant", from: ["Ghostly Servant:"], expect: [cast("ghostly-servant")] },
   { group: "tier 2 spells", name: "Grave Ward", from: ["Grave Ward:"], expect: [cast("grave-ward")] },
+  { group: "tier 2 spells", name: "Ossuary Guard", from: ["Ossuary Guard"], expect: [cast("ossuary-guard")] },
   { group: "tier 2 spells", name: "Borrowed Senses", from: ["Borrowed Senses:"], expect: [cast("borrowed-senses")] },
   { group: "tier 2 spells", name: "Death's Tidings", from: ["Death's Tidings:"], expect: [cast("deaths-tidings")] },
   { group: "events", name: "the Essence wisp (a death within 120 feet)", from: ["a living enemy dying 100 feet away"], expect: [use("essence:gain", "caster")] },

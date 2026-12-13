@@ -24,6 +24,7 @@ export const DEMON_HUNTER = "Demon Hunter";
 export const DH_OWN_SPELLS = Object.freeze([
   "hunters-brand", "searing-edge", "gaze-of-the-sightless", "spellsunder", "immolation-aura", "demon-spikes", "agonizing-flames", "call-the-glaives",
   "hellstrike", "siphon-the-weave", "unnatural-agility", "nether-snare", "eye-beam", "flame-crash",
+  "nether-scar",
   "hunting-ground", "devour-the-spell", "glaive-tempest", "shear", "draw-soul", "inner-demon"
 ]);
 

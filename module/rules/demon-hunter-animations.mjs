@@ -239,6 +239,7 @@ export const DH_SPELL_ANIMATIONS = Object.freeze({
 /* ------------------------------------------------------------------ */
 
 export const DH_EXPANDED_SPELL_ANIMATIONS = Object.freeze({
+  "nether-scar": { cues: [cue("cast", sigil())] },
   /* ---- tier 2 ---- */
   // The hunter lands in a burst of fel fire that cracks the ground, and a blow on each creature beside it; the
   // Prone is each failure's. The card is posted where the hunter landed, so `source` is the landing.

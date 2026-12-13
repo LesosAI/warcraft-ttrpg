@@ -48,6 +48,7 @@ export const SOV_SPELL_ITEMS = [
   { group: "tier 3", name: "Mantle of Majesty", from: ["Mantle of Majesty (R61)"], expect: [cast("mantle-of-majesty"), loopOf("sovereigns-blood-magic")] },
   { group: "tier 3", name: "Eyes of the Swarm", from: ["ANI: Eyes of the Swarm"], expect: [cast("eyes-of-the-swarm")] },
   { group: "tier 3", name: "Royal Command", from: ["Royal Command (R65)"], expect: [cast("royal-command"), resisted("royal-command"), loopOf("sovereigns-blood-magic")] },
+  { group: "tier 3", name: "Crimson Warrant", from: ["Crimson Warrant"], expect: [cast("crimson-warrant")] },
   { group: "tier 3", name: "Grant an Audience", from: ["ANI: Overawe, Edict of Denial"], expect: [cast("grant-an-audience"), resisted("grant-an-audience")] },
   { group: "tier 4", name: "Majesty Unbound", from: ["Majesty Unbound:"], expect: [cast("majesty-unbound"), loopOf("sovereigns-blood-magic")] },
   { group: "tier 4", name: "Edict of the Crown", from: ["ANI: Edict of the Crown"], expect: [region("edict-of-the-crown")] },

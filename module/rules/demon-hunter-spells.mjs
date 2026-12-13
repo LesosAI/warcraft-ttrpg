@@ -626,6 +626,7 @@ export function seesThrough(attackerUuid = null, revealTo = []) {
  * Warlock casts them (`demon-hunter-scope.mjs#dhSpellCast` never loads a Demon Hunter door for them).
  */
 export const DH_SPELL_AUTOMATION = Object.freeze({
+  "nether-scar": { doors: ["dh:scar"] },
   /* ---- 07 §15, tier 1 ---- */
   "hunters-brand": { doors: ["dh:brand", "dh:brandTrack", "dh:reveal"] },
   "searing-edge": { doors: ["dh:hitBonus", "dh:notCast"] },
@@ -691,6 +692,7 @@ const TICKS = "module/rules/area-ticks.mjs";
 const SIGHT = "module/effects/demon-hunter-sight.mjs";
 const DEVOUR = "module/effects/devour-the-spell-reaction.mjs";
 export const DH_SPELL_DOORS = Object.freeze({
+  "dh:scar": [{ file: "module/effects/school-expansion.mjs", fn: "investigate", contains: "if (sl >= 2)" }],
   "dh:brand": [
     { file: FX, fn: "judgeDhSpell", contains: "const brand = readBrand(sys.effect);" },
     { file: FX, fn: "dhSpellAfterCast", contains: "if (plan.brand) lines.push(...await brandLands(" },

@@ -399,6 +399,7 @@ export function splitSlowedBars(update = {}, { keptPrior = false, scope = "azero
  * nothing automates, with why; `reason` is a whole spell left to the table, with why.
  */
 export const DK_SPELL_AUTOMATION = Object.freeze({
+  "rime-pursuit": { doors: ["dk:pursuit"] },
   // 07 §17, tier 1
   "corpse-burst": { doors: ["card:damage", "corpse-mark:destroyed"] },
   "death-coil": { doors: ["card:damage", "card:drain", "card:undeadHeal", "talent:crimson-coil", "talent:chill-of-the-grave"] },
@@ -481,6 +482,7 @@ export const DK_DESCRIPTOR_PREFIXES = Object.freeze(["card:damage", "card:resist
  * census; a call site missing from its file fails it too.
  */
 export const DK_SPELL_DOORS = Object.freeze({
+  "dk:pursuit": [{ file: "module/effects/school-expansion.mjs", fn: "offerPursuit", contains: "schoolTrigger: { opportunity: mover.uuid }" }],
   "dk:plaguesight": [
     { file: "module/effects/death-knight-spells.mjs", fn: "judgeDkSpell", contains: "if (readPlaguesight(sys.effect)) plan.plaguesight = readPlaguesight(sys.effect);" },
     { file: "module/effects/death-knight-spells.mjs", fn: "dkSpellAfterCast", contains: "if (plan.plaguesight) lines.push(...await plaguesightLands(actor, spell, plan.plaguesight, source));" }

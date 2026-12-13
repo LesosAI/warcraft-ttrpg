@@ -300,6 +300,24 @@ export function demonHunterSpellsBatch(context) {
       assert.equal(dhSparesOpportunity(dh, tokenOf(dh).document, [{ x: 1000, y: 1000 }]), true, "no Opportunity Attack");
     });
 
+    it("Nether Scar: pays Energy and reports the trace privately", async function () {
+      this.timeout(120000);
+      const dh = await hunter("ZZ DH Scar", { level: 7, spells: ["Nether Scar"] });
+      await sceneWith([{actor:dh,x:1000,y:1000}]);
+      const before = energyOf(dh).value;
+      const D = foundry.applications.api.DialogV2;
+      const {confirm,prompt} = D;
+      try {
+        D.confirm = async () => true;
+        D.prompt = async () => "0";
+        const result = nextCard(m => m.whisper.length && m.content.includes(game.i18n.localize("AZEROTH.Schools.None")));
+        const card = await castOk(dh,"Nether Scar");
+        assert.equal(card.flags[SCOPE].schoolSpell,"nether-scar");
+        assert.ok((await result).whisper.includes(game.user.id));
+        assert.equal(before-energyOf(dh).value,5);
+      } finally { D.confirm=confirm; D.prompt=prompt; }
+    });
+
     it("Nether Snare: a demon that fails cannot turn invisible, and Banish against it takes the Boon", async function () {
       this.timeout(150000);
       const dh = await hunter("ZZ DH Snare", { level: 5, spells: ["Nether Snare"] });

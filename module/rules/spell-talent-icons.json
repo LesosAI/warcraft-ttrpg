@@ -530,6 +530,13 @@
     "previousIcons": [],
     "reason": "A verdict: the Crimson Hall's sentence, under which the condemned carries every wound it deals."
   },
+  "spell:burnt-offering": {
+    "name": "Burnt Offering",
+    "source": "07-MAGIC",
+    "icon": "spell_fire_immolation",
+    "previousIcons": [],
+    "reason": "An Immolate that burns on after the warlock releases it."
+  },
   "spell:call-the-departed": {
     "name": "Call the Departed",
     "source": "07-MAGIC",
@@ -869,6 +876,13 @@
     "icon": "achievement_dungeon_sanguinedepths",
     "previousIcons": [],
     "reason": "A river of blood: the line of solid blood that knocks enemies down and leaves them bleeding."
+  },
+  "spell:crimson-warrant": {
+    "name": "Crimson Warrant",
+    "source": "07-MAGIC",
+    "icon": "spell_holy_sealofblood",
+    "previousIcons": [],
+    "reason": "A seal of blood identifies the prey."
   },
   "spell:cripple": {
     "name": "Cripple",
@@ -1393,6 +1407,13 @@
       "spell_nature_earthshock"
     ],
     "reason": "A yellow crack splits the ground. Earth Shock sends a jolt through the earth into a target, matching the ground fracture."
+  },
+  "spell:earthbind": {
+    "name": "Earthbind",
+    "source": "07-MAGIC",
+    "icon": "spell_nature_earthbindtotem",
+    "previousIcons": [],
+    "reason": "A pulse of earth from a planted totem."
   },
   "spell:earthen-spike": {
     "name": "Earthen Spike",
@@ -2126,6 +2147,13 @@
     "previousIcons": [],
     "reason": "A ghoul. Ghoul Rising raises a corpse as a Plagued Ghoul."
   },
+  "spell:gift-of-the-winds": {
+    "name": "Gift of the Winds",
+    "source": "07-MAGIC",
+    "icon": "ability_druid_galewinds",
+    "previousIcons": [],
+    "reason": "Clear air carried on the wind."
+  },
   "spell:glacial-advance": {
     "name": "Glacial Advance",
     "source": "07-MAGIC",
@@ -2731,6 +2759,13 @@
     "previousIcons": [],
     "reason": "A terror of death: every enemy in the area is Frightened of the caster."
   },
+  "spell:index-of-dalaran": {
+    "name": "Index of Dalaran",
+    "source": "07-MAGIC",
+    "icon": "inv_misc_book_07",
+    "previousIcons": [],
+    "reason": "A volume of borrowed spells."
+  },
   "spell:inner-demon": {
     "name": "Inner Demon",
     "source": "07-MAGIC",
@@ -2842,6 +2877,13 @@
     ],
     "reason": "The old art is a blue mind or face, not terrain breaking. Ley Collapse tears up the lines under a place and leaves the land wounded; the replacement shows a forceful arcane rupture."
   },
+  "spell:ley-concordance": {
+    "name": "Ley Concordance",
+    "source": "07-MAGIC",
+    "icon": "spell_nature_farsight",
+    "previousIcons": [],
+    "reason": "The examiner looks for a shared magical signature."
+  },
   "spell:ley-rift": {
     "name": "Ley Rift",
     "source": "07-MAGIC",
@@ -2947,6 +2989,13 @@
       "spell_holy_crusaderstrike"
     ],
     "reason": "A golden figure reached by long rays of Light depicts healing delivered to a visible or remembered target."
+  },
+  "spell:lights-reprisal": {
+    "name": "Light's Reprisal",
+    "source": "07-MAGIC",
+    "icon": "spell_holy_sealofmight",
+    "previousIcons": [],
+    "reason": "The Silver Hand marks an attacker."
   },
   "spell:litany": {
     "name": "Litany",
@@ -3324,6 +3373,13 @@
     ],
     "reason": "Green light opens around a dark center. Nether Rift holds a seam open in the air, matching the visible opening."
   },
+  "spell:nether-scar": {
+    "name": "Nether Scar",
+    "source": "07-MAGIC",
+    "icon": "spell_warlock_demonicportal_green",
+    "previousIcons": [],
+    "reason": "The green rim of a dimensional breach."
+  },
   "spell:nether-snare": {
     "name": "Nether Snare",
     "source": "07-MAGIC",
@@ -3410,6 +3466,13 @@
     "previousIcons": [],
     "reason": "A scroll of kings: a sworn oath of fealty, and the caster knows when it breaks."
   },
+  "spell:ossuary-guard": {
+    "name": "Ossuary Guard",
+    "source": "07-MAGIC",
+    "icon": "ability_deathknight_boneshield",
+    "previousIcons": [],
+    "reason": "A raised servant shields an ally with its bones."
+  },
   "spell:ossuary-wall": {
     "name": "Ossuary Wall",
     "source": "07-MAGIC",
@@ -3423,6 +3486,13 @@
     "icon": "spell_shadow_ragingscream",
     "previousIcons": [],
     "reason": "A cry of dread: the target is overawed and its first attack each turn falters."
+  },
+  "spell:pack-trail": {
+    "name": "Pack Trail",
+    "source": "07-MAGIC",
+    "icon": "inv_misc_bearpaw_brown",
+    "previousIcons": [],
+    "reason": "A trail left in animal form."
   },
   "spell:pact-escrow": {
     "name": "Pact Escrow",
@@ -3864,6 +3934,13 @@
     "previousIcons": [],
     "reason": "The frost icon fits a brief arrest of an existing water flow by forming ice."
   },
+  "spell:rime-pursuit": {
+    "name": "Rime Pursuit",
+    "source": "07-MAGIC",
+    "icon": "spell_deathknight_frostpresence",
+    "previousIcons": [],
+    "reason": "Frost at the feet of a pursuing death knight."
+  },
   "spell:rimebind": {
     "name": "Rimebind",
     "source": "07-MAGIC",
@@ -4026,6 +4103,13 @@
       "spell_sandstorm"
     ],
     "reason": "Blown grit in a churning sweep, the cone of sand the caster breathes out."
+  },
+  "spell:sand-needle": {
+    "name": "Sand Needle",
+    "source": "07-MAGIC",
+    "icon": "inv_relics_hourglass",
+    "previousIcons": [],
+    "reason": "Bronze sand wears through armor."
   },
   "spell:sand-prison": {
     "name": "Sand Prison",
@@ -5121,6 +5205,13 @@
     "previousIcons": [],
     "reason": "A path of mist: the caster passes through blades and creatures as red fog."
   },
+  "spell:veiled-thought": {
+    "name": "Veiled Thought",
+    "source": "07-MAGIC",
+    "icon": "spell_shadow_shadowworddominate",
+    "previousIcons": [],
+    "reason": "A memory locked behind the eyes."
+  },
   "spell:vein-rend": {
     "name": "Vein Rend",
     "source": "07-MAGIC",
@@ -5181,6 +5272,13 @@
       "spell_shadow_shadetruesight"
     ],
     "reason": "A purple wave carries dark, skull-like forms. Void Tide sends the Void across an area, matching the advancing shadow wave."
+  },
+  "spell:votive-light": {
+    "name": "Votive Light",
+    "source": "07-MAGIC",
+    "icon": "spell_holy_prayerofhealing",
+    "previousIcons": [],
+    "reason": "A small holy light guards a dying ally."
   },
   "spell:wall-of-flame": {
     "name": "Wall of Flame",

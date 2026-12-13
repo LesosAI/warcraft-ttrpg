@@ -288,6 +288,9 @@ export async function consumeConflagrate({messageId,index=0}={}, {user}={}) {
         if(!claimed())return {ok:false,reason:'changed'};
         const owner=resolve(source.casterUuid);
         if(!owner)throw Error('Immolate caster disappeared');
+        const ember = [...(target.effects ?? [])].find(e => e.id === source.effectId);
+        if (ember?.flags?.[SCOPE]?.burntOffering === true && ember.origin === source.casterUuid
+          && ember.flags[SCOPE].cast === source.cast) { await ember.delete(); continue; }
         const ended=await game.system.azeroth.workflows.endSustain({actor:owner,cast:source.cast});
         if(!ended || ended.cast!==source.cast)throw Error('Immolate end was not confirmed');
       }

@@ -983,6 +983,7 @@ export function readTickDrain(effect = "") {
  * leaves none.
  */
 export const SOVEREIGN_SPELL_AUTOMATION = Object.freeze({
+  "crimson-warrant": { doors: ["sov:warrant"] },
   /* ---- 07 §17, tier 1 ---- */
   "bloodbolt": { doors: ["card:damage", "sov:hitBleed", "sov:preyHeal"] },
   "decree-of-frailty": { doors: ["card:damage", "card:resist", "sov:bloodCurse", "sov:curseEscape", "sov:attackLess"] },
@@ -1077,6 +1078,7 @@ const CHARDATA = "module/data/actor/character.mjs";
 const NPCDATA = "module/data/actor/npc.mjs";
 const ACTIONS = "module/applications/actions.mjs";
 export const SOVEREIGN_SPELL_DOORS = Object.freeze({
+  "sov:warrant": [{ file: "module/effects/school-expansion.mjs", fn: "handle", contains: "prey: prey.actorUuid" }],
   /* ---- the second batch (D-1360 onward) ---- */
   "sov:weaponLess": [
     { file: FX, fn: "sovereignSpellAfterCast", contains: "const weaponLess = readWeaponLess(sys.effect);" },

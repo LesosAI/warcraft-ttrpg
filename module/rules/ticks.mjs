@@ -296,6 +296,7 @@ const SHAPES = [
  * make, never a silent pass.
  */
 export const UNTICKED = Object.freeze([
+
   // An upkeep paid in Health (Felfire Aura, Felstep) was a reason here until D-778
   // built it: the turn's start charges it (`rules/upkeep.mjs`), and `isUpkeep`
   // reads it as the caster's upkeep, never a per-turn sentence.
@@ -336,6 +337,8 @@ export const UNTICKED = Object.freeze([
  * (`effects/demon-hunter-spells.mjs#dhSpellAfterResist`, the census's `dh:torment`).
  */
 export const TICK_DOORS = Object.freeze([
+  { key: "votiveLight", re: /fail the Body Resilience Test at the start of their turn while Dying/i, door: "effects/school-expansion.mjs#votive" },
+  { key: "earthbind", re: /if the totem still stands, each enemy within 10 feet/i, door: "effects/school-expansion.mjs#turn" },
   { key: "failedTorment", re: /\bOn a failure it is \*?\*?Frightened\*?\*? and \*?\*?Entangled\*?\*? for the duration, and it takes \d+ [A-Z][a-z]+ damage at the start of each of its turns\b/, door: "effects/demon-hunter-spells.mjs#dhSpellAfterResist" }
 ]);
 
