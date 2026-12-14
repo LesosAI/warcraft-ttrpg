@@ -2088,6 +2088,7 @@
       "BestiaryRebalance": "Migration 0.18.9 gave {creatures} creature(s) the numbers the bestiary rebalance prints ({values} value(s): Health, Power, attributes, skills, Defense, Armor Points, Wards, Initiative and attack Bonus and Damage Rating). {kept} value(s) a GM had changed were kept as they are. A Spells line, an ability's sentence and an attack's traits are not migrated: drag the creature out again to take them. The console names each one.",
       "BestiaryRebalancePackStale": "Migration 0.18.9 found a bestiary pack built before the rebalance, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to give the creatures the rebalanced numbers.",
       "BestiaryGaps": "Migration 0.18.10 gave {creatures} creature(s) and {tokens} unlinked token(s) the abilities the settled bestiary gaps print: Stand Between on nine Defenders, and the Qiraji Champion's Knock Away at DC 20. {kept} ability row(s) a GM had changed were kept as they are. The console names each one.",
+      "BestiaryWardsPackStale": "The bestiary predates the Ward changes. Rebuild the packs and restart Foundry. The Ward migration will retry on world load.",
       "BestiaryGapsPackStale": "Migration 0.18.10 found a bestiary pack built before the settled gaps, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to give the creatures Stand Between and the Champion's new Knock Away.",
       "BestiaryReloadPackStale": "Migration 0.18.4 found a bestiary pack built before the Reload by weight class, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to give the creatures the Reload the bestiary prints.",
       "LegacyTitles": "A Legacy is a talent branch now, and its ranks are gone. These characters held a Legacy title: {names}. Each keeps the Legacy item as lore, and a character of its people who holds its class has the branch on the Progress tab, untaken."
@@ -7073,7 +7074,7 @@
         "Damage": "{attack} at Damage Rating {damage}; the band is {band}.",
         "Health": "Health {health}; the band gives {want}.",
         "BossHealth": "Health {health} is more than a fifth from the centre of {centre}.",
-        "Ward": "Ward {value} in {school} is above the ordinary band; an Immune keyword may say it better.",
+        "Ward": "Ward {value} in {school} exceeds the usual Ward for this tier. Check the creature’s affinity.",
         "SwarmHealth": "Health {health}; {members} members of the band give {want}.",
         "SwarmDefense": "Defense {defense}; a swarm is two under the member's band, {want}.",
         "AutomationDamage": "{name} deals {have}; its words say {want}.",

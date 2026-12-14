@@ -39,7 +39,7 @@ export const BAND = Object.freeze({
   bonus:   Object.freeze({ 1: 4, 2: 6, 3: 8, 4: 10 }),
   damage:  Object.freeze({ 1: 5, 2: 7, 3: 9, 4: 11 }),
   ap:      Object.freeze({ 1: 2, 2: 3, 3: 5, 4: 6 }),
-  ward:    Object.freeze({ 1: 1, 2: 2, 3: 3, 4: 4 }),
+  ward:    Object.freeze({ 1: 4, 2: 6, 3: 8, 4: 9 }),
   spellDC: Object.freeze({ 1: 15, 2: 16, 3: 17, 4: 20 })
 });
 
@@ -475,7 +475,7 @@ export function review(doc = {}, refs = {}) {
     }
   }
   for (const [school, value] of Object.entries(s.ward ?? {})) {
-    if (Number(value) >= 5) note("Ward", { value: Number(value), school });
+    if (band && Number(value) > band.ward) note("Ward", { value: Number(value), school });
   }
   // A creature's own Spellpower (D-1727) above the most gear gives a character
   // in one school (08 §10: *3 is the ceiling from gear*). A note: theme may

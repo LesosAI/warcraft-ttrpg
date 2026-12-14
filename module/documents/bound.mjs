@@ -17,6 +17,7 @@
  */
 
 import { AZEROTH } from "../config.mjs";
+import { bondedDefenses } from "../rules/npc-wards.mjs";
 import { BOUND_DEMON, bindingFor, bossRefusal, boundEffects, boundSignatureEffects, capacity, creatureDown, demonGate, demonRoleBase, demonsToSend, dismissRefusal, eligible, healthAfterMaxChange, heldDemonRefusal, releaseDeletes, resummons, standingDemons, strayTokens } from "../rules/bound.mjs";
 // The Warlock's second-class level, for Bound Demon's greater demons (D-2222).
 import { secondaryLevel } from "../rules/progression.mjs";
@@ -1064,7 +1065,9 @@ export async function syncBoundFor(owner, { encounter } = {}) {
     const creature = { name: bound.name, ap: bound._source.system?.ap ?? {}, weightClass: bound.system.weightClass, tier: bound.system.tier, school: bond?.school ?? null, id: bound.id, entry: bond?.entryName ?? null,
       // The STORED block a bound demon's numbers are measured from (02's table, D-2234): `_source`, never
       // the prepared data, which already carries the effect (`rules/bound.mjs#demonRoleBase`).
-      base: bond?.kind === "demon" ? demonRoleBase(bound._source.system ?? {}) : null,
+      base: bond?.kind === "demon" ? demonRoleBase({
+        ...bound._source.system, ...bondedDefenses(bound._source.system ?? {}, bond, bound._stats?.compendiumSource, bound.name)
+      }) : null,
       // And the ENTRY it was made from or adopted out of, which names its row in that table where the
       // name may not (a demon renamed, or a world actor named for itself; `demonRoleEntry`): the bond's
       // record, else the actor's own compendium source.

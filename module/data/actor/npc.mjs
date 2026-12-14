@@ -29,6 +29,7 @@ import { addArmorPoints, wornArmorPoints, wornGrants, wornWard } from "../../rul
 import { creaturePools } from "../../rules/bestiary.mjs";
 import { choiceField, descriptionField, optionalNumberField, sourceField } from "../common/fields.mjs";
 import { migrateNpcSource } from "../../migrations/0.10.0-creators.mjs";
+import { bondedDefenses } from "../../rules/npc-wards.mjs";
 import { wardCap, wardFloorOn, wardMapOf, wardSchoolsNamed } from "../../rules/ward.mjs";
 import { isThinned } from "../../rules/swarm.mjs";
 // What an ally's aura lays on this creature (D-755).
@@ -238,10 +239,8 @@ export class NpcData extends foundry.abstract.TypeDataModel {
         limb: optionalNumberField({ min: 0 })
       }),
       // An absent Ward prints `—` and is never omitted; the absence is
-      // load-bearing (D-490). Ward runs 1 to 4 on ordinary creatures by tier,
-      // and anything above 4 takes an Immune keyword instead (D-072). The
-      // map is the character's shape, a school to its Ward (D-644); the book
-      // prints one school and a built creature may hold more. `validateKey`
+      // load-bearing (D-490). Ward is flat per school (D-644, D-2243).
+      // Immunity is a separate keyword for absolute protection. `validateKey`
       // drops a stray key in silence, so `migrateData` reshapes the retired
       // `{value, school}` pair before it gets here.
       ward: new fields.TypedObjectField(
@@ -429,6 +428,12 @@ export class NpcData extends foundry.abstract.TypeDataModel {
 
   prepareBaseData() {
     super.prepareBaseData();
+    // D-2243. Apply only to prepared data before any additive effects. The stored
+    // block stays wild for release, including on an unlinked token.
+    const actor = this.parent;
+    const base = actor?.isToken ? actor.token?.baseActor ?? actor : actor;
+    const bond = base?.flags?.["azeroth-rpg"]?.bond;
+    if (bond) Object.assign(this, bondedDefenses(this, bond, base._stats?.compendiumSource, base.name));
     for (const [key, ability] of Object.entries(this.abilities)) {
       // `—` stays null rather than becoming a modifier of -5.
       ability.mod = ability.value === null ? null : abilityModifier(ability.value);

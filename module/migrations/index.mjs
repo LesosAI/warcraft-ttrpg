@@ -125,6 +125,7 @@ import * as v01852g from "./0.18.5.2-greater-blessing.mjs";
 import * as v01861p from "./0.18.6.1-paladin-blessing-spells.mjs";
 import * as v0189r from "./0.18.9-bestiary-rebalance.mjs";
 import * as v01810g from "./0.18.10-bestiary-gaps.mjs";
+import * as v01814 from "./0.18.14-npc-wards.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -393,7 +394,8 @@ const CHAIN = [
   // given the pack's Stand Between row where they hold no ability of that label (an unlinked token whose delta holds
   // its own abilities too), and the Qiraji Champion's Knock Away takes DC 20 where it is still the old pack row. A
   // GM's own row is kept and logged. Defers on a stale bestiary pack.
-  { version: "0.18.10", module: v01810g }
+  { version: "0.18.10", module: v01810g },
+  { version: "0.18.14", module: v01814 }
 ];
 
 /**
