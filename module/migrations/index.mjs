@@ -126,6 +126,7 @@ import * as v01861p from "./0.18.6.1-paladin-blessing-spells.mjs";
 import * as v0189r from "./0.18.9-bestiary-rebalance.mjs";
 import * as v01810g from "./0.18.10-bestiary-gaps.mjs";
 import * as v01814 from "./0.18.14-npc-wards.mjs";
+import * as v0190t from "./0.19.0-three-classes.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -395,7 +396,12 @@ const CHAIN = [
   // its own abilities too), and the Qiraji Champion's Knock Away takes DC 20 where it is still the old pack row. A
   // GM's own row is kept and logged. Defers on a stale bestiary pack.
   { version: "0.18.10", module: v01810g },
-  { version: "0.18.14", module: v01814 }
+  { version: "0.18.14", module: v01814 },
+  // 0.19.0: the Spellbreaker, the Soulwarden and the Voidcaller, the seventeenth to nineteenth classes (the
+  // three-classes plan, D-2250 to D-2261) - a held race opens the classes 02 §3's matrix gives it, and the rules
+  // chapters are brought up to the book whose 02 §7 counts nineteen. The Mana chart and the three pools store
+  // nothing. Defers on a stale races pack.
+  { version: "0.19.0", module: v0190t }
 ];
 
 /**

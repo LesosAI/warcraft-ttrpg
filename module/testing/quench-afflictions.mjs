@@ -1189,23 +1189,34 @@ export function afflictionsBatch(context) {
       const request = { kind: "corruption", track: "void", dc: 40, points: 1, boons: 0, banes: 0 };
       const before = actor.system.corruption.void;
 
-      let pending = exposurePromptHandler({ actorUuid: actor.uuid, request }, { user: game.user });
-      let dialog = await exposureDialog();
-      await dialog.close();
-      assert.equal((await pending).status, "cancelled");
-      assert.equal(actor.system.corruption.void, before, "a closed dialog still rolled");
+      // **"ALWAYS" FOR THIS CASE** (TRIAGE-1): the describe sets the dialog to "skip", and under "skip" the smoke run
+      // answers every roll dialog the way a player would, pressing Roll 100 ms after it draws
+      // (`tests/e2e/smoke.spec.mjs`, the 0.12.32 Extra Attack stall). The exposure prompt opens its dialog whatever the
+      // setting says, so the harness pressed Roll before this case could close it, and a closed dialog read as rolled.
+      // The harness's own rule: *A test that wants the dialog sets "always" and is never touched.*
+      const held = game.settings.get("azeroth-rpg", ROLL_DIALOG_SETTING);
+      await game.settings.set("azeroth-rpg", ROLL_DIALOG_SETTING, "always");
+      try {
+        let pending = exposurePromptHandler({ actorUuid: actor.uuid, request }, { user: game.user });
+        let dialog = await exposureDialog();
+        await dialog.close();
+        assert.equal((await pending).status, "cancelled");
+        assert.equal(actor.system.corruption.void, before, "a closed dialog still rolled");
 
-      // The window closes ten seconds after the ask at the soonest; a Roll after it makes no Test.
-      pending = exposurePromptHandler({ actorUuid: actor.uuid, request, windowMs: 1 }, { user: game.user });
-      dialog = await exposureDialog();
-      await new Promise(r => setTimeout(r, 10500));
-      const said = await warnings(async () => {
-        dialog.element.querySelector('button[data-action="roll"]').click();
-        assert.equal((await pending).status, "expired");
-      });
-      assert.lengthOf(said, 1);
-      assert.include(said[0], "ZZ Expose Closed");
-      assert.equal(actor.system.corruption.void, before, "a late Roll still made the Test");
+        // The window closes ten seconds after the ask at the soonest; a Roll after it makes no Test.
+        pending = exposurePromptHandler({ actorUuid: actor.uuid, request, windowMs: 1 }, { user: game.user });
+        dialog = await exposureDialog();
+        await new Promise(r => setTimeout(r, 10500));
+        const said = await warnings(async () => {
+          dialog.element.querySelector('button[data-action="roll"]').click();
+          assert.equal((await pending).status, "expired");
+        });
+        assert.lengthOf(said, 1);
+        assert.include(said[0], "ZZ Expose Closed");
+        assert.equal(actor.system.corruption.void, before, "a late Roll still made the Test");
+      } finally {
+        await game.settings.set("azeroth-rpg", ROLL_DIALOG_SETTING, held);
+      }
     });
 
     it("a prompt for a disease locks the DC the same way, and a failure lays it", async function () {

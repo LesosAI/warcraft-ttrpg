@@ -339,7 +339,12 @@ export const UNTICKED = Object.freeze([
 export const TICK_DOORS = Object.freeze([
   { key: "votiveLight", re: /fail the Body Resilience Test at the start of their turn while Dying/i, door: "effects/school-expansion.mjs#votive" },
   { key: "earthbind", re: /if the totem still stands, each enemy within 10 feet/i, door: "effects/school-expansion.mjs#turn" },
-  { key: "failedTorment", re: /\bOn a failure it is \*?\*?Frightened\*?\*? and \*?\*?Entangled\*?\*? for the duration, and it takes \d+ [A-Z][a-z]+ damage at the start of each of its turns\b/, door: "effects/demon-hunter-spells.mjs#dhSpellAfterResist" }
+  { key: "failedTorment", re: /\bOn a failure it is \*?\*?Frightened\*?\*? and \*?\*?Entangled\*?\*? for the duration, and it takes \d+ [A-Z][a-z]+ damage at the start of each of its turns\b/, door: "effects/demon-hunter-spells.mjs#dhSpellAfterResist" },
+  // 07 §14's Gnawing Whisper (*On a failure it takes 2 Shadow damage at the start of each of its turns for the duration*)
+  // and Drowning Dark (*On a failure it is **Entangled** while you are sustaining this spell, and it takes 4 Shadow
+  // damage at the start of each of its turns*): the tick lands on a creature that FAILED, laid by the failed Test's door.
+  { key: "failedGnaw", re: /\bOn a failure it takes \d+ [A-Z][a-z]+ damage at the start of each of its turns for the duration\b/, door: "effects/voidcaller-spells.mjs#vcSpellAfterResist" },
+  { key: "failedDrowning", re: /\bOn a failure it is \*?\*?Entangled\*?\*? while you are sustaining this spell, and it takes \d+ [A-Z][a-z]+ damage at the start of each of its turns\b/, door: "effects/voidcaller-spells.mjs#vcSpellAfterResist" }
 ]);
 
 /**

@@ -231,6 +231,8 @@ export const NON_SPELL_GROUND = Object.freeze({
   "Surefooted": { reason: "a mount trait, and a mount carried in the Stable is no token that moves" },
   "Killing Ground": { reason: "a class feature's area, which records no cast for the reconciler to read" },
   "Earthquake": { reason: "a class feature's area, which records no cast for the reconciler to read" },
+  // 04's Voidcaller: *For 1 minute the area is Difficult ground for your enemies* (agent VC-B2, O-912 closed).
+  "Mouths in the Ground": { automated: "a placed area carrying `areaGround` (`who: enemy`) and its bite as an `areaTick`, laid by `effects/voidcaller-talents.mjs#placeMouths` and given its `difficultFor` behavior by the GM's `reconcileGround` (D-757, D-2521)" },
   // 04's Blademaster (D-781): *Move up to your Speed, ignoring Difficult ground*.
   "Wind Walk": { automated: "the Legacy branches' `onUse.freeMove {ignoresGround}` (door 25): one Move that costs no Half-Action, paid through `movement.mjs#paidDifficulty` at a foot a foot; its talent row is phase B6's (`LEGACY_ROWS_PENDING`)" },
   // 02's Chromatic Champion (stage 2B): *The leap ignores Difficult ground*.
@@ -247,7 +249,10 @@ export const NON_SPELL_GROUND = Object.freeze({
   // The Demon Hunter's (02 §7; the features phase, D-1520): Beyond Limits' *one Move ignores Difficult ground*
   // and Hunter's Leap's *The leap ignores Difficult ground*.
   "Beyond Limits": { automated: "the chooser's second choice lays an effect carrying `ignoresGround` on the hunter for the turn (`effects/demon-hunter-features.mjs#landDemonHunterUse`), which `canvas/behaviors.mjs#movementFactsOf` reads" },
-  "Hunter's Leap": { automated: "the leap is the step door's displacement (`effects/steps.mjs#stepTo`, `effects/demon-hunter-features.mjs#landDemonHunterUse`), which meters no foot, so Difficult ground costs it nothing" }
+  "Hunter's Leap": { automated: "the leap is the step door's displacement (`effects/steps.mjs#stepTo`, `effects/demon-hunter-features.mjs#landDemonHunterUse`), which meters no foot, so Difficult ground costs it nothing" },
+  // The Soulwarden's (02 §7; agent SW-A): *The Move is flight: you travel up to 60 feet through the air, over gaps,
+  // Difficult ground and other creatures*.
+  "Eyir's Wings": { automated: "the flight is a displacement (`effects/soulwarden-features.mjs#flyToken`, `action: \"displace\"`), which meters no foot, so Difficult ground costs it nothing; the 60 feet are judged off the route" }
 });
 
 /**

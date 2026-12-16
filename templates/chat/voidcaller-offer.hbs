@@ -1,0 +1,14 @@
+{{!--
+  The Voidcaller's offer cards (02 §7; slice VC-A): Dread Spreads' spread and Unheard's lowering. One line of
+  words and one button, whose audience is the Voidcaller's owner (`data-reaction-owner`); the press is judged
+  again at `effects/voidcaller-features.mjs#vcCardPress`.
+--}}
+<div class="azeroth azeroth-card" data-message-kind="vcOffer">
+  {{> systems/azeroth-rpg/templates/chat/partials/card-header.hbs title=title subtitle=name}}
+  <div class="azeroth-card-body">
+    <p class="azeroth-card-text">{{text}}</p>
+    <div class="azeroth-card-actions" data-reaction-owner="{{ownerUuid}}">
+      <button type="button" data-action="voidcallerCard" data-vc-press="{{press}}">{{button}}</button>
+    </div>
+  </div>
+</div>

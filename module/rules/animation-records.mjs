@@ -56,6 +56,19 @@ import { SLOWED_FEET_FLAG } from "./slowing.mjs";
 const NO_CASTING_FLAG = "noCasting";
 export const PARALYTIC_FLAG = "paralytic";
 const THRALL_FLAG = "thrall";
+/**
+ * Control Magic's mark on the Charmed it lays (the Spellbreaker, slice SB-D;
+ * `rules/spellbreaker-feature-animations.mjs#SB_CONTROL_STATE`), named here for the same reason;
+ * `spellbreaker-feature-animations.test.mjs` holds it to the constant.
+ */
+const SB_CONTROL_FLAG = "sbControl";
+/**
+ * The Voidcaller's marks on the Frightened and the Stun its features lay (slice VC-D;
+ * `rules/voidcaller-feature-animations.mjs#VC_FEAR_STATE`, `VC_STUN_STATE`), named here for the same reason;
+ * `voidcaller-feature-animations.test.mjs` holds them to the constants.
+ */
+const VC_FEAR_FLAG = "vcFearMark";
+const VC_STUN_FLAG = "vcStunMark";
 
 /**
  * **THE DEATH KNIGHT'S LAID STATES** (the Death Knight plan's Phase 6, run F5), named here rather
@@ -136,6 +149,23 @@ export const DH_WINGED_STATE = "unleashedWinged";
  * names it through its own `source`.
  */
 export const WH_STATE_NAMES = Object.freeze({ whRowan: "Rowan Sign", whLastHunt: "The Last Hunt", whMountainBear: "Mountain Bear" });
+
+/**
+ * **THE VOIDCALLER'S CARRIERS** (slice VC-D): The Face Beneath's minute (`vcFace {by}`), A Thousand Eyes' minute
+ * (`vcEyes {centre, radius}`) and The Voices Turn's mark on a turned attacker (`vcTurned {by}`) carry no `source`, so
+ * each flag names what laid it. `voidcaller-feature-animations.test.mjs` holds this table to
+ * `voidcaller-feature-animations.mjs#VC_STATE_FEATURES`.
+ */
+export const VC_STATE_NAMES = Object.freeze({ vcFace: "The Face Beneath", vcEyes: "A Thousand Eyes", vcTurned: "The Voices Turn" });
+
+/**
+ * **THE SOULWARDEN'S CARRIERS** (slice SW-D): Claimed on the ally Stay the Fall held up (`claimed {by, waiting,
+ * location}`), Eyir's Chosen on the Soulwarden (`swChosen {by, rounds, spent}`) and 04's Eyir's Shield on each creature
+ * warded (`swEyirsShield {by, school, amount}`) carry no `source`, so each flag names what laid it.
+ * `soulwarden-feature-animations.test.mjs` holds this table to `soulwarden-feature-animations.mjs#SW_STATE_FEATURES`
+ * and to the talent's flag.
+ */
+export const SW_STATE_NAMES = Object.freeze({ claimed: "Stay the Fall", swChosen: "Eyir's Chosen", swEyirsShield: "Eyir's Shield" });
 
 /**
  * **THE KEY A REGION'S PRIVACY PAIR IS NOTED UNDER, WHERE IT IS NOT ITS OWN `featureKey`** (the Witch Hunter's
@@ -408,7 +438,7 @@ export const MOVE_KINDS = Object.freeze(["self", "friend", "party", "pull", "pus
  * `source` is the talent that ADDED feet to a Slowed, never what laid it, and its own
  * second update (`effects/speed-drop.mjs#addSlowedFeet`) cued one landing twice.
  */
-export const CONDITION_MARK_FLAGS = Object.freeze([ESCAPE_FLAG, SHED_DC_FLAG, NO_CASTING_FLAG, THRALL_FLAG]);
+export const CONDITION_MARK_FLAGS = Object.freeze([ESCAPE_FLAG, SHED_DC_FLAG, NO_CASTING_FLAG, THRALL_FLAG, SB_CONTROL_FLAG, VC_FEAR_FLAG, VC_STUN_FLAG]);
 
 /**
  * **THE FLAGS WHOSE `source` NAMES WHAT CHANGED A STATE, NEVER WHAT LAID IT**: never
@@ -699,6 +729,16 @@ export function stateEntriesOf(flags, { only = null } = {}) {
       add(key, WH_STATE_NAMES[key], value.by ?? null);
       continue;
     }
+    // **THE VOIDCALLER'S CARRIERS** (slice VC-D): see `VC_STATE_NAMES` above.
+    if (Object.hasOwn(VC_STATE_NAMES, key)) {
+      add(key, VC_STATE_NAMES[key], value.by ?? null);
+      continue;
+    }
+    // **THE SOULWARDEN'S CARRIERS** (slice SW-D): see `SW_STATE_NAMES` above.
+    if (Object.hasOwn(SW_STATE_NAMES, key)) {
+      add(key, SW_STATE_NAMES[key], value.by ?? null);
+      continue;
+    }
     // **THE SOVEREIGN'S STATES** (the San'layn and Sovereign plan's C14): see `SOVEREIGN_STATE_NAMES` below.
     // A blood curse's tag carries its cast, so it is read before the cast rule; Blood Prison's own carrier
     // is drawn as its bonds, never as a second curse beside them.
@@ -964,6 +1004,9 @@ export function hitKeysOf(flags = {}) {
   // 04's Echo of the Blade (the Chronomancer's stage 2c): an echo's roll, at its depth
   // (`dice/workflows.mjs#attackRecords`), plays the talent's flash on its hit.
   if (Number(flags?.echo?.depth) > 0) add(flags.echo.key);
+  // The Spellbreaker's fired rows (slice SB-D): Feedback Strike's burn that landed and each school a Spellstrike paid
+  // (`dice/workflows.mjs#attackRecords`' `firedBy`), never the riders' `ridden`, which the second roll reads.
+  for (const key of Array.isArray(flags?.firedBy) ? flags.firedBy : []) add(key);
   return out;
 }
 

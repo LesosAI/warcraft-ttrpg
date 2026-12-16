@@ -190,13 +190,21 @@ export class AzerothRoll extends Roll {
       const base = resolveTest({ natural: this.natural, modifier: this.total - this.natural, dc: this.dc ?? 10, criticalOn: this.options.criticalOn ?? 20 });
       return withWellFed({ ...base, success: false, sl: Math.min(base.sl ?? 0, -1), critical: false, forcedMiss: true }, fed);
     }
-    return withWellFed(resolveTest({
+    const resolved = withWellFed(resolveTest({
       natural: this.natural,
       modifier: this.total - this.natural,
       dc: this.dc ?? 10,
       // Keen's wider Critical Injury (08 §5), carried on the options.
       criticalOn: this.options.criticalOn ?? 20
     }), fed);
+    // **02's INTERRUPTING STRIKE** (the Spellbreaker: *reduce the Success Level of its Casting Test by your tier*):
+    // `options.slShift`, written by `effects/spellbreaker-features.mjs#takeInterruptMark` after the die, lowers the
+    // SL, and a Test whose SL falls below 0 fails (MY READING). Carried on the options, so a card read back off its
+    // message says the same. A forced SL or a forced miss above is untouched.
+    const shift = Math.max(0, Math.trunc(Number(this.options?.slShift)) || 0);
+    if (!shift || !resolved) return resolved;
+    const sl = Math.max(-10, (Math.trunc(Number(resolved.sl)) || 0) - shift);
+    return { ...resolved, sl, success: resolved.success === true && sl >= 0, interrupted: shift };
   }
 
   /** A natural 20 — normal damage plus a Critical Injury (06 §1). */

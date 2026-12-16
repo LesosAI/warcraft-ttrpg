@@ -108,6 +108,23 @@ import { WH_TOME_QUERY, witchHunterTomeQueryHandler } from "./effects/witch-hunt
 import { WH_BREWS_QUERY, witchHunterBrewsQueryHandler } from "./effects/witch-hunter-brews.mjs";
 // 04's Witch Hunter talents (wave 2b): Bursting Rowan's burst on the hunter's enemies.
 import { WH_TALENTS_QUERY, witchHunterTalentsQueryHandler } from "./effects/witch-hunter-talents.mjs";
+// 02 §7's Spellbreaker features (slice SB-A): Feedback Strike's burn, Spellcharge gains, Interrupting Strike's mark,
+// Control Magic's record and Transference's move on a creature the asker's client does not own.
+import { SB_FEATURES_QUERY, spellbreakerQueryHandler } from "./effects/spellbreaker-features.mjs";
+// 07's Spellbreaker spells (slice SB-C): Quick Ward laid on another's creature, and a spell's Spellcharge gain.
+import { SB_SPELLS_QUERY, sbSpellsQueryHandler } from "./effects/spellbreaker-spells.mjs";
+// 04's Spellbreaker talents (agent SB-B): a talent's Ward, an effect ended, Recoil's Arcane and Answering Ward's mark.
+import { SB_TALENTS_QUERY, sbTalentsQueryHandler } from "./effects/spellbreaker-talents.mjs";
+import { VC_TALENTS_QUERY, vcTalentsQueryHandler } from "./effects/voidcaller-talents.mjs";
+// 02's The Voices Turn (FIX-2 M3): the Voidcaller's answerer picks where a turned attack goes.
+import { VOICES_TURN_QUERY, voicesTurnQueryHandler } from "./effects/voices-turn.mjs";
+// 02's Soulwarden features (agent SW-A): Stay the Fall's ask on whoever answers for the Soulwarden, The Halls Can
+// Wait's, and the active GM's writes (a fall's Valor once, Borne Clear's carry on a token the asker does not own).
+import {
+  SW_FALL_QUERY, SW_GM_QUERY, SW_HALLS_QUERY, fallQueryHandler, hallsQueryHandler, soulwardenGMHandler
+} from "./effects/soulwarden-features.mjs";
+// 04's Soulwarden talents (agent SW-B): Call to Combat's mark, Eyir's Shield, Oathbound's Valor and an ally set down.
+import { SW_TALENTS_QUERY, soulwardenTalentsQueryHandler } from "./effects/soulwarden-talents.mjs";
 import { SOVEREIGN_SPELL_QUERY, sovereignSpellQueryHandler } from "./effects/sovereign-spells.mjs";
 import { DH_SPELL_QUERY, demonHunterSpellQueryHandler } from "./effects/demon-hunter-spells.mjs";
 // 07's Devour the Spell at a creature's turn start: the GM asks the hunter's answering client to cast (D-1726).
@@ -670,6 +687,21 @@ export function registerQueries() {
   // 04's Witch Hunter talents (wave 2b): Bursting Rowan's burst, worked out again off the hunter's sheet
   // (`effects/witch-hunter-talents.mjs`).
   CONFIG.queries[WH_TALENTS_QUERY] = witchHunterTalentsQueryHandler;
+  // 02 §7's Spellbreaker features (slice SB-A), judged again here (`effects/spellbreaker-features.mjs`).
+  CONFIG.queries[SB_FEATURES_QUERY] = spellbreakerQueryHandler;
+  // 07's Spellbreaker spells (slice SB-C), judged again here off the card and the effect (`effects/spellbreaker-spells.mjs`).
+  CONFIG.queries[SB_SPELLS_QUERY] = sbSpellsQueryHandler;
+  // 04's Spellbreaker talents (agent SB-B), judged again here off the Spellbreaker (`effects/spellbreaker-talents.mjs`).
+  CONFIG.queries[SB_TALENTS_QUERY] = sbTalentsQueryHandler;
+  CONFIG.queries[VC_TALENTS_QUERY] = vcTalentsQueryHandler;
+  // 02's The Voices Turn (FIX-2 M3): the pick asked of whoever answers for the Voidcaller (`effects/voices-turn.mjs`).
+  CONFIG.queries[VOICES_TURN_QUERY] = voicesTurnQueryHandler;
+  // 02's Soulwarden features (agent SW-A), each handler judging the request again (`effects/soulwarden-features.mjs`).
+  CONFIG.queries[SW_FALL_QUERY] = fallQueryHandler;
+  CONFIG.queries[SW_HALLS_QUERY] = hallsQueryHandler;
+  CONFIG.queries[SW_GM_QUERY] = soulwardenGMHandler;
+  // 04's Soulwarden talents (agent SW-B), judged again here off the Soulwarden (`effects/soulwarden-talents.mjs`).
+  CONFIG.queries[SW_TALENTS_QUERY] = soulwardenTalentsQueryHandler;
   // The Sovereign's spells' writes on a creature, a door or the caster the asker does not own (D-1240).
   CONFIG.queries[SOVEREIGN_SPELL_QUERY] = sovereignSpellQueryHandler;
   // The Demon Hunter's spells' writes on a creature, a card or the caster the asker does not own (D-1540): the brand,

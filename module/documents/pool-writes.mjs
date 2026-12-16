@@ -23,6 +23,11 @@
 
 import { writeQueue } from "../rules/write-queue.mjs";
 import { poolHeldBy } from "../rules/pools.mjs";
+// Murmur's Brimming reads what spilled past the cap; Spellcharge writes a school on each point (D-2254, D-2255).
+import { MURMUR, overflowOf } from "../rules/murmur.mjs";
+import { SPELLCHARGE, SPELLCHARGE_SCHOOLS, emptyRecord, gainCharge, recordFor, recordTotal, spendCharge } from "../rules/spellcharge.mjs";
+// The Spellcharge point's picture (the Spellbreaker, slice SB-D).
+import { SPELLCHARGE_CUE_OPTION, spellchargeCue } from "../rules/spellbreaker-feature-animations.mjs";
 
 /** One queue a client holds for every actor's pool writes, keyed by the actor's uuid. */
 const QUEUE = writeQueue({
@@ -65,13 +70,26 @@ export function poolWritePending(actor) {
  * unleashed hunter's Hatred) or cap it, so the pool is read again after the write and `after` is what it holds;
  * a write that moved nothing it was asked to is `reason: "refused"` and `ok: false`. `wanted` is what was asked.
  *
+ * **WHAT SPILLED PAST THE CAP** (the Voidcaller's Brimming, D-2254: *When a gain would take your Murmur past its
+ * cap, it rises to the cap and the rest is lost. Then make a Spirit Resilience Test*): every result carries
+ * `overflow`, the points a rise would have put above the cap (`rules/murmur.mjs#overflowOf`), and `brimming`,
+ * true where the pool is Murmur and something spilled - so the class team's door asks the Test off the write's
+ * own answer. A gain at the cap spills the whole gain and still reports it, though nothing is written.
+ *
+ * **SPELLCHARGE BY SCHOOL** (the Spellbreaker, D-2255): with `name: "spellcharge"`, a rise takes `school` (the
+ * school every new point records, `spellcharge.mjs#chargeSchool`) and `release` (the schools the player lets go
+ * of, in order, to keep a new point at the cap; without it a point gained at the cap is lost), and a fall takes
+ * `school` (that one school's points) or `pick` (an exact `{school: count}`, *any points you choose*); a fall
+ * with neither takes the fallback (`spellcharge.mjs#takeAny`). The record is written in the same update as the
+ * value. The result adds `schools` (the record after), `gained`, `spent`, `released` and `lost`.
+ *
  * @param {Actor} actor
  * @param {{kind: string, name: string, itemId?: string|null}} which
  * @param {number} delta
- * @param {{need?: boolean, empty?: boolean, options?: object}} [o]
- * @returns {Promise<{ok: boolean, reason: null|"noPool"|"short"|"refused", before: number, after: number, wanted: number}>}
+ * @param {{need?: boolean, empty?: boolean, options?: object, school?: string|null, release?: string[], pick?: object|null}} [o]
+ * @returns {Promise<{ok: boolean, reason: null|"noPool"|"short"|"refused", before: number, after: number, wanted: number, overflow: number, brimming: boolean}>}
  */
-export function adjustPool(actor, { kind, name, itemId = null } = {}, delta = 0, { need = false, empty = false, options = {} } = {}) {
+export function adjustPool(actor, { kind, name, itemId = null } = {}, delta = 0, { need = false, empty = false, options = {}, school = null, release = [], pick = null } = {}) {
   return poolWrite(actor, async () => {
     // A merged Energy pool answers for every member (02 §10, D-1723): `poolHeldBy` matches `itemId` or `itemIds`.
     const find = () => {
@@ -80,17 +98,64 @@ export function adjustPool(actor, { kind, name, itemId = null } = {}, delta = 0,
       return poolHeldBy(pools, itemId, kind, name);
     };
     const pool = find();
-    if (!pool) return { ok: false, reason: "noPool", before: 0, after: 0, wanted: 0 };
+    if (!pool) return { ok: false, reason: "noPool", before: 0, after: 0, wanted: 0, overflow: 0, brimming: false };
+    if (kind === "momentum" && pool.name === SPELLCHARGE) return adjustSpellcharge(actor, pool, find, delta, { need, empty, options, school, release, pick });
     const before = Math.max(0, Math.trunc(Number(pool.value)) || 0);
     const d = empty === true ? -before : (Math.trunc(Number(delta)) || 0);
-    if (need && d < 0 && before < -d) return { ok: false, reason: "short", before, after: before, wanted: before };
     const top = Math.trunc(Number(pool.max));
+    const overflow = overflowOf({ before, delta: d, cap: Number.isFinite(top) && top >= 0 ? top : null });
+    const brimming = pool.name === MURMUR && overflow > 0;
+    if (need && d < 0 && before < -d) return { ok: false, reason: "short", before, after: before, wanted: before, overflow, brimming };
     const raised = before + d;
     const wanted = Math.max(0, d > 0 && Number.isFinite(top) && top >= 0 ? Math.min(Math.max(top, before), raised) : raised);
-    if (wanted === before) return { ok: true, reason: null, before, after: before, wanted };
+    if (wanted === before) return { ok: true, reason: null, before, after: before, wanted, overflow, brimming };
     await actor.writePoolsNow([{ itemId: pool.itemId, kind, value: wanted }], {}, options);
     const after = Math.max(0, Math.trunc(Number(find()?.value)) || 0);
     const refused = after === before;
-    return { ok: !refused, reason: refused ? "refused" : null, before, after, wanted };
+    // A refused rise spilled nothing: Brimming asks only where the Murmur was gained.
+    return { ok: !refused, reason: refused ? "refused" : null, before, after, wanted, overflow: refused ? 0 : overflow, brimming: refused ? false : brimming };
   });
+}
+
+/**
+ * The Spellcharge half of `adjustPool`, already inside the actor's queue: the record read when the task's turn
+ * comes, the pure law (`gainCharge`, `spendCharge`) applied, and the value and record written in one update.
+ */
+async function adjustSpellcharge(actor, pool, find, delta, { need, empty, options, school, release, pick }) {
+  const before = Math.max(0, Math.trunc(Number(pool.value)) || 0);
+  const record = recordFor(before, pool.schools ?? null);
+  const top = Math.trunc(Number(pool.max));
+  const cap = Number.isFinite(top) && top >= 0 ? top : before;
+  const d = empty === true ? -before : (Math.trunc(Number(delta)) || 0);
+  const base = { before, overflow: 0, brimming: false, gained: emptyRecord(), spent: emptyRecord(), released: emptyRecord(), lost: 0 };
+  let next = null;
+  if (d > 0) {
+    const g = gainCharge({ record, school, n: d, cap, release });
+    next = { record: g.record, extra: { gained: g.gained, released: g.released, lost: g.lost, overflow: g.lost } };
+  } else if (d < 0 || (pick && typeof pick === "object")) {
+    const s = pick ? spendCharge({ record, pick }) : spendCharge({ record, school, n: -d });
+    if (!s.ok) {
+      // A spend the record cannot cover: refused whole where the caller needs it, else the most it can take.
+      if (need || pick || school) return { ...base, ok: false, reason: "short", after: before, wanted: before, schools: record };
+      const all = spendCharge({ record, n: before });
+      next = { record: all.record, extra: { spent: all.spent } };
+    } else {
+      next = { record: s.record, extra: { spent: s.spent } };
+    }
+  }
+  if (!next) return { ...base, ok: true, reason: null, after: before, wanted: before, schools: record };
+  const wanted = recordTotal(next.record);
+  const same = SPELLCHARGE_SCHOOLS.every(s => record[s] === next.record[s]);
+  if (same) return { ...base, ...next.extra, ok: true, reason: null, after: before, wanted, schools: record };
+  // **THE POINT'S PICTURE RIDES THE WRITE THAT MOVES IT** (the Spellbreaker, slice SB-D; the Tempo's shape, D-2097): a
+  // gain in the school gained, a spend, never an emptying; at the Spellbreaker's token on this client's board, read by
+  // every client's `updateActor` hook (`animation/director.mjs`). A write with no token here records none.
+  const tok = (actor.getActiveTokens?.(true) ?? []).find(t => t.document?.parent?.id === globalThis.canvas?.scene?.id) ?? null;
+  const cue = spellchargeCue({ gained: next.extra.gained, spent: next.extra.spent, empty, token: tok ? { sceneId: tok.document.parent.id, tokenId: tok.document.id } : null });
+  await actor.writePoolsNow([{ itemId: pool.itemId, kind: "momentum", value: wanted, schools: next.record }], {}, cue ? { ...options, [SPELLCHARGE_CUE_OPTION]: cue } : options);
+  const now = find();
+  const after = Math.max(0, Math.trunc(Number(now?.value)) || 0);
+  const written = recordFor(after, now?.schools ?? null);
+  const refused = SPELLCHARGE_SCHOOLS.every(s => record[s] === written[s]);
+  return { ...base, ...next.extra, ok: !refused, reason: refused ? "refused" : null, after, wanted, schools: written };
 }

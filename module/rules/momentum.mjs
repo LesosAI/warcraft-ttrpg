@@ -25,6 +25,13 @@ import { TRIBUTE, CRIMSON_THRONE, tributeCap } from "./tribute.mjs";
 import { HATRED, hatredCap } from "./hatred.mjs";
 // Tempo's cap, 5, 8 with Ursine Fury and 10 while The Last Hunt stands (the Witch Hunter plan's R1).
 import { TEMPO, URSINE_FURY, tempoCap } from "./tempo.mjs";
+// The three pools of 0.19.0 (D-2253 to D-2255): Valor's cap by tier, Murmur's 6, Spellcharge's 5 (10 while
+// Spell Immunity stands).
+import { VALOR, valorCap } from "./valor.mjs";
+import { MURMUR, MURMUR_CAP } from "./murmur.mjs";
+import { SPELLCHARGE, spellchargeCap } from "./spellcharge.mjs";
+// 04's Hungering Steel (*Your Spellcharge cap rises by 1 per rank*; agent SB-B).
+import { HUNGERING_STEEL } from "./spellbreaker-talents.mjs";
 
 /**
  * **THE POOLS THE GUARD ACTION LEAVES ALONE** (the lead, R18: *"guard does not empty it"*; the San'layn
@@ -35,7 +42,10 @@ import { TEMPO, URSINE_FURY, tempoCap } from "./tempo.mjs";
 // Hatred too (the Demon Hunter plan: *A Critical Injury and Guard leave it alone*). It is a KEPT pool
 // as well (`kept-pools.mjs#EMPTIED_BY.hatred`), so the kept rule answers first; it is named here so
 // the Guard step's own list says it.
-export const GUARD_KEEPS = Object.freeze([TRIBUTE, HATRED]);
+// Valor (the Soulwarden page: Guard is not among what empties it) and Spellcharge (the Spellbreaker page: *The
+// **Guard** action leaves it alone*) too, D-2253 and D-2255; both are KEPT pools as well, so the kept rule answers
+// first. Murmur is NOT here: the Voidcaller page empties it *when you take the **Guard** action* (D-2254).
+export const GUARD_KEEPS = Object.freeze([TRIBUTE, HATRED, VALOR, SPELLCHARGE]);
 
 /**
  * What every pool holds as a fight starts (02 SS7): Momentum at 0 - Zeal at
@@ -457,7 +467,16 @@ export function unkillableFloor({ before = 0, amount = 0, rage = 0, holds = fals
  * Ranged slot (`sand.mjs#equippedHourglass`), and with none the cap is 0 - the
  * class item's printed 5 is the Common glass's and is never read on its own.
  */
-export function capFor(pool, ranks = () => 0, { hourglass = null, chaMod = 0, conMod = 0, crowned = false, fel = 0, lastHunt = false } = {}) {
+export function capFor(pool, ranks = () => 0, { hourglass = null, chaMod = 0, conMod = 0, crowned = false, fel = 0, lastHunt = false, tier = 1, spellImmunity = false } = {}) {
+  // **VALOR'S CAP IS THE TIER'S: 3, 5, 8, 10** (the Soulwarden page, D-2253): `tier` the character's. The class
+  // item's printed cap is the tier 1 rung.
+  if (pool?.name === VALOR) return valorCap(tier);
+  // **MURMUR'S CAP IS 6** (the Voidcaller page, D-2254), whatever the class item prints.
+  if (pool?.name === MURMUR) return MURMUR_CAP;
+  // **SPELLCHARGE'S CAP IS 5, 10 WHILE SPELL IMMUNITY STANDS** (the Spellbreaker page, D-2255): `spellImmunity`
+  // the effect's flag, handed in by the caller (`spellcharge.mjs#spellImmunityStands`).
+  // 04's Hungering Steel lifts both caps by its rank (MY READING: *Your Spellcharge cap* is whichever stands).
+  if (pool?.name === SPELLCHARGE) return spellchargeCap({ spellImmunity: spellImmunity === true }) + (Math.trunc(Number(ranks(HUNGERING_STEEL.name))) || 0) * HUNGERING_STEEL.perRank;
   // **TEMPO'S CAP IS 5, 8 WITH URSINE FURY, 10 WHILE THE LAST HUNT STANDS** (the Witch Hunter plan's
   // R1; 04's Ursine Fury, 02's The Last Hunt): `lastHunt` the feature's standing flag, handed in by
   // the caller. The class item's printed 5 is the base.

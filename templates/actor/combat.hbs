@@ -301,6 +301,20 @@
   </div>
   {{/if}}
 
+  {{#if combat.spellbreaker}}
+  {{!-- 02 SS7's Spellbreaker (D-2310; slice SB-A): Spellcharge by point with each point's school in words, then Mana,
+        through Core's own pool partial (D-614), and Spellstrike's cap and Feedback Strike's once a turn in words. The
+        features' Use buttons are the feature list's. --}}
+  <div class="azeroth-spellbreaker" data-spellbreaker-panel>
+    {{#each combat.spellbreaker.pools}}
+    {{> systems/azeroth-rpg/templates/actor/partials/pool.hbs this}}
+    {{/each}}
+    {{#each combat.spellbreaker.lines}}
+    <p class="azeroth-pool-note" data-sb-line>{{this}}</p>
+    {{/each}}
+  </div>
+  {{/if}}
+
   {{!-- 05 SS11 and 06 SS7: what a Momentum spend buys (D-626). The name
         opens the book's sentence; Use pays and posts the card. --}}
   {{#if showManeuvers}}
@@ -406,6 +420,14 @@
   {{#if hunterPanel}}
   <details class="azeroth-combat-group" data-combat-section="hunter"{{#if combatSections.hunter}} open{{/if}}><summary class="azeroth-panel-heading azeroth-combat-section">{{#if hunterPanel.brewsOnly}}{{localize "AZEROTH.WitchHunter.Panel.BrewsHeading"}}{{else}}{{localize "AZEROTH.WitchHunter.Panel.Heading"}}{{/if}}</summary>
   {{> systems/azeroth-rpg/templates/actor/partials/hunter-panel.hbs panel=hunterPanel}}
+  </details>
+  {{/if}}
+
+  {{!-- The Soulwarden panel (02 SS7; agent SW-A): the Worthy Foe and Eyir's Wings with their Use controls, Stay the
+        Fall ready or the Valor it needs in words, and the Claimed chip on any Claimed character. --}}
+  {{#if soulwardenPanel}}
+  <details class="azeroth-combat-group" data-combat-section="soulwarden"{{#if combatSections.soulwarden}} open{{/if}}><summary class="azeroth-panel-heading azeroth-combat-section">{{#if soulwardenPanel.soulwarden}}{{localize "AZEROTH.Soulwarden.Panel.Heading"}}{{else}}{{localize "AZEROTH.Soulwarden.Panel.ClaimedHeading"}}{{/if}}</summary>
+  {{> systems/azeroth-rpg/templates/actor/partials/soulwarden-panel.hbs panel=soulwardenPanel}}
   </details>
   {{/if}}
 

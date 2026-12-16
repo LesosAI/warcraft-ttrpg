@@ -24,6 +24,9 @@
  */
 
 import { AZEROTH } from "../config.mjs";
+import { hollowCalmRefuses } from "../rules/voidcaller-spell-states.mjs";
+// 07 §14's N'Zoth's Maw (*no creature can see, target or affect it*; VC-C3): an area lands nothing on a creature under it.
+import { refuseMaw } from "./maw-shield.mjs";
 import {heldSpellRetaliations} from './spell-retaliation-sources.mjs';
 import { areaTransferRefusal } from "./pending-area-transfer.mjs";
 import { bindingOnArea, castSlForStrike, potentForStrike, recordAreaMark, strikeLanded, sustainSlForStrike } from "./empower-areas.mjs";
@@ -228,6 +231,25 @@ export async function strikeFromArea({ actor, caster = null, spell = {}, damage 
   // meantime takes nothing: the server refuses a write into a deleted scene
   // however the promise is caught (the full-suite fix of D-757).
   if (!actor || !actorInWorld(actor)) return lines;
+  // **07 §14's N'ZOTH'S MAW** (*no creature can see, target or affect it*; VC-C3): an area's tick, an entry, a failed
+  // area Test, a laid tick or a burst lands nothing on a creature under the ground, said on the card - all but the
+  // Maw's own 8 Shadow at the end of its turns (`spell.mawOwn`).
+  if (refuseMaw(actor, { by: caster, own: spell?.mawOwn === true, quiet: true })) {
+    if (damageOutcome) damageOutcome.complete = true;
+    if (healingOutcome) healingOutcome.complete = true;
+    lines.push(game.i18n.format("AZEROTH.VcSpell.Maw.Untouched", { name: actor.name, spell: spell?.name ?? "" }));
+    return lines;
+  }
+  // **A SPELL THE SPELLBREAKER STOPPED** (02's Arcane Siphon and Spell Immunity; slice SB-A): an area's strike lands
+  // nothing on it, said in words. Only a SPELL: a feature's, an item's or a Signature's strike is not one.
+  if (actor.type === "character" && spell && !spell.feature && !spell.item && spell.isSpell !== false) {
+    const { spellStoppedAt } = await import("./spellbreaker-features.mjs");
+    if (await spellStoppedAt(actor, { kind: "spell", cast: spell.cast ?? null, caster: caster?.uuid ?? null, castSchool: spell.school ?? damage?.school ?? null, spellName: spell.name ?? "" })) {
+      if (damageOutcome) damageOutcome.complete = true;
+      if (healingOutcome) healingOutcome.complete = true;
+      return lines;
+    }
+  }
   const spellName = spell?.name ?? "";
   if (damage) {
     const school = damage.school ?? null;
@@ -265,6 +287,8 @@ export async function strikeFromArea({ actor, caster = null, spell = {}, damage 
           spell: spellBlowOf(spell), ignite: spell?.ignite === true,
           // Each second amount of its own type (D-777), already in the damage.
           parts: result.parts ?? null, outcome: damageOutcome, healthFloor: damage?.healthFloor ?? null,
+          // The Maw's own 8 Shadow reaches the creature under it (07 §14; VC-C3); nothing else does.
+          mawOwn: spell?.mawOwn === true,
           // The resolver's inputs (S1): a halving before Armor Points and Ward resolves them again.
           // A split tick lands a share of the worked number, which the record no longer describes.
           mitigation: split ? null : (result.mitigationSource ?? null)
@@ -455,6 +479,13 @@ function outcomeWords(outcome, casterName) {
  */
 export async function postAreaTest({ actor, token = null, region, check, trigger, caster = null, extra = {} } = {}) {
   if (!actor || !region || !check?.resilience) return null;
+  // **ONE TEST A TURN** (07's Mana Void: *starts its turn inside the area, or enters it, ... once each turn*; slice
+  // SB-C): claimed in the one area queue against the turn the fight is on, so a creature that starts its turn inside
+  // and steps out and back makes one Test. Out of a fight every Test is posted.
+  if (check.once === "turn" && token?.id) {
+    const fight = actor.activeFight?.() ?? null;
+    if (fight?.started && !(await claimEntry(region, `${token.id}:test`, `${fight.id}.${fight.round}.${fight.turn}`))) return null;
+  }
   const f = region.flags?.[SCOPE] ?? {};
   const spell = f.spell ?? { name: region.name };
   const dc = Number(f.dc) || null;
@@ -636,9 +667,15 @@ async function landCondition(actor, id, until, area, caster, { messageId = null 
   if (!AZEROTH.conditions?.[id]) return null;
   // 07's Prismatic Shield: no condition from a spell of the school its caster named (D-2237).
   if (prismaticRefuses(actor, area?.spell?.school ?? null, id)) return null;
+  // 07 §14's Hollow Calm (*cannot be Frightened by any creature but you*; VC-C2): the area's caster is who frightens.
+  if (hollowCalmRefuses([...(actor.effects ?? [])], id, caster?.uuid ?? null)) return null;
+  // 07 §14's N'Zoth's Maw (*no creature can ... affect it*; VC-C3): no area lays a condition on a creature under it.
+  if (refuseMaw(actor, { by: caster, quiet: true })) return null;
   const had = actor.statuses?.has?.(id) === true;
   const fight = actor.activeFight?.() ?? null;
+  // `turnStart` is the creature's own next turn start (07 §14's Pall of Whispers and The Deep Rises).
   const timing = until === "endOfNextTurn" ? "endOfNextTurn" : until === "endOfTurn" ? "endOfTurn"
+    : until === "turnStart" ? "nextTurnOrRound"
     : until === "casterTurnStart" ? casterTurnStart(caster, fight) : null;
   const effect = await applyCondition(actor, id, { until: timing });
   if (effect && until === "leaves" && !had) {
@@ -751,6 +788,19 @@ export async function areaTestOutcome({ actor, message, result } = {}) {
   if (outcome.wardDrop) {
     const { layWardDrop } = await import("./death-knight.mjs");
     lines.push(await layWardDrop({ victim: actor, ...outcome.wardDrop, by: caster, source: spellName }));
+  }
+  // **07 §14's PALL OF WHISPERS** (*and has no Reaction until the start of its next turn*): the reaction bar `canReact`
+  // and the budget read, keyed to this Test's card so a second failure replaces it.
+  if (outcome.noReaction) {
+    const { reactionBarEffect } = await import("../rules/reaction-bar.mjs");
+    const { untilNextTurnOrRound } = await import("./durations.mjs");
+    const prior = (actor.effects ?? []).filter(e => e.flags?.[SCOPE]?.reactionBar?.cardUuid === message.uuid).map(e => e.id);
+    if (prior.length) await actor.deleteEmbeddedDocuments("ActiveEffect", prior);
+    await actor.createEmbeddedDocuments("ActiveEffect", [reactionBarEffect({
+      actorUuid: actor.uuid, cardUuid: message.uuid, timing: untilNextTurnOrRound(actor) ?? {},
+      name: game.i18n.format("AZEROTH.SlRider.NoReactionName", { spell: spellName })
+    })]);
+    lines.push(game.i18n.format("AZEROTH.SlRider.NoReactionLanded", { name: actor.name, spell: spellName }));
   }
   if (outcome.bane) {
     // A Bane on this kind of Test UNTIL the end of its next turn - lasting,

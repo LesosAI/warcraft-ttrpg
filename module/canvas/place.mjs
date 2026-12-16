@@ -499,7 +499,7 @@ export async function placeSpellArea({ spell, actor = null } = {}) {
  *   canvas pixels (O-314: Mindstatic and Heat Mirage); `rules/placement.mjs#recordedOrigin` decides.
  * @returns {Promise<RegionDocument|null>}
  */
-export async function placeItemArea({ item = null, actor = null, areaText = null, name = null, color = null, token = null, guessToken = true, flags = null, widenFt = 0, lengthenFt = 0, accept = null, createArea = null, placementOverride = null, areaShape = null, atPoint = null } = {}) {
+export async function placeItemArea({ item = null, actor = null, areaText = null, name = null, color = null, token = null, guessToken = true, flags = null, widenFt = 0, lengthenFt = 0, accept = null, createArea = null, placementOverride = null, areaShape = null, atPoint = null, anchor = false } = {}) {
   const text = areaText ?? item?.system?.area ?? item?.system?.target ?? "";
   const label = name ?? item?.name ?? "";
   // `areaShape`: an area the cast worked out and the card carries (Time Trap's glyph), whole.
@@ -551,7 +551,12 @@ export async function placeItemArea({ item = null, actor = null, areaText = null
   // area on the caster takes no click for where it is — asking would be
   // asking the caster where they are standing.
   let origin;
-  if (steps.origin === STEP_ORIGINS.TOKEN) {
+  // **04's ANCHOR THE CIRCLE** (*You may center your Ley Circle on yourself as you cast it. It then moves with you*;
+  // agent SB-B): the caller asked for the caster's own centre, and the Region is attached to the caster's token.
+  const anchored = anchor === true && Boolean(centre) && area.shape === "circle";
+  if (anchored) {
+    origin = centre;
+  } else if (steps.origin === STEP_ORIGINS.TOKEN) {
     origin = areaOriginFor(area, caster);
   } else if (recorded.use === "recorded") {
     // **THE RECORDED POINT MEETS THE SAME RULE A CLICK DOES** (stage 11, D-906): the caller's
@@ -586,7 +591,7 @@ export async function placeItemArea({ item = null, actor = null, areaText = null
 
   return (createArea ?? placeArea)({
     item, areaText: text, name: label, color, scene, origin, rotation,
-    token: caster, attach: steps.attach, flags, widenFt, lengthenFt, ...(areaShape ? { areaShape } : {})
+    token: caster, attach: anchored ? true : steps.attach, flags, widenFt, lengthenFt, ...(areaShape ? { areaShape } : {})
   });
 }
 

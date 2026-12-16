@@ -132,6 +132,9 @@ import { IGNORES_GROUND_FLAG } from "../rules/area-ground.mjs";
 import { totemAuraFor, totemAuraGroup, totemRowOf } from "../rules/totems.mjs";
 // Mana Tide reaches only a creature holding a Mana pool (O-784): the one reading of which pool is Mana.
 import { manaPool } from "../rules/pools.mjs";
+// 07 §14's N'Zoth's Maw (*no creature can see, target or affect it*; VC-C3): no aura reaches a creature under the ground.
+import { unreachable } from "./maw-shield.mjs";
+import { VC_STATE } from "../rules/voidcaller-spell-states.mjs";
 
 /** The pass in flight, and whether anything asked for another while it ran. */
 let RUNNING = null;
@@ -905,7 +908,9 @@ async function syncAurasNow(scene) {
     const fight = holder.activeFight?.() ?? null;
     const own = tokenOn(scene, holder);
     const holderStanding = allyStandingOf({ token: own, actor: holder, combatant: combatantIn(fight, holder, own), fight });
-    const people = candidates.map(actor => {
+    // **07 §14's N'ZOTH'S MAW** (VC-C3): another's aura reaches nobody under the ground, so what it laid there comes
+    // off at this pass; a holder's own aura on itself is its own.
+    const people = candidates.filter(actor => actor.uuid === holder.uuid || !unreachable(actor)).map(actor => {
       const token = tokenOn(scene, actor);
       const combatant = combatantIn(fight, actor, token);
       return { actor, token, standing: allyStandingOf({ token, actor, combatant, fight }), down: downOf(actor, combatant) };
@@ -957,7 +962,9 @@ async function syncAurasNow(scene) {
           ...(source.who.raised === true ? { raised: raisedBy(actor, holder.uuid) } : {}),
           // *May recover 2 Mana* (02 §7's Mana Tide; O-784): a Mana pool by `manaPool`'s reading,
           // never Hatred, Energy, Runic Power or a Momentum pool.
-          ...(source.who.mana === true ? { mana: Boolean(manaPool(actor.poolSnapshot?.() ?? [])) } : {})
+          ...(source.who.mana === true ? { mana: Boolean(manaPool(actor.poolSnapshot?.() ?? [])) } : {}),
+          // *Your Shieldmate* (04's Oathbound; agent SW-B): the holder's own Shieldmate Oath flag names this creature.
+          ...(source.who.shieldmate === true ? { shieldmate: (holder.getFlag?.("azeroth-rpg", "swShieldmate")?.uuid ?? null) === actor.uuid } : {})
         } : {})
       }));
       // **AN AURA ON ITS HOLDER ALONE** (04's Sacred Duty, D-772): it stands on
@@ -1113,12 +1120,20 @@ export function registerAuraHooks() {
       // the gate an aura of the holder's reads. **WHATEVER THE HOLDER HOLDS AFTER IT** (07's
       // Resistance Aura, D-2232): a Sustain that WAS the aura leaves nothing for `holdsAura` to
       // find once it ends, and the pass is what lifts its Ward from every ally.
-      || flagMoved(changes, "sustaining");
+      || flagMoved(changes, "sustaining")
+      // A SHIELDMATE NAMED (04's Oathbound, *your Shieldmate ... while it is within 10 feet of you*; agent SW-B):
+      // the creature the aura's `who.shieldmate` gate reads moved.
+      || flagMoved(changes, "swShieldmate");
     if (moved) nudge();
   });
   // **A BOUND CREATURE DELETED** (02 §7's totems, Demonic Pact's demon): core leaves its tokens
   // standing with no actor, so no token hook fires, and the centre it was is gone.
   Hooks.on("deleteActor", actor => { if (bondOf(actor)) nudge(); });
+  // **07 §14's N'ZOTH'S MAW TAKEN OR ENDED** (VC-C3): a creature that sinks leaves every aura's reach, and one that
+  // returns comes back into it.
+  const mawCarrier = effect => Boolean(effect?.flags?.["azeroth-rpg"]?.[VC_STATE.maw]);
+  Hooks.on("createActiveEffect", effect => { if (mawCarrier(effect)) nudge(); });
+  Hooks.on("deleteActiveEffect", effect => { if (mawCarrier(effect)) nudge(); });
 
   // **WHO IS AN ALLY IN A FIGHT IS THE TRACKER'S** (D-755): a combatant in or
   // out, a side moved, one defeated, the fight started or ended. `combatStart`

@@ -206,16 +206,23 @@ export function windowStuckBatch(context) {
       await reset();
       await secondTok.update({ x: 600, y: 600 }, { animate: false });
       await until(() => secondTok.x === 600, "the second Felhunter in reach");
+      // **WHICHEVER FELHUNTER IS ASKED FIRST PAYS** (TRIAGE-1): the collector asks the reactors in the scene's
+      // own token order (`effects/spell-lock-reactions.mjs#collectSpellLockReactions`), which this test does not
+      // set - a run found the second Felhunter first in `scene.tokens` and its prompt open while the test waited
+      // on the first's. Nothing in D-2239 names an order; the case is the refund, so the one asked first pays
+      // and the other is the one that never answers.
+      let payer = null, bystander = null;
       const result = await saidDuring(async () => {
         let settled = false;
         const pending = cast(caster).finally(() => { settled = true; });
-        await until(() => settled || promptFor(hunter), "the first Felhunter's prompt");
-        const first = promptFor(hunter);
+        await until(() => settled || promptFor(hunter) || promptFor(second), "the first Felhunter's prompt");
+        [payer, bystander] = promptFor(hunter) ? [hunter, second] : promptFor(second) ? [second, hunter] : [null, null];
+        const first = payer ? promptFor(payer) : null;
         if (!first) return { early: await pending };
         first.element.querySelector("select[name=choice]").value = "1";
         first.element.querySelector('button[data-action="choose"]').click();
-        await until(() => usesOf(hunter) === 0, "the first Felhunter's Spell Lock paid");
-        const other = await until(() => promptFor(second), "the second Felhunter's prompt");
+        await until(() => usesOf(payer) === 0, "the first Felhunter's Spell Lock paid");
+        const other = await until(() => promptFor(bystander), "the second Felhunter's prompt");
         await nudge(walkerTok);
         await other.close();
         return pending;
@@ -224,14 +231,14 @@ export function windowStuckBatch(context) {
       assert.notOk(result.result, "the cast went on although the scene moved");
       const row = rowsOf(caster).at(-1);
       assert.equal(row?.stage, "cancelled", `the abandoned row is not cancelled: ${describeRows(caster)}`);
-      await until(() => usesOf(hunter) === 1, "the paid Spell Lock's use given back");
-      const receipt = receiptOf(hunter, row.castId);
+      await until(() => usesOf(payer) === 1, "the paid Spell Lock's use given back");
+      const receipt = receiptOf(payer, row.castId);
       assert.equal(receipt?.stage, "refunded", `the receipt was not marked refunded: ${JSON.stringify(receipt)}`);
       assert.deepEqual(row.aftermath.map(a => a.stage), ["refunded"]);
-      assert.equal(usesOf(second), 1, "the Felhunter that never answered spent its use");
+      assert.equal(usesOf(bystander), 1, "the Felhunter that never answered spent its use");
       // Nothing gives it twice: a further cast leaves the first Felhunter's use where it is.
       await sleep(300);
-      assert.equal(usesOf(hunter), 1);
+      assert.equal(usesOf(payer), 1);
     });
 
     it("the caster's own collecting row with no live collector is closed by its next cast; another requester's still refuses in words", async function () {

@@ -15,7 +15,7 @@ import { keepsAboveCap } from "./hatred.mjs";
  */
 
 const POWER_FLAT = AZEROTH.POWER_FLAT;
-const MANA_BY_BAND = AZEROTH.MANA_BY_BAND;
+const MANA_BY_LEVEL = AZEROTH.MANA_BY_LEVEL;
 
 export const LEVEL_MIN = 1;
 export const LEVEL_MAX = 20;
@@ -298,19 +298,19 @@ export function mergeSharedPowers(powers = []) {
 }
 
 /**
- * The maximum of a Power pool. Mana comes off 02 §6's band table and the
- * caster grade; Focus and Energy are flat (05 §11).
+ * The maximum of a Power pool. Mana comes off 02 §6's per-level chart and the
+ * caster grade (D-2250: one row a level since 0.19.0, where it was five bands);
+ * Focus and Energy are flat (05 §11).
  *
  * Returns null for a pool with no published size, which is a fault worth
  * seeing rather than a zero worth drawing.
  */
 export function powerMax(name, level = 1, caster = "full") {
-  // Vitae reads the same band (02 §7); `poolsFor` scales it.
+  // Vitae reads the same chart (02 §7); `poolsFor` scales it.
   if (!chartPool(name)) return POWER_FLAT[name] ?? null;
   if (caster === "none") return null;
   const l = clampLevel(level);
-  const band = MANA_BY_BAND.find(b => l <= b.maxLevel) ?? MANA_BY_BAND.at(-1);
-  return caster === "half" ? band.half : band.full;
+  return (caster === "half" ? MANA_BY_LEVEL.half : MANA_BY_LEVEL.full)[l - 1];
 }
 
 /**
@@ -388,7 +388,13 @@ export const EXTRA_FEATURE_LEVELS = Object.freeze({
   "demon-hunter": Object.freeze([3]),
   // Read the Trail and Expose Weakness at 3 (the Witch Hunter plan's features table; 02 §6: *the Demon
   // Hunter and the Witch Hunter two more at level 3*).
-  "witch-hunter": Object.freeze([3])
+  "witch-hunter": Object.freeze([3]),
+  // The three classes (D-2251; 02 §6: *the Spellbreaker one more at level 3*, *the Voidcaller one more
+  // at level 3 and one more at level 7, and the Soulwarden one more at each of levels 3, 5 and 7*).
+  // The Soulwarden's 5 is on the ladder already and names its second feature there.
+  spellbreaker: Object.freeze([3]),
+  soulwarden: Object.freeze([3, 5, 7]),
+  voidcaller: Object.freeze([3, 7])
 });
 
 /** The levels one class grants a feature at: the ladder plus its own extras. */

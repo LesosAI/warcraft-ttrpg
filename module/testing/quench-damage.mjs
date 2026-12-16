@@ -25,6 +25,7 @@ import { prepareRoll } from "../applications/roll-dialog.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 // 05's *Round - ~6 seconds*: Blood Fury's span out of a fight is six of them (D-798).
 import { ROUND_SECONDS } from "../rules/area-ticks.mjs";
+import { versatileRating } from "../rules/wield.mjs";
 
 /** What a pool holds now, by name. */
 const poolOf = (actor, name) => actor.poolSnapshot().find(p => p.name === name)?.value ?? null;
@@ -414,8 +415,12 @@ export function damagePipelineBatch(context) {
       try { swing = await attackWithDialog(shaman, sword); } finally { unpin(); }
       assert.ok(swing, "the Shaman's swing posted no card");
       made.push(swing);
+      // **THE SWORD'S OWN RATING IS ITS TWO-HANDED ONE** (08 §5's *Versatile (X)*; the lead, 2026-11-23, 0.16.4): a
+      // Longsword with the off hand empty swings at its Versatile (5), so the fury's 1 lands on 5, not on the
+      // one-handed 4 this case read before that ruling (TRIAGE-1). `rules/wield.mjs#versatileRating` is the door's.
+      const swung = versatileRating(sword, shaman.items) ?? sword.system.rating;
       assert.match(new DOMParser().parseFromString(swing.content, "text/html").querySelector(".azeroth-damage em")?.textContent ?? "",
-        new RegExp(`^${sword.system.rating + 1} \\+ `), "the weapon attack's Damage Rating did not take Blood Fury's 1");
+        new RegExp(`^${swung + 1} \\+ `), "the weapon attack's Damage Rating did not take Blood Fury's 1");
       assert.deepEqual(lanesTalent(swing), [1], "the swing's card does not say what the lane added");
 
       // A REAL CAST: Lightning Bolt's card names the 1 on the spell lane.

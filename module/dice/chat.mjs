@@ -105,6 +105,8 @@ import { castIntoAim } from "../effects/starweave-context.mjs";
 import { loseReaction, reactionLossText } from "../effects/reaction-loss.mjs";
 import { SNARE, SNARE_FLAG, cardAttackRefusal, snareEscapeRefusal, snareHolds } from "../rules/class-features.mjs";
 import { inflictCondition } from "../effects/inflict.mjs";
+// 02's Take the Blow moves the attack's conditions with its damage (O-868): the creature a row's blow was moved to.
+import { blowMovedTo, hitResistStamp, movedResister, newlyLaid, HIT_RESIST_FLAG } from "../rules/soulwarden-talents.mjs";
 import { cleanFailRider, destroysCreature, riderSl, slRiderHolds } from "../rules/spell-sl-riders.mjs";
 // 07 §9's Decay on a failed Resist (D-865), and 02 §7's Sand for the caster (D-848).
 import { decayLine, layDecay } from "../effects/decay.mjs";
@@ -228,11 +230,21 @@ import { clawRollStale } from "../rules/claws.mjs";
 import { preyMarksOf, resistCanReachCore, sovereignCardFlags } from "../rules/sovereign-scope.mjs";
 // The Demon Hunter's spell Resist door, asked before its module loads (07 §15; D-1540).
 import { dhCardFlags } from "../rules/demon-hunter-scope.mjs";
+import { mindlessSpares, vcCardFlags } from "../rules/voidcaller-spells.mjs";
+// 07 §14's Hollow Calm (VC-C2): the Frightened it refuses and the Boon it gives, read against the creature's effects.
+import { hollowCalmBoon, hollowCalmRefuses } from "../rules/voidcaller-spell-states.mjs";
+// 07 §14's N'Zoth's Maw (*no creature can see, target or affect it*; VC-C3): no Resist and no condition reach it.
+import { refuseMaw } from "../effects/maw-shield.mjs";
+import { hasNoMind } from "../rules/voidcaller-features.mjs";
+// The mark a Voidcaller feature card's failed Test lays on its condition, for its picture (slice VC-D).
+import { vcCardDreadMarks } from "../rules/voidcaller-feature-animations.mjs";
 // 04's Turn Their Fire (the Demon Hunter plan's Phase 5): the rank asked before its door loads.
 import { dhRankOfItems } from "../rules/demon-hunter-talents.mjs";
 import { SHIELD_WALL_FLAG } from "../rules/blocks.mjs";
-import { NAMED_SCHOOL_FLAG, cleanNamedSchool, namedSchoolRow, namedSchoolWall } from "../rules/named-school.mjs";
+import { NAMED_SCHOOL_FLAG, cleanNamedSchool, namedAreaTick, namedSchoolRow, namedSchoolWall } from "../rules/named-school.mjs";
 import { prismaticRefuses } from "../effects/named-school.mjs";
+// 04's Deep Wards on Ley Circle's named Ward (agent SB-B).
+import { sbAnchorPick, sbCircleTalents, sbWardRaise } from "../effects/spellbreaker-talents.mjs";
 
 /**
  * Whether the card's row this button names was turned into a miss (the Legacy
@@ -244,6 +256,31 @@ import { prismaticRefuses } from "../effects/named-school.mjs";
  */
 function hitWithdrawnOn(message, button) {
   return rowWithdrawn(message?.flags?.["azeroth-rpg"] ?? null, button?.dataset?.targetIndex);
+}
+
+/**
+ * **WHAT A HIT'S TEST LAID, MARKED WITH ITS CARD AND ROW** (the lead on O-868; FIX-2, the R1 review's M1): a poison
+ * coating's or Intimidation's Resist failed on a row whose blow no Take the Blow has moved yet. Every effect the
+ * failure created on the creature (`before` is its effect ids before the failure landed) carries
+ * `rules/soulwarden-talents.mjs#HIT_RESIST_FLAG`, so a Take the Blow made afterwards takes it off the creature first
+ * struck (`effects/soulwarden-talents.mjs#moveConditionsHere`). A row already moved needs none: its Test was the
+ * Soulwarden's. MY READING: an effect the failure only raised (a condition already held) is not marked and stays.
+ *
+ * @param {Actor} actor  the creature that failed
+ * @param {ChatMessage} message  the attack card
+ * @param {HTMLElement} button  the Resist button pressed
+ * @param {string[]} before  the creature's effect ids before the failure's landings
+ */
+async function stampHitResist(actor, message, button, before) {
+  const stamp = hitResistStamp({ messageId: message?.id ?? null, index: button?.dataset?.targetIndex, purpose: button?.dataset?.purpose ?? null });
+  if (!stamp || !actor?.isOwner || blowMovedTo(message.flags?.["azeroth-rpg"] ?? null, stamp.index)) return;
+  const ids = newlyLaid(before, [...(actor.effects ?? [])].map(e => e.id));
+  if (!ids.length) return;
+  try {
+    await actor.updateEmbeddedDocuments("ActiveEffect", ids.map(_id => ({ _id, [`flags.azeroth-rpg.${HIT_RESIST_FLAG}`]: stamp })));
+  } catch (err) {
+    console.warn("azeroth-rpg | a hit's Test's effects were not marked", err);
+  }
 }
 
 /**
@@ -348,6 +385,8 @@ export function registerChatHooks() {
     // What each recorded Test settles on the card's buttons (the B6 fix): a governed
     // condition's Inflict gone from its row, a passed creature's Apply at the half.
     showResolved(message, html);
+    // A hit's Resist on a row Take the Blow moved names the Soulwarden who makes it (O-868; FIX-2).
+    showMovedResists(message, html);
     // And an area's Test, which is made once (the final review of D-757): what
     // it came to, for every reader, in place of the button.
     showAreaResult(message, html);
@@ -701,6 +740,23 @@ function showResolved(message, html) {
 }
 
 /**
+ * **A MOVED ROW'S RESIST NAMES WHO MAKES IT** (the lead on O-868; FIX-2, the R1 review's M1). On a row whose blow Take
+ * the Blow moved, a poison coating's or Intimidation's Resist is the Soulwarden's (`resistersOf` reads
+ * `rules/soulwarden-talents.mjs#movedResister`), so its button says the Soulwarden's name where it said the creature
+ * first struck. Display only: the door reads the card's flags, never this text.
+ */
+function showMovedResists(message, html) {
+  const flags = message.flags?.["azeroth-rpg"] ?? {};
+  for (const button of html.querySelectorAll('button[data-action="resistTest"][data-target-index][data-purpose]')) {
+    const movedTo = movedResister(flags, button.dataset.targetIndex, button.dataset.purpose);
+    if (!movedTo?.name) continue;
+    const was = String(flags.targets?.[Number(button.dataset.targetIndex)]?.name ?? "");
+    if (was && button.textContent.includes(was)) button.textContent = button.textContent.replace(was, movedTo.name).trim();
+    button.dataset.movedTo = movedTo.uuid;
+  }
+}
+
+/**
  * **WHAT AN AREA'S TEST CAME TO, ON ITS OWN CARD** (the final review of D-757):
  * *Resist · Plagued Ghoul: Failure (9 vs DC 14)*, in `showResists`' own words,
  * drawn off the card's `areaResult` for every reader - and the Resist button
@@ -787,6 +843,10 @@ export const CARD_ACTIONS = {
   // **THE WITCH HUNTER'S CARDS** (02 §7; wave 2a-B): the Medallion's Warn an ally and Read the Trail's GM-only Learn the
   // type, each judged again at the press (`effects/witch-hunter-features.mjs#whCardPress`).
   witchHunterCard: async (button, message) => (await import("../effects/witch-hunter-features.mjs")).whCardPress(button, message),
+  voidcallerCard: async (button, message) => (await import("../effects/voidcaller-features.mjs")).vcCardPress(button, message),
+  // **THE SPELLBREAKER'S CARDS** (02 §7): Arcane Siphon's offer and Control Magic's keep, each judged again at the
+  // press (`effects/spellbreaker-features.mjs#sbCardPress`).
+  spellbreakerCard: async (button, message) => (await import("../effects/spellbreaker-features.mjs")).sbCardPress(button, message),
   touchEverburn: async (_button,message) => {
     const {touchEverburn}=await import('../effects/everburn-touch.mjs');
     const result=await touchEverburn(message);
@@ -1388,8 +1448,13 @@ async function placeAreaFromCard(message) {
     const within = aimAccept;
     aimAccept = point => (within ? within(point) : true) && castInto(point);
   }
+  // **04's ANCHOR THE CIRCLE** (*You may center your Ley Circle on yourself as you cast it*; agent SB-B): asked through
+  // the one chooser before the pick; a dismissed chooser places nothing. Asked ONLY of a caster who holds the talent
+  // (read synchronously first), so every other card reaches its pick with nothing waited on (the D-808 run).
+  const anchor = flags.kind === "spell" && flags.identifier === "ley-circle" && actor && sbCircleTalents(actor).anchor ? await sbAnchorPick(actor, item) : false;
+  if (anchor === null) return null;
   const region = await placeItemArea({
-    item, actor, token, guessToken: false,
+    item, actor, token, guessToken: false, anchor,
     ...(abilityAreaText ? { areaText: abilityAreaText, name: abilityRow.name } : {}),
     ...(flags.kind === "feature" && flags.featureKey === "snare" ? { createArea: options => placeSnareFromCard(message, options) } : {}),
     ...(aimAccept ? { accept: aimAccept } : {}),
@@ -1567,7 +1632,17 @@ export function regionFlagsFromCard(message, actor, item) {
     // **AND 07's BARRIER'S WARD ON THE CREATURES CHOSEN** (D-779; the lead, 2026-10-03,
     // on O-182: *"Yes"*): a rider for the creatures the cast named, laid by the aura
     // door while each stays inside (`rules/class-answers.mjs#chosenWardRemains`).
+    // **AND THE SCHOOL NAMED AT THE CAST, ON THE AREA** (07's Ley Circle; slice SB-C): its ally Ward is against that
+    // school (`named-school.mjs#namedAreaTick`), and an enemy's price reads it off the Region.
+    // 04's Deep Wards on Ley Circle (agent SB-B): the caster's talent raises the named Ward.
     areaTick: flags.success === false ? null : withChosenWard(flags.areaTick ?? null, flags.chosenWard ?? null),
+    // The named school, where the cast named one, overrides the row just above (kept whole so the census anchors on it).
+    ...(flags.success !== false && cleanNamedSchool(flags[NAMED_SCHOOL_FLAG] ?? null)
+      ? { areaTick: namedAreaTick(withChosenWard(flags.areaTick ?? null, flags.chosenWard ?? null), flags[NAMED_SCHOOL_FLAG] ?? null, { more: flags.identifier === "ley-circle" ? sbWardRaise(actor, "Ley Circle") : 0, also: flags.sbSecondSchool ?? null }) }
+      : {}),
+    ...(flags.success !== false && cleanNamedSchool(flags[NAMED_SCHOOL_FLAG] ?? null) ? { [NAMED_SCHOOL_FLAG]: cleanNamedSchool(flags[NAMED_SCHOOL_FLAG]) } : {}),
+    // 04's Circle Keeper (agent SB-B): the second school, read by an enemy's price inside the circle.
+    ...(flags.success !== false && cleanNamedSchool(flags.sbSecondSchool ?? null) ? { sbSecondSchool: cleanNamedSchool(flags.sbSecondSchool) } : {}),
     // **THE CREATURES STANDING IN IT AS IT IS PLACED** (07's *Every creature in the area makes a
     // Reflex Resilience Test ...*; the lead's playtest of Rain of Chaos): the check and the
     // creatures the card already handles, for the active GM's `effects/area-strikes.mjs
@@ -1977,6 +2052,8 @@ function resisterToken(actor, source) {
  */
 function forcedFromOf(message, forced, scene) {
   const flags = message.flags?.["azeroth-rpg"] ?? {};
+  // A point the card recorded (04's Wingbeat's take-off point; agent SW-B).
+  if (forced.from === "point") return forced.point ?? null;
   if (forced.from === "area") {
     const region = flags.cast ? (scene?.regions?.find?.(r => r.flags?.["azeroth-rpg"]?.cast === flags.cast) ?? null) : null;
     return region ? regionCentreOf(region) : null;
@@ -2035,6 +2112,9 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
   // Whoever posted the card: the Snare's maker, the poisoner, the companion's owner's hand.
   const maker = ChatMessage.getSpeakerActor(message.speaker);
   for (const { actor, link, source } of rollers) {
+    // **07 §14's N'ZOTH'S MAW** (*no creature can see, target or affect it*; VC-C3): a card pressed after the Maw
+    // takes no Test from a creature under the ground and lands nothing on it, said in words.
+    if (refuseMaw(actor, { by: maker })) continue;
     const gadgetDelivery = !purpose && resistedGadget(message.flags?.['azeroth-rpg']);
     const gadgetPrevious = gadgetDelivery ? orderedResists(message.flags['azeroth-rpg'].resists)
       .find(record => resisterOf(record)?.actor?.uuid === actor.uuid)?.resultId
@@ -2089,6 +2169,18 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
         continue;
       }
     }
+    // **A SPELL THE SPELLBREAKER STOPPED** (02's Arcane Siphon and Spell Immunity; slice SB-A): no Test to make, said
+    // in words (`effects/spellbreaker-features.mjs#spellStoppedAt`).
+    if (purpose === "spell" && actor.type === "character") {
+      const { spellStoppedAt } = await import("../effects/spellbreaker-features.mjs");
+      if (await spellStoppedAt(actor, message.flags?.["azeroth-rpg"] ?? {})) continue;
+    }
+    // **04's SPELLBREAKER AND VOIDCALLER TALENTS ON A RESIST** (agents SB-B, VC-B): read here, BEFORE every claim this
+    // loop takes in memory - the escape's and the poison's `ESCAPE_PRESSES`, and Binding's `BINDING_CLAIMS` (02 §7's
+    // Binding; the fix run 4 review's Q6) - because each check and its claim are one step with no await between them.
+    // Both reads are pure; their lines are merged where they always were.
+    const sbResist = await (await import("../effects/spellbreaker-talents.mjs")).sbResistLines({ message, actor, purpose });
+    const vcResist = await (await import("../effects/voidcaller-talents.mjs")).vcResistLines({ message, actor, purpose, resilience, maker });
     // **02's SNARE: THE ESCAPE** (D-773): *until it spends an action and passes a
     // Reflex Resilience Test against your Spell DC*. Judged before anything is
     // spent (D-768's order): a creature THIS Snare does not hold has nothing to
@@ -2265,6 +2357,11 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
     // the resister is a Witch Hunter and the card's maker is of a Studied type (`effects/witch-hunter-tome.mjs`).
     const whResist = resistLinesFor({ flags: message.flags?.["azeroth-rpg"] ?? {}, resister: actor, maker });
     if (whResist.banes) talentBanes = talentBanes ? { banes: talentBanes.banes + whResist.banes.banes, names: [...talentBanes.names, ...whResist.banes.names] } : whResist.banes;
+    // **04's SPELLBREAKER TALENTS ON A RESIST** (agent SB-B): Spellproof Mind's and Answering Ward's Boon, Silencing
+    // Strike's and Bound Thrall's Bane (`effects/spellbreaker-talents.mjs#sbResistLines`).
+    if (sbResist.banes) talentBanes = talentBanes ? { banes: talentBanes.banes + sbResist.banes.banes, names: [...talentBanes.names, ...sbResist.banes.names] } : sbResist.banes;
+    // **04's FORM OF N'ZOTH** (agent VC-B): its Bane on a Spirit Test against the Voidcaller (`vcResistLines`).
+    if (vcResist.banes) talentBanes = talentBanes ? { banes: talentBanes.banes + vcResist.banes.banes, names: [...talentBanes.names, ...vcResist.banes.names] } : vcResist.banes;
     if (purpose === "poison" && maker && typeof maker.takenTalents === "function") {
       const vile = poisonTestBanesFor(maker.takenTalents());
       const suffering = vile.banes > 0 && tickEffectsOf(actor).some(e => isPoisonTickBy(e.flags?.["azeroth-rpg"]?.tick ?? null, maker.uuid));
@@ -2290,9 +2387,14 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
     // Test against that spell*; wave 2a-B, D-2076): the one-shot Boon the warning laid on this creature, keyed to THIS
     // spell's card - an automatic line, spent once the Test is rolled (`effects/witch-hunter-features.mjs`).
     const warnedBoon = purpose === "spell" ? medallionWarnedOn(actor, message.id) : null;
-    const talentBoons = racialBoon || bossBoon || whResist.boons || warnedBoon ? {
-      boons: (racialBoon?.boons ?? 0) + (bossBoon ? 1 : 0) + (whResist.boons?.boons ?? 0) + (warnedBoon ? 1 : 0),
-      names: [...(racialBoon?.names ?? []), ...(bossBoon ? [halving.name] : []), ...(whResist.boons?.names ?? []), ...(warnedBoon ? [warnedBoon.name] : [])]
+    // **07 §14's HOLLOW CALM** (*a Boon on Spirit Resilience Tests against being Charmed*; VC-C2): where the card's
+    // failure lays Charmed, read off the resister's own effects.
+    const calmLays = [...(message.flags?.["azeroth-rpg"]?.onFail?.statuses ?? []), ...(message.flags?.["azeroth-rpg"]?.onFailInflicts ?? []).map(r => (typeof r === "string" ? r : r?.id ?? null))];
+    const calmBoon = hollowCalmBoon([...(actor.effects ?? [])], { resilience, lays: calmLays });
+    const talentBoons = racialBoon || bossBoon || whResist.boons || warnedBoon || sbResist.boons || calmBoon ? {
+      boons: (racialBoon?.boons ?? 0) + (bossBoon ? 1 : 0) + (whResist.boons?.boons ?? 0) + (warnedBoon ? 1 : 0) + (sbResist.boons?.boons ?? 0) + calmBoon,
+      names: [...(racialBoon?.names ?? []), ...(bossBoon ? [halving.name] : []), ...(whResist.boons?.names ?? []), ...(warnedBoon ? [warnedBoon.name] : []), ...(sbResist.boons?.names ?? []),
+        ...(calmBoon ? [game.i18n.localize("AZEROTH.VcSpell.HollowCalm.Name")] : [])]
     } : null;
     const tie = link ?? (area ? areaTestLink(message, actor) : null);
     if (escapeHeld || poisonHeld) ESCAPE_PRESSES.add(message.id);
@@ -2313,6 +2415,11 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
       if (bindingArea && result) await recordAreaMark(bindingArea, "binding", actor.uuid);
       // The Medallion's warning is one Boon on one Test: spent by the roll (D-2076).
       if (warnedBoon && result) await spendMedallionWarning(actor, message.id);
+      // Answering Ward's Boon is one Boon on one Test, and at rank 2 its success gives the Warden a point (agent SB-B).
+      if (result && actor.getFlag?.("azeroth-rpg", "sbAnswered")?.[message.id]) {
+        await (await import("../effects/spellbreaker-talents.mjs")).sbAfterResistTest({ message, actor, passed: (result.rolls?.[0]?.outcome ?? result.outcome)?.success === true })
+          .catch(err => console.warn("azeroth-rpg | Answering Ward", err));
+      }
       if (snakeTrap && typeof result?.rolls?.[0]?.outcome?.success === "boolean"
         && !(await claimSnakeTrapCatch(message, actor, result))) {
         ui.notifications?.warn(game.i18n.localize("AZEROTH.SnakeTrap.CatchRefused"));
@@ -2392,6 +2499,9 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
     if (purpose === "reach" && result && !(await game.system.azeroth.workflows.spendTurnBudget(actor, "half"))) continue;
     // (02 §7's Binding is recorded inside its claim, straight after the roll above.)
     const passed = result?.rolls?.[0]?.outcome?.success === true;
+    // **04's FROZEN IN TERROR AND TERROR INCARNATE** (agent VC-B: *already Frightened of you*): who the creature was
+    // Frightened by before this Test landed anything.
+    const fearBefore = [...(actor?.effects ?? [])].filter(e => !e.disabled && e.statuses?.has?.("frightened")).flatMap(e => e.flags?.["azeroth-rpg"]?.laidBy ?? []);
     // **02 §7's THE BLOOD ROYAL, LANDED** (the San'layn and Sovereign plan's F2): the creature's failure
     // takes its Health here, where it is owned, and the Sovereign's answerer writes the Vitae. One landing
     // a card. **AND THE SOVEREIGN'S WILL LANE** (R17: *"The target failing any resilience test from the
@@ -2453,6 +2563,8 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
     // on every Test (MY READING), lasting, its span the creature's own rounds.
     if (purpose === "intimidation" && result && !passed) {
       const row = (message.flags?.["azeroth-rpg"]?.intimidations ?? [])[Number(button.dataset.intimidateIndex)] ?? null;
+      // What this failure lays is marked with the card's row (O-868; FIX-2), for a Take the Blow made afterwards.
+      const beforeLaid = [...(actor.effects ?? [])].map(e => e.id);
       if (row?.bane) {
         const span = spellTiming(actor, { value: row.bane.rounds, units: "rounds", expiry: "turnEnd" });
         const laid = await layBane({ victim: actor, kind: row.bane.kind, banes: row.bane.banes, source: row.name, by: maker, lasting: true, span });
@@ -2467,6 +2579,7 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
         const landed = await inflictCondition({ victim: actor, id: row.condition, by: maker, name: actor.name, until: span });
         if (landed.landed) ui.notifications?.info(game.i18n.format("AZEROTH.HitTest.Laid", { name: actor.name, talent: row.name, condition: game.i18n.localize(AZEROTH.conditions[row.condition]), n: rounds }));
       }
+      await stampHitResist(actor, message, button, beforeLaid);
     }
     // **02's CURSE** (*If they fail, all Tests they make have a Bane for 1 minute*;
     // D-775): the feature card's own Resist, a failure laying the Bane on every Test
@@ -2577,7 +2690,9 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
           ...(f.endsOnDamage === true ? { [ENDS_ON_DAMAGE_FLAG]: { source: cardFlags.title ?? "" } } : {}),
           // **A SCORCHED OR A BLEEDING THAT NAMES ITS SOURCE** (A1 adds them from separate sources; R8, D-1866): the
           // card's `failLayer` (02's Ember Sign, wave 2a-B), so two Ember Signs from one hunter keep the higher.
-          ...((f.condition === "scorched" || f.condition === "bleeding") && typeof cardFlags.failLayer === "string" && cardFlags.failLayer ? bleedSourceMark(cardFlags.failLayer) : {})
+          ...((f.condition === "scorched" || f.condition === "bleeding") && typeof cardFlags.failLayer === "string" && cardFlags.failLayer ? bleedSourceMark(cardFlags.failLayer) : {}),
+          // A Voidcaller's Dread Gaze and The Unbearable Truth name themselves on what they lay (slice VC-D).
+          ...vcCardDreadMarks(cardFlags.featureKey, f.condition)
         };
         const landing = await inflictCondition({ victim: actor, id: f.condition, value: f.value ?? null, by: maker, name: actor.name, until: lengthened, marks });
         if (landing?.landed) laid.push(game.i18n.localize(AZEROTH.conditions[f.condition]));
@@ -2690,10 +2805,27 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
       // older effect's span and escape as they were, read before the shared door rewrites them.
       // The Death Knight's door below keeps the longer span and the older escape.
       const laidByFailure = {};
-      for (const id of flags.onFail?.statuses ?? []) {
+      // **07 §14's A CREATURE WITH NO MIND** (*is unaffected* / *takes the damage and nothing else*): a mindless
+      // creature's failure of a Voidcaller spell lays no condition (`rules/voidcaller-spells.mjs#mindlessSpares`).
+      const vcSpared = vcCardFlags(flags) ? mindlessSpares(flags.voidcallerSpell.mindless ?? null, hasNoMind(actor.system ?? {})) : null;
+      for (const id of (vcSpared ? [] : (flags.onFail?.statuses ?? []))) {
         if (!AZEROTH.conditions?.[id]) continue;
         // 07's Prismatic Shield: no condition from a spell of the school its caster named (D-2237).
         if (prismaticRefuses(actor, flags.castSchool ?? null, id)) continue;
+        // 07 §14's Hollow Calm (*cannot be Frightened by any creature but you*; VC-C2).
+        if (hollowCalmRefuses([...(actor.effects ?? [])], id, casterOf(message)?.uuid ?? null)) {
+          ui.notifications?.info(game.i18n.format("AZEROTH.VcSpell.HollowCalm.Refused", { name: actor.name }));
+          continue;
+        }
+        // 04's Spellproof Mind at rank 2 on a FAILED Resist too (*a spell cannot make you Charmed or
+        // Frightened*; agent SB-B2): the card's Inflict button was the only door that asked.
+        if (["charmed", "frightened"].includes(id)) {
+          const { spellproofRefusal } = await import("../effects/spellbreaker-talents.mjs");
+          if (spellproofRefusal(actor, id)) {
+            ui.notifications?.info(game.i18n.format("AZEROTH.SbTalent.Spellproof.Refused", { name: actor.name, condition: game.i18n.localize(AZEROTH.conditions[id]) }));
+            continue;
+          }
+        }
         if (flags.identifier === "fear" && id === "frightened") {
           await layFear(actor, { escape, spellUuid: flags.spellUuid, spellImg: flags.spellImg, timing });
           continue;
@@ -2790,7 +2922,15 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
       } catch (err) {
         console.warn("azeroth-rpg | a Demon Hunter spell's failed Resist", err);
       }
-      if (flags.onFail?.statuses?.length && dominationConfirmed) {
+      // **07 §14's VOIDCALLER SPELLS ON A FAILED RESIST** (VC-C): the failed Test's tick (Gnawing Whisper, Drowning
+      // Dark), Breaking Point's Stunned, Voice That Breaks' one Half-Action and False Friend's Boon. Guarded.
+      if (vcCardFlags(flags)) try {
+        const { vcSpellAfterResist } = await import("../effects/voidcaller-spells.mjs");
+        await vcSpellAfterResist({ message, actor, maker: casterOf(message), laid: laidByFailure, result });
+      } catch (err) {
+        console.warn("azeroth-rpg | a Voidcaller spell's failed Resist", err);
+      }
+      if (flags.onFail?.statuses?.length && dominationConfirmed && !vcSpared) {
         ui.notifications?.info(game.i18n.format("AZEROTH.Card.OnFailLanded", {
           name: actor.name, conditions: flags.onFail.statuses.map(id => game.i18n.localize(AZEROTH.conditions[id] ?? id)).join(", ")
         }));
@@ -2935,6 +3075,61 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
         console.warn("azeroth-rpg | a Witch Hunter's Sign", err);
       }
     }
+    // **THE SPELLBREAKER'S RESISTS** (02 §7; slice SB-A): Feedback Surge's Power lost and its damage, Control Magic's
+    // Charm on a failure, Transference's harmful effect ended on a success
+    // (`effects/spellbreaker-features.mjs#spellbreakerAfterResist`). Guarded: none undoes the Test.
+    if (result && !purpose && message.flags?.["azeroth-rpg"]?.sb) {
+      try {
+        const { spellbreakerAfterResist } = await import("../effects/spellbreaker-features.mjs");
+        for (const line of await spellbreakerAfterResist({ message, actor, passed })) ui.notifications?.info(line);
+      } catch (err) {
+        console.warn("azeroth-rpg | a Spellbreaker's Resist", err);
+      }
+    }
+    // **THE SPELLBREAKER'S SPELLS' RESISTS** (07, Restricted Spellbreaker; slice SB-C): Mana Fetter's fetter, Mana
+    // Pulse's Power and Sapping Thread's Power and Spellcharge (`effects/spellbreaker-spells.mjs#sbSpellAfterResist`),
+    // only on a card a Spellbreaker door carries (`sbCardFlags`). Guarded: none undoes the Test.
+    // A spell card's Resist row carries `purpose: "spell"` (the live run found the bare `!purpose` never fired).
+    if (result && (purpose === "spell" || !purpose) && message.flags?.["azeroth-rpg"]?.kind === "spell" && message.flags["azeroth-rpg"].sbSpell) {
+      try {
+        const { sbSpellAfterResist } = await import("../effects/spellbreaker-spells.mjs");
+        for (const line of await sbSpellAfterResist({ message, actor, passed })) ui.notifications?.info(line);
+      } catch (err) {
+        console.warn("azeroth-rpg | a Spellbreaker spell's Resist", err);
+      }
+    }
+    // **THE VOIDCALLER'S RESISTS** (02 §7; slice VC-A): Brimming's own Test, the standing dread and Dread Spreads'
+    // prompts, The Unbearable Truth's Frightened on a success, Hear the Dark's answer, The Voices Turn's failure and
+    // Unspeakable's Dreadful on a spell card (`effects/voidcaller-features.mjs#voidcallerAfterResist`). Guarded.
+    if (result && (purpose === "vcBrimming" || purpose === "vcDread" || message.flags?.["azeroth-rpg"]?.vcDreadful
+      || (message.flags?.["azeroth-rpg"]?.kind === "feature" && message.flags["azeroth-rpg"].vc))) {
+      try {
+        const { voidcallerAfterResist } = await import("../effects/voidcaller-features.mjs");
+        for (const line of await voidcallerAfterResist({ message, actor, passed, purpose: purpose ?? "", linked: Boolean(link) })) ui.notifications?.info(line);
+      } catch (err) {
+        console.warn("azeroth-rpg | a Voidcaller's Resist", err);
+      }
+    }
+    // **07 §14's STATE SPELLS' OWN TESTS** (VC-C2): Between the Walls' Fatigue on a failure
+    // (`effects/voidcaller-spell-states.mjs#vcSpellPromptAfter`).
+    if (result && purpose === "vcSpellTest") {
+      try {
+        const { vcSpellPromptAfter } = await import("../effects/voidcaller-spell-states.mjs");
+        for (const line of await vcSpellPromptAfter({ message, actor, passed })) ui.notifications?.info(line);
+      } catch (err) {
+        console.warn("azeroth-rpg | a Voidcaller spell's own Test", err);
+      }
+    }
+    // **04's VOIDCALLER TALENTS ON A RESIST** (agent VC-B): a talent card's and prompt's failure, Voices Feed, Lost
+    // Thread and Frozen in Terror on any Test against a Voidcaller (`effects/voidcaller-talents.mjs#vcTalentsAfterResist`).
+    if (result) {
+      try {
+        const { vcTalentsAfterResist } = await import("../effects/voidcaller-talents.mjs");
+        for (const line of await vcTalentsAfterResist({ message, actor, passed, purpose: purpose ?? "", linked: Boolean(link), resilience, fearBefore, maker })) ui.notifications?.info(line);
+      } catch (err) {
+        console.warn("azeroth-rpg | a Voidcaller talent's Resist", err);
+      }
+    }
     // **04's GRINDING BLOCK** (stage 2c): the attacker's Spirit Test on the Block's card, its one
     // press claimed either way and a failure landing Slowed (`effects/guardian.mjs#grindAfterResist`).
     if (result && purpose === "grind") {
@@ -2992,6 +3187,8 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
     }
     if (button.dataset.purpose === "poison" && result && !result.rolls?.[0]?.outcome?.success) {
       const poison = (message.flags?.["azeroth-rpg"]?.poisons ?? [])[Number(button.dataset.poisonIndex)] ?? null;
+      // What this failure lays is marked with the card's row (O-868; FIX-2), for a Take the Blow made afterwards.
+      const beforeLaid = [...(actor.effects ?? [])].map(e => e.id);
       // **A POISON'S CONDITIONS, WHERE THE CARD CARRIES THEM** (04's Snake Trap,
       // D-779): the Test resists the poison, so its failure lays what the poison
       // lays - a weapon's coating offers its conditions as buttons instead.
@@ -3023,6 +3220,7 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
           name: actor.name, poison: poison.tick.name, amount: poison.tick.amount, rounds: rounds ?? 0
         }));
       }
+      await stampHitResist(actor, message, button, beforeLaid);
     }
     if (snakeTrap && result && !(await finishSnakeTrapCatch(message, actor, result, trapDeliveryState)))
       ui.notifications?.warn(game.i18n.localize("AZEROTH.SnakeTrap.CatchRefused"));
@@ -3130,6 +3328,25 @@ async function resistersOf(button, message) {
   // 2. A spell card's row names its target, and the Test is that target's
   // owner's to make.
   const at = button.dataset.targetIndex;
+  // **A HIT'S TEST ON A ROW TAKE THE BLOW MOVED IS THE SOULWARDEN'S** (the lead on O-868: *"conditions are applied via
+  // attack. if the attack moves so does the condition be applied."*; FIX-2, the R1 review's M1): a poison coating's and
+  // Intimidation's Resist roll for the Soulwarden and what a failure lays lands on it (`rules/soulwarden-talents.mjs
+  // #movedResister`), whether it is pressed before the blow moved (`effects/soulwarden-talents.mjs#moveConditionsHere`
+  // takes that failure's effects off) or after.
+  const movedTo = movedResister(flags, at, button.dataset.purpose);
+  if (movedTo) {
+    const holder = await fromUuid(movedTo.uuid);
+    if (holder?.documentName !== "Actor") {
+      ui.notifications?.warn(game.i18n.localize("AZEROTH.Card.TargetGone"));
+      return [];
+    }
+    if (!holder.isOwner) {
+      ui.notifications?.warn(game.i18n.localize("AZEROTH.Card.NotYours"));
+      return [];
+    }
+    const own = holder.token?.object ?? holder.getActiveTokens?.(true)?.[0] ?? null;
+    return [{ actor: holder, link: null, source: own ? tokenSource(own.document?.parent?.id ?? null, own.id) : null }];
+  }
   if (at !== undefined && at !== "") {
     const index = Number(at);
     const row = Number.isInteger(index) ? flags.targets?.[index] ?? null : null;
@@ -4019,13 +4236,20 @@ async function applyDamageToTargets(button, message, recordedAttack = false, tra
       return;
     }
     const passedRow = button.dataset.rider === undefined && (nine === "half" || halvesFor(flags, target)) ? effective.passedRow : null;
-    const damage = passedRow
+    // A `let`: 07's Quick Ward resolves the row again below, where it answers this card (slice SB-C).
+    let damage = passedRow
       ? Math.max(0, Math.trunc(Number(passedRow.damage)) || 0)
       : (effective.row?.damage ?? (Number(button.dataset.damage) || 0));
     const actor = targetActorOf(target);
     if (!actor) {
       ui.notifications?.warn(game.i18n.localize("AZEROTH.Card.TargetGone"));
       return;
+    }
+    // **A SPELL THE SPELLBREAKER STOPPED** (02's Arcane Siphon and Spell Immunity; slice SB-A): the spell's damage
+    // lands nothing on it, said in words (`effects/spellbreaker-features.mjs#spellStoppedAt`).
+    if (button.dataset.rider === undefined && flags.kind === "spell" && actor.type === "character") {
+      const { spellStoppedAt } = await import("../effects/spellbreaker-features.mjs");
+      if (await spellStoppedAt(actor, flags)) return;
     }
     // **NOTHING ON A PASSED TEST, WHERE THE FAILURE DEALS IT** (07's Rimebind: *On a failure
     // it takes 2 Frost damage*; 02's Shadow Word: Death; the B8a pass): a creature whose
@@ -4048,7 +4272,7 @@ async function applyDamageToTargets(button, message, recordedAttack = false, tra
     // records no `damageType` of its own and its row carries the school, which
     // 14's Regeneration, Vampiric Touch and a priest's Ward (Atonement,
     // Absorption) read at the damage door.
-    const row = effective.row ?? null;
+    let row = effective.row ?? null;
     // **A ROW TURNED INTO A MISS APPLIES NOTHING** (the B1 review): the Apply reads the
     // row's own `withdrawn`, not only the defender's mark - a second Parry on another
     // card writes over the mark this one left, and the full blow came back. The mark
@@ -4059,6 +4283,18 @@ async function applyDamageToTargets(button, message, recordedAttack = false, tra
       return;
     }
     // What the Ward took and the second amounts are the half's own where it landed.
+    // **07's QUICK WARD ON THE SPELL IT ANSWERS** (*the Ward applies to that spell*; slice SB-C): where a Spellbreaker
+    // laid one on this creature against THIS card, the row lands resolved again with the Ward added
+    // (`effects/spellbreaker-spells.mjs#quickWardOnApply`), its Ward's credit and its amount the new row's.
+    const warded = flags.kind === "spell" && button.dataset.rider === undefined
+      && actor.effects?.some?.(e => e.flags?.["azeroth-rpg"]?.sbSpellWard?.messageId === message.id)
+      ? await (await import("../effects/spellbreaker-spells.mjs")).quickWardOnApply(actor, message, passedRow ?? row) : null;
+    // The warded number lands; a whole row is replaced so its Ward's credit and its amounts are the new row's (a
+    // halved row keeps its own credit, the one limit: `passedRow` is the census's anchor and stays as read).
+    if (warded) {
+      damage = Math.max(0, Math.trunc(Number(warded.damage)) || 0);
+      if (!passedRow) row = warded;
+    }
     const dealt = passedRow ?? row;
     if (passedRow) ui.notifications?.info(game.i18n.format("AZEROTH.Card.PassedHalf", { name: target.name ?? actor.name, n: damage }));
     const damageOutcome = {};
@@ -4531,6 +4767,22 @@ async function sufferInjuryFromCard(message) {
 }
 
 /**
+ * **WHO A CONDITION BUTTON ON A CARD ROW LANDS ON** (the lead on O-868: *"conditions are applied via attack. if the
+ * attack moves so does the condition be applied."*): the Soulwarden a Take the Blow moved that row's blow to
+ * (`rules/soulwarden-talents.mjs#blowMovedTo`), else the row's own creature as `actorsFor` reads it.
+ */
+async function movedActorsFor(button, message) {
+  const moved = blowMovedTo(message.flags?.["azeroth-rpg"] ?? null, button?.dataset?.targetIndex);
+  if (!moved) return actorsFor(button, message);
+  const holder = await fromUuid(moved.uuid);
+  if (holder?.documentName !== "Actor") {
+    ui.notifications?.warn(game.i18n.localize("AZEROTH.Card.TargetGone"));
+    return [];
+  }
+  return [holder];
+}
+
+/**
  * The actors a card's button reaches (D-626): the row's named target, else
  * every controlled token's actor. Warns where there is nobody.
  */
@@ -4589,7 +4841,7 @@ async function applySunderedFromCard(button, message) {
   // (08 §5, D-691).
   const amount = Math.max(1, Number(button?.dataset?.sunder) || Number(flags.sunder) || 1);
   const speaker = ChatMessage.getSpeakerActor(message.speaker);
-  for (const actor of await actorsFor(button, message)) {
+  for (const actor of await movedActorsFor(button, message)) {
     await actor.createEmbeddedDocuments("ActiveEffect", [{
       name: game.i18n.localize("AZEROTH.Effect.Sundered"),
       img: "icons/svg/hazard.svg",
@@ -4712,7 +4964,7 @@ async function applyConditionFromCard(button, message) {
   // was struck, which is what every other condition button reaches.
   const actors = button.dataset.self !== undefined
     ? [ChatMessage.getSpeakerActor(message.speaker)].filter(Boolean)
-    : await actorsFor(button, message);
+    : await movedActorsFor(button, message);
   // **04's PERMAFROST ON A SLOWED THE CARD LAYS** (02's Hurricane's Slowed; D-778,
   // O-165): the caster's feet, carried on the card at the Use, ride the Slowed's own
   // effect beside A1's halving - never a Signature's answer on its own speaker.
@@ -4732,6 +4984,8 @@ async function applyConditionFromCard(button, message) {
   for (const actor of actors) {
     if (refuseProjectionTarget(actor)) continue;
     if (refuseGadgetTarget(message, actor)) continue;
+    // 07 §14's N'Zoth's Maw (VC-C3): no card lays a condition on a creature under the ground.
+    if (refuseMaw(actor, { by: layer })) continue;
     // **08 §20's DRAGONSLAYER'S NERVE** (*A dragonkin cannot make you Frightened*; D-911):
     // a condition refused from one kind of source, the card's speaker its layer.
     const refusedBy = layer ? refusedFromSource(actor.system?.signatureEffects?.refusesFrom ?? [], id, layer.system?.creatureType ?? null) : null;
@@ -4742,6 +4996,24 @@ async function applyConditionFromCard(button, message) {
     // 07's Prismatic Shield: no condition from a spell of the school its caster named (D-2237).
     if (button.dataset.self === undefined && message.flags?.["azeroth-rpg"]?.kind === "spell"
       && prismaticRefuses(actor, message.flags["azeroth-rpg"].castSchool ?? null, id)) continue;
+    // 07 §14's Hollow Calm (VC-C2): the card's speaker is the creature that would frighten it.
+    if (layer && hollowCalmRefuses([...(actor.effects ?? [])], id, layer.uuid ?? null)) {
+      ui.notifications?.info(game.i18n.format("AZEROTH.VcSpell.HollowCalm.Refused", { name: actor.name }));
+      continue;
+    }
+    // 04's Spellproof Mind at rank 2: *a spell cannot make you Charmed or Frightened* (agent SB-B).
+    if (button.dataset.self === undefined && message.flags?.["azeroth-rpg"]?.kind === "spell" && ["charmed", "frightened"].includes(id)) {
+      const { spellproofRefusal } = await import("../effects/spellbreaker-talents.mjs");
+      if (spellproofRefusal(actor, id)) {
+        ui.notifications?.info(game.i18n.format("AZEROTH.SbTalent.Spellproof.Refused", { name: actor.name, condition: game.i18n.localize(AZEROTH.conditions[id]) }));
+        continue;
+      }
+    }
+    // 02's Arcane Siphon and Spell Immunity: a spell the Spellbreaker stopped lays nothing on it (slice SB-A).
+    if (button.dataset.self === undefined && message.flags?.["azeroth-rpg"]?.kind === "spell" && actor.type === "character") {
+      const { spellStoppedAt } = await import("../effects/spellbreaker-features.mjs");
+      if (await spellStoppedAt(actor, message.flags["azeroth-rpg"])) continue;
+    }
     // *For one minute* (door 26): the fight's ten rounds, or the world's minute,
     // keyed on the creature the condition lands on.
     // *Until the end of its next turn* - this creature's own (04's Shadowfury; the class talent audit, D-1891).
@@ -4882,6 +5154,11 @@ async function applySpellEffectFromCard(button, message) {
       ui.notifications?.info(game.i18n.format("AZEROTH.Card.MindlessUnaffected", { name: actor.name, spell: flags.spellName ?? "" }));
       continue;
     }
+    // 02's Arcane Siphon and Spell Immunity: a spell the Spellbreaker stopped lays nothing on it (slice SB-A).
+    if (flags.kind === "spell" && actor.type === "character") {
+      const { spellStoppedAt } = await import("../effects/spellbreaker-features.mjs");
+      if (await spellStoppedAt(actor, flags)) continue;
+    }
     if (!actor.isOwner) {
       ui.notifications?.warn(game.i18n.localize("AZEROTH.Card.NotYours"));
       continue;
@@ -4936,6 +5213,8 @@ async function applySpellEffectFromCard(button, message) {
     const retaliationCarrier = flags.spellRetaliation?.descriptor?.recipient === 'target'
       || (flags.spellRetaliation?.descriptor?.recipient === 'caster' && flags.sustained !== true && flags.spellRetaliation?.casterUuid === actor.uuid)
       ? spellRetaliationCarrier(flags,message.uuid,actor.uuid) : null;
+    // 04's Deep Wards on Shared Ward (agent SB-B): *The Ward that ... Shared Ward give rises by 1 per rank*, off the caster.
+    const deepMore = flags.identifier === "shared-ward" ? sbWardRaise(casterOf(message), "Shared Ward") : 0;
     const [laid] = await actor.createEmbeddedDocuments("ActiveEffect", [{
       name: namedSchool ? game.i18n.format("AZEROTH.NamedSchool.EffectName", { spell: flags.spellName ?? "", school: game.i18n.localize(AZEROTH.schools[namedSchool]) })
         : (flags.spellName ?? message.flavor ?? "Spell"),
@@ -4944,7 +5223,7 @@ async function applySpellEffectFromCard(button, message) {
       description: flags.effectHTML ?? "",
       statuses,
       system: { changes: [
-        ...(applies.changes ?? []).map(c => ({ key: c.key, type: c.type ?? "add", value: String(c.value ?? ""), phase: "final" })),
+        ...(applies.changes ?? []).map(c => ({ key: c.key, type: c.type ?? "add", value: String(deepMore > 0 && /^system\.ward\.[a-z]+$/.test(String(c.key)) ? (Number(c.value) || 0) + deepMore : (c.value ?? "")), phase: "final" })),
         // Nature's Ward rides a laid heal over time alone (D-771).
         ...(tickHere ? wardChanges : [])
       ] },

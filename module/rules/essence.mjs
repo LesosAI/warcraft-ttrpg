@@ -205,6 +205,10 @@ export function essenceGainRefusal({ before = 0, after = 0, source = null, gm = 
  */
 export function paysByKind(poolName, kind = "any") {
   if (poolName === ESSENCE) return false;
+  // **NOR MURMUR** (the Voidcaller page, D-2254: *It never pays for a spell, for **Parry** or for a maneuver*): a
+  // feature or talent that names Murmur still finds it by name. Named as a word, as `runes.mjs` names Essence,
+  // so this module reads no class module back. Valor and Spellcharge pay every kind (Parry and every maneuver).
+  if (poolName === "murmur") return false;
   // **HATRED PAYS EVERY MANEUVER AND NOTHING ELSE BY KIND** (the Demon Hunter plan's C62: *"Hatred
   // can pay all maneuvers."*; `hatred.mjs#hatredPays`): a maneuver door names its kind, and a Parry,
   // *any Momentum* and *any pool* name none, so Hatred pays none of those.

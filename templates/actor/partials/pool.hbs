@@ -10,6 +10,8 @@
           like other power and momentum resources"): the glass is drawn beside
           the label, and the words below say when there is none. --}}
     {{#if this.sand}}<i class="fa-solid fa-hourglass-half azeroth-pool-glass" aria-hidden="true"></i>{{/if}}
+    {{!-- Valor's and Murmur's emblem by fill (the three-classes plan): decorative, the count is text. --}}
+    {{#if this.emblem}}<img class="azeroth-pool-emblem" src="{{this.emblem.src}}" alt="" aria-hidden="true" data-emblem-state="{{this.emblem.state}}">{{/if}}
     <span class="azeroth-pool-label">{{localize this.label}}</span>
     {{!--
       The count, and a stepper either side of it (the lead, 2026-09-13): the
@@ -44,10 +46,12 @@
     </span>
     {{/unless}}
   </div>
-  <div class="azeroth-pool-track">
+  <div class="azeroth-pool-track{{#if this.art}} is-art{{/if}}">
     {{!-- A rune's segment carries its kind (D-1103): the colour, and its words in core's
           tooltip and an `aria-label`, so the colour is never the only carrier. --}}
-    {{#each this.segments}}<span class="azeroth-segment{{#if this.filled}} is-filled{{/if}}{{#if this.kind}} is-{{this.kind}}{{/if}}"{{#if this.label}} data-tooltip="{{this.label}}" aria-label="{{this.label}}" role="img"{{/if}}></span>{{/each}}
+    {{!-- A pictured pool's point (Valor, Murmur, Spellcharge) draws its picture inside the segment, lit or
+          dark, and carries its words the same way, a Spellcharge point its school's name. --}}
+    {{#each this.segments}}<span class="azeroth-segment{{#if this.filled}} is-filled{{/if}}{{#if this.kind}} is-{{this.kind}}{{/if}}{{#if this.art}} has-art{{/if}}"{{#if this.label}} data-tooltip="{{this.label}}" aria-label="{{this.label}}" role="img"{{/if}}>{{#if this.art}}<img src="{{this.art}}" alt="" aria-hidden="true">{{/if}}</span>{{/each}}
   </div>
   {{#if this.noHourglass}}<p class="azeroth-pool-note">{{localize "AZEROTH.Sand.NoHourglass"}}</p>{{/if}}
   {{#if this.runes}}<p class="azeroth-pool-note azeroth-runes-here">{{localize "AZEROTH.Runes.PoolHere"}}</p>{{/if}}
@@ -59,6 +63,8 @@
   <p class="azeroth-pool-note azeroth-hatred-rest" data-hatred-rest>{{this.hatredRest}}</p>
   {{/if}}
   {{#if this.hatredAbove}}<p class="azeroth-pool-note">{{this.hatredAbove}}</p>{{/if}}
+  {{!-- The Voidcaller's Brimmed note (02 §7's Brimming): a failed Test took the Reaction until the next turn starts. --}}
+  {{#if this.brimmed}}<p class="azeroth-pool-note azeroth-brimmed" data-vc-brimmed>{{this.brimmed}}</p>{{/if}}
   {{else}}
   {{!-- A pool nobody has draws an em-dash, not an empty bar (D-509). --}}
   <div class="azeroth-pool-head is-absent">

@@ -22,6 +22,8 @@
  */
 
 import { AGILITY_FLAG, BRAND_FLAG, GAZE_FLAG, HUNTING_FLAG, agilityNoOpportunity, brandRevealsTo, gazeOf, huntingGroundOf, insideCircle } from "../rules/demon-hunter-spells.mjs";
+// 07 §14's Gaze of C'Thun (VC-C2): *You and your allies see invisible creatures in the area*, read off its placed Region.
+import { VC_STATE_SPELLS, gazeSeers } from "../rules/voidcaller-spell-states.mjs";
 
 const SCOPE = "azeroth-rpg";
 const list = c => [...(c?.values?.() ?? c ?? [])];
@@ -81,13 +83,47 @@ export function dhRevealTo(actor, token = null) {
         for (const ally of gaze.allies ?? []) if (typeof ally === "string" && ally) out.add(ally);
       }
     }
+    for (const uuid of cthunSeersOf(doc)) out.add(uuid);
   }
   return [...out].sort();
 }
 
+/** The Gaze of C'Thun Regions on a scene whose caster still holds the cast (its Sustain), each with its caster. */
+function cthunGazes(scene) {
+  const out = [];
+  for (const region of list(scene?.regions)) {
+    const f = region?.flags?.[SCOPE] ?? {};
+    if (f.identifier !== VC_STATE_SPELLS.gaze || !f.cast || !f.caster) continue;
+    let caster = null;
+    try { caster = globalThis.fromUuidSync?.(f.caster) ?? null; } catch { caster = null; }
+    if (!caster || !(caster.getFlag?.(SCOPE, "sustaining") ?? []).some(e => e?.cast === f.cast)) continue;
+    out.push({ region, caster });
+  }
+  return out;
+}
+
+/**
+ * **WHO SEES THIS TOKEN THROUGH ITS INVISIBILITY BY A GAZE OF C'THUN** (07 §14; VC-C2): for each held Gaze whose Region
+ * holds the token, its caster and every creature on the scene whose token shares the caster's disposition
+ * (`rules/voidcaller-spell-states.mjs#gazeSeers`).
+ */
+function cthunSeersOf(doc) {
+  const out = [];
+  for (const { region, caster } of cthunGazes(doc?.parent)) {
+    let held = false;
+    try { held = doc.testInsideRegion(region) === true; } catch { held = false; }
+    if (!held) continue;
+    const own = tokensOn(doc.parent).find(t => t.actor === caster || t.actorId === caster.id) ?? null;
+    out.push(...gazeSeers({ casterUuid: caster.uuid, casterDisposition: own?.disposition ?? null,
+      others: tokensOn(doc.parent).filter(t => t.id !== doc.id).map(t => ({ uuid: t.actor.uuid, disposition: t.disposition })) }));
+  }
+  return out;
+}
+
 /** Whether any token on the board carries a flag the sight reads (the fast way out of `hasStatusEffect`). */
 function anySight(scene) {
-  return tokensOn(scene).some(t => list(t.actor.effects).some(e => e.active !== false && (e.flags?.[SCOPE]?.[BRAND_FLAG] || e.flags?.[SCOPE]?.[HUNTING_FLAG] || e.flags?.[SCOPE]?.[GAZE_FLAG])));
+  return tokensOn(scene).some(t => list(t.actor.effects).some(e => e.active !== false && (e.flags?.[SCOPE]?.[BRAND_FLAG] || e.flags?.[SCOPE]?.[HUNTING_FLAG] || e.flags?.[SCOPE]?.[GAZE_FLAG])))
+    || cthunGazes(scene).length > 0;
 }
 
 /**
@@ -158,6 +194,10 @@ export function registerHunterSight() {
   // refreshing every token's vision on every step.
   Hooks.on("updateToken", (doc, change) => { if (("x" in (change ?? {}) || "y" in (change ?? {})) && anySight(doc?.parent)) refresh(); });
   Hooks.on("canvasReady", () => clearRevealCache());
+  // 07 §14's Gaze of C'Thun (VC-C2): its Region placed or taken off, and its Sustain dropped, change who sees.
+  const cthun = r => r?.flags?.[SCOPE]?.identifier === VC_STATE_SPELLS.gaze;
+  for (const hook of ["createRegion", "deleteRegion", "updateRegion"]) Hooks.on(hook, r => { if (cthun(r)) refresh(); });
+  Hooks.on("updateActor", (actor, change) => { if (change?.flags?.[SCOPE] && "sustaining" in change.flags[SCOPE]) refresh(); });
 }
 
 /**

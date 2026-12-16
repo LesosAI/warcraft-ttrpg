@@ -46,7 +46,11 @@ import { emptiedAtRest } from "./kept-pools.mjs";
 import { conTerm } from "./provisions.mjs";
 
 /** The card line each kept pool's emptying prints (D-848, D-943). */
-const EMPTIED_LINE = Object.freeze({ sand: "sandEmptied", runicPower: "runicPowerEmptied", hatred: "hatredEmptied" });
+// Valor, Murmur and Spellcharge too: each empties at a Short and a Long Rest (D-2253 to D-2255).
+export const EMPTIED_LINE = Object.freeze({
+  sand: "sandEmptied", runicPower: "runicPowerEmptied", hatred: "hatredEmptied",
+  valor: "valorEmptied", murmur: "murmurEmptied", spellcharge: "spellchargeEmptied"
+});
 
 /**
  * The kept pools a rest empties, and their card lines, off a snapshot. The pool
@@ -350,12 +354,15 @@ export function bloodNeeded(kind, setting = BLOOD_LONG_REST_DEFAULT) {
  * Diseased (A1): "You regain no Health from a Long Rest and it removes no
  * Fatigue." The pools still fill; the card carries `{kind: "diseased"}`.
  */
-export function longRest({ health, conMod = 0, tier = 1, fatigue = 0, pools = [], diseased = false, withheld = false } = {}) {
+export function longRest({ health, conMod = 0, tier = 1, fatigue = 0, pools = [], diseased = false, withheld = false, spoiled = false } = {}) {
+  // **07 §14's NIGHT TERROR** (*that Long Rest restores no Health, Mana or Power, does not refresh its Resolve and
+  // removes no Fatigue. It still counts as a Long Rest for everything else*; VC-C2): `spoiled`, withheld as the blood is,
+  // with its own line on the card. Resolve is the table's count (05 §13); the card says it does not refresh.
   // **A SAN'LAYN'S LONG REST WITHOUT ITS BLOOD** (02 §5: *A rest without the blood it needs
   // restores no Health and no Power, and a Long Rest without it removes no Fatigue*; D-1144):
   // `withheld`. It is never refused - every other reset (uses, runes, kept pools, effects
   // ending) still runs at the door - and the card says *No blood*.
-  const starved = withheld === true;
+  const starved = withheld === true || spoiled === true;
   const gain = Math.max(0, Math.ceil(health.max / 4) + conMod);
   const before = health.value ?? 0;
   const after = diseased || starved ? before : Math.min(health.max, before + gain);
@@ -372,7 +379,8 @@ export function longRest({ health, conMod = 0, tier = 1, fatigue = 0, pools = []
       ...kept.gains,
       ...(rested < fatigue ? [{ kind: "fatigue", amount: rested - fatigue }] : []),
       ...(diseased ? [{ kind: "diseased" }] : []),
-      ...(starved ? [{ kind: "noBlood" }] : [])
+      ...(withheld === true ? [{ kind: "noBlood" }] : []),
+      ...(spoiled === true ? [{ kind: "nightTerror" }] : [])
     ]
   };
 }

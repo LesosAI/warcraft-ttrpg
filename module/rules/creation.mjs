@@ -189,7 +189,9 @@ export const METHODS = Object.freeze(["array", "pointBuy", "roll"]);
 // been - the Vitest says so if 02 lays it elsewhere).
 // The Witch Hunter sixteenth, after the Demon Hunter (the Witch Hunter plan; last, as each new class has
 // been - the Vitest says so if 02 lays it elsewhere).
-export const CLASS_ORDER = Object.freeze(["warrior", "paladin", "ranger", "rogue", "priest", "shaman", "mage", "warlock", "druid", "chromatic-champion", "chronomancer", "death-knight", "necromancer", "sovereign", "demon-hunter", "witch-hunter"]);
+// The Spellbreaker, the Soulwarden and the Voidcaller seventeenth to nineteenth, in that order (the
+// three-classes plan; 02 lays them after the Witch Hunter).
+export const CLASS_ORDER = Object.freeze(["warrior", "paladin", "ranger", "rogue", "priest", "shaman", "mage", "warlock", "druid", "chromatic-champion", "chronomancer", "death-knight", "necromancer", "sovereign", "demon-hunter", "witch-hunter", "spellbreaker", "soulwarden", "voidcaller"]);
 
 /** "Take these six numbers and assign each to an ability." */
 export const ARRAY = Object.freeze([16, 14, 13, 12, 10, 8]);

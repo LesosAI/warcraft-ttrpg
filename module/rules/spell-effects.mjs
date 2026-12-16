@@ -147,6 +147,10 @@ export function seedOnFail(effectText) {
     // failure, and Stormwall and The Deep did the same. What follows *and on a
     // success* is the success's, and a failure lays none of it.
     const failing = sentence.split(/,? and on a success\b/i)[0];
+    // **A CONDITION THE FAILURE LAYS ONLY ON A CREATURE ALREADY IN ANOTHER** (07 §14's Breaking Point: *on a failure,
+    // if it is **Frightened** of you, it is also **Stunned***): neither is the failure's to lay, and the spell's own
+    // door lays the second where the first holds (`effects/voidcaller-spells.mjs#vcSpellAfterResist`).
+    if (/\bif it is \*\*[A-Za-z]+\*\*(?: of you)?, it is also\b/.test(failing)) continue;
     const statuses = conditionsNamed(failing);
     if (!statuses.length) continue;
     return { resilience: fail[1] ? fail[1].toLowerCase() : null, statuses };
@@ -223,13 +227,23 @@ export function seedApplies(effectText, duration = {}, target = "") {
   const statuses = [];
   const self = /^self$/i.test(String(target).trim());
   if (!self) {
+    // **AN AREA'S TURN TEST IS NEVER THE APPLY'S** (07 §14's Gaze of C'Thun: *Each enemy that starts its turn in the
+    // area ... On a failure it is **Stunned** until the end of its turn*): what that Test's failure or success lands is
+    // the area door's (`area-ticks.mjs#readChecks`), at each creature's turn, never the card's at the cast.
+    let areaTurnTest = false;
     for (const sentence of sentences(text)) {
+      // 07 §14's subject alone; Shifting Hours' *A creature you choose that starts its turn ...* keeps the Apply it had.
+      if (/^Each (?:enemy|creature of your choice) that starts its turn in the area\b/.test(sentence)) areaTurnTest = true;
       if (/\byou(?:r)?\b/i.test(sentence) && !/(?:the|each|every|one|any) (?:target|creature)/i.test(sentence)) continue;
       if (/fail(?:s|ed)? (?:a|an|the)? ?(?:Body|Reflex|Spirit)? ?Resilience Test/i.test(sentence)) continue;
       // **A CONDITION ONLY A SUCCESS LEVEL LANDS IS NEVER THE APPLY'S** (07's Frostbite:
       // *At SL 3 or better it is **Entangled** for the first round*; D-812): its Apply
       // laid Entangled at any SL, on a pass as on a failure. `spell-sl-riders.mjs` reads it.
       if (/\b[Aa]t SL \d+ or better\b/.test(sentence)) continue;
+      if (areaTurnTest && /^On a (?:failure|success)\b/.test(sentence)) continue;
+      // **NOR WHAT IT IS WHEN THE DURATION ENDS** (07 §14's N'Zoth's Maw: *When the duration ends it returns
+      // **Prone***): the end's condition, never the cast's.
+      if (/^When the duration ends\b/.test(sentence)) continue;
       // **A CONDITION THE TARGET CANNOT BE IS ONE IT REFUSES, NEVER ONE IT IS
       // GIVEN** (A1: *Cannot be X prevents the condition*; CLAUDE.md §15's
       // pitfall for a creature's rule; found reading the lay door for D-770).
@@ -238,7 +252,9 @@ export function seedApplies(effectText, duration = {}, target = "") {
       // **A CONDITION THE TARGET MAY IGNORE IS NOT ONE IT IS GIVEN EITHER** (07's
       // Pain Suppression: *the target may ignore one **Bleeding** effect*; D-774):
       // its Apply laid Bleeding on the creature it was cast to protect.
-      for (const id of conditionsNamed(sentence.replace(CANNOT_BE, " ").replace(MAY_IGNORE, " "))) if (!statuses.includes(id)) statuses.push(id);
+      // **NOR ONE A TEST IS MADE AGAINST** (07 §14's Hollow Calm: *a Boon on Spirit Resilience Tests against being
+      // **Charmed***): the Boon guards against the condition, and the Apply laid it.
+      for (const id of conditionsNamed(sentence.replace(CANNOT_BE, " ").replace(MAY_IGNORE, " ").replace(AGAINST_BEING, " "))) if (!statuses.includes(id)) statuses.push(id);
     }
   }
   return { changes, statuses };
@@ -255,6 +271,9 @@ const CANNOT_BE = /\bcannot be (?:(?:knocked )?\*\*[A-Za-z]+(?: \d+)?\*\*(?:,? (
 
 /** *may ignore one **Bleeding** effect*: a condition the target is spared, never one it is given (D-774). */
 const MAY_IGNORE = /\bmay ignore (?:one |a |any )?(?:\*\*[A-Za-z]+(?: \d+)?\*\*)/gi;
+
+/** *Tests against being **Charmed***: a condition a Test guards against, never one the target is given (07 §14). */
+const AGAINST_BEING = /\bagainst being (?:knocked )?\*\*[A-Za-z]+\*\*/gi;
 
 /**
  * The three descriptors for one spell's fields.

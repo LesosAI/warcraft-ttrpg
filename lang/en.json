@@ -1571,7 +1571,10 @@
         "weekly": "At the end of each week at 5 or more Undeath: a Body Resilience Test against DC 12, a point on a failure",
         "noBreath": "Does not breathe",
         "noSleep": "Does not sleep",
-        "speaks": "Once between Long Rests the Void speaks with your mouth"
+        "speaks": "Once between Long Rests the Void speaks with your mouth",
+        "walls": "Hears through a wall, door or floor up to 1 foot thick",
+        "lies60": "Knows when a creature within 60 feet is lying",
+        "questions": "Once between Long Rests, up to two questions, each answered truly"
       }
     },
     "Condition": {
@@ -2075,6 +2078,7 @@
       "Failed": "Azeroth RPG | migration to {version} failed. See the console.",
       "ClassItemsPackStale": "Migration 0.18.1 found a gear pack built before the class items, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to restamp the named Augments.",
       "BagsProvisionsPackStale": "Migration 0.18.3 found a gear pack built before the new bags and provisions, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to restamp the repriced items, the stores and the cloth.",
+      "ThreeClassesPackStale": "Migration 0.19.0 found a races compendium built before the Spellbreaker, the Soulwarden and the Voidcaller, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world.",
       "ProfessionsPackStale": "Migration 0.17.0 found compendium packs built before the professions, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to migrate the careers.",
       "BestiaryAudit": "Migration 0.16.1.1 brought {creatures} creature(s) up to the 2026-11 bestiary. {kept} field(s) a GM had changed were kept as they are, and {unmatched} row(s) could not be matched. The console names each one.",
       "BestiaryHealth": "Migration 0.16.2.4 raised the Health of {raised} creature(s) by a quarter, as the bestiary now prints it. {kept} creature(s) whose Health a GM had changed were kept as they are. The console names each one.",
@@ -2158,6 +2162,9 @@
       "Vitae": "Vitae",
       "Hatred": "Hatred",
       "Tempo": "Tempo",
+      "Valor": "Valor",
+      "Murmur": "Murmur",
+      "Spellcharge": "Spellcharge",
       "Mana": "Mana",
       "Focus": "Focus",
       "Energy": "Energy",
@@ -2278,6 +2285,180 @@
       },
       "Claw": "{name}'s claws hit their prey, {target}: {n} Tribute.",
       "Will": "{name}'s prey failed its Test: {n} Tribute."
+    },
+    "Valor": {
+      "Refuse": {
+        "gain": {
+          "unsourced": "{name} gains Valor only from a hit or a won Opposed Test against their Worthy Foe, a hit taken for an ally, an ally dropping to 0 Health within 30 feet, or a feature or talent that says so. Nothing was written.",
+          "hand": "Only a GM may raise {name}'s Valor by hand."
+        }
+      }
+    },
+    "Murmur": {
+      "Refuse": {
+        "gain": {
+          "unsourced": "{name} gains Murmur only at the start of a turn, or from a feature or talent that says so. Nothing was written.",
+          "hand": "Only a GM may raise {name}'s Murmur by hand."
+        }
+      }
+    },
+    "Spellcharge": {
+      "Refuse": {
+        "gain": {
+          "unsourced": "{name} gains Spellcharge only by taking magic: Arcane Siphon, Feedback Strike, Transference, a Ward, or a feature, talent or spell that names it. Nothing was written.",
+          "hand": "Only a GM may raise {name}'s Spellcharge by hand."
+        }
+      },
+      "Point": "{school} Spellcharge",
+      "Pick": {
+        "Spend": "Spend",
+        "Prompt": "Choose {n} Spellcharge to spend."
+      }
+    },
+    "Spellbreaker": {
+      "Panel": {
+        "Spellstrike": "Spellstrike: when a weapon attack hits, spend up to {n} Spellcharge of one school for {per} damage of that school a point.",
+        "FeedbackReady": "Feedback Strike: ready this turn.",
+        "FeedbackUsed": "Feedback Strike: used this turn."
+      },
+      "Gain": {
+        "None": "{name} gains no {school} Spellcharge: the write did not land.",
+        "Line": "{name} gains {n} {school} Spellcharge.",
+        "AtCap": "{name} gains no {school} Spellcharge: the pool is at its cap.",
+        "Released": "{name} lets go of {released} Spellcharge to keep {n} {school} Spellcharge."
+      },
+      "AtCap": {
+        "Title": "Spellcharge at the cap",
+        "Prompt": "{name} holds Spellcharge at the cap of {cap}. Let go of a point to keep the new {school} point; otherwise the new point is lost.",
+        "Label": "Choose",
+        "Keep": "Keep what I hold (the new {school} point is lost)",
+        "Release": "Let go of 1 {school} ({held} held) to keep the {gained} point"
+      },
+      "Siphon": {
+        "Offer": "{caster} casts {spell} at {name}. Arcane Siphon: spend your Reaction and {n} Mana for a Casting Test against the caster's Spell DC.",
+        "Press": "Arcane Siphon",
+        "Passed": "{name}'s Arcane Siphon succeeds ({total} against DC {dc}): {spell} does not affect {name}.",
+        "Failed": "{name}'s Arcane Siphon fails ({total} against DC {dc}): {spell} affects {name} as normal.",
+        "AreaOthers": "{spell} still affects every other creature it reaches.",
+        "Refuse": {
+          "notYours": "Only the Spellbreaker's owner may press Arcane Siphon.",
+          "noFeature": "{name} does not hold Arcane Siphon.",
+          "failedCast": "The spell failed. There is nothing to siphon.",
+          "ownSpell": "{name} cannot siphon a spell they cast.",
+          "notTarget": "The spell does not affect {name}.",
+          "notEnemy": "Arcane Siphon answers only an enemy's spell.",
+          "done": "{name} has already answered this spell.",
+          "noMana": "{name} does not have {n} Mana for Arcane Siphon.",
+          "noReaction": "{name} has no Reaction left this round."
+        }
+      },
+      "Reroute": {
+        "Yes": "Spend {n} {school} Spellcharge to turn it back on {caster}",
+        "No": "Let it go",
+        "Prompt": "Reroute the Weave: turn {spell} back on {caster}?",
+        "Done": "Reroute the Weave: {spell} turns back on {caster}. Its target is now {caster}, who makes any Resilience Test against their own Spell DC ({dc}). Apply what the spell does by hand.",
+        "Refuse": {
+          "notAlone": "Reroute the Weave needs a spell whose only target is you.",
+          "short": "Reroute the Weave needs {n} {school} Spellcharge.",
+          "noCaster": "The caster is gone. There is nobody to turn the spell back on."
+        }
+      },
+      "Stopped": {
+        "siphon": "Arcane Siphon: {spell} does not affect {name}.",
+        "immunity": "Spell Immunity: {spell} does not affect {name}."
+      },
+      "Feedback": {
+        "NotDone": "Feedback Strike: no GM could write {target}'s Power, so nothing burned.",
+        "Landed": "Feedback Strike: {target} cast {spell} and loses {lost} Power."
+      },
+      "Spellstrike": {
+        "None": "Spend nothing",
+        "Row": "{n} {school} Spellcharge: +{damage} {school} damage",
+        "Prompt": "Spellstrike: spend Spellcharge of one school on the hit against {target} (up to {cap}).",
+        "Short": "Spellstrike: the {n} {school} Spellcharge was no longer there. Nothing was spent.",
+        "Landed": "Spellstrike: {n} {school} Spellcharge spent for {damage} {school} damage on {target}."
+      },
+      "Refuse": {
+        "noToken": "{name} has no token on the scene.",
+        "oneTarget": "{feature} needs one target.",
+        "noGM": "No GM is online to write on that creature. Nothing was spent."
+      },
+      "Interrupt": {
+        "Refuse": {
+          "far": "{target} is outside your reach.",
+          "noWeapon": "{name} holds no ready weapon."
+        },
+        "NoAttack": "Interrupting Strike: no attack was made at {target}.",
+        "Missed": "Interrupting Strike misses {target}.",
+        "Marked": "Interrupting Strike hits: {target}'s next Casting Test has its SL reduced by {n}.",
+        "NotMarked": "Interrupting Strike hits, but no GM could mark {target}.",
+        "Row": "{name}'s Interrupting Strike: SL reduced by {n} (now {sl})"
+      },
+      "Control": {
+        "Refuse": {
+          "noTarget": "{feature} needs one target.",
+          "character": "{feature} cannot take a character.",
+          "notBound": "{feature} takes only a creature that another creature's spell, feature or ability summoned, raised or bound.",
+          "ownBond": "That creature is already yours.",
+          "unseen": "You must see the creature.",
+          "far": "The creature is more than {feet} feet away.",
+          "already": "You already control that creature."
+        },
+        "Auto": "{target} is of a higher tier than yours or a Boss and succeeds on the Test without rolling. It is not Charmed.",
+        "Test": "{target} makes a Spirit Resilience Test against your Spell DC.",
+        "Charmed": "{target} is Charmed by {name}.",
+        "NotCharmed": "{target} could not be Charmed by {name}.",
+        "Keep": {
+          "Offer": "Control Magic: spend {n} Spellcharge to keep {target} Charmed until the end of your next turn.",
+          "Press": "Keep it",
+          "Kept": "{target} stays Charmed by {name}.",
+          "Refuse": {
+            "gone": "The creature or the Spellbreaker is gone.",
+            "ended": "{target} is no longer Charmed by you.",
+            "minute": "Control Magic has held {target} for 1 minute. It cannot be kept longer.",
+            "short": "You need {n} Spellcharge to keep it."
+          }
+        }
+      },
+      "Transfer": {
+        "Refuse": {
+          "noTargets": "Transference needs one or two targets: the creature the effect is on, then the creature it moves to (yourself if none).",
+          "same": "The effect is already on that creature.",
+          "far": "Both creatures must be within {feet} feet.",
+          "noEffect": "{name} carries no spell effect to move.",
+          "dismissed": "No effect was chosen. Nothing was spent."
+        },
+        "Prompt": "Transference: move which effect from {from} to {to}?",
+        "Gone": "The effect is gone. Nothing moved.",
+        "TestFlavor": "Transference: Casting Test against {target}'s Defense ({dc})",
+        "Failed": "Transference fails: {effect} stays on {target}.",
+        "NotDone": "Transference: {effect} could not be moved.",
+        "Moved": "Transference: {effect} moves from {from} to {to}.",
+        "TestOffered": "{target} makes a Spirit Resilience Test against DC {dc}. On a success the effect ends.",
+        "Ended": "{target} succeeds: {effect} ends."
+      },
+      "Surge": {
+        "Gathered": "Feedback Surge reaches {n} enemies within {feet} feet. Each makes a Spirit Resilience Test.",
+        "Nobody": "Feedback Surge reaches no enemy within {feet} feet that holds Power.",
+        "Landed": "{name} loses {lost} Power and takes {damage} Arcane damage.",
+        "GmSchool": "{name} has cast no spell. The GM names the school of a spell it holds; the Spellcharge was given as {school}."
+      },
+      "Immunity": {
+        "Text": "No spell affects you unless you choose to let it. Each spell that would affect you and does not gives you 1 Spellcharge of its school, and your Spellcharge cap rises to 10. Lasts {minutes} minutes. Delete this effect to end it early.",
+        "Laid": "{name} has Spell Immunity for {minutes} minutes.",
+        "Ended": "Spell Immunity ends: {name} loses {n} Spellcharge above the cap.",
+        "LetThrough": "Spell Immunity: {name} lets {spell} through.",
+        "Ask": {
+          "Title": "Spell Immunity",
+          "Prompt": "{spell} from {caster} would affect {name}. Spell Immunity stops it unless you choose to let it through.",
+          "Stop": "Stop it (1 {school} Spellcharge)",
+          "Let": "Let it through",
+          "Label": "Choose"
+        }
+      },
+      "Landed": {
+        "Already": "{name} already took this card's effect."
+      }
     },
     "Hatred": {
       "Refuse": {
@@ -4165,6 +4346,7 @@
       "BloodNoneNeeded": "None needed: the GM's Long Rest takes no blood",
       "NoBlood": "No blood: no Health and no Power recovered.",
       "NoBloodLong": "Not enough blood: no Health, no Power and no Fatigue recovered. Everything else the rest gives back came back.",
+      "NightTerror": "Night Terror: this Long Rest restored no Health, Mana or Power, refreshed no Resolve and removed no Fatigue. Everything else the rest gives back came back.",
       "TimePasses": "{span} passes.",
       "HatredFel": "{n} Hatred held: {fel} Fel Corruption, not resisted.",
       "BlessingWisdom": "{name}: {n} {pool} regained.",
@@ -4743,6 +4925,10 @@
       "PoolDown": "One less {name}",
       "PoolUp": "One more {name}",
       "PoolValue": "{name} in hand",
+      "PoolArt": {
+        "Held": "{pool}, held",
+        "Empty": "{pool}, empty"
+      },
       "Exposure": "Roll exposure",
       "Occasion": "Occasion",
       "Sustaining": "Sustaining",
@@ -5315,6 +5501,10 @@
       },
       "Note": {
         "Pummel": "Two Banes on the target's next Casting Test.",
+        "FeedbackStrike": "Once each turn, a weapon hit on a creature that cast a spell since the start of its last turn burns 1 Power, deals 1 Arcane damage for each Power lost and gives 1 Spellcharge of that spell's school.",
+        "ArcaneSiphon": "When an enemy's spell names you, a card offers Arcane Siphon: your Reaction and 2 Mana for a Casting Test against the caster's Spell DC.",
+        "Spellstrike": "When your weapon attack hits, a chooser offers Spellcharge of one school, up to your tier: 2 extra damage of that school for each point.",
+        "RerouteTheWeave": "After a successful Arcane Siphon against a spell whose only target is you, the card offers 2 Spellcharge of its school to turn the spell on its caster.",
         "BloodForgedClaws": "Your claws are an unarmed strike in your off hand: Equip them on the Combat tab. A claw hit on a creature that is not your prey offers Mark as prey.",
         "RoyalDue": "Once a turn, when your spell or attack damages your prey, a card offers Royal Due for 2 Tribute.",
         "WitheringContempt": "Your prey's weapon attacks deal 3 less damage while it is within 60 feet of you. A Casting Test for a spell that targets you takes a Bane.",
@@ -5346,7 +5536,18 @@
         "Studied": "Choose your Studied types in the Prepare window when you finish a Short or Long Rest. Against a creature of a Studied type, your weapon attacks deal extra damage equal to your tier, a hit gives you 1 more Tempo, and you have a Boon on Resilience Tests against its abilities.",
         "Medallion": "While you wear your medallion in your Neck slot, each spell cast within 60 feet is whispered to you, with a button to warn an ally. The Use is the Half-Action count of your Studied types within 60 feet.",
         "Decoctions": "Brew a Decoction in the Prepare window, for a type you know and defeated since your last Long Rest.",
-        "GreaterSigns": "Each Sign's chooser offers it Empowered, for 2 more Energy."
+        "GreaterSigns": "Each Sign's chooser offers it Empowered, for 2 more Energy.",
+        "Unspeakable": "When you cast a Shadow spell, its dialog offers the three Unspeakable benefits, 2 Murmur each, once a casting. The Murmur is spent even if the Casting Test fails.",
+        "Unheard": "At the end of each Long Rest, after its Tests, a card offers to lower your Void by up to your tier, at 20 too. Your Void thresholds are the Voidcaller's own.",
+        "DreadSpreads": "Once a round, when a creature becomes Frightened of you, a card offers to spend 1 Murmur: each other enemy within 10 feet of it makes a Spirit Test or is Frightened of you.",
+        "WorthyFoe": "Target one creature and use it to name your Worthy Foe, once a turn. Only hits and won Opposed Tests against it give you Valor.",
+        "StayTheFall": "Asked when an ally within reach drops to 0 Health from a blow. You gain the 2 Valor for the fall first, then choose Fight on or Borne clear.",
+        "TakeTheBlow": "Asked when your Worthy Foe hits an ally within 5 feet of you. The blow is met by your own Armor Points and Ward, and you gain 1 Valor.",
+        "Stormfall": "After you fly at least 10 feet with Eyir's Wings, your next weapon attack this turn deals extra Nature damage equal to your tier on a hit.",
+        "JudgmentOfValor": "A line on the attack's dialog against your Worthy Foe: 2 Valor for extra Holy damage equal to your Wisdom modifier, at least 1.",
+        "MeasureOfTheWorthy": "Your weapon attacks against your Worthy Foe ignore 1 Armor Point and 1 Ward.",
+        "TheHallsCanWait": "Asked when an ally within 60 feet takes its third Death Step. Once in your lifetime.",
+        "NothingLeftToFear": "You cannot be Frightened or Charmed."
       },
       "Buff": {
         "encounter": "{name}: +{n} damage until the encounter ends.",
@@ -6279,7 +6480,9 @@
       "Gear": "The price of what you carry",
       "Essence": "Essence held through a Long Rest",
       "Hatred": "{n} Hatred held at the end of a {rest}",
-      "Prepared": "{name} ended: 20 less the {from} Fel Corruption held when it began, halved and rounded up"
+      "Prepared": "{name} ended: 20 less the {from} Fel Corruption held when it began, halved and rounded up",
+      "ListeningTooLong": "Listening Too Long: Brimming failed since the last Long Rest",
+      "FaceBeneath": "{name}: the Void shown"
     },
     "Effects": {
       "Conditions": "Conditions",
@@ -8714,6 +8917,7 @@
         "sand": "Sand",
         "freeCasts": "Free casts",
         "championSpells": "Branch spells",
+        "unspeakable": "Unspeakable",
         "talents": "Talents"
       },
       "NoCharge": "{name}: no charge is held.",
@@ -8735,6 +8939,9 @@
         "limits": "+{n} to this Test, once this turn; gain 1 Hatred",
         "felSurgeDamage": "spend 1 Hatred: +1 to the spell's damage",
         "felSurgeDc": "spend 1 Hatred: +1 to your Spell DC for this spell",
+        "unspeakableDreadful": "Dreadful, 2 Murmur: a creature that fails a Resilience Test the spell asks is also Frightened of you until the end of its next turn",
+        "unspeakableInsistent": "Insistent, 2 Murmur: each creature makes the first Resilience Test the spell asks with a Bane",
+        "unspeakableHollowing": "Hollowing, 2 Murmur: the spell ignores 2 of each creature's Ward against Shadow",
         "ironWill": "+{n} to this Test, if it is against Fel Corruption, or against being Charmed or Frightened",
         "gritDamage": "{n} more damage, for {price} Sand, spent before the roll",
         "gritSl": "{n} more SL on a success, for {price} Sand, spent before the roll",
@@ -9064,6 +9271,7 @@
       "Moved": "{holder} takes the blow aimed at {name} ({talent}): {n} damage.",
       "AskGuardian": "{talent}: {name} is hit for {n} damage within your reach. Take the hit in full? It costs {cost} {pool} and your Reaction.",
       "AskShieldOthers": "{talent}: an attack hits {name} for {n} damage within 5 feet of {holder}. Take the hit in its place? It costs your Reaction.",
+      "AskTakeTheBlow": "{talent}: your Worthy Foe hits {name} within 5 feet of you. Take the attack yourself? It deals you {n} damage after your own Armor Points and Ward, and it costs your Reaction. You gain 1 Valor.",
       "AskRighteous": "{talent}: {name} is struck within your reach. Make yourself its target and take {n} damage, your Ward 1 against its school counted? It costs {cost} {pool} and your Reaction.",
       "AskBurden": "{talent}: {name} is struck within your reach. Take {n} of that damage onto yourself, the rest staying with them? It costs {cost} {pool} and your Reaction.",
       "AskInterposed": "{talent}: {name} is attacked within your reach. Swap places with them and take the attack's {n} damage yourself? It costs {cost} {pool} and your Reaction.",
@@ -9913,6 +10121,107 @@
         "Area": "Ash ring ({name}, {feet} ft)"
       }
     },
+    "Soulwarden": {
+      "NoGM": "{name}: no GM is online to write this.",
+      "Valor": {
+        "Gained": "Valor against the Worthy Foe",
+        "Label": "Valor",
+        "Count": "{n} / {max}",
+        "Kept": "Kept between fights. A Short Rest, a Long Rest or a Critical Injury empties it."
+      },
+      "Refuse": {
+        "OneTarget": "{name}: target exactly one creature to name it.",
+        "Self": "{name}: {feature} cannot be used on yourself.",
+        "TurnSpent": "{name}: {feature} was already used this turn.",
+        "Down": "{name} is at 0 Health and cannot answer.",
+        "Undead": "{name}: the mark has never held on the undead, so {feature} cannot claim {target}.",
+        "NotZero": "{name}: {target} is not at 0 Health.",
+        "TooFar": "{name}: {target} is out of reach.",
+        "Short": "{name}: {feature} needs {cost} Valor and you hold {held}.",
+        "NoReaction": "{name}: your Reaction is spent.",
+        "ClaimedBefore": "{name}: you claimed {target} once already since your last Long Rest.",
+        "HoldsClaimed": "{name}: you already hold a Claimed creature, so only Borne clear is open.",
+        "NotFriendly": "{name}: {target} is not your ally.",
+        "Prone": "{name}: you cannot take off while Prone.",
+        "NoToken": "{name}: you have no token on the board.",
+        "FlightTooFar": "{name}: that flight is {flown} feet, and the wings carry {feet}.",
+        "Wall": "{name}: a wall stands across the flight.",
+        "NoValor": "{name}: {feature} needs at least 1 Valor.",
+        "ChosenStands": "{name}: Eyir's Chosen already stands.",
+        "HallsSpent": "{name}: The Halls Can Wait is spent for your lifetime.",
+        "NotLanded": "{name}: Thunderfall needs a landing with Eyir's Wings this turn.",
+        "NoPoint": "{name}: no space was picked for Borne clear, so nothing was spent.",
+        "Unknown": "{name}: this Use has nothing to do."
+      },
+      "Foe": {
+        "Named": "{name} names {target} as their Worthy Foe.",
+        "Label": "Worthy Foe",
+        "None": "No Worthy Foe: you gain no Valor from hits",
+        "Name": "Name a foe"
+      },
+      "Wings": {
+        "Pick": "{name}: click the space to fly to, up to {feet} feet away. Escape cancels.",
+        "Flown": "{name} flies {feet} feet with Eyir's Wings ({paid}).",
+        "NotFlown": "{name}: the flight could not be made ({paid}).",
+        "NotFlownBack": "{name}: the flight could not be made, so its price comes back ({paid}).",
+        "Paid": "{n} Valor",
+        "Free": {
+          "fight": "the first flight this fight, free",
+          "rest": "the free flight this Short Rest",
+          "chosen": "no cost"
+        },
+        "Fly": "Fly",
+        "FirstFree": "First flight this fight: free",
+        "FirstUsed": "First flight this fight: used",
+        "Needs": "Needs {cost} Valor: you hold {held}"
+      },
+      "Stormfall": {
+        "Ready": "Stormfall: {name}'s next weapon attack this turn deals {n} extra Nature damage on a hit.",
+        "Damage": "Stormfall: {n} extra Nature damage to {target}."
+      },
+      "Judgment": {
+        "Damage": "Judgment of Valor: {n} extra Holy damage to {target}."
+      },
+      "Thunderfall": {
+        "Ask": "{name} lands. Spend {cost} Valor on Thunderfall? You hold {held}.",
+        "Line": "{name} lands in thunder: each enemy within 10 feet takes {n} Nature damage and makes a Body Resilience Test or is knocked Prone."
+      },
+      "Chosen": {
+        "Line": "{name} spends {n} Valor on Eyir's Chosen, for {rounds} rounds.",
+        "EffectText": "A flying Speed of {feet} feet, and +{n} to your Damage Rating. Stay the Fall costs no Valor and you gain no Valor. When it ends you land standing."
+      },
+      "Stay": {
+        "Ask": "{name} drops to 0 Health. {holder}, use Stay the Fall for {cost} Valor? You hold {held}.",
+        "FightOnButton": "Fight on",
+        "BorneClearButton": "Borne clear",
+        "NoButton": "Let them fall",
+        "FightOn": "{holder} uses Stay the Fall: {name} is Claimed and fights on.",
+        "BorneClear": "{holder} uses Stay the Fall: {name} is stabilized and borne clear.",
+        "Pick": "Click the space to carry {name} to, up to {feet} feet away. Escape puts Borne clear away, and nothing is spent.",
+        "Needs": "Needs {cost} Valor: you hold {held}. A fall gives you 2 before you choose.",
+        "Ready": "Ready: a Reaction for {cost} Valor when an ally within {feet} feet drops to 0 Health."
+      },
+      "Panel": {
+        "Heading": "Soulwarden",
+        "ClaimedHeading": "Claimed"
+      },
+      "Claimed": {
+        "Name": "Claimed",
+        "EffectText": "Claimed by {holder}. At 0 Health and fighting on: not Dying, not Prone, and no Body Resilience Test for Death Steps. Each attack that damages it gives a Death Step. Regaining Health ends it.",
+        "Ended": "Claimed ends: {name} falls, takes {n} waiting Critical Injury and is Dying.",
+        "Chip": "Claimed by {holder}",
+        "ChipRule": "Not Dying, and each damaging attack gives a Death Step. Regaining Health ends it.",
+        "InjuryFailed": "{name}: the Critical Injury waiting under Claimed could not be rolled. Roll it by hand.",
+        "Row": "0 Health, until the end of its next turn. Death Steps: {steps}",
+        "Waiting": "Critical Injury waiting"
+      },
+      "Halls": {
+        "Ask": "{name} takes a third Death Step. {holder}, use The Halls Can Wait? It is once in your lifetime.",
+        "Saved": "{holder}: The Halls Can Wait. {name} stands at 1 Health, Prone, with every Death Step cleared.",
+        "GivenBack": "The Halls Can Wait did not save {name}, so {holder} has not spent it.",
+        "NotGivenBack": "The Halls Can Wait did not save {name}, and no GM is online to mark it unspent for {holder}. The GM can clear it by hand."
+      }
+    },
     "WhFeature": {
       "Whispering": {
         "Title": "Whispering",
@@ -10000,6 +10309,582 @@
     "TypeBoon": {
       "Blessed": "gives a Boon on attacks against the undead",
       "Demonslaying": "gives a Boon on Attack Tests against demons"
+    },
+    "SwTalent": {
+      "Refuse": {
+        "NotHeld": "{name} does not hold {talent}.",
+        "Down": "{name} is at 0 Health and cannot use {talent}.",
+        "TooFar": "{talent}: {name} is too far away.",
+        "NotInReach": "{talent}: the enemy's move did not end within reach of that ally.",
+        "NoReaction": "{name} has no Reaction left for {talent}. Nothing was spent.",
+        "Short": "{name} needs {n} Valor for {talent}. Nothing was spent.",
+        "OneAlly": "{talent}: target exactly one ally to name as your Shieldmate. Nothing was spent.",
+        "NotYou": "{talent}: {name} cannot name themselves as their Shieldmate.",
+        "OathClosed": "{name} has already named a Shieldmate. Name a new one when you finish a Short or Long Rest.",
+        "NoFoe": "{talent}: {name} has no Worthy Foe on the board. Nothing was spent.",
+        "NoGM": "{name}: no GM is online to write this. Nothing was spent.",
+        "NotAloft": "{talent}: {name} is not hanging in the air from Hang on the Wind.",
+        "Closed": "{talent}: {name} descends with it only before the end of their next turn after the flight.",
+        "Late": "{talent}: that move is past, so {name} can no longer answer it.",
+        "NoToken": "{name} has no token on this scene.",
+        "Unknown": "{name}: this talent has no Use.",
+        "AlreadyMoved": "Take the Blow: that blow has already moved to {holder}. Nothing was spent."
+      },
+      "Oath": {"Named": "{name} names {ally} as their Shieldmate."},
+      "Call": {
+        "Laid": "{foe} takes {n} Bane on attacks against anyone but {name} until the end of {name}'s next turn.",
+        "Effect": "{n} Bane on attacks against anyone but {holder}.",
+        "Line": "Call to Combat: a Bane on attacks against anyone but the Soulwarden"
+      },
+      "Oathbound": {"Gained": "{talent}: {name} gains {n} Valor."},
+      "Shield": {
+        "Note": "Each ally within 10 feet, you included, gains Ward {n} against the type you choose, or {n} Armor Points at every location against Physical damage, until the end of the turn.",
+        "Choose": "Choose the damage type Eyir's Shield guards against.",
+        "Laid": "{names} gain Ward {n} against {school} until the end of the turn.",
+        "LaidArmor": "{names} gain {n} Armor Points at every location until the end of the turn.",
+        "Effect": "{holder}: +{n} against {school} damage until the end of the turn."
+      },
+      "Rebuke": {"Laid": "Valor's Rebuke: the next attack {name} makes against {foe} gains a Boon and deals {n} more damage."},
+      "Guard": {"Blocked": "Guard and Answer: {name} blocks the blow taken for {ally}, {n} less damage."},
+      "Stormshield": {"Line": "{n} Nature damage to {target}"},
+      "ShieldOnWings": {
+        "Flown": "Shield on Wings: {name} flies to a space beside {ally}.",
+        "NotFlown": "Shield on Wings: {name} finds no free space beside {ally} and takes the blow from where they stand."
+      },
+      "Wings": {
+        "Height": "{n} feet above the ground",
+        "Ground": "On the ground",
+        "HeightPrompt": "How high does the flight end? Up to {n} feet above the ground.",
+        "CarryPrompt": "Carry up to {n} allies within 5 feet (Bear Aloft).",
+        "CarryNone": "Carry nobody",
+        "Stood": "Rise on Wings: {name} stands as they take off.",
+        "Aloft": "{name} hangs in the air {n} feet above the ground until the end of their next turn.",
+        "Carried": "Bear Aloft: {name} carries {ally} and sets them down beside them.",
+        "NotCarried": "Bear Aloft: {ally} could not be set down beside {name}.",
+        "AloftEffect": "You hang in the air {n} feet above the ground. You descend to the ground at the end of your next turn.",
+        "Descended": "{name} descends to the ground and lands standing.",
+        "NotDescended": "{name} is already on the ground."
+      },
+      "Wingbeat": {"Note": "Each enemy that fails is pushed {n} feet away from where you took off."},
+      "Charged": {
+        "Note": "{name} makes a Body Resilience Test against your Spell DC, or is knocked Prone.",
+        "Test": "{name} makes a Body Resilience Test, or is knocked Prone.",
+        "Splash": "{n} Nature damage to each of {count} other enemies within 10 feet."
+      },
+      "Damage": "{n} {type} damage",
+      "Snatch": {
+        "Offer": "{foe} ended a move within reach of an ally. {name} may spend a Reaction and {n} Valor on Snatch from the Fray.",
+        "Button": "Snatch {ally} ({n} Valor)",
+        "Pick": "Choose where to carry {name}, up to {n} feet away. Right-click cancels.",
+        "Done": "Snatch from the Fray: {name} flies {ally} out of the fray.",
+        "NotDone": "Snatch from the Fray: {name} could not set {ally} down."
+      },
+      "Stormspear": {
+        "Damage": "{n} Nature damage to {target}",
+        "Line": "Stormspear: lightning strikes {target} from the spear of {name}.",
+        "Leap": "The lightning leaps: make one attack with the same spear against a creature within 10 feet.",
+        "LeapButton": "Attack {target}"
+      },
+      "Reclaimer": {"Damage": "{n} Holy damage to {target}"},
+      "Searing": {
+        "NoHeal": "{target} cannot regain Health until the end of your next turn.",
+        "NotLaid": "The no-healing mark on {target} was not laid."
+      },
+      "Weigh": {
+        "Above": "{foe} is above half its Health.",
+        "Below": "{foe} is at or below half its Health.",
+        "Immune": "Immune: {list}",
+        "Vulnerable": "Vulnerable: {list}",
+        "None": "none"
+      },
+      "Rewarded": {"Gained": "Valor Rewarded: {name} gains {n} Valor."},
+      "Ferry": {
+        "Flown": "{talent}: {name} flies to a space beside the landing.",
+        "TooFar": "Ferry the Fallen: {name} cannot fly beside the landing within {feet} feet."
+      },
+      "SentBack": {"Button": "Fight on, Sent Back ({n} Health)", "Line": "Sent Back: {holder} sends {name} back. {name} regains {n} Health and takes no Critical Injury for the fall."},
+      "Moved": {
+        "Blow": "Take the Blow: the attack meant for {ally} hits {holder} instead.",
+        "Conditions": "Its conditions land on {holder}, not on {ally}: {list}.",
+        "NotTaken": "{holder} does not take {list}.",
+        "Resist": "{holder} makes the hit's Resilience Test on this card, not {ally}.",
+        "ResistUndone": "What the failed Test laid on {ally} comes off: {list}.",
+        "Failed": "{talent}: the blow's conditions could not move, so the blow lands where it was aimed. {name} gets back what {talent} cost.",
+        "FailedKept": "{talent}: the blow's conditions could not move, so the blow lands where it was aimed. {name} gets back any Valor paid, and the Reaction stays spent because no GM is online to give it back."
+      }
+    },
+    "SbTalent": {
+      "Anchor": {
+        "Prompt": "Where does {spell} stand?",
+        "Self": "Centred on you, moving with you (Anchor the Circle)",
+        "Point": "At a point, as the spell says"
+      },
+      "Answer": {
+        "Offer": "Answering Ward: an ally the {spell} card names stands within 30 feet. Use your Reaction to give one of them a Boon on the Resilience Test against it.",
+        "Press": "Boon for {ally}",
+        "Done": "{name} answers for {ally}: a Boon on the Resilience Test against this spell (Answering Ward).",
+        "Refuse": {
+          "gone": "The spell's card is gone; there is nothing to answer.",
+          "far": "{ally} is not within {feet} feet of you.",
+          "done": "{ally} already has your Boon against this spell."
+        }
+      },
+      "Bastion": {
+        "Done": "Bastion of Dalaran: until the start of your next turn, a spell aimed at one ally within {feet} feet is aimed at you, and your first Arcane Siphon spends no Reaction. Ward against every school: {ward}.",
+        "Redirect": "Bastion of Dalaran: the spell aimed at {ally} is aimed at {name} instead."
+      },
+      "Break": {
+        "Paid": "Break the Caster: {n} Spellcharge spent against {target}.",
+        "Lost": "{target} loses {lost} Power (Break the Caster).",
+        "Ended": "{n} spell effects on {target} end (Break the Caster).",
+        "Refuse": {
+          "far": "{target} is not within your reach.",
+          "noPower": "{target} holds no Power."
+        }
+      },
+      "CircleKeeper": {
+        "Prompt": "Circle Keeper: name a second school for {spell} (the first is {school}).",
+        "Line": "Circle Keeper: {spell} also names {school}."
+      },
+      "DeadZone": {
+        "Line": "Dead Zone: an enemy Spellbreaker stands within 10 feet"
+      },
+      "Edge": {
+        "Prompt": "Edge of Nothing: end one effect a spell laid on {target}?",
+        "None": "Leave the effects as they are",
+        "Used": "Edge of Nothing is already used this round.",
+        "Done": "Edge of Nothing ends {effect} on {target}."
+      },
+      "Hardened": "Hardened by Magic: Ward {n} against {school} until the end of your next turn.",
+      "Hoard": {
+        "Prompt": "Release the Hoard: spend {n} Spellcharge of which school?",
+        "Row": "{school} ({held} held)",
+        "Done": "Release the Hoard: {n} {school} Spellcharge spent; {count} enemies within 10 feet make a Reflex Resilience Test.",
+        "Refuse": {
+          "short": "You need {n} Spellcharge of one school."
+        }
+      },
+      "Hunt": "Hunt the Caster: {n} extra damage against {target}.",
+      "Lend": {
+        "Prompt": "Lend the Charge to {target}: how much Spellcharge?",
+        "Row": "{n} {school} (Ward {ward})",
+        "Done": "Lend the Charge: {target} has Ward {ward} against {school} until the end of your next turn.",
+        "Refuse": {
+          "far": "{target} is not an ally within {feet} feet of you."
+        }
+      },
+      "MagicEater": "Magic Eater: you regain {n} Health.",
+      "ManaTap": "{talent}: {name} regains {n} Mana.",
+      "NoGM": "No GM is online to write this on another creature; nothing was spent.",
+      "Overdraw": "Overdraw: {target} takes {n} Arcane damage.",
+      "Pursuit": {
+        "Offer": "Caster's Pursuit: {caster} cast a spell. Use your Reaction to move up to {feet} feet toward it, provoking no Opportunity Attacks.",
+        "Press": "Pursue",
+        "Done": "{name} moves {feet} feet toward {caster} (Caster's Pursuit).",
+        "Refuse": {
+          "gone": "The caster is no longer on the board.",
+          "far": "The caster is not within {feet} feet of you."
+        }
+      },
+      "Reader": "Weave Reader: {caster} casts a {school} spell of tier {tier}.",
+      "ReaderBoon": "Weave Reader: a Boon against a school you hold Spellcharge of",
+      "Recoil": "Recoil: {target} takes {n} Arcane damage.",
+      "Refuse": {
+        "dismissed": "Nothing was chosen; nothing was spent.",
+        "noReaction": "{name} has no Reaction left this round.",
+        "noToken": "{name} has no token on this scene.",
+        "oneTarget": "{talent} takes exactly one creature: target one.",
+        "short": "You need {n} Spellcharge.",
+        "unknown": "{talent} has nothing to do here."
+      },
+      "Shield": {
+        "Done": "Shield of Dalaran: a {feet} ft radius around you is shielded for 1 minute.",
+        "Stopped": "Shield of Dalaran: the Casting Test of {total} fails against {name}'s Spell DC {dc}. The spell does nothing, and its Mana is spent.",
+        "Through": "Shield of Dalaran: the Casting Test of {total} meets {name}'s Spell DC {dc}.",
+        "Verdict": "Stopped by {name}'s Shield of Dalaran"
+      },
+      "Silence": {
+        "Prompt": "Silencing Strike: spend 2 Spellcharge against {target}?",
+        "Yes": "Spend {n} Spellcharge: {target} makes a Spirit Resilience Test",
+        "No": "Do not spend it",
+        "Paid": "Silencing Strike: {n} Spellcharge spent; {target} makes a Spirit Resilience Test or is Silenced.",
+        "Refuse": {
+          "noHit": "Silencing Strike follows a weapon hit on {target} this turn."
+        }
+      },
+      "Snatch": {
+        "Prompt": "Spell Snatch: take which effect from {target}?",
+        "None": "Take nothing",
+        "Used": "Spell Snatch is already used this round.",
+        "NoMana": "Spell Snatch needs {n} Mana.",
+        "Done": "Spell Snatch: {effect} moves from {target} to you for {n} Mana."
+      },
+      "Spellproof": {
+        "Refused": "Spellproof Mind: a spell cannot make {name} {condition}."
+      },
+      "Step": {
+        "Offer": "Step Into the Spell: {caster}'s {spell} is aimed at {ally}. Use Arcane Siphon ({n} Mana) to become its target, then make the Casting Test.",
+        "Spared": "{name} becomes the target; {ally} is spared, and the spell stops at {name}.",
+        "Lands": "{name} becomes the target; {ally} is spared, and the spell lands on {name}, {less} damage less (Braced Against Magic).",
+        "Stopped": "{by} stepped in front of {name}: {spell} does not reach them."
+      },
+      "Twin": {
+        "Prompt": "Twin Schools: spend Spellcharge of a second school on {target} (up to {cap} more)?"
+      }
+    },
+    "SbSpell": {
+      "Refuse": {
+        "oneTarget": "{spell} takes one creature. Target exactly one.",
+        "noGM": "No GM is online to write on a creature you do not own. Nothing was spent.",
+        "noToken": "{name} has no token on this scene, so {spell} has no creatures to reach. Nothing was spent."
+      },
+      "QuickWard": {
+        "Refuse": {
+          "noSpell": "No spell is about to affect {name}: Quick Ward needs a spell card that names it and has not landed. Nothing was spent."
+        },
+        "Laid": "{name} has Ward {n} against {school} until the end of your next turn (Quick Ward).",
+        "NotLaid": "Quick Ward was not laid on {name}.",
+        "Applied": "Quick Ward takes {n} damage off the spell's hit on {name}."
+      },
+      "SharedWard": {
+        "Refuse": {
+          "tooMany": "{spell} reaches at most {n} creatures. Target fewer."
+        }
+      },
+      "Rebuke": {
+        "Bane": "{name} has a Bane on its next Casting Test (Mana Rebuke at SL {sl} or higher).",
+        "NoBane": "Mana Rebuke gives {name} no Bane: the Casting Test needs SL {sl} or higher."
+      },
+      "Fetter": {
+        "Laid": "{name} is fettered: each spell it casts costs {n} more Mana or Power (Mana Fetter)."
+      },
+      "Power": {
+        "Lost": "{name} loses {n} Mana or Power."
+      },
+      "Landed": {
+        "Already": "This spell has already landed on {name}."
+      }
+    },
+    "VcTalent": {
+      "Test": "{resilience} Resilience Test",
+      "NoGM": "No GM is online to write on {name}. Nothing was laid.",
+      "NoReaction": "A Voidcaller talent bars this creature's Reactions.",
+      "Landed": "{name} is {condition} ({talent}).",
+      "Pulled": "{name} is pulled {n} feet.",
+      "Refuse": {
+        "upTo": "{name} names 1 to {n} creatures.",
+        "noToken": "{name} needs the Voidcaller's token on the viewed scene.",
+        "noFrightened": "{name}: no enemy within {feet} feet is Frightened of you.",
+        "notAlly": "{name}: {target} is not you or an ally within reach.",
+        "noCondition": "{name}: {target} has no condition that it can end.",
+        "round": "{name} is already used this round.",
+        "mana": "{name} needs {n} Mana.",
+        "notEntangled": "{name}: {target} is not Entangled.",
+        "radius": "{name}: every creature must be within {feet} feet of the first.",
+        "notYours": "Only the Voidcaller's owner may press this.",
+        "gone": "The creature or the spell on this card is gone.",
+        "taken": "This card was already answered.",
+        "reaction": "No Reaction is left this round.",
+        "noEnemy": "{name}: no enemy is within {feet} feet.",
+        "cannotSee": "{name}: you cannot see that point. A wall stands in the way, or you are Blinded."
+      },
+      "Flight": {
+        "Effect": "Uses its first Half-Action on its next turn to Move its Speed away from {by}.",
+        "Line": "{name} flees from {by} on its next turn (Headlong Flight)."
+      },
+      "Lasting": {
+        "Line": "{name} stays Frightened {n} more rounds and repeats the Test at the end of each of its turns (Lasting Terror)."
+      },
+      "Blade": {
+        "Line": "{name}'s turned attack deals {n} more damage (Turned Blade)."
+      },
+      "Feed": {
+        "Line": "{name} gains {n} Murmur and regains {mana} Mana (Voices Feed)."
+      },
+      "Thread": {
+        "Offer": "{name} failed a Spirit Test against you. Spend {n} Murmur: it takes only one Half-Action on its next turn.",
+        "Button": "Lost Thread",
+        "Effect": "Takes only one Half-Action on its next turn.",
+        "Line": "{name} takes only one Half-Action on its next turn (Lost Thread)."
+      },
+      "Marked": {
+        "Effect": "Will not willingly come within {feet} feet of {by} or attack them. Ends if {by} or an ally harms it.",
+        "Line": "{name} will not willingly come near {by} or attack them until {by}'s next Long Rest (Marked by Dread).",
+        "Refused": "{name} will not attack {target} (Marked by Dread).",
+        "KeepAway": "{name} will not willingly come within {feet} feet of {by} (Marked by Dread).",
+        "Ended": "{name} is no longer Marked by Dread: {by} harmed it."
+      },
+      "Seed": {
+        "Effect": "Believes one thing it was told about something it cannot see. The GM decides what it does about it.",
+        "Line": "{name} believes what it was told for {n} hours (Seed of Madness). The GM decides what it does about it."
+      },
+      "Rout": {
+        "Effect": "Spends its next turn moving away from {by} at its full Speed and takes no other action.",
+        "Line": "{name} flees on its next turn (Rout)."
+      },
+      "Bedlam": {
+        "Line": "{name} is Frightened and Slowed for 1 minute and cannot take Reactions (Bedlam).",
+        "Chain": "{name} sees {from} fall to Bedlam and makes the same Test."
+      },
+      "Held": {
+        "Line": "{name} is Prone ({talent})."
+      },
+      "Under": {
+        "Effect": "Under the ground: takes no actions or Reactions. Returns Prone at the end of its next turn.",
+        "Line": "{name} sinks into the ground until the end of its next turn (Pulled Under)."
+      },
+      "Grudge": {
+        "Text": "{name} was hit by {attacker}'s turned attack. Make a Spirit Resilience Test.",
+        "Effect": "On its next turn it attacks {attacker}, if it can reach it.",
+        "Line": "{name} attacks {attacker} on its next turn, if it can reach it (Grudge).",
+        "Asked": "Grudge: {name} makes a Spirit Resilience Test."
+      },
+      "Spill": {
+        "Offer": "Brimming asks {name} for a Test. Choose an enemy within {feet} feet to make a Test instead, or make your own Test.",
+        "Button": "Spill Over",
+        "Own": "Make my own Test",
+        "Prompt": "Choose the enemy that makes the Test.",
+        "Text": "{by}'s voices spill into {name}. Make a Spirit Resilience Test.",
+        "Line": "{name} takes {n} Shadow damage and has no Reaction until the start of its next turn (Spill Over)."
+      },
+      "Sees": {
+        "Text": "{name} starts its turn near {by}. Make a Spirit Resilience Test (What It Sees in You)."
+      },
+      "Panic": {
+        "Text": "{name} sees {dead} fall. Make a Spirit Resilience Test (Blind Panic)."
+      },
+      "Stirs": {
+        "Text": "{name} sees the ground answer {by}. Make a Spirit Resilience Test (The Sleeper Stirs)."
+      },
+      "Nzoth": {
+        "Effect": "The Form of N'Zoth: a melee attacker makes a Spirit Test once a round, and enemies within 30 feet make Spirit Tests against you with a Bane.",
+        "Line": "{name} takes the Form of N'Zoth. Enemies within {feet} feet make Spirit Tests against them with a Bane.",
+        "Ended": "{name} ends the Form of N'Zoth.",
+        "Text": "{name} hit {by} in the Form of N'Zoth. Make a Spirit Resilience Test.",
+        "Asked": "Form of N'Zoth: {name} makes a Spirit Resilience Test."
+      },
+      "OldGods": {
+        "Line": "{name} takes half the damage of the next attack that hits (Old God's Tricks)."
+      },
+      "InnerVoice": {
+        "Line": "{name} speaks into {target}'s mind. It may answer the same way until the end of its next turn."
+      },
+      "MouthBelow": {
+        "Prompt": "Choose the condition {name} loses.",
+        "Line": "{name} is no longer {condition} (Mouth Below).",
+        "Table": "Mouth Below could not end {condition} on {name}. Ask the GM to end it."
+      },
+      "Mouths": {
+        "Area": "Mouths in the Ground ({name}, {feet} ft)",
+        "Line": "{name} opens mouths in a {feet} ft radius. It is Difficult ground for {name}'s enemies, and an enemy that starts its turn there takes {n} Shadow damage.",
+        "NotPlaced": "{name}: {feature} placed no area. Place it by hand if the table wants it."
+      },
+      "Eye": {
+        "Open": "Open an eye here ({n} Mana)",
+        "Look": "Look through eye {n}",
+        "Prompt": "Open an eye or look through one.",
+        "Opened": "{name} opens an eye. {name} holds {n}.",
+        "Through": "{name} sees and hears through the eye until the start of their next turn."
+      },
+      "Swallow": {
+        "Offer": "{name} may swallow {spell}: use your Reaction and spend {n} Murmur, then make a Casting Test against DC {dc}.",
+        "Button": "Swallow the Spell",
+        "Prompt": "Choose the creature the spell does nothing to.",
+        "Passed": "{name} swallows {spell}: it does nothing to {target} ({total} against DC {dc}).",
+        "Failed": "{name} fails to swallow {spell} ({total} against DC {dc}).",
+        "Mana": "{name} regains {n} Mana (Swallow the Spell).",
+        "Stopped": "{by} swallowed {spell}. It does nothing to {name}."
+      }
+    },
+    "VcSpell": {
+      "EscapeLabel": "the spell",
+      "Tick": {
+        "Laid": "{name} takes {n} damage at the start of each of its turns from {spell}."
+      },
+      "AlsoStunned": "{name} is {held} of its caster, so {spell} also leaves it {condition} until the end of its next turn.",
+      "HalfOnly": "{name} takes only one Half-Action on its next turn ({spell}).",
+      "FalseFriend": {
+        "Name": "False Friend",
+        "Laid": "{name} is Charmed by {caster} ({spell}): {caster} has a Boon on Persuasion and Deception Tests against it while it lasts."
+      },
+      "Refuse": {
+        "NightTerror": {
+          "once": "{name} already carries a dream from {spell}: a creature can be affected once each Long Rest.",
+          "sleepless": "{name} does not sleep, so {spell} does nothing to it."
+        },
+        "Lure": {
+          "oneTarget": "{spell} takes one creature: target exactly one.",
+          "far": "That point is more than {feet} feet from {name}."
+        },
+        "Mindstatic": {
+          "inside": "{name} stands inside a Mindstatic boundary and cannot be read by {spell}.",
+          "between": "A Mindstatic boundary stands between you and {name}: {spell} cannot read it."
+        },
+        "WallsHeard": {
+          "today": "You have cast {spell} in this place within the last day. You may cast it in the same place once a day."
+        },
+        "Compelled": {
+          "nearest": "{name} is under {spell}: its attack must go at the creature nearest to it ({nearest}).",
+          "oneAttack": "{name} is under {spell}: it makes one attack this turn and takes no other action.",
+          "noOtherAction": "{name} is under {spell}: it makes one attack against the creature nearest to it and takes no other action."
+        }
+      },
+      "Compelled": {
+        "First": "{name}'s first Attack Test on its next turn goes at the creature nearest to it ({spell}).",
+        "Only": "{name} makes one attack against the creature nearest to it and takes no other action ({spell})."
+      },
+      "NightTerror": {
+        "Laid": "{name} dreams of the deep ({spell}): its next Long Rest restores no Health, Mana or Power and removes no Fatigue.",
+        "Spoiled": "{name} wakes from a dream of the deep: this Long Rest restores no Health, Mana or Power, refreshes no Resolve and removes no Fatigue."
+      },
+      "Lure": {
+        "Hint": "Click the point {name} must move toward, within {feet} feet of it. Right-click or Escape cancels.",
+        "Laid": "{name} must spend its next turn moving toward the point, and takes no Reaction until its turn ends ({spell}). Damage ends it.",
+        "Walked": "{name} spends its turn moving toward the point: {feet} ft ({spell})."
+      },
+      "Maw": {
+        "Laid": "{name} sinks into the ground ({spell}): no actions or Reactions, and 8 Shadow damage at the end of each of its turns.",
+        "Gone": "{name} dropped to 0 Health under the ground: it does not return, and leaves no body.",
+        "Returned": "{name} returns from under the ground, Prone.",
+        "Unreachable": "{name} is under the ground (N'Zoth's Maw): no creature can see, target or affect it.",
+        "Untouched": "{name} is under the ground (N'Zoth's Maw), and {spell} does not reach it."
+      },
+      "Overheard": {
+        "Prompt": "{caster} read {name}'s mind with Overheard Thoughts and {name} failed its Test. Tell {caster}, in a few words each, what {name} has thought about and wanted in the last 10 minutes: what held its attention, what it feared, what it meant to do next and what it wanted from the creatures around it. {name} knows {caster} was inside its mind.",
+        "Asked": "The GM tells you what {name} thought ({spell})."
+      },
+      "Between": {
+        "Text": "{name} passes between the walls. On a failure it gains {fatigue} Fatigue.",
+        "Test": "Spirit Test, DC {dc}",
+        "Asked": "{name} makes a Spirit Resilience Test against DC {dc}.",
+        "Table": "Move every token to the place you have stood before; the GM decides whether anything in the dark noticed you pass.",
+        "Fatigue": "{name} gains {n} Fatigue from the passage between the walls."
+      },
+      "WallsHeard": {
+        "Prompt": "{caster} cast What the Walls Heard. Choose up to three things said aloud in the area during the last day, each a name, a phrase or a few sentences of one exchange, in the words spoken. Where nothing was said, they hear nothing.",
+        "Asked": "The GM chooses what the walls heard."
+      },
+      "HollowCalm": {
+        "Name": "Hollow Calm",
+        "Refused": "{name} is under Hollow Calm and cannot be Frightened by that creature."
+      },
+      "Lidless": {
+        "Line": "Lidless Watch: notice a hiding creature"
+      },
+      "Devour": {
+        "SustainNotice": "Devouring Dark ended {name}'s {spell}.",
+        "Nothing": "nothing",
+        "Ended": "Devouring Dark ended: {names}. Murmur gained: {murmur}."
+      }
+    },
+    "Voidcaller": {
+      "Brimming": {
+        "Title": "Brimming",
+        "Text": "{name}'s Murmur brims over and {lost} is lost. A Spirit Resilience Test against DC {dc}: on a failure, no Reaction until the start of the next turn.",
+        "Test": "Spirit Test",
+        "Free": "{name}'s Murmur brims over, and The Face Beneath asks for no Test.",
+        "Failed": "{name} has no Reaction until the start of their next turn ({n} failures since the last Long Rest).",
+        "FailedNoFight": "{name} failed the Test ({n} failures since the last Long Rest). There is no Reaction to lose outside a fight.",
+        "Brimmed": "Brimmed: no Reaction until the start of your next turn."
+      },
+      "Dread": {
+        "Test": "Spirit Test",
+        "Landed": "{name} is {condition} of {by}.",
+        "Title": {
+          "face": "The Face Beneath: {by}",
+          "eyes": "A Thousand Eyes: {by}",
+          "spreads": "Dread Spreads: {by}"
+        },
+        "Text": {
+          "face": "{name} starts its turn within 30 feet of {by}'s true face. A Spirit Resilience Test: on a failure it is Frightened of {by} until the end of its next turn, or Stunned until the end of its turn if it is already Frightened of {by}.",
+          "eyes": "{name} starts its turn in {by}'s watching area. A Spirit Resilience Test: on a failure it is Frightened of {by} until the end of its turn.",
+          "spreads": "{name} sees the dread spread from {by}'s victim. A Spirit Resilience Test: on a failure it is Frightened of {by} until the end of its next turn."
+        }
+      },
+      "Eyes": {
+        "Effect": "A 40 ft radius of watching eyes. Each enemy that starts its turn in the area makes a Spirit Resilience Test or is Frightened of you until the end of its turn.",
+        "Line": "{name} opens a {feet} ft radius of watching eyes for 1 minute."
+      },
+      "Face": {
+        "Effect": "Your true face. Ward 8 (Shadow), Brimming asks for no Test, and each enemy that starts its turn within 30 feet of you makes a Spirit Resilience Test.",
+        "Line": "{name} shows the face beneath: Ward {ward} (Shadow) for 1 minute, and 1 Void, not resisted.",
+        "Ended": "{name} ends {feature} for a Half-Action."
+      },
+      "Hear": {
+        "Prompt": "What does {name} ask of the dark?",
+        "Line": "{name} listens: {question}",
+        "Passed": "{name} succeeds on the Test, and {by} hears nothing.",
+        "Failed": "{name} fails the Test. The GM answers {by} truthfully, in a few words: {question}",
+        "Question": {
+          "fears": "What does it fear most?",
+          "hides": "What does it hide?",
+          "answers": "Whom does it answer to?",
+          "harm": "What harm does it intend toward you or your allies?"
+        }
+      },
+      "Refuse": {
+        "oneTarget": "{name} needs exactly one creature targeted.",
+        "noTarget": "{name} needs exactly one creature targeted.",
+        "noTargets": "{name} needs at least one creature targeted.",
+        "tooMany": "{name} reaches no more than {n} creatures.",
+        "self": "{name} cannot be used on yourself.",
+        "reaction": "{name} needs your Reaction, and it is spent.",
+        "murmur": "{name} needs {n} Murmur.",
+        "far": "{name} reaches no further than {feet} feet.",
+        "mindless": "{target} has no mind, and {name} does nothing to it.",
+        "heard": "{name} has already been used on {target} since your last Long Rest.",
+        "inFight": "{name} takes 1 minute, and cannot be used in a fight.",
+        "centre": "Target one creature or token to centre {name} on.",
+        "cannotSee": "{name} needs a creature or place you can see, and you cannot see {target}. Nothing was spent.",
+        "unknown": "{name} has nothing to do."
+      },
+      "Spreads": {
+        "Offer": "{name} is Frightened of {by}. Dread Spreads: spend {n} Murmur, and each other enemy within {feet} feet of {name} makes a Spirit Resilience Test.",
+        "Button": "Spread the dread",
+        "NotYours": "Only the Voidcaller's owner may spread the dread.",
+        "NoToken": "The frightened creature is not on the scene you are viewing.",
+        "Round": "{name} has already used Dread Spreads this round.",
+        "Taken": "This dread has already spread.",
+        "Spread": "{by}'s dread spreads to {n} creatures."
+      },
+      "Unheard": {
+        "Offer": "Unheard: {name} may lower their Void by up to {n} (Void {value}).",
+        "Button": "Lower the Void",
+        "Prompt": "How much Void does {name} lower? (Void {value})",
+        "Choice": "Lower it by {n}",
+        "NotYours": "Only the Voidcaller's owner may choose this.",
+        "Stale": "This offer is from an earlier rest of {name}'s.",
+        "Taken": "{name} has already chosen.",
+        "TooMany": "{name} cannot lower their Void by that much.",
+        "Lowered": "{name}'s Void falls from {from} to {to}."
+      },
+      "Unspeakable": {
+        "Name": "Unspeakable",
+        "Paid": "{n} Murmur: {benefits}",
+        "Short": "{n} Murmur was due and could not be paid: {benefits}",
+        "Benefit": {
+          "dreadful": "Dreadful",
+          "insistent": "Insistent",
+          "hollowing": "Hollowing"
+        },
+        "Refuse": {
+          "short": "Unspeakable needs 2 Murmur for each benefit.",
+          "notShadow": "{name} is not a Shadow spell, so Unspeakable does nothing.",
+          "unknown": "Unspeakable has no such benefit.",
+          "twice": "Each Unspeakable benefit may be chosen once a casting."
+        }
+      },
+      "Voices": {
+        "Line": "{name}'s voices reach the attacker.",
+        "Effect": "Turned",
+        "EffectText": "{by}'s voices turn this attack: it is made against another creature of {by}'s choice within its reach or range, or it is lost.",
+        "Turned": "{name} fails the Test. {by} chooses another creature within its reach or range for the attack, which may be its own ally; if no other creature is there, the attack is lost.",
+        "Choose": "{by}: choose the creature {name}'s attack is made against.",
+        "None": "{by}'s voices turn {name}'s attack, and no other creature stands within its reach or range. The attack cannot be made. Nothing was spent.",
+        "NoAnswer": "Nobody is online to choose for {by} where {name}'s turned attack goes. Nothing was spent.",
+        "NoPick": "{by} chose no creature for {name}'s turned attack. Nothing was spent.",
+        "TurnedAt": "{by}'s voices turn {name}'s attack onto {target}."
+      }
     },
     "WitchHunter": {
       "NoGM": "No GM is online to write this for {name}. Nothing was spent.",

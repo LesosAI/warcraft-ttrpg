@@ -1132,6 +1132,8 @@ export const NECRO_SPELL_DOORS = Object.freeze({
   "necro:curseTongues": [
     { file: "module/effects/necromancer-spells.mjs", fn: "judgeNecroSpell", contains: "amount: curseAmount(curse, actor.system?.spellpower?.shadow ?? 0)" },
     { file: "module/effects/necromancer-spells.mjs", fn: "necroSpellAfterResist", contains: "const span = flags.duration ? await castSpan(actor, flags.duration, caster) : await minutes(actor, 1);" },
-    { file: "module/dice/workflows.mjs", fn: "castSpell", contains: "const tonguesMore = viaItem || free ? 0 : curseOn(actor.effects ?? [], \"tongues\");" }
+    // The price's sum carries the Spellbreaker's fetter and circle and Null Presence beside it now (the three-classes
+    // build), so the call is pinned and the line's end is not.
+    { file: "module/dice/workflows.mjs", fn: "castSpell", contains: "const tonguesMore = viaItem || free ? 0 : curseOn(actor.effects ?? [], \"tongues\")" }
   ]
 });

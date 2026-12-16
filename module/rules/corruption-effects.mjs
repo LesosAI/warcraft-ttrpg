@@ -162,11 +162,52 @@ export const ENDINGS = Object.freeze({
   })
 });
 
-/** The rungs in force on one track at a value: every rung crossed, or the ending alone at 20 (§9). */
-export function rungsInForce(track, value) {
+/**
+ * **THE VOIDCALLER'S VOID** (10's *The Voidcaller's Void*; 02 §7's **Unheard**: *Your Void thresholds give you and
+ * take what 10-CORRUPTION, The Voidcaller's Void, says, in place of what that chapter gives everyone else*). The
+ * three rungs in its table, read in place of the Void ladder above for a character who holds **Unheard**
+ * (`corruptionEffects(states, {voidcaller: true})`). The ending at 20 is section 9's, unchanged.
+ *
+ * Two Fatigue readings (MY READING of the table's *takes* column): *Spoken to*'s *1 Fatigue that does not clear on a
+ * Long Rest. A restorative tonic or any other treatment for Fatigue can take it away* is TAKEN as the Void reaches 10
+ * (`rules/voidcaller-features.mjs#spokenToFatigue`, added in the same write by `AzerothActor#_preUpdate`; FIX-2 R2 m1)
+ * and then a REST floor (`restFatigueFloor`): a rest leaves at least 1, a treatment may take it. *Answering*'s *Its thresholds give it 1
+ * Fatigue in total, and it does not clear or respond to treatment* is a hard floor of 1 (`fatigueFloor`), the 1 in
+ * total covering Spoken to's.
+ */
+export const VOIDCALLER_VOID = Object.freeze([
+  Object.freeze({
+    at: 5, name: "Listening",
+    gain: "It understands any spoken language it hears, whether or not it knows it. It hears sounds through a wall, door or floor up to 1 foot thick",
+    take: "A Bane on Tests to notice a sound by ear, unless it is a whisper",
+    lines: [{ id: "voidEar", kind: "skill", skill: "perception", banes: 1 }],
+    notes: ["tongues", "walls"]
+  }),
+  Object.freeze({
+    at: 10, name: "Spoken to",
+    gain: "It knows when a creature within 60 feet is lying. It does not learn the truth",
+    take: "1 Fatigue that does not clear on a Long Rest. A restorative tonic or any other treatment for Fatigue can take it away",
+    restFatigueFloor: 1,
+    notes: ["lies60"]
+  }),
+  Object.freeze({
+    at: 15, name: "Answering",
+    gain: "Once between Long Rests, it asks up to two questions about something it cannot see. Each answer is true, and the GM decides what else heard the asking",
+    take: "Its thresholds give it 1 Fatigue in total, and it does not clear or respond to treatment. A Bane on Charisma Tests with anyone who can tell what it is",
+    fatigueFloor: 1,
+    lines: [{ id: "voidTell", kind: "skill", ability: "cha", banes: 1 }],
+    notes: ["questions"]
+  })
+]);
+
+/** The rungs in force on one track at a value: every rung crossed, or the ending alone at 20 (§9). A Voidcaller's
+ * Void reads `VOIDCALLER_VOID` in place of the Void ladder; derived off the value held now, so a rung Unheard takes
+ * the Void under ends with it. */
+export function rungsInForce(track, value, { voidcaller = false } = {}) {
   const v = Math.trunc(Number(value) || 0);
   if (v >= AZEROTH.CORRUPTION_MAX) return { rungs: [], ending: ENDINGS[track] ?? null };
-  return { rungs: (LADDER[track] ?? []).filter(r => v >= r.at), ending: null };
+  const ladder = voidcaller === true && track === "void" ? VOIDCALLER_VOID : (LADDER[track] ?? []);
+  return { rungs: ladder.filter(r => v >= r.at), ending: null };
 }
 
 /**
@@ -189,7 +230,7 @@ export function rungsInForce(track, value) {
  *   endings: Array<{track: string, name: string, are: string, areNot: string, notes: string[]}>
  * }}
  */
-export function corruptionEffects(states = {}) {
+export function corruptionEffects(states = {}, { voidcaller = false } = {}) {
   const out = {
     healingReduction: 0,
     vulnerable: [],
@@ -198,6 +239,8 @@ export function corruptionEffects(states = {}) {
     ward: {},
     speed: 0,
     fatigueFloor: 0,
+    // Fatigue a rest leaves and a treatment may take (the Voidcaller's *Spoken to*; `VOIDCALLER_VOID`).
+    restFatigueFloor: 0,
     lines: [],
     ticks: [],
     rungs: [],
@@ -211,12 +254,13 @@ export function corruptionEffects(states = {}) {
     if (rung.damageBonus?.school) out.damageBonus.bySchool[rung.damageBonus.school] = (out.damageBonus.bySchool[rung.damageBonus.school] ?? 0) + (rung.damageBonus.value ?? 0);
     for (const [school, n] of Object.entries(rung.ward ?? {})) out.ward[school] = (out.ward[school] ?? 0) + n;
     if (rung.fatigueFloor) out.fatigueFloor = Math.max(out.fatigueFloor, rung.fatigueFloor);
+    if (rung.restFatigueFloor) out.restFatigueFloor = Math.max(out.restFatigueFloor, rung.restFatigueFloor);
     for (const line of rung.lines ?? []) out.lines.push({ ...line, track, rung: rung.name });
     if (rung.tick) out.ticks.push({ track, name: rung.name, damage: rung.tick.damage });
   };
   for (const track of Object.keys(AZEROTH.corruptionTracks)) {
     const value = states[track]?.value ?? 0;
-    const { rungs, ending } = rungsInForce(track, value);
+    const { rungs, ending } = rungsInForce(track, value, { voidcaller });
     let speed = 0;
     for (const rung of rungs) {
       take(track, rung);

@@ -21,6 +21,7 @@ import { SHIELD_WALL_FLAG, attackLessOf, schoolWallCuts, shieldAnswerMark, shiel
 import { withoutSchool } from "../rules/named-school.mjs";
 import { iceboundBlow } from "../rules/death-knight-talents.mjs";
 import { isWeaponBlow } from "../rules/sovereign-talents.mjs";
+import { isBreathBlow } from "../rules/signatures.mjs";
 import { untilEndOfNextTurnOrRound, untilEndOfRound, untilNextTurnOrRound } from "./durations.mjs";
 import { DETERRED_FLAG, layState } from "./talent-states.mjs";
 
@@ -147,7 +148,8 @@ export async function shieldWallInBlow(target, { amount = 0, type = null, struck
   }
   const out = { amount: n, cut: schoolCut, parts, wardTook };
   if (n <= 0) return out;
-  const weapon = isWeaponBlow({ attack, spell, breath: Boolean(breath), ignite, struck });
+  // A card's Apply hands its breath RECORD (an object on every card), never a boolean: `isBreathBlow` reads it.
+  const weapon = isWeaponBlow({ attack, spell, breath: isBreathBlow(breath), ignite, struck });
   const chosen = wallCut(wallsOn(target), { struck, attack, weapon });
   if (!chosen) return out;
   if (chosen.negate) {

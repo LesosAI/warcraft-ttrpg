@@ -20,6 +20,10 @@
 // 02's Timeless Mind on the sheet's Resilience numbers (stage 2b).
 // The Demon Hunter's Hatred: its cap is read off the one Fel reader (the Demon Hunter plan).
 import { HATRED, felFor, heldFel, restModifiersOf } from "../rules/hatred.mjs";
+// The three kept pools drawn as pictures (the three-classes plan, groundwork phase G).
+import { artSegments, drawsArt, poolEmblem } from "../rules/pool-art.mjs";
+import { SPELLCHARGE_SCHOOLS } from "../rules/spellcharge.mjs";
+import { FEEDBACK_STRIKE, SPELLSTRIKE, feedbackSpent, panelLines as spellbreakerLines } from "../rules/spellbreaker-features.mjs";
 // The Hatred bar's ladder, rest cost and Fel Lash's shed (D11; the Demon Hunter plan's Phase 6, D-1581).
 import { hatredView } from "../rules/hatred-view.mjs";
 import { FEL_LASH, I_HAVE_PREPARED, SPECTRAL_SIGHT, felLashShed } from "../rules/demon-hunter-features.mjs";
@@ -669,7 +673,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     context.factionList = (this.actor.signatureState?.factions ?? []).join(", ");
     context.canConfigureCombatSheet = game.user.isGM;
     context.showManeuvers = showsManeuvers(system, this.actor.getFlag("azeroth-rpg", "showManeuvers"));
-    context.combatSections = Object.fromEntries(["maneuvers", "features", "talents", "runes", "horde", "hunter", "signatures"].map(key =>
+    context.combatSections = Object.fromEntries(["maneuvers", "features", "talents", "runes", "horde", "hunter", "soulwarden", "signatures"].map(key =>
       [key, game.user.getFlag("azeroth-rpg", `combatSections.${key}`) !== false]));
     context.tabs = this._prepareTabs("primary");
 
@@ -794,6 +798,12 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     // The full panel's view over it (wave 3, D-2100): the Energy and Tempo bars, the Toxicity track, the elixirs acting
     // with what is left of each, the types with their weakness rows, the brews' controls, the medallion and Prepare.
     if (context.hunterPanel) context.hunterPanel = this.#hunterView(context.hunterPanel);
+    // The Soulwarden panel (agent SW-A): a Soulwarden's Worthy Foe, Eyir's Wings and Stay the Fall, and on any
+    // Claimed character the chip naming its holder (`effects/soulwarden-features.mjs#soulwardenPanelFor`).
+    context.soulwardenPanel = await import("../effects/soulwarden-features.mjs").then(m => m.soulwardenPanelFor(this.actor)).catch(err => {
+      console.warn("azeroth-rpg | Soulwarden panel", err);
+      return null;
+    });
     // The Demon Hunter's Hatred in words, for the Overview's Stats pane and the Corruption tab (D-1581).
     context.hatred = this.#hatredPanel();
     context.favorites = await this.#favorites();
@@ -885,6 +895,9 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       // words, Hunt Mortal's Mark and its Clear, The Blood Royal's Feed - and the Vitae and Tribute bars
       // through Core's own pool rows.
       sovereign: this.#sovereignCombat(),
+      // 02 §7's Spellbreaker (D-2310's panel, slice SB-A): Spellcharge by point and school and the Mana bar through
+      // Core's own pool rows, Spellstrike's cap and Feedback Strike's once a turn in words.
+      spellbreaker: this.#spellbreakerCombat(),
       // 02 §7's Demon Hunter (the review's S1 and C4): Spectral Sight's Sense demons, and a Pick up for each glaive
       // Flame Crash left lying on the board.
       demonHunter: this.#demonHunterCombat(),
@@ -3065,6 +3078,36 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     return senses || glaives.length ? { senses, glaives } : null;
   }
 
+  /**
+   * **THE SPELLBREAKER'S PANEL** (D-2310; slice SB-A): drawn only where the character holds Spellcharge. The bars are
+   * Core's own pool rows (D-614), Spellcharge then Mana; the lines are `rules/spellbreaker-features.mjs#panelLines`,
+   * Feedback Strike's once read exactly as the door claims it (`feedbackSpent`).
+   */
+  #spellbreakerCombat() {
+    const all = this.#pools().filter(p => p.held);
+    const charge = all.find(p => p.name === "spellcharge");
+    if (!charge) return null;
+    const mana = all.find(p => p.name === "mana");
+    const actor = this.actor;
+    const holds = name => actor.items.some(i => i.type === "feature" && i.name === name);
+    const fight = actor.activeFight?.() ?? null;
+    const mine = fight?.started ? (fight.getCombatantsByActor(actor)?.[0] ?? null) : null;
+    const used = feedbackSpent({
+      inFight: Boolean(fight && mine),
+      round: mine?.getFlag?.("azeroth-rpg", "round") ?? null,
+      number: fight?.round ?? 0,
+      turn: fight?.turn ?? null,
+      lastAt: actor.getFlag("azeroth-rpg", `${FEEDBACK_STRIKE.mark}At`) ?? null,
+      now: game.time?.worldTime ?? 0
+    });
+    const lines = spellbreakerLines({
+      tier: actor.system?.tier ?? 1,
+      held: { spellstrike: holds(SPELLSTRIKE.feature), feedback: holds(FEEDBACK_STRIKE.feature) },
+      feedbackUsed: used
+    }).map(l => game.i18n.format(l.key, l.data));
+    return { pools: [charge, mana].filter(Boolean), lines };
+  }
+
   #sovereignCombat() {
     const pools = this.#pools().filter(p => p.held && (p.name === "vitae" || p.name === "tribute"));
     const hunts = this.actor.hasFeature?.("Hunt Mortal") === true;
@@ -3206,7 +3249,12 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
             spentBlood: game.i18n.localize("AZEROTH.Runes.SpentBlood"), spentFrost: game.i18n.localize("AZEROTH.Runes.SpentFrost")
           })
           : pool.name === HATRED ? this.#hatredSegments(stored.value)
-            : Array.from({ length: pool.max }, (_, i) => ({ filled: i < stored.value })),
+            : drawsArt(pool.name) ? artSegments({ name: pool.name, value: stored.value, max: pool.max, schools: pool.schools ?? null }, this.#poolArtWords(pool.name))
+              : Array.from({ length: pool.max }, (_, i) => ({ filled: i < stored.value })),
+        // **VALOR, MURMUR AND SPELLCHARGE ARE PICTURES** (the three-classes plan): one a point, lit or dark, each
+        // with its words (`rules/pool-art.mjs`); Valor's and Murmur's emblem takes the state the fill reaches.
+        art: drawsArt(pool.name),
+        emblem: poolEmblem({ name: pool.name, value: stored.value, max: pool.max }),
         // **SAND IS HELD IN THE HOURGLASS** (D-848): the partial draws the glass
         // beside the count, and with none in the Ranged slot it says so in words,
         // since a bar of no segments alone would read as a broken pool.
@@ -3218,7 +3266,10 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
         // D11's ladder in words and the rest's price (D-1581): `#hatredWords` reads the one cap reader, the one
         // rest reader and Fel Lash's own law, so the bar and the Corruption tab say the same thing.
         ...(pool.name === HATRED ? this.#hatredWords(stored.value) : {}),
-        hatredAbove: pool.name === HATRED && (stored.value ?? 0) > (pool.max ?? 0) ? game.i18n.format("AZEROTH.Hatred.AboveCap", { cap: pool.max }) : null
+        hatredAbove: pool.name === HATRED && (stored.value ?? 0) > (pool.max ?? 0) ? game.i18n.format("AZEROTH.Hatred.AboveCap", { cap: pool.max }) : null,
+        // **BRIMMED** (02 §7's Brimming; slice VC-A): the Murmur bar says so in words while a failed Test holds the
+        // Reaction, set by `voidcallerAfterResist` and cleared as the Voidcaller's next turn starts.
+        brimmed: pool.name === "murmur" && this.document.getFlag("azeroth-rpg", "vcBrimmed") ? game.i18n.localize("AZEROTH.Voidcaller.Brimming.Brimmed") : null
       };
     };
     // ONE ENTRY PER POWER POOL THE CHARACTER HOLDS (02 §10). A double-caster
@@ -3234,6 +3285,25 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       ...(momenta.length ? momenta : [build(null, {})]),
       ...(powers.length ? powers : [build(null, {})])
     ];
+  }
+
+  /**
+   * The words a pictured pool's points carry (`rules/pool-art.mjs#artSegments`): held or empty, and for
+   * Spellcharge the school a point records, so the colour is never the only carrier.
+   *
+   * @param {string} name
+   */
+  #poolArtWords(name) {
+    const pool = game.i18n.localize(AZEROTH.momentumTypes[name] ?? name);
+    const words = {
+      held: game.i18n.format("AZEROTH.Sheet.PoolArt.Held", { pool }),
+      empty: game.i18n.format("AZEROTH.Sheet.PoolArt.Empty", { pool })
+    };
+    if (name === "spellcharge") {
+      words.schools = Object.fromEntries(SPELLCHARGE_SCHOOLS.map(s => [s,
+        game.i18n.format("AZEROTH.Spellcharge.Point", { school: game.i18n.localize(AZEROTH.schools[s]) })]));
+    }
+    return words;
   }
 
   /**

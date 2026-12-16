@@ -452,8 +452,14 @@ export function necromancerSpellsBatch(context) {
       const was = own.texture.src;
       await tokenOf(body).document.update({ "texture.src": "icons/svg/skull.svg" });
       await tokenOf(body).document.actor.setFlag(SCOPE, DIED_AT_FLAG, game.time.worldTime);
-      await castOk(n, "Deathmask", { steps: [choose(body.name)] });
-      await until(() => own.texture.src === "icons/svg/skull.svg", "the dead face worn");
+      const maskCard = await castOk(n, "Deathmask", { steps: [choose(body.name)] });
+      // **SAY WHAT THE CAST LEFT** (TRIAGE-1): this wait timed out once in a 23-batch run and never again (alone, and
+      // behind the same six batches); the face, the effect's record and the card's words are what tell the next one.
+      await until(() => own.texture.src === "icons/svg/skull.svg", "the dead face worn").catch(err => {
+        const fx = n.effects.map(e => `${e.name}:${JSON.stringify(e.flags?.[SCOPE]?.[DEATHMASK_FLAG] ?? null)}`).join(" ; ");
+        const said = String(maskCard.content).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 600);
+        throw new Error(`${err.message} (the token shows ${own.texture.src}, was ${was}; effects ${fx}; card: ${said})`);
+      });
       assert.ok(n.effects.find(e => e.getFlag(SCOPE, DEATHMASK_FLAG)), "the mask's hour");
       // A creature's real attack card, its Apply pressed (the 4c review's S).
       const foe = await creature("Bandit", "NS Mask Foe", { hp: 40 });

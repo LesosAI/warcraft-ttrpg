@@ -59,6 +59,10 @@ import { unansweredBy } from "../rules/reactions.mjs";
 // as moves, and Borrowed Time asked in the blow.
 import { BORROWED_TIME, borrowedRefusal, borrowedSplit, borrowedTimeOf, interposedFor, sentinelMove, sentinelOf } from "../rules/guardian.mjs";
 import { talentEffect } from "../rules/talent-effects.mjs";
+// 02's Take the Blow (the Soulwarden, agent SW-A): a move only against the holder's Worthy Foe.
+import { takeTheBlowFor } from "./soulwarden-features.mjs";
+// A card row another Take the Blow already moved is never offered (FIX-2, the R1 review's m2).
+import { takeTheBlowRowTaken } from "./soulwarden-talents.mjs";
 // The hardened answer window (the 3B review, should-fix 11), for Borrowed Time's ask.
 import { answerInTime, answerWindow } from "../rules/chromatic-talents.mjs";
 
@@ -190,7 +194,7 @@ export async function confirmHere(holder, { title, text, ms = ANSWER_MS }) {
  * The moves a holder could make for this blow, judged on the holder's talents
  * and features as they stand: 04's Guardian and 02's Shield of the Righteous.
  */
-function movesOf(holder) {
+function movesOf(holder, by = null, target = null, feet = null) {
   const out = [];
   const talents = holder.takenTalents?.() ?? [];
   // **04's TIMELESS SENTINEL FIRST** (stage 2c: *every attack against an ally within 30 feet of
@@ -210,6 +214,10 @@ function movesOf(holder) {
   for (const row of holder.signatureMoves?.() ?? []) out.push(row);
   // 14's Shield the Others (O-793): a creature's own words, read by label (`rules/blocks.mjs`).
   if (holder.type === "npc") out.push(...shieldMovesOf(holder.system?.creatureAbilities ?? []));
+  // 02's Take the Blow (the Soulwarden, agent SW-A): only where the striker is the holder's Worthy Foe - or, with 04's
+  // Shieldmate Oath, any striker of the holder's Shieldmate, and as far as Shield on Wings' 30 feet (agent SW-B).
+  const takeTheBlow = takeTheBlowFor(holder, by, target, feet);
+  if (takeTheBlow) out.push(takeTheBlow);
   const feature = (holder.items ?? []).find(i => i.type === "feature" && i.name === RIGHTEOUS.feature) ?? null;
   if (feature) {
     out.push({
@@ -240,12 +248,14 @@ export function redirectCandidates({ target, amount = 0, type = null, attack = f
   const near = creaturesWithin(target, MOVE_SEARCH_FEET, { who: "ally", except: [origin.id] });
   for (const { actor: holder, feet } of near) {
     if (!holder || holder.uuid === target.uuid) continue;
-    for (const row of movesOf(holder)) {
+    for (const row of movesOf(holder, by, target, feet)) {
       const judged = moveJudgement(row, {
         attack, spell, amount, self: false, friendly: true, distance: feet,
-        poolValue: poolValue(holder, row.cost?.pool), reactionLeft: reactionLeft(holder), holderUp: standing(holder), fromCard: true
+        poolValue: poolValue(holder, row.cost?.pool), reactionLeft: reactionLeft(holder) || row.freeReaction === true, holderUp: standing(holder), fromCard: true
       });
       if (!judged.ok) continue;
+      // 02's Take the Blow on a card row already moved (O-868's row flag): nothing is offered, and the blow lands here.
+      if (row.kind === "takeTheBlow" && takeTheBlowRowTaken({ target, messageId })) continue;
       const key = JSON.stringify([holder.uuid, row.kind]);
       if (seen.has(key)) continue;
       seen.add(key);
@@ -299,14 +309,14 @@ export async function redirectBlow({ target, amount = 0, type = null, attack = f
  * the answer (`blowAskHandler`).
  */
 async function moveHere({ holder, target, kind, amount, moved, type, attack, spell, messageId, by, location, feet, parts, breath = null, remote = false, mitigation = null }) {
-  const row = movesOf(holder).find(r => r.kind === kind) ?? null;
+  const row = movesOf(holder, by, target, feet).find(r => r.kind === kind) ?? null;
   if (!row) return { moved: false, reason: "unknown" };
   // Judged again on the holder's client (door 14): the striker may have taken Wind
   // Walk since the asker asked.
   if (unanswered(by)) return { moved: false, reason: "unanswered" };
   const judge = () => moveJudgement(row, {
     attack, spell, amount, self: holder.uuid === target.uuid, friendly: true, distance: feet,
-    poolValue: poolValue(holder, row.cost?.pool), reactionLeft: reactionLeft(holder), holderUp: standing(holder), fromCard: Boolean(messageId)
+    poolValue: poolValue(holder, row.cost?.pool), reactionLeft: reactionLeft(holder) || row.freeReaction === true, holderUp: standing(holder), fromCard: Boolean(messageId)
   });
   const first = judge();
   if (!first.ok) return { moved: false, reason: first.reason };
@@ -318,7 +328,8 @@ async function moveHere({ holder, target, kind, amount, moved, type, attack, spe
   // target met it, met by the bearer's Armor Points and Ward alone. A card that recorded
   // none is refused in words before anything is asked or paid - never a blow reduced twice.
   let gross = null;
-  if (kind === "gauntlet") {
+  // 02's Take the Blow is the same re-resolution (*Your own Armor Points or Ward apply to its damage*).
+  if (kind === "gauntlet" || kind === "takeTheBlow") {
     const spec = game.messages?.get?.(messageId)?.flags?.["azeroth-rpg"]?.blowSpec ?? null;
     gross = regrossRecorded(spec, {
       apByLocation: holder.system?.ap ?? {}, wardBySchool: wardBySchool(holder.system?.ward), schoolArmorBySchool: schoolArmorBySchool(holder.system?.schoolArmor),
@@ -331,9 +342,20 @@ async function moveHere({ holder, target, kind, amount, moved, type, attack, spe
     }
     moved = Math.max(0, Math.trunc(Number(gross.damage)) || 0);
   }
+  // **02's TAKE THE BLOW: THE CARD'S ROW, JUDGED BEFORE ANYTHING IS ASKED OR PAID** (FIX-2, the R1 review's M2 and
+  // m2; D-774): an attack's conditions and its Tests move with the blow (O-868), so a row already moved, or a move no
+  // GM online could write, is refused in words here and again after the dialog, with nothing spent
+  // (`effects/soulwarden-talents.mjs#conditionMoveRefusal`, synchronous, so nothing waits between it and the pay).
+  const swt = kind === "takeTheBlow" && attack === true ? await import("./soulwarden-talents.mjs") : null;
+  const rowRefused = () => {
+    const refusal = swt ? swt.conditionMoveRefusal({ holder, target, messageId }) : null;
+    if (refusal) ui.notifications?.warn(game.i18n.format(refusal.reason, { name: holder.name, talent: row.name, ...refusal.params }));
+    return Boolean(refusal);
+  };
+  if (rowRefused()) return { moved: false, reason: "rowRefused" };
   // **04's TIMELESS SENTINEL ASKS NOBODY** (stage 2c: *every attack ... targets you instead*):
   // the move is the effect's, so no question is put; every other move is a choice.
-  const askKey = { righteous: "AZEROTH.BlowDoor.AskRighteous", burden: "AZEROTH.BlowDoor.AskBurden", interposed: "AZEROTH.BlowDoor.AskInterposed", gauntlet: "AZEROTH.BlowDoor.AskGauntlet", shieldOthers: "AZEROTH.BlowDoor.AskShieldOthers" }[kind] ?? "AZEROTH.BlowDoor.AskGuardian";
+  const askKey = { righteous: "AZEROTH.BlowDoor.AskRighteous", burden: "AZEROTH.BlowDoor.AskBurden", interposed: "AZEROTH.BlowDoor.AskInterposed", gauntlet: "AZEROTH.BlowDoor.AskGauntlet", shieldOthers: "AZEROTH.BlowDoor.AskShieldOthers", takeTheBlow: "AZEROTH.BlowDoor.AskTakeTheBlow" }[kind] ?? "AZEROTH.BlowDoor.AskGuardian";
   const yes = row.auto === true ? true : await confirmHere(holder, {
     title: row.name,
     text: game.i18n.format(askKey, {
@@ -349,12 +371,40 @@ async function moveHere({ holder, target, kind, amount, moved, type, attack, spe
     ui.notifications?.warn(game.i18n.format(`AZEROTH.BlowDoor.Refuse.${again.reason}`, { name: holder.name, talent: row.name }));
     return { moved: false, reason: again.reason };
   }
+  if (rowRefused()) return { moved: false, reason: "rowRefused" };
+  // What was paid, for a Take the Blow whose conditions then could not move (`giveBackTakeTheBlow`).
+  const paid = { rooted: false, reactionSpent: false, price: 0 };
   // The Sentinel's move takes no Reaction and no price (stage 2c).
   if (row.free !== true) {
-    if (!(await game.system.azeroth.workflows.spendTurnBudget(holder, "reaction"))) return { moved: false, reason: "noReaction" };
+    // 04's Rooted Stand (*your first **Take the Blow** each round costs no Reaction*; agent SW-B): the round's mark
+    // claimed in place of the Reaction, and the Reaction spent where another move took the mark first.
+    const rooted = row.freeReaction === true && await (await import("./soulwarden-talents.mjs")).claimRootedReaction(holder);
+    if (!rooted && !(await game.system.azeroth.workflows.spendTurnBudget(holder, "reaction"))) return { moved: false, reason: "noReaction" };
+    paid.rooted = rooted === true;
+    paid.reactionSpent = rooted !== true;
     const pool = (holder.poolSnapshot?.() ?? []).find(p => p.name === row.cost?.pool) ?? null;
     const price = Math.max(0, Math.trunc(Number(row.cost?.amount)) || 0);
-    if (pool && price > 0) await holder.updatePool({ itemId: pool.itemId, kind: pool.kind, value: Math.max(0, pool.value - price) });
+    if (pool && price > 0) {
+      await holder.updatePool({ itemId: pool.itemId, kind: pool.kind, value: Math.max(0, pool.value - price) });
+      paid.price = Math.min(price, Math.max(0, Math.trunc(Number(pool.value)) || 0));
+    }
+  }
+  // **02's TAKE THE BLOW MOVES ITS CONDITIONS FIRST** (the lead on O-868: *"conditions are applied via attack. if the
+  // attack moves so does the condition be applied."*; FIX-2, the R1 review's M1 and M2): what the hit laid and what its
+  // Tests laid come off the creature first struck and land on the Soulwarden, and the card's row is marked moved LAST,
+  // before the Valor, the talents and the blow. A move that fails gives back what was paid and the blow lands where it
+  // was aimed - never a blow moved with its conditions left behind.
+  if (kind === "takeTheBlow") {
+    if (attack === true) {
+      const conditions = await swt.swMoveConditions({ holder, target, messageId }).catch(err => {
+        console.warn("azeroth-rpg | Take the Blow's conditions", err);
+        return { ok: false };
+      });
+      if (conditions?.ok === false) {
+        await swt.giveBackTakeTheBlow(holder, paid);
+        return { moved: false, reason: "conditionsFailed" };
+      }
+    }
   }
   // **THE RAISED GAUNTLET'S USE, STRUCK** (D-912): the press's own count at its own dotted
   // path (08 §20: *counts its uses apart from the item's other Signatures*), after the
@@ -371,6 +421,20 @@ async function moveHere({ holder, target, kind, amount, moved, type, attack, spe
   if (row.swap === true) {
     const { swapPlaces } = await import("./guardian.mjs");
     await swapPlaces({ holder, target, source: row.name });
+  }
+  // **02's VALOR FOR A HIT TAKEN FOR AN ALLY** (the Soulwarden, agent SW-A: *You also gain 1 Valor when you take a hit
+  // meant for an ally, with Take the Blow or any feature or talent that moves a hit to you*): an ATTACK moved whole, paid.
+  if (attack === true && kind !== "burden") {
+    const { valorForMove } = await import("./soulwarden-features.mjs");
+    await valorForMove(holder, target);
+  }
+  // **04's TALENTS ON TAKE THE BLOW** (agent SW-B): Shield on Wings' flight beside the ally before the attack hits,
+  // Guard and Answer's Block on the blow taken (2 more at rank 2), Stormshield off that Block, and Valor's Rebuke's
+  // promise against the attacker. What the Block takes off is taken off the amount the holder takes.
+  if (kind === "takeTheBlow") {
+    const { swTakeTheBlowLanded } = await import("./soulwarden-talents.mjs");
+    moved = await swTakeTheBlowLanded({ holder, target, by, row, moved, attack: attack === true, messageId, feet, type });
+    // Its conditions moved before the Valor, above (FIX-2).
   }
   // The holder takes it through its own door: its standing reduction, its
   // temporary Health and its own holds - and never a second move or a division.

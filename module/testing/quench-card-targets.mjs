@@ -186,15 +186,20 @@ export function cardTargetsBatch(context) {
     it("A SPELL names the caster, the creature and the spell", async function () {
       this.timeout(120000);
       const mage = await makeCharacter({ name: "ZZ CT Mage", classes: [["Mage", 5]], spells: ["Frostbolt"], abilities: { int: 16 } });
-      const { tokens: placed } = await sceneWith([
+      const { scene: spellScene } = await sceneWith([
         { actor: mage, x: 1000, y: 1000 },
         { actor: gnoll, x: 1300, y: 1000, side: "hostile", linked: false, name: "ZZ CT Gnoll" }
       ]);
+      // **THE GNOLL BY NAME, NEVER BY THE CREATE'S ORDER** (this batch's own `before` rule; TRIAGE-1): the created
+      // tokens do not come back in the order asked for, and `placed[1]` was the Mage's own token in a run, so the
+      // Mage targeted itself and the line - which leaves the actor out of its own targets - drew nothing.
+      const foe = await until(() => spellScene.tokens.find(t => t.name === "ZZ CT Gnoll")?.object, "the Gnoll drawn");
       const spell = await until(() => mage.items.find(i => i.type === "spell" && i.name === "Frostbolt"), "Frostbolt known");
       const pool = mage.poolSnapshot().find(p => p.name === "mana");
       await mage.updatePool({ itemId: pool.itemId, kind: pool.kind, value: pool.max });
-      const card = await press(mage, `[data-item-id="${spell.id}"] [data-action="castSpell"]`, { targets: [placed[1].object], kind: "spell", tab: "spells" });
+      const card = await press(mage, `[data-item-id="${spell.id}"] [data-action="castSpell"]`, { targets: [foe], kind: "spell", tab: "spells" });
       assert.ok(card, "Frostbolt posted no card");
+      assert.equal(card.flags["azeroth-rpg"]?.targets?.[0]?.name, "ZZ CT Gnoll", "Frostbolt was not cast at the Gnoll");
       const want = line("ZZ CT Mage", "ZZ CT Gnoll", "Frostbolt");
       assert.equal(words(lineIn(await rendered(card))), want, "the GM's reading");
       assert.equal(words(lineIn(await rendered(card, { player: true }))), want, "a player's reading");

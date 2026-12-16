@@ -36,6 +36,9 @@ import { isSearingAttack } from "../rules/searing-totem.mjs";
 import { searingAttackRange } from "../effects/searing-totem-range.mjs";
 import { runSearingAttack } from "../effects/searing-totem-use.mjs";
 import { prepareVoidwalkerInterception, refreshVoidwalkerInterception } from "../effects/voidwalker-sacrifice-targets.mjs";
+// 02's The Voices Turn (FIX-2 M3): a turned attack's target, picked at both attack doors before anything is spent.
+import { turnedAttackTargets, voicesTurnHolds } from "../effects/voices-turn.mjs";
+import { voicesTurnReach } from "../rules/voidcaller-features.mjs";
 import { refuseDisarmedParry } from "../effects/npc-disarm.mjs";
 import { hasAncientDespair } from "../rules/ancient-despair.mjs";
 import { hasDreadlordSleep } from "../rules/dreadlord-sleep.mjs";
@@ -193,6 +196,12 @@ import { overpowerAnswered } from "../effects/audit-martial.mjs";
 /** The name of the Unbreakable effect standing on this creature, or null. */
 function unbreakableStanding(actor) {
   return unbreakableName([...(actor?.effects ?? [])].filter(e => e.active !== false && e.disabled !== true).map(e => e.flags?.["azeroth-rpg"] ?? {}));
+}
+
+/** The target snapshot of a token The Voices Turn picked (a placeable or its document), as the dialog builds one. */
+function turnedSnapshot(token) {
+  const doc = token?.document ?? token;
+  return targetSnapshots([{ id: doc.id, name: doc.name, actor: doc.actor, scene: doc.parent }])[0];
 }
 
 /**
@@ -1103,8 +1112,8 @@ async function signatureOnBlock(actor, messageId) {
  * @param {Actor} actor  the blocker
  * @param {string|null} messageId  the attack's card
  */
-function retortOf(actor, messageId) {
-  const retort = blockRetortFor(actor?.takenTalents?.() ?? []);
+export function retortOf(actor, messageId) {
+  const retort = blockRetortFor(actor?.takenTalents?.() ?? [], undefined, { scope: abilityScope(actor?.system ?? {}) });
   if (!retort || !messageId) return null;
   const message = game.messages?.get(messageId) ?? null;
   const speaker = message?.speaker ?? null;
@@ -1112,6 +1121,13 @@ function retortOf(actor, messageId) {
   if (!attacker) return null;
   const scene = (speaker?.scene && game.scenes?.get(speaker.scene)) || canvas?.scene || null;
   const token = speaker?.token ? scene?.tokens?.get(speaker.token) ?? null : null;
+  // **ONLY A CREATURE WITHIN ITS FEET** (04's Stormshield: *an attack made by a creature within 5 feet of you*; agent
+  // SW-B): measured footprint to footprint (D-732); unmeasured, the retort is not owed.
+  if (retort.feet) {
+    const mine = actor.getActiveTokens?.(false, true)?.find(t => t.parent?.id === (token?.parent?.id ?? scene?.id)) ?? null;
+    const apart = token && mine ? feetApart(mine, token) : null;
+    if (typeof apart !== "number" || apart > retort.feet) return null;
+  }
   const [snapshot] = token?.object ? targetSnapshots([token.object]) : targetSnapshots(attacker.getActiveTokens?.(true)?.slice(0, 1) ?? []);
   const target = snapshot ?? { tokenId: null, sceneId: null, actorId: attacker.id, name: attacker.name, wardBySchool: {}, schoolArmor: {}, immune: [], vulnerable: [] };
   const type = retort.type ?? null;
@@ -2418,6 +2434,16 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
   if (damageSpec && (creatureBonus || thinnedBlow)) {
     damageSpec = { ...damageSpec, rating: heldRating({ rating: damageSpec.rating, damageBonus: creatureBonus, thinned: thinnedBlow }) };
   }
+  // **02's THE VOICES TURN** (the Voidcaller; FIX-2 M3: *it makes the attack against another creature of your choice
+  // within its reach or range*): an attacker carrying the turned mark strikes the creature the Voidcaller picks, chosen
+  // here before any target is read and before anything is spent (`effects/voices-turn.mjs#turnedAttackTargets`); with
+  // no creature to choose the attack is refused in words with nothing spent.
+  if (!testOnly && voicesTurnHolds(actor)) {
+    const turned = await turnedAttackTargets(actor, { targets: targets ?? targetSnapshots(), snapshot: turnedSnapshot,
+      reach: voicesTurnReach({ reach: reachOf(sys.traits ?? []), range: sys.range ?? null, thrown: thrownRange(sys.traits ?? []) }) });
+    if (!turned.ok) return null;
+    targets = turned.targets;
+  }
   // What the traits do to the blow (08 §5, 2026-09-06): Fast's Momentum,
   // Heavy's Bane below Strength 13, Keen's Critical, the Effect traits
   // waiting on the roll. A launcher fires its shot's traits as well as its own.
@@ -2743,6 +2769,8 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
       engagedOne: engagedOneNow(),
       // 06 §7's Riposte, from the maneuver card's own button.
       riposte: riposte === true,
+      // 06 §6's Opportunity Attack, the door's own option (04's Spearwall; agent SW-B).
+      opportunity: opportunity === true,
       // 04's Night Eyes (*Your first attack while hidden*; the Witch Hunter plan's wave 2b): hidden as the attack door
       // reads it, before the roll's reveal.
       hidden: isHiddenFor(actor, sourceOf(actor)) === true
@@ -2958,6 +2986,15 @@ export async function npcAttackWithDialog(actor, index, event = null, { title = 
   // block-level attack traits are unchanged. There is no `weaponId` because a
   // creature's attack is the block's row rather than an owned weapon, so every
   // equipped thing it carries counts.
+  // **02's THE VOICES TURN** (FIX-2 M3), the weapon door's own reading for a block's row: the turned mark's creature,
+  // picked before any target is read and before anything is spent.
+  if (voicesTurnHolds(actor)) {
+    const rowTraits = (attack.traits ?? []).map(String);
+    const turned = await turnedAttackTargets(actor, { targets: targets ?? targetSnapshots(), snapshot: turnedSnapshot,
+      reach: voicesTurnReach({ reach: reachOf(rowTraits), range: attack.range ?? null, thrown: thrownRange(rowTraits) }) });
+    if (!turned.ok) return null;
+    targets = turned.targets;
+  }
   const intendedTargets = targets ?? targetSnapshots();
   const searing = isSearingAttack(attack, bondOf(actor));
   const searingSource = searing ? sourceOf(actor) : null;

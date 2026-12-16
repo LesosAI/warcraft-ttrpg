@@ -179,7 +179,10 @@ export const ESCAPE_BY_DOOR = Object.freeze({
   // The second batch (D-1374): Burden of Sin lays no condition, and Hemoplague's *Bleeding 3* is no condition the repeat
   // door ends, so each rides the curse's own escape, a pass ending the effect it is on.
   "Burden of Sin": "the blood curse's repeated Spirit Test on its curse effect (effects/sovereign-spells.mjs#layBloodCurse), a pass ending the retaliation",
-  "Hemoplague": "the blood curse's repeated Body Test on the Bleeding 3 it laid, as a curse escape (effects/sovereign-spells.mjs#layBloodCurse), a pass ending the Bleeding and the spread"
+  "Hemoplague": "the blood curse's repeated Body Test on the Bleeding 3 it laid, as a curse escape (effects/sovereign-spells.mjs#layBloodCurse), a pass ending the Bleeding and the spread",
+  // **THE SPELLBREAKER'S MANA FETTER** (07; slice SB-C): *it may repeat the Test at the end of each of its turns* ends
+  // a fetter that lays no condition, so the door writes the repeat on the fetter it lays as a `spell` escape.
+  "Mana Fetter": "the fetter's repeated Spirit Test on its carrier, as a spell escape (effects/spellbreaker-spells.mjs#layManaFetter), a pass ending the cost"
 });
 
 /**
@@ -189,9 +192,20 @@ export const ESCAPE_BY_DOOR = Object.freeze({
  */
 export const CURSE_ESCAPE = "curse";
 
+/**
+ * **A SPELL THAT LAYS NO CONDITION AND ENDS ON A REPEATED TEST** (07 §14's Gnawing Whisper: *It repeats the Test at
+ * the end of each of its turns, and a success ends the spell*): the escape kind the Voidcaller's door writes on the
+ * tick carrier it lays (`flags.azeroth-rpg.vcSpellEscape` beside it). A pass deletes the carrier, as a pass on any
+ * escape deletes the effect it rides.
+ */
+export const SPELL_ESCAPE = "spell";
+/** The flag the carrier a `SPELL_ESCAPE` rides wears: `{source, cast}`. */
+export const SPELL_ESCAPE_FLAG = "vcSpellEscape";
+
 /** The word a prompt names an escape by: the condition's, or the curse's own for `CURSE_ESCAPE`. */
 export function escapeLabelKey(escape) {
   if (escape?.condition === CURSE_ESCAPE) return "AZEROTH.BloodCurse.EscapeLabel";
+  if (escape?.condition === SPELL_ESCAPE) return "AZEROTH.VcSpell.EscapeLabel";
   return null;
 }
 
@@ -281,13 +295,22 @@ export function readEscapeAny(effectText, fields = {}) {
     }
   }
   for (let i = 0; i < list.length; i++) {
-    if (!/^It repeats the Test at the end of each of its turns, and the spell ends on a success\b/.test(list[i])) continue;
+    // And 07 §14's Voidcaller wording (Drowning Dark, Lost in the Dark: *It repeats the Test at the end of each of its
+    // turns, and a success ends the spell*): the same reading. Gnawing Whisper's failure names no condition, so it
+    // reads nothing here; its door writes `SPELL_ESCAPE` on the carrier it lays.
+    if (!/^It repeats the Test at the end of each of its turns, and (?:the spell ends on a success|a success ends the spell)\b/.test(list[i])) continue;
     for (let j = i - 1; j >= 0; j--) {
       if (!/\bOn a failure\b/.test(list[j])) continue;
       const named = /\*\*(\w+)\*\*/.exec(list[j]);
       if (!named) break;
       return { condition: conditionOf(named[1]), on: "turnEnd", resilience: own, banes: 0 };
     }
+  }
+  // 07 §14's Sight of the Deep: *A Frightened creature repeats the Test at the end of each of its turns, and a success
+  // ends the condition* - the condition the sentence names, on the spell's own Test.
+  for (const s of list) {
+    const m = /^An? (\w+) creature repeats the Test at the end of each of its turns, and a success ends the condition\b/.exec(s);
+    if (m && conditionOf(m[1])) return { condition: conditionOf(m[1]), on: "turnEnd", resilience: own, banes: 0 };
   }
   return null;
 }
@@ -386,9 +409,10 @@ export function cleanEscape(raw) {
   if (!raw || typeof raw !== "object") return null;
   // Compel has its own Charmed carrier and an explicit end-turn Spirit Test.
   // This exception does not give every Charmed effect a repeat Test.
-  const compel = ["compel", "dominate"].includes(raw.identifier) && raw.condition === "charmed"
+  // 04's A Friend's Voice at rank 2 (VC-B): *Charmed for a minute; it repeats the Test at the end of each of its turns*.
+  const compel = ["compel", "dominate", "a-friends-voice"].includes(raw.identifier) && raw.condition === "charmed"
     && raw.on === "turnEnd" && raw.resilience === "spirit";
-  const curse = raw.condition === CURSE_ESCAPE;
+  const curse = raw.condition === CURSE_ESCAPE || raw.condition === SPELL_ESCAPE;
   if ((!ESCAPE_CONDITIONS.includes(raw.condition) && !compel && !curse) || !ESCAPE_ON.includes(raw.on) || !RESILIENCES.includes(raw.resilience)) return null;
   const dc = Math.trunc(Number(raw.dc));
   return {
@@ -426,6 +450,8 @@ export function escapeOfEffect(effect) {
   const escape = cleanEscape(effect.flags?.["azeroth-rpg"]?.[ESCAPE_FLAG]);
   // A curse's escape rides the effect the blood-curse tag is on, which carries no status (D-1248).
   if (escape?.condition === CURSE_ESCAPE) return effect.flags?.["azeroth-rpg"]?.bloodCurse ? escape : null;
+  // A Voidcaller spell's escape rides the carrier its door laid, which carries no status (07 §14).
+  if (escape?.condition === SPELL_ESCAPE) return effect.flags?.["azeroth-rpg"]?.[SPELL_ESCAPE_FLAG] ? escape : null;
   return escape && [...(effect.statuses ?? [])].includes(escape.condition) ? escape : null;
 }
 

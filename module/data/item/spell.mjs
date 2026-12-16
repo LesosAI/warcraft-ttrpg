@@ -246,14 +246,23 @@ export class SpellData extends foundry.abstract.TypeDataModel {
             // pass): put back on its own side of the edge.
             stop: new fields.BooleanField({ initial: false }),
             // 07 §12's Withering Sands: the Decay a failure lays (D-865).
-            decay: optionalNumberField({ min: 0 })
+            decay: optionalNumberField({ min: 0 }),
+            // 07 §14's Pall of Whispers: *and cannot take a Reaction until the start of its next turn* (slice VC-C).
+            noReaction: new fields.BooleanField({ initial: false }),
+            // 07 §14's The Deep Rises: *is pulled 10 feet toward the centre* on a failure (slice VC-C). No feet is no move.
+            forced: new fields.SchemaField({
+              feet: optionalNumberField({ min: 0 }),
+              toward: new fields.StringField({ required: true, blank: true, initial: "", choices: ["", "toward", "away"] })
+            })
           }),
           success: new fields.SchemaField({
             statuses: new fields.ArrayField(new fields.StringField({ required: true, blank: false }), { initial: [] }),
             until: new fields.StringField({ required: true, blank: true, initial: "", choices: [...AREA_UNTIL] }),
             // Ring of Fire's *on a success it crosses and takes 5 Fire damage* (the B9a pass).
             rating: optionalNumberField({ min: 0 }),
-            school: choiceField(AZEROTH.damageTypes)
+            school: choiceField(AZEROTH.damageTypes),
+            // 07 §14's The Deep Rises: *On a success it takes half of that, rounded down* (slice VC-C).
+            half: new fields.BooleanField({ initial: false })
           }),
           // **THE B9a PASS'S TWO** (the lead: *"Build the triggers"*): Frozen Rune's *The
           // first creature to enter the space* - once an area, ever - and the creatures
@@ -265,7 +274,14 @@ export class SpellData extends foundry.abstract.TypeDataModel {
           // 07 §12's two (D-864): Time Trap's *first enemy* and Shifting Hours' *A creature
           // you choose*, the creatures named at the cast alone.
           who: new fields.StringField({ required: true, blank: true, initial: "", choices: ["", "enemy"] }),
-          picks: new fields.StringField({ required: true, blank: true, initial: "", choices: ["", "named"] })
+          picks: new fields.StringField({ required: true, blank: true, initial: "", choices: ["", "named"] }),
+          // The Voidcaller's two (07 §14; slice VC-C): Gaze of C'Thun's *and can see the eye* spares a Blinded
+          // creature, and *A creature with no mind is unaffected* spares a mindless one.
+          sees: new fields.BooleanField({ initial: false }),
+          mindless: new fields.StringField({ required: true, blank: true, initial: "", choices: ["", "spared"] }),
+          // 07's Mana Void (slice SB-C): *once each turn* - one Test a creature a turn, entry and turn start together
+          // (`effects/area-strikes.mjs#postAreaTest`). The model keeps it, or the embedded spell asks at every entry.
+          once: new fields.StringField({ required: true, blank: true, initial: "", choices: ["", "turn"] })
         }), { initial: [] }),
         remains: new fields.ArrayField(new fields.SchemaField({
           when: new fields.StringField({ required: true, blank: false, initial: "inside", choices: [...AREA_REMAINS_WHEN] }),
@@ -281,7 +297,10 @@ export class SpellData extends foundry.abstract.TypeDataModel {
           boonAgainst: new fields.ArrayField(new fields.StringField({ required: true, blank: false }), { initial: [] }),
           speed: optionalNumberField(),
           healing: new fields.StringField({ required: true, blank: true, initial: "", choices: ["", "half"] }),
-          standFree: new fields.BooleanField({ initial: false })
+          standFree: new fields.BooleanField({ initial: false }),
+          // 07's Ley Circle (slice SB-C): *Ward 2 against the school you name* - the row's Ward takes the school named
+          // at the cast (`named-school.mjs#namedAreaTick`). The model keeps it, or the embedded spell wards nothing.
+          wardNamed: new fields.BooleanField({ initial: false })
         }), { initial: [] }),
         grows: optionalNumberField({ min: 1 }),
         // Hoarfrost's ceiling, the radius in feet its growth stops at (the spell audit; D-1713). Null for every

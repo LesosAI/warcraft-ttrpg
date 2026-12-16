@@ -23,6 +23,9 @@ import { gathers, insideCircle } from "../rules/area-gather.mjs";
 // by 07 §2's DC (`spellAimsAtTier`, O-296). `range.mjs` imports this module too; the cycle is
 // safe because neither reads the other at load, only inside a call.
 import { willingOf } from "./range.mjs";
+// 07 §14's N'Zoth's Maw (*no creature can see, target or affect it*; VC-C3): a creature under the ground is in no
+// gather, no *within N feet* and no enemy's reach.
+import { unreachable } from "../effects/maw-shield.mjs";
 
 /**
  * The reach an actor threatens with (06 §5): five feet, or ten with a **Reach**
@@ -161,7 +164,7 @@ export function enemyDistances(actor) {
   const own = footprintOf(mine);
   const out = [];
   for (const token of board.tokens.placeables) {
-    if (token === mine || !token.actor) continue;
+    if (token === mine || !token.actor || unreachable(token.actor)) continue;
     if (!countsAsEnemy(roller, standingOf(token, combatantOf(token), fight), { gm })) continue;
     // A token that could not be measured is not counted.
     const feet = feetBetweenFootprints(own, footprintOf(token), grid);
@@ -298,7 +301,7 @@ export function creaturesWithin(actor, feet, { from = null, who = "ally", except
   const at = footprintOf(origin);
   const out = [];
   for (const token of board.tokens.placeables) {
-    if (!token.actor || (except ?? []).includes(token.id)) continue;
+    if (!token.actor || (except ?? []).includes(token.id) || (token !== mine && unreachable(token.actor))) continue;
     const theirs = combatantOf(token);
     // The actor's own token is never hidden from the actor (`creaturesInArea`'s rule).
     const counts = who === "enemy"
@@ -356,6 +359,7 @@ export function creaturesInArea(actor, plan, { point = null } = {}) {
   const out = [];
   for (const token of board.tokens.placeables) {
     if (!token.actor) continue;
+    if (token !== mine && unreachable(token.actor)) continue;
     const theirs = combatantOf(token);
     // The user's own token is never hidden from the user.
     const other = token === mine ? { ...standingOf(token, theirs, fight), hidden: false } : standingOf(token, theirs, fight);

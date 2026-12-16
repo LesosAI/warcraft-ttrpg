@@ -29,6 +29,7 @@ import { talentEffect } from "../rules/talent-effects.mjs";
 import { accruedTracks } from "../rules/undead.mjs";
 import { flaggedEffects, layState } from "./talent-states.mjs";
 import { minuteSpan } from "./durations.mjs";
+import { claimedDying, claimedOfActor } from "../rules/claimed.mjs";
 
 /** The active effects' `azeroth-rpg` flags, plain. */
 function flagsOf(actor) {
@@ -43,7 +44,8 @@ function flagsOf(actor) {
 export function dyingNow(actor) {
   return isDying({
     type: actor?.type ?? null, health: actor?.system?.health?.value ?? null,
-    stabilized: actor?.getFlag?.("azeroth-rpg", "stabilized") === true,
+    // 02's Claimed (the Soulwarden; agent SW-A): *It is not **Dying***, so it takes its turns in its body.
+    stabilized: actor?.getFlag?.("azeroth-rpg", "stabilized") === true || claimedDying({ claimed: claimedOfActor(actor) !== null }) === false,
     steps: actor?.system?.deathSteps ?? 0, max: actor?.system?.deathStepLimit ?? AZEROTH.DEATH_STEPS
   });
 }

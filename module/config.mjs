@@ -192,7 +192,12 @@ AZEROTH.resilienceAbility = { body: "con", reflex: "dex", spirit: "wis" };
 // (Recommended)"*): its glaives are Deft (C59), so it holds two stars as the Ranger does.
 // The Witch Hunter fights with Strength (the lead's brief: *"2handed or versatile sword emphasis"*; MY READING:
 // a two-handed or Versatile sword swings on Strength, 06 §1) and sets its Spell DC with Intelligence (R6).
-AZEROTH.primaryAbility = { warrior: "str", rogue: "dex", ranger: "dex", "chromatic-champion": "con", chronomancer: "int", "death-knight": "cha", necromancer: "int", sovereign: "con", "demon-hunter": "dex", "witch-hunter": "str" };
+// The Spellbreaker fights with Strength and casts with Intelligence (MY READING, D-2257: its page's worked example
+// is *Strength +4 and Intelligence +3, a longsword and a kite shield*, and a longsword swings on Strength, 06 §1).
+// The Soulwarden fights with Strength and sets its Spell DC with Wisdom (MY READING, D-2257: *Spears, polearms,
+// swords, axes, thrown*, all on Strength; *Wisdom, for Spell DC only*). The Voidcaller casts with Charisma and
+// needs no entry: a full caster is answered by its own `castingAbility`, as the Mage and the Priest are.
+AZEROTH.primaryAbility = { warrior: "str", rogue: "dex", ranger: "dex", "chromatic-champion": "con", chronomancer: "int", "death-knight": "cha", necromancer: "int", sovereign: "con", "demon-hunter": "dex", "witch-hunter": "str", spellbreaker: "str", soulwarden: "str" };
 
 // **A CLASS TAKEN AT CREATION AND NEVER MULTICLASSED, EITHER WAY** (the lead, on the
 // Chromatic Champion plan: *"Creation only; no 2nd class."*). Keyed by identifier;
@@ -285,7 +290,18 @@ AZEROTH.momentumTypes = {
   // The Witch Hunter's (the Witch Hunter plan, R1: *"Tempo + Energy (Recommended)"*): an ordinary
   // Momentum pool, NOT kept, begun at 0 in every fight, capped at 5 (8 with Ursine Fury, 10 while The Last
   // Hunt stands), with 1 more on a hit against a Studied type and the idle drain (`rules/tempo.mjs`).
-  tempo:       "AZEROTH.Pool.Tempo"
+  tempo:       "AZEROTH.Pool.Tempo",
+  // The Spellbreaker's (D-2255): gained only by taking magic, each point recording its school, capped at 5 (10
+  // while Spell Immunity stands), kept between fights and through Guard, emptied by a Critical Injury and a rest
+  // (`rules/spellcharge.mjs`).
+  spellcharge: "AZEROTH.Pool.Spellcharge",
+  // The Soulwarden's (D-2253): gained against the Worthy Foe and by the named triggers, capped by tier at 3, 5, 8
+  // and 10, kept between fights and through Guard, emptied by a Critical Injury and a rest (`rules/valor.mjs`).
+  valor:       "AZEROTH.Pool.Valor",
+  // The Voidcaller's (D-2254): 2 at the start of each turn in a fight and the named gains, capped at 6 with
+  // Brimming past it, kept between fights, emptied by a Critical Injury, a rest and Guard, paying nothing by
+  // kind (`rules/murmur.mjs`).
+  murmur:      "AZEROTH.Pool.Murmur"
 };
 AZEROTH.powerTypes = {
   mana:   "AZEROTH.Pool.Mana",
@@ -1390,15 +1406,16 @@ AZEROTH.BOSS_ACTIONS = { 1: 2, 2: 2, 3: 3, 4: 3 };
 // inscribed on the weapons the Death Knight wields (D-943): the pool exists for the
 // class, and its size is the weapons', never a constant.
 AZEROTH.POWER_FLAT = { focus: 6, energy: 10, runes: 0 };
-// Mana by level band, full caster then half caster (02 SS6). The casting
-// ability modifier is added on top.
-AZEROTH.MANA_BY_BAND = [
-  { maxLevel: 4,  full: 10, half: 5 },
-  { maxLevel: 8,  full: 20, half: 10 },
-  { maxLevel: 12, full: 30, half: 15 },
-  { maxLevel: 16, full: 40, half: 20 },
-  { maxLevel: 20, full: 50, half: 25 }
-];
+// Mana by LEVEL, full caster then half caster (02 SS6's casting chart, one row a level since 0.19.0;
+// the lead, 2026-12-15: *"the mana per level changes for full and half casters should be built and
+// applied to all classes as part of this class effort"*, D-2250). Index 0 is level 1. The full column
+// meets the old stepped chart at levels 1, 5, 9, 13 and 17; the half column is the full one halved and
+// rounded down. The casting ability modifier is added on top, and Vitae scales the full column
+// (`rules/vitae.mjs#scaledPoolMax`). `progression.test.mjs` reads both columns off 02 SS6.
+AZEROTH.MANA_BY_LEVEL = Object.freeze({
+  full: Object.freeze([10, 12, 15, 17, 20, 22, 25, 27, 30, 32, 35, 37, 40, 42, 45, 47, 50, 51, 52, 53]),
+  half: Object.freeze([5, 6, 7, 8, 10, 11, 12, 13, 15, 16, 17, 18, 20, 21, 22, 23, 25, 25, 26, 26])
+});
 // Recovery rates (05 SS11): Energy refills every round, Focus on a Short Rest
 // and by holding position, Mana on a Long Rest with half on a Short Rest.
 AZEROTH.POWER_REFILL_PER_TURN = { focus: 2, energy: 3 };

@@ -58,8 +58,11 @@ import { resistsForcedMovement } from "./size.mjs";
 /** Which way a forced move goes. */
 export const FORCED_TOWARD = Object.freeze(["away", "toward"]);
 
-/** What a forced move is measured from: the caster's token, or the area's centre. */
-export const FORCED_FROM = Object.freeze(["caster", "area"]);
+/**
+ * What a forced move is measured from: the caster's token, the area's centre, or a point the card recorded (04's
+ * Wingbeat: *each enemy within 5 feet of you* is pushed from where the Soulwarden took off, not where it landed).
+ */
+export const FORCED_FROM = Object.freeze(["caster", "area", "point"]);
 
 /** When a spell's forced move lands: a failed Resist, entering, a turn's start in the area, or the caster's own turn (Nether Rift). */
 export const FORCED_ON = Object.freeze(["fail", "enter", "turn", "casterTurn"]);
@@ -237,6 +240,10 @@ export function readForced(effectText, fields = {}) {
   // Ley Rift: *On a failure it takes N X damage and is pulled N feet toward the center*.
   m = /\bOn a failure it takes \d+ \w+ damage and is pulled (\d+) feet toward the cent(?:er|re)\b/.exec(text);
   if (m) return { on: "fail", feet: Number(m[1]), toward: "toward", from: "area", sl: null, resilience };
+  // 07 §14's Clutching Dark and Seizing Dark: *On a failure it is pulled up to 15 feet toward you* / *... up to 10 feet
+  // toward the centre of the area*. MY READING: the whole distance, stopping where a wall stops it.
+  m = /\bOn a failure it is pulled up to (\d+) feet toward (you|the cent(?:er|re) of the area)\b/.exec(text);
+  if (m) return { on: "fail", feet: Number(m[1]), toward: "toward", from: m[2] === "you" ? "caster" : "area", sl: null, resilience };
   // Tempest: *one that fails a Reflex Resilience Test against your Spell DC when it
   // first enters is pushed N feet toward the edge*.
   m = /\bfails an? (Body|Reflex|Spirit) Resilience Test against your Spell DC when it first enters is pushed (\d+) feet toward the edge\b/.exec(text);
@@ -293,6 +300,9 @@ export function cleanForced(raw) {
     toward: FORCED_TOWARD.includes(raw.toward) ? raw.toward : "away",
     from: FORCED_FROM.includes(raw.from) ? raw.from : "caster",
     resilience: ["body", "reflex", "spirit"].includes(raw.resilience) ? raw.resilience : null,
+    // The recorded point a `point` move is measured from, carried only where a move names one.
+    ...(raw.from === "point" && Number.isFinite(Number(raw.point?.x)) && Number.isFinite(Number(raw.point?.y))
+      ? { point: { x: Number(raw.point.x), y: Number(raw.point.y) } } : {}),
     // Who the caster's-turn Test reaches (Nether Rift's *within 30 feet of the center*;
     // the B9a pass), carried only where a move names it.
     ...(within > 0 ? { within } : {})

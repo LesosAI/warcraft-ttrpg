@@ -1,4 +1,8 @@
+import { vcBarred } from "./voidcaller-talents.mjs";
+
 export const REACTION_BAR_FLAG = "reactionBar";
+/** Why a Voidcaller talent's bar refuses a Reaction (04's Trembling Hands, Lost Thread, Bedlam; agent VC-B). */
+export const VC_BAR_REASON = "AZEROTH.VcTalent.NoReaction";
 export const REACTION_BAR_REASON = "AZEROTH.ReactionBar.Refused";
 
 export function earthShockBars(talents = [], { identifier, success = true, viaItem = null } = {}) {
@@ -29,6 +33,8 @@ export function reactionBarReason(actor) {
     && !effect.disabled && effect.active !== false && !effect.isSuppressed && !effect.duration?.expired);
   if (shocked) return REACTION_BAR_REASON;
   if (actor?.weightOfAgesBar === true) return WEIGHT_BAR_REASON;
+  // 04's Trembling Hands, Lost Thread at rank 2 and Bedlam (agent VC-B): *cannot take Reactions*.
+  if (vcBarred(actor?.effects ?? [], "reaction")) return VC_BAR_REASON;
   return null;
 }
 

@@ -21,6 +21,9 @@ import { NECRO_EXPANDED_SPELL_ANIMATIONS } from "./necromancer-animations.mjs";
 import { SOV_EXPANDED_SPELL_ANIMATIONS } from "./sovereign-animations.mjs";
 // The Demon Hunter's twelve above tier 1 (the Demon Hunter plan's Phase 6; D-1580).
 import { DH_EXPANDED_SPELL_ANIMATIONS } from "./demon-hunter-animations.mjs";
+import { VC_EXPANDED_SPELL_ANIMATIONS } from "./voidcaller-animations.mjs";
+// The Spellbreaker's five above tier 1 (07, Restricted Spellbreaker; the three-classes plan, slice SB-C).
+import { SB_EXPANDED_SPELL_ANIMATIONS } from "./spellbreaker-animations.mjs";
 
 const fx = (asset, options = {}) => Object.freeze({kind: "effect", asset, ...options});
 const snd = (asset, options = {}) => Object.freeze({kind: "sound", asset, volume: 0.6, ...options});
@@ -537,4 +540,8 @@ export const EXPANDED_SPELL_ANIMATIONS = Object.freeze({
   ...SOV_EXPANDED_SPELL_ANIMATIONS,
   // The Demon Hunter's own (07, Restricted Demon Hunter); the ten borrowed Fel spells keep the rows they play.
   ...DH_EXPANDED_SPELL_ANIMATIONS,
+  // The Voidcaller's own (07 §14, Restricted Voidcaller); the 27 Shadow spells it shares keep the rows they play.
+  ...VC_EXPANDED_SPELL_ANIMATIONS,
+  // The Spellbreaker's own (07, Restricted Spellbreaker); the five Arcane spells it shares keep the rows they play.
+  ...SB_EXPANDED_SPELL_ANIMATIONS,
 });

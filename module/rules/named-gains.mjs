@@ -12,6 +12,9 @@
  * | **Tribute** (the Sovereign) | Momentum | *You gain Tribute in no other way unless a feature, talent or spell says so* (02 §7) | `TRIBUTE_GAIN_SOURCES` |
  * | **Vitae** (the Sovereign) | Power | *"Feeding only"* (the lead, R9) | `VITAE_GAIN_SOURCES` |
  * | **Hatred** (the Demon Hunter) | Momentum | *Hitting, SL 2 and winning an Opposed Test give you none* (the Demon Hunter plan's class entry) | `HATRED_GAIN_SOURCES` |
+ * | **Valor** (the Soulwarden) | Momentum | *You gain it where a feature or talent says so, and in no other way* (D-2253) | `VALOR_GAIN_SOURCES` |
+ * | **Murmur** (the Voidcaller) | Momentum | *You gain Murmur in no other way unless a feature or talent says so* (D-2254) | `MURMUR_GAIN_SOURCES` |
+ * | **Spellcharge** (the Spellbreaker) | Momentum | *You gain it only by taking magic* (D-2255) | `SPELLCHARGE_GAIN_SOURCES` |
  *
  * This module is the ONE table and the ONE refusal. `runes.mjs` and `essence.mjs` re-export their
  * lists and keep their named refusals as wrappers over `namedGainRefusal`, so every reader that
@@ -80,13 +83,60 @@ export const VITAE_GAIN_SOURCES = Object.freeze(["feed", "vial", "source", "refu
  */
 export const HATRED_GAIN_SOURCES = Object.freeze(["cast", "limit", "devour", "rend", "flows", "prepared", "refund", "hand"]);
 
+/**
+ * **THE SOULWARDEN'S VALOR** (02 §7; the Soulwarden page's *Gaining Valor* table, D-2253: *You gain it where
+ * a feature or talent says so, and in no other way*), each trigger by its own word:
+ *
+ * - `foeHit` - a hit with an Attack Test against your **Worthy Foe** (1, and 1 more at SL 2 or higher);
+ * - `foeOpposed` - winning an Opposed Test against your Worthy Foe (1, and 1 more at SL 2 or higher);
+ * - `takeHit` - taking a hit meant for an ally (**Take the Blow** or any feature or talent that moves one);
+ * - `allyDown` - an ally within 30 feet of you dropping to 0 Health (2);
+ * - `feature`, `talent` - a feature or talent that says so;
+ * - `refund` - a withdrawn use giving back a price it took;
+ * - `hand` - a GM's own hand on the sheet. A player's hand is refused.
+ */
+export const VALOR_GAIN_SOURCES = Object.freeze(["foeHit", "foeOpposed", "takeHit", "allyDown", "feature", "talent", "refund", "hand"]);
+
+/**
+ * **THE VOIDCALLER'S MURMUR** (02 §7; the Voidcaller page, D-2254: *You gain Murmur in no other way unless a
+ * feature or talent says so*):
+ *
+ * - `turn` - 2 at the start of each of your turns in a fight;
+ * - `voicesFeed` - Madness's **Voices Feed**, 1 when a creature fails a Spirit Test against you, once a round;
+ * - `devouringDark` - **Devouring Dark**, 1 for each spell it ends;
+ * - `refund` - a withdrawn use giving back a price it took;
+ * - `hand` - a GM's own hand on the sheet. A player's hand is refused.
+ */
+export const MURMUR_GAIN_SOURCES = Object.freeze(["turn", "voicesFeed", "devouringDark", "hand", "refund"]);
+
+/**
+ * **THE SPELLBREAKER'S SPELLCHARGE** (02 §7; the Spellbreaker page, D-2255: *You gain it only by taking
+ * magic*):
+ *
+ * - `siphon` - **Arcane Siphon** succeeds (the spell's tier, of its school);
+ * - `feedbackStrike` - **Feedback Strike** hits a creature that cast since the start of its last turn;
+ * - `transference` - **Transference** moves or ends an effect;
+ * - `ward` - Ward reduces damage of a school dealt to you, once a round;
+ * - `surge` - **Feedback Surge**, 1 for each creature that lost Power;
+ * - `immunity` - **Spell Immunity**, 1 for each spell it stops;
+ * - `talent` - a talent or spell that names Spellcharge;
+ * - `refund` - a withdrawn use giving back a price it took;
+ * - `hand` - a GM's own hand on the sheet. A player's hand is refused;
+ * - `spell` - one of the Spellbreaker's own spells (07's Quick Ward, Sapping Thread and Shared Ward; slice SB-C,
+ *   `effects/spellbreaker-spells.mjs#gainHere`).
+ */
+export const SPELLCHARGE_GAIN_SOURCES = Object.freeze(["siphon", "feedbackStrike", "transference", "ward", "surge", "immunity", "hand", "refund", "talent", "spell"]);
+
 /** The table: pool key (`AZEROTH.poolTypes`) to the sources a rise may name. */
 export const NAMED_GAIN_SOURCES = Object.freeze({
   runicPower: RUNIC_GAIN_SOURCES,
   essence: ESSENCE_GAIN_SOURCES,
   tribute: TRIBUTE_GAIN_SOURCES,
   vitae: VITAE_GAIN_SOURCES,
-  hatred: HATRED_GAIN_SOURCES
+  hatred: HATRED_GAIN_SOURCES,
+  valor: VALOR_GAIN_SOURCES,
+  murmur: MURMUR_GAIN_SOURCES,
+  spellcharge: SPELLCHARGE_GAIN_SOURCES
 });
 
 /**
@@ -99,7 +149,10 @@ export const GAIN_OPTION = Object.freeze({
   essence: "essenceGain",
   tribute: "tributeGain",
   vitae: "vitaeGain",
-  hatred: "hatredGain"
+  hatred: "hatredGain",
+  valor: "valorGain",
+  murmur: "murmurGain",
+  spellcharge: "spellchargeGain"
 });
 
 /** The lang key prefix a refusal is said in, by pool: the prefix, then the reason (`unsourced`, `hand`). */
@@ -108,7 +161,10 @@ export const GAIN_WORDS = Object.freeze({
   essence: "AZEROTH.Essence.Refuse.gain.",
   tribute: "AZEROTH.Tribute.Refuse.gain.",
   vitae: "AZEROTH.Vitae.Refuse.gain.",
-  hatred: "AZEROTH.Hatred.Refuse.gain."
+  hatred: "AZEROTH.Hatred.Refuse.gain.",
+  valor: "AZEROTH.Valor.Refuse.gain.",
+  murmur: "AZEROTH.Murmur.Refuse.gain.",
+  spellcharge: "AZEROTH.Spellcharge.Refuse.gain."
 });
 
 /** Whether a pool rises only through a named door. */

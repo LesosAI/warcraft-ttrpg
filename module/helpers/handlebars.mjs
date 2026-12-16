@@ -83,6 +83,8 @@ const TEMPLATES = [
   "systems/azeroth-rpg/templates/actor/partials/horde-panel.hbs",
   // The Witch Hunter's Hunter panel (the Witch Hunter plan's wave 2a-A).
   "systems/azeroth-rpg/templates/actor/partials/hunter-panel.hbs",
+  // The Soulwarden panel (agent SW-A).
+  "systems/azeroth-rpg/templates/actor/partials/soulwarden-panel.hbs",
   "systems/azeroth-rpg/templates/actor/partials/rune-row.hbs",
   "systems/azeroth-rpg/templates/actor/partials/rune-socket.hbs",
   // One pool row on a creature's sheet, drawn by Statistics and by the Spells

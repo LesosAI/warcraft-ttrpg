@@ -115,6 +115,10 @@ import { reactionStateOf, shownWith } from "../applications/actions.mjs";
 // creature is, who it is to the caster, what the caster stands on, and the
 // sweep that takes an area away when its spell has gone.
 import { checksFor, hasAreaTick, holdsPoint, shapeCentre, tickFor, tickRating } from "../rules/area-ticks.mjs";
+import { hasNoMind } from "../rules/voidcaller-features.mjs";
+import { halfOnlyTurn } from "../rules/voidcaller-spells.mjs";
+// 04's Marked by Dread: *it will not willingly come within 60 feet of you* (agent VC-B2, O-913).
+import { MARKED_BY_DREAD, markedBy, markedKeepsAway } from "../rules/voidcaller-talents.mjs";
 // Starweave's Slow waits on the ONE Starfall cast its Region is linked to (the spell audit; D-1710).
 import { starweaveGateHolds } from "../rules/starweave.mjs";
 import { spellAreaFor } from "../rules/talent-effects.mjs";
@@ -174,6 +178,8 @@ import { constructsFor, ownAfterShared, sharedAllowance, sharedSpent, sharedTurn
 // owner's Initiative through its bond (`bondOf`), as every bound creature does.
 import { SPIRIT_REALM, realmTurnOffers } from "../rules/spirit-realm.mjs";
 import { dyingNow, realmRefusalFor, realmStateFor, realmTurnText } from "../effects/spirit-realm.mjs";
+// 02's Claimed, the Soulwarden's (agent SW-A): no Death Step Test while it stands.
+import { claimedOfActor, claimedTurnTest } from "../rules/claimed.mjs";
 import { postPrompt } from "../effects/prompts.mjs";
 import { CUTTING_GEAR, holdsCuttingGear } from "../rules/escapes.mjs";
 // 14 §1's Boss Actions (D-809): the points' one writer, a grip that strikes at the
@@ -191,6 +197,8 @@ import { compelRepairDue, escapeLabelKey } from "../rules/escapes.mjs";
 import { sovereignTurnStartDue } from "../rules/sovereign-scope.mjs";
 // 02's Beyond Limits' spared threatener (the Demon Hunter plan's Phase 4a).
 import { sparesOpportunity } from "../rules/demon-hunter-features.mjs";
+// 07 §14's N'Zoth's Maw (*no creature can see, target or affect it*; VC-C3): no area ticks on a creature under the ground.
+import { unreachable } from "../effects/maw-shield.mjs";
 
 /** An area's forced move at a turn's start (07's Void Rift; D-778), off the Region's own record. */
 function turnForced(region) {
@@ -489,8 +497,9 @@ export class AzerothCombatant extends Combatant {
       freeMove: this._freeMoves(),
       // **THE HALF-ACTIONS A CALLED CREATURE TAKES OF ITS OWN** (04's Pocket Factory:
       // *each takes one Half-Action a turn of its own*; the Legacy branches' door 6):
-      // the bond's number, else 05's two.
-      halfActions: this._ownHalfActions()
+      // the bond's number, else 05's two - and one where 07 §14's Voice That Breaks marked it (*takes only one
+      // Half-Action on its next turn*; `rules/voidcaller-spells.mjs#halfOnlyTurn`).
+      halfActions: halfOnlyTurn(this.actor?.effects ?? [], this._ownHalfActions())
     };
   }
 
@@ -1817,6 +1826,45 @@ export function leashRefusalFor(document, movement) {
 }
 
 /**
+ * **THE VOIDCALLER A MARKED CREATURE'S WILLING MOVE WOULD CLOSE ON**, or null (04's Marked by Dread: *until your next
+ * Long Rest it will not willingly come within 60 feet of you*; agent VC-B2, O-913; `rules/voidcaller-talents.mjs
+ * #markedKeepsAway`). Every Voidcaller whose mark the mover carries, standing on this scene, measured footprint to
+ * footprint (D-732) where the mover stands and where the move ends. Synchronous, as `preMoveToken` must be; a
+ * Voidcaller off the scene measures nothing and refuses nothing.
+ *
+ * @param {TokenDocument} document
+ * @param {object} movement  core's `preMoveToken` movement
+ * @returns {{name: string, feet: number}|null}
+ */
+export function markedKeepAwayFor(document, movement) {
+  const markers = markedBy([...(document?.actor?.effects ?? [])]);
+  if (!markers.length) return null;
+  const scene = document?.parent ?? null;
+  const pending = movement?.pending?.waypoints ?? [];
+  const to = movement?.destination ?? pending.at(-1) ?? (movement?.passed?.waypoints ?? []).at(-1) ?? null;
+  if (!scene || !to || !Number.isFinite(Number(to.x)) || !Number.isFinite(Number(to.y))) return null;
+  const end = { x: Number(to.x), y: Number(to.y), ...(Number.isFinite(Number(to.elevation)) ? { elevation: Number(to.elevation) } : {}) };
+  const start = movement?.origin && Number.isFinite(Number(movement.origin.x)) && Number.isFinite(Number(movement.origin.y))
+    ? { x: Number(movement.origin.x), y: Number(movement.origin.y), ...(Number.isFinite(Number(movement.origin.elevation)) ? { elevation: Number(movement.origin.elevation) } : {}) }
+    : {};
+  for (const uuid of markers) {
+    let marker = null;
+    try {
+      marker = fromUuidSync(uuid);
+    } catch {
+      marker = null;
+    }
+    if (marker?.documentName !== "Actor") continue;
+    const token = [...(scene.tokens ?? [])].find(t => t.actor === marker || (t.actorLink && t.actorId === marker.id)) ?? null;
+    if (!token || token.id === document.id) continue;
+    const fromFeet = feetApart(token, document, { to: start });
+    const toFeet = feetApart(token, document, { to: end });
+    if (markedKeepsAway({ fromFeet, toFeet })) return { name: marker.name, feet: toFeet };
+  }
+  return null;
+}
+
+/**
  * **THE MOVER'S FOOTPRINT AT EACH SQUARE IT ENTERS** (FIXC, O-476): the origin, then every passed waypoint and, where
  * the move stops with nothing pending, every pending one - each segment walked square by square along core's own
  * direct path (`BaseGrid#getDirectPath`, 14.367 `common/grid/square.mjs`), the footprint laid out at each anchor
@@ -1941,6 +1989,13 @@ export function onPreMoveToken(document, movement) {
     const leash = leashRefusalFor(document, movement);
     if (leash) {
       ui.notifications?.warn(game.i18n.format("AZEROTH.Sovereign.Leash.Refused", { name: document.actor?.name ?? document.name, source: leash.source, feet: leash.limit }));
+      return false;
+    }
+    // **04's MARKED BY DREAD** (agent VC-B2, O-913): *it will not willingly come within 60 feet of you* - a willing move
+    // that ends inside the 60 feet nearer the Voidcaller than it began, refused in words; a displacement never is.
+    const marked = markedKeepAwayFor(document, movement);
+    if (marked) {
+      ui.notifications?.warn(game.i18n.format("AZEROTH.VcTalent.Marked.KeepAway", { name: document.actor?.name ?? document.name, by: marked.name, feet: MARKED_BY_DREAD.feet }));
       return false;
     }
   }
@@ -2452,6 +2507,28 @@ export class AzerothCombat extends Combat {
     // Bench, *each turn*; the B2 review), not with the round.
     if (combatant.getFlag("azeroth-rpg", "constructTurn") !== undefined) await combatant.resetConstructTurn();
     await combatant.actor?.refillTurn?.({ still });
+    // **THE VOIDCALLER'S MURMUR RISES 2 AS ITS TURN STARTS IN A FIGHT** (02 §7; D-2254): the named `turn` gain
+    // through the one pool door (`effects/murmur.mjs#murmurTurnStart`). A fault is said and the turn goes on.
+    // **AND WHAT THE VOIDCALLER'S FEATURES DO AS A TURN STARTS** (02 §7; slice VC-A): Brimming's Test where the gain
+    // spilled (`effects/voidcaller-features.mjs#brimmingAfterGain`), the Brimmed chip cleared on the Voidcaller's own
+    // turn, and the Face Beneath's and A Thousand Eyes' Spirit Test for an enemy starting its turn in reach.
+    let murmurGained = null;
+    try {
+      const { murmurTurnStart } = await import("../effects/murmur.mjs");
+      murmurGained = await murmurTurnStart(combatant.actor);
+    } catch (err) {
+      console.warn("azeroth-rpg | Murmur's turn gain", err);
+    }
+    try {
+      const { brimmingAfterGain, voidcallerTurnStart } = await import("../effects/voidcaller-features.mjs");
+      await voidcallerTurnStart(combatant);
+      await brimmingAfterGain(combatant.actor, murmurGained);
+    } catch (err) {
+      console.warn("azeroth-rpg | the Voidcaller's turn", err);
+    }
+    // **07 §14's LURE OF THE DEEP AND N'ZOTH'S MAW** (VC-C2): the Lure's walk toward its point and the Maw's lost turn
+    // (`effects/voidcaller-spell-states.mjs#vcSpellsTurnStart`).
+    await import("../effects/voidcaller-spell-states.mjs").then(m => m.vcSpellsTurnStart(combatant)).catch(err => console.warn("azeroth-rpg | a Voidcaller spell's turn start", err));
     // Guard holds until your next turn (05 SS10).
     const actor = combatant.actor;
     if (actor?.statuses?.has("guarded")) await actor.toggleStatusEffect("guarded", { active: false });
@@ -2591,7 +2668,9 @@ export class AzerothCombat extends Combat {
     // The dying track (06 SS8, D-629): at 0 Health and not stabilized, the
     // turn opens with a DC 12 Body Resilience Test - the table's roll, from
     // a card - and a failure takes a Death Step.
+    // 02's Claimed makes *no Body Resilience Test for Death Steps* (the Soulwarden; agent SW-A): it is not Dying.
     if (actor.type === "character" && (actor.system?.health?.value ?? 0) <= 0 && !actor.getFlag("azeroth-rpg", "stabilized")
+      && claimedTurnTest({ claimed: claimedOfActor(actor) !== null })
       && (actor.system?.deathSteps ?? 0) < (actor.system?.deathStepLimit ?? AZEROTH.DEATH_STEPS)) {
       await this._prompt(actor, {
         purpose: "deathStep",
@@ -2922,6 +3001,8 @@ export class AzerothCombat extends Combat {
     // fight's clock goes on an area laid before it, and what has gone is swept.
     await sweepFightAreas(this).catch(err => console.warn("azeroth-rpg | an area sweep did not finish", err));
     if (combatant.isDefeated || (actor.type === "npc" && (actor.system?.health?.value ?? 0) <= 0)) return lines;
+    // **07 §14's N'ZOTH'S MAW** (VC-C3): no area's tick and no area's Test reach a creature under the ground.
+    if (unreachable(actor)) return lines;
     // What the creature is and who it is to each caster: the ONE reading the
     // entry, the rider and the ground read too (`effects/area-strikes.mjs`),
     // each creature's combatant found by its token first.
@@ -2945,7 +3026,9 @@ export class AzerothCombat extends Combat {
         // pass): a creature the cast named makes no Test.
         const namedHere = source.region.flags?.["azeroth-rpg"]?.named;
         const named = Array.isArray(namedHere) && namedHere.includes(actor.uuid);
-        for (const check of checksFor(source.tick, "turn", { relation, atCentre: atCentreOf(token, source.region), holds, named, immune: [...(actor.system?.immune ?? [])] })) {
+        // 07 §14's *A creature with no mind is unaffected* and Gaze of C'Thun's *can see the eye*.
+        const voidSpares = { mindless: hasNoMind(actor.system ?? {}), blinded: actor.statuses?.has?.("blinded") === true };
+        for (const check of checksFor(source.tick, "turn", { relation, atCentre: atCentreOf(token, source.region), holds, named, immune: [...(actor.system?.immune ?? [])], ...voidSpares })) {
           tests.push({ region: source.region, check, caster });
         }
       }
@@ -3398,6 +3481,10 @@ export class AzerothCombat extends Combat {
     const previous = this.previous ? foundry.utils.deepClone(this.previous) : null;
     try {
       await import("../effects/school-expansion.mjs").then(m=>m.turn(combatant.actor,true));
+      // **04's PULLED UNDER** (agent VC-B: *At the end of its next turn it returns Prone*; `vcTalentsTurnEnd`).
+      await import("../effects/voidcaller-talents.mjs").then(m => m.vcTalentsTurnEnd(combatant)).catch(err => console.warn("azeroth-rpg | Pulled Under's return", err));
+      // **07 §14's N'ZOTH'S MAW** (VC-C2: *it takes 8 Shadow damage at the end of each of its turns*; `vcSpellsTurnEnd`).
+      await import("../effects/voidcaller-spell-states.mjs").then(m => m.vcSpellsTurnEnd(combatant)).catch(err => console.warn("azeroth-rpg | N'Zoth's Maw's damage", err));
       // "A target that has not yet acted" (Opening, 02 SS7) reads this.
       if (!combatant.getFlag("azeroth-rpg", "acted")) await combatant.setFlag("azeroth-rpg", "acted", true);
       // *Since the end of his last turn* (14's Regeneration, D-691): the

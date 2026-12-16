@@ -51,6 +51,15 @@ export const TALENT_WORKLIST = Object.freeze({
   // THE WITCH HUNTER (the Witch Hunter plan's wave 2b, D-2080): every one of its 48 talents has its row and a door
   // (`rules/witch-hunter-talents.mjs#WH_TALENT_DOORS`); none left.
   "witch-hunter": Object.freeze({}),
+  // THE SPELLBREAKER (the three-classes plan, agent SB-B): every one of its 36 talents has its row and a door
+  // (`rules/spellbreaker-talents.mjs#SPELLBREAKER_TALENT_DOORS`); none left.
+  spellbreaker: Object.freeze({}),
+  // THE VOIDCALLER (the three-classes plan, agent VC-B): every one of its 36 talents has its row and a door
+  // (`rules/voidcaller-talents.mjs#VOIDCALLER_TALENT_DOORS`); none left.
+  voidcaller: Object.freeze({}),
+  // THE SOULWARDEN (the three-classes plan, agent SW-B): every one of its 36 talents has its row and a door
+  // (`rules/soulwarden-talents.mjs#SOULWARDEN_TALENT_DOORS`); none left.
+  soulwarden: Object.freeze({}),
   // D-771 (the talent plan's Phase 3): two lines left, each a QUESTION for the
   // lead, its reason on the row's own `gap`. D-777 built Living Seed's
   // temporary Health (the lead: *"raise HP past max as temp hp"*), and D-778
@@ -140,6 +149,12 @@ export const WORKLIST_CEILING = Object.freeze({
   "demon-hunter": 0,
   // THE WITCH HUNTER: 0 - wave 2b wrote all 48 with the class's own doors; nothing parked.
   "witch-hunter": 0,
+  // THE SPELLBREAKER: 0 - agent SB-B wrote all 36 with the class's own doors; nothing parked.
+  spellbreaker: 0,
+  // THE VOIDCALLER: 0 - agent VC-B wrote all 36 with the class's own doors; nothing parked.
+  voidcaller: 0,
+  // THE SOULWARDEN: 0 - agent SW-B wrote all 36 with the class's own doors; nothing parked.
+  soulwarden: 0,
   // 23 to 22 (D-769): Chimera's patch takes two forms. 22 to 14 (D-770):
   // Mangle, Rip and Feral Charge ride the attack dialog as riders. 14 to 2
   // (D-771): every Druid talent built but Living Seed and Typhoon's push. 2 to

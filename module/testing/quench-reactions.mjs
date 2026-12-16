@@ -690,6 +690,7 @@ export function reactionBatch(context) {
       await CARD_ACTIONS.applyDamage({ dataset: { targetIndex: "0", damage: String(damage) } }, card);
       await until(() => loro.system.health.value < health, "the halved blow landing");
       const lost = health - loro.system.health.value;
+      // A card's Apply hands its breath RECORD, and the wall read it as a breath until TRIAGE-1 (`isBreathBlow`, O-804).
       assert.isBelow(lost, damage, "the wall let a weapon blow through whole");
       assert.isAtMost(lost, Math.ceil(damage / 2), "the wall took off less than half");
 
@@ -829,10 +830,21 @@ export function reactionBatch(context) {
       const base = ally.system.defense;
       const farBase = far.system.defense;
       const ownBase = defender.system.defense;
-      await sceneWith([{ actor: defender, x: 1000, y: 1000 }, { actor: ally, x: 1100, y: 1000 }, { actor: far, x: 1600, y: 1000 }]);
+      // **IN A FIGHT, AS OLAF'S IS** (D-755's ally rule, `rules/distance.mjs#countsAsAlly`): out of a fight two
+      // creatures are allies only where both are of the Party or bound to it, so three hostile tokens on a scene
+      // with no fight are nobody's allies and the aura reaches none of them. The tracker's side decides inside
+      // one; the test stood them on a bare scene and waited for an ally the rule never makes (TRIAGE-1, O-804).
+      const attacker = await makeCharacter({ name: "ZZ React Attacker D", classes: [["Warrior", 5]] });
+      const enemyBase = attacker.system.defense;
+      const scene = await sceneWith([
+        { actor: defender, x: 1000, y: 1000 }, { actor: ally, x: 1100, y: 1000 }, { actor: far, x: 1600, y: 1000 },
+        { actor: attacker, x: 2400, y: 1000, side: "friendly" }
+      ]);
+      await fightOnScene(scene, [attacker, defender, ally, far], attacker);
       await aurasSettled();
       await until(() => ally.system.defense === base + 1, "the adjacent ally's +1 Defense");
       assert.equal(far.system.defense, farBase, "an ally 30 feet off took the Defense");
+      assert.equal(attacker.system.defense, enemyBase, "an enemy took the Defense");
       assert.equal(defender.system.defense, ownBase, "the defender gave itself the Defense");
 
       // The shield put away: the aura goes with it.

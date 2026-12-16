@@ -500,11 +500,14 @@ export function blockAllyFeet(talents = [], rowOf = talentEffect) {
  * @param {Array} talents  the BLOCKER's
  * @returns {{name: string, amount: number, type: string}|null}
  */
-export function blockRetortFor(talents = [], rowOf = talentEffect) {
+export function blockRetortFor(talents = [], rowOf = talentEffect, { scope = {} } = {}) {
   const [first] = rowsOfKind(talents, "blockRetort", rowOf);
   if (!first) return null;
-  const n = amount(first.row.amount ?? "rank", { rank: first.rank });
-  return n > 0 ? { name: first.talent.name, amount: n, type: first.row.type ?? null } : null;
+  // The blocker's ability scope beside the rank (04's Stormshield: *your rank plus half your Wisdom modifier, rounded
+  // down*; agent SW-B), and the feet the attacker must stand within where the row names them (*a creature within 5
+  // feet of you*) - the door measures, this only carries it.
+  const n = amount(first.row.amount ?? "rank", { ...scope, rank: first.rank });
+  return n > 0 ? { name: first.talent.name, amount: n, type: first.row.type ?? null, ...(Number(first.row.feet) > 0 ? { feet: Number(first.row.feet) } : {}) } : null;
 }
 
 /* -------------------------------------------- */
@@ -2774,6 +2777,10 @@ export function featureAims({ name = "", lays = null, attack = false, onUse = nu
   // The Witch Hunter's (wave 2a-B): the Rowan Sign's ally and the Lull Sign's creatures, read off the Signs' `aims` (a
   // cone gathers its own and sets the targets aside), and Expose Weakness's creature.
   if (o.wh?.aims) return true;
+  // The Voidcaller's (slice VC-A): Dread Gaze's creature, Hear the Dark's and The Unbearable Truth's up to five.
+  if (o.vc?.aims) return true;
+  // The Spellbreaker's (slice SB-A): Transference's two creatures, Control Magic's creature and Interrupting Strike's caster.
+  if (o.sb?.aims) return true;
   // The Chronomancer's (stage 2b): Slipstream's and Master of Hours' creature, Suspend's,
   // and the Chronoweaver's allies - Gift of Moments, Quickstep, Second Chance, Echo of Power,
   // Suspended Moment and Recovered Hours name theirs, Temporal Loop and Unfading the creature
@@ -4190,8 +4197,10 @@ export function shapeStartFor(talents = [], { kind = null, tier = 1 } = {}, rowO
  * @returns {{identifier: string, name: string, mark: string}|null}
  */
 export function freeActionFor(talents = [], feature = "", rowOf = talentEffect) {
-  for (const { talent, row } of rowsOfKind(talents, "freeUse", rowOf)) {
+  for (const { talent, row, rank } of rowsOfKind(talents, "freeUse", rowOf)) {
     if (row.feature !== feature || row.per !== "round" || row.action !== true) continue;
+    // A rank's free use (04's Chorus: *At rank 2, once a round you may use it without spending your Reaction*).
+    if (Number(row.minRank) > 0 && rank < Number(row.minRank)) continue;
     return { identifier: talent.identifier, name: talent.name, mark: `${talent.identifier}:free-action` };
   }
   return null;

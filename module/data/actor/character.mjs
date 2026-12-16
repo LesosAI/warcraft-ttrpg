@@ -51,6 +51,8 @@ import { featureFel, felFor } from "../../rules/hatred.mjs";
 import { dhDerived } from "../../rules/demon-hunter-features.mjs";
 // 04's Wings of the Betrayer (the Demon Hunter plan's Phase 5).
 import { WINGS_OF_THE_BETRAYER, dhRankIn } from "../../rules/demon-hunter-talents.mjs";
+// 04's Rooted Stand (the Soulwarden; agent SW-B): Prone refused while a shield is carried.
+import { rootedImmune } from "../../rules/soulwarden-talents.mjs";
 // Crowned in Blood doubles the Tribute cap while its effect stands (02 §7; `rules/tribute.mjs`).
 import { CROWNED_FLAG } from "../../rules/tribute.mjs";
 // 04's Untouchable and Serene Disdain, derived on the character (the Sovereign; pure).
@@ -60,6 +62,8 @@ import { RUNES, runePool, wieldedRunes } from "../../rules/runes.mjs";
 import { UNDEAD_CLASS_IMMUNE, UNDEAD_CLASS_VULNERABLE, bloodFed, needsNoDrink, needsNoFood, undeadStanding } from "../../rules/undead.mjs";
 import { peopleImmune } from "../../rules/peoples.mjs";
 import { addLichWard } from "../../rules/necromancer-features.mjs";
+// The Voidcaller (02 §7; slice VC-A): its Void ladder, Nothing Left to Fear and the Face Beneath's Ward.
+import { FACE_FLAG, VOIDCALLER_RULES, faceWard } from "../../rules/voidcaller-features.mjs";
 import { trainingProfile, weaponTraining } from "../../rules/equipment-training.mjs";
 import { hourglassOnTile } from "../../rules/sand.mjs";
 import { figureSlots } from "../../rules/worn.mjs";
@@ -88,6 +92,10 @@ import { withLaidVulnerable } from "../../rules/laid-vulnerable.mjs";
 // The Witch Hunter (wave 2a-A): the strip an effect lays, the brews' refused conditions and The Last Hunt's cap.
 import { withoutLaidImmune } from "../../rules/laid-immune.mjs";
 import { brewImmunities, brewSignDC, isWitchHunterClass, lastHuntStands } from "../../rules/witch-hunter-standing.mjs";
+// The Spellbreaker's Spellcharge (D-2255): its cap while Spell Immunity stands, and the per-school record.
+import { SPELLCHARGE, SPELLCHARGE_SCHOOLS, recordFor, spellImmunityStands } from "../../rules/spellcharge.mjs";
+// 04's Stolen Ward (agent SB-B): Ward off the Spellcharge held, to no more than the rank.
+import { STOLEN_WARD, sbRankOfItems, stolenWard } from "../../rules/spellbreaker-talents.mjs";
 import { medallionDCBonus, witchHunterDC } from "../../rules/medallion.mjs";
 import { SOURCE_MIGRATIONS } from "../../migrations/index.mjs";
 // 08 §4: a bonus from a hidden item is credited to *an unidentified item* (D-1435).
@@ -204,7 +212,14 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
           // Points - two resources with different caps, not one pool wearing
           // whichever name came first.
           momentum: new fields.SchemaField({
-            value: new fields.NumberField({ integer: true, initial: 0, min: 0 })
+            value: new fields.NumberField({ integer: true, initial: 0, min: 0 }),
+            // **THE SCHOOL EACH POINT OF SPELLCHARGE RECORDS** (the Spellbreaker, D-2255): a count by school,
+            // written by `AzerothActor#writePoolsNow` in the same update as `value` and always summing to it
+            // (`rules/spellcharge.mjs#recordWrite`). Every other pool leaves it at 0. A world saved before
+            // 0.19.0 reads it as all 0, and `recordFor` reads a value the record lacks as Arcane.
+            schools: new fields.SchemaField(Object.fromEntries(SPELLCHARGE_SCHOOLS.map(s => [s,
+              new fields.NumberField({ integer: true, initial: 0, min: 0 })
+            ])))
           })
         }),
         { max: 2 }
@@ -561,8 +576,10 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     const fel = felFor(this.parent);
     // Tempo's cap is 10 while 02's The Last Hunt stands (the Witch Hunter plan): the effect's flag, Crowned's way.
     const lastHunt = lastHuntStands(this.parent?.effects ?? []);
-    for (const pool of pools.momenta) pool.max = capFor(pool, ranksOf, { hourglass, chaMod, conMod, crowned, fel, lastHunt });
-    if (pools.momentum && !pools.momenta.includes(pools.momentum)) pools.momentum.max = capFor(pools.momentum, ranksOf, { hourglass, chaMod, conMod, crowned, fel, lastHunt });
+    // Valor's cap is the tier's and Spellcharge's 10 while Spell Immunity stands (D-2253, D-2255): the effect's flag.
+    const spellImmunity = spellImmunityStands(this.parent?.effects ?? []);
+    for (const pool of pools.momenta) pool.max = capFor(pool, ranksOf, { hourglass, chaMod, conMod, crowned, fel, lastHunt, tier: this.tier, spellImmunity });
+    if (pools.momentum && !pools.momenta.includes(pools.momentum)) pools.momentum.max = capFor(pools.momentum, ranksOf, { hourglass, chaMod, conMod, crowned, fel, lastHunt, tier: this.tier, spellImmunity });
     // A pool the character does not hold keeps its stored value untouched and
     // reports a null cap. Zeroing it here would discard data every time a GM
     // detached a class item, and the null `max` is already what tells the sheet
@@ -573,7 +590,10 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     this.momenta = pools.momenta.map(pool => {
       const entry = this.classes.find(c => c.itemId === pool.itemId);
       const stored = entry?.momentum?.value ?? 0;
-      return { ...pool, value: clampPool(stored, pool) ?? stored };
+      const value = clampPool(stored, pool) ?? stored;
+      // **SPELLCHARGE'S SCHOOLS** (D-2255): the stored record, reconciled to the value drawn (a cap fallen
+      // since the write trims it here and the next write stores the trim), never stored as derived.
+      return pool.name === SPELLCHARGE ? { ...pool, value, schools: recordFor(value, entry?.momentum?.schools) } : { ...pool, value };
     });
     const firstMomentum = this.momenta[0] ?? null;
     this.momentum.pool = pools.momentum;
@@ -630,7 +650,10 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     this.derivedEffects = derivedThresholds(this.corruptionState);
     // What the rungs do (10 §4 to §6, §9; 2026-09-06): read here, applied
     // below where each number is made. Nothing stored.
-    const rungs = corruptionEffects(this.corruptionState);
+    // **A VOIDCALLER'S VOID READS ITS OWN LADDER** (02 §7's **Unheard**, 10's *The Voidcaller's Void*; slice VC-A):
+    // the three rungs of `VOIDCALLER_VOID` in place of the Void ladder, off the value held now.
+    const vcFeatures = new Set((this.parent?.items ?? []).filter(i => i.type === "feature").map(i => i.name));
+    const rungs = corruptionEffects(this.corruptionState, { voidcaller: vcFeatures.has(VOIDCALLER_RULES.unheard.name) });
     this.corruptionEffects = rungs;
     this.healingReduction = rungs.healingReduction;
     this.vulnerable = [...rungs.vulnerable];
@@ -693,7 +716,12 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
       ...sereneImmune({ rank: sovRankIn(talentRows, SERENE_DISDAIN.identifier), tribute: (this.momenta ?? []).find(p => p.name === "tribute")?.value ?? 0 }),
       // **AND WHAT A WITCH HUNTER'S BREW REFUSES WHILE IT ACTS** (08 §12's Goldthorn draught: *you cannot be
       // **Poisoned** while it acts on you*; the Ooze Decoction), off the brew carriers (`witch-hunter-standing.mjs`).
-      ...brewImmunities(this.parent?.effects ?? [])
+      ...brewImmunities(this.parent?.effects ?? []),
+      // **AND 02 §7's NOTHING LEFT TO FEAR** (the Voidcaller: *You cannot be **Frightened** or **Charmed***).
+      ...(vcFeatures.has(VOIDCALLER_RULES.nothingLeftToFear.name) ? VOIDCALLER_RULES.nothingLeftToFear.immune : []),
+      // **AND 04's ROOTED STAND** (the Soulwarden: *While you carry a shield, you cannot be ... knocked **Prone** against
+      // your will*; agent SW-B): a shield equipped and not melded into a shape.
+      ...rootedImmune({ items: this.parent?.items ?? [], melded: Boolean(shape && meldsGear(shape.kind)) })
     ])];
     this.damageRatingBonus = rungs.damageBonus;
     // **WHAT ADDS TO THE DAMAGE, BY LANE AND BY TYPE** (04, D-711 phase 2).
@@ -743,6 +771,8 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // D-868): what a life of castings past the first has laid, on top of every other floor.
     const permanent = Math.max(0, Math.trunc(Number(this.parent?.flags?.["azeroth-rpg"]?.permanentFatigue)) || 0);
     this.fatigueFloor = Math.max(rungs.fatigueFloor, affliction) + permanent;
+    // The Voidcaller's *Spoken to*: Fatigue a rest leaves and a treatment may take (`VOIDCALLER_VOID`).
+    this.restFatigueFloor = rungs.restFatigueFloor ?? 0;
     // Fatigue that does not clear (10 §5): the stored number reads no lower.
     if (typeof this.fatigue === "number" && this.fatigue < this.fatigueFloor) this.fatigue = this.fatigueFloor;
 
@@ -1144,6 +1174,16 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // **02 §7's LICHDOM: *You have Ward 3 (Frost) and Ward 3 (Shadow)*** (the Necromancer plan's door
     // 11), derived beside every other Ward and before the floor and 05's cap of 10 below.
     if ((this.parent?.items ?? []).some(i => i.type === "feature" && i.name === "Lichdom" && (i.system?.className ?? "Necromancer") === "Necromancer")) addLichWard(this.ward);
+    // **04's STOLEN WARD** (*While you hold Spellcharge of a school, you have Ward against that school equal to the
+    // Spellcharge of it you hold, to no more than your rank*; agent SB-B): derived off the pool, before the cap.
+    const stolenRank = sbRankOfItems(this.parent?.items ?? [], STOLEN_WARD.identifier);
+    if (stolenRank > 0) {
+      const charge = (this.momenta ?? []).find(p => p?.name === SPELLCHARGE) ?? null;
+      if (charge) for (const [school, n] of Object.entries(stolenWard(recordFor(Math.trunc(Number(charge.value)) || 0, charge.schools ?? null), stolenRank))) this.ward[school] = (this.ward[school] ?? 0) + n;
+    }
+    // **02 §7's THE FACE BENEATH** (*you have Ward 8 (Shadow). Your Ward against Shadow is still never more than
+    // 10*): added while its minute's effect stands, before the cap below.
+    if ((this.parent?.effects ?? []).some(e => e.disabled !== true && e.flags?.["azeroth-rpg"]?.[FACE_FLAG])) faceWard(this.ward);
     wardFloorOn(this.ward, this.signatureEffects?.wardFloor);
     // **WARD IS AT MOST 10 AGAINST ANY SCHOOL** (the Chromatic Champion plan; the lead:
     // *"increase the ward max to 10 system wide. gear counts towards this max"*): LAST,

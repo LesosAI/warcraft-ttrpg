@@ -201,7 +201,9 @@ export const REPAIR_CLASS_COUNT = 12;
 
 /** The number words 02 §7's heading may count its classes in. */
 const CLASS_COUNT_WORDS = Object.freeze({
-  nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16
+  nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+  // The three-classes plan's nineteen (0.19.0), and the next count up.
+  seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20
 });
 
 /**

@@ -35,7 +35,16 @@ export const EMPTIED_BY = Object.freeze({
   essence: Object.freeze([]),
   // A Short or a Long Rest (the lead's first notes), after the Hatred held becomes Fel at the actor's
   // door (`AzerothActor#_hatredAtRest`, `hatred.mjs#hatredAtRest`).
-  hatred: Object.freeze(["shortRest", "longRest"])
+  hatred: Object.freeze(["shortRest", "longRest"]),
+  // **THE THREE POOLS OF 0.19.0** (D-2253 to D-2255), each kept from one fight to the next. Valor (the
+  // Soulwarden page: *A Short Rest, a Long Rest and a Critical Injury empty it*) and Spellcharge (the
+  // Spellbreaker page: *It empties when you finish a Short Rest or a Long Rest, and when you take a Critical
+  // Injury. The **Guard** action leaves it alone.*) survive a Guard; Murmur (the Voidcaller page: *Your Murmur
+  // empties when you take a Critical Injury, when you finish a Short Rest or a Long Rest, and when you take the
+  // **Guard** action*) does not.
+  valor: Object.freeze(["criticalInjury", "shortRest", "longRest"]),
+  murmur: Object.freeze(["criticalInjury", "shortRest", "longRest", "guard"]),
+  spellcharge: Object.freeze(["criticalInjury", "shortRest", "longRest"])
 });
 
 /** Whether a Momentum pool is one a fight does not empty. */

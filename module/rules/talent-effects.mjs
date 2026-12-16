@@ -271,6 +271,12 @@ import * as ST from "./sovereign-talents.mjs";
 import * as DT from "./demon-hunter-talents.mjs";
 // The Witch Hunter's numbers (04's Wolf, Gryphon, Bear and Cat; the Witch Hunter plan's wave 2b).
 import * as WT from "./witch-hunter-talents.mjs";
+// The Spellbreaker's numbers (the three-classes plan, agent SB-B).
+import * as SBT from "./spellbreaker-talents.mjs";
+// The Voidcaller's numbers (the three-classes plan, agent VC-B).
+import * as VCT from "./voidcaller-talents.mjs";
+// The Soulwarden's numbers (the three-classes plan, agent SW-B).
+import * as SWT from "./soulwarden-talents.mjs";
 // A summon's count by rank, bound at the stamp (the Legacy branches' door 4).
 import { summonCountAt } from "./summon-places.mjs";
 // R1's cap on a per-rank bonus (the class talent audit; D-1861).
@@ -4308,6 +4314,390 @@ export const TALENT_EFFECTS = Object.freeze({
     "swift-hunger": { castAs: { action: "half", from: "action", schools: ["death", "shadow"], perRound: 1, surcharge: ST.SWIFT_HUNGER.surcharge, oneInReach: true }, sov: { swift: true } },
     // *Once per Long Rest, as a Half-Action, spend 35 Vitae. For 1 minute you take your Blood Monarch form ...*.
     "blood-monarch": { grants: grant({ action: "half", cost: cost("vitae", ST.BLOOD_MONARCH.vitae), uses: uses(1, "long") }), onUse: { sov: { monarch: true } } }
+  },
+  // **THE SPELLBREAKER** (04-TALENTS; the three-classes plan, agent SB-B). Every number is `rules/spellbreaker-talents.mjs`',
+  // held to 04's text by `spellbreaker-talents.test.mjs`, and every door is named in `SPELLBREAKER_TALENT_DOORS`. A talent
+  // that changes one of 02's class features rides that feature's `mod(...)` with its mechanism under `sb`, read by the
+  // feature's own door through `class-talents.mjs#patchRowsOf` (D-773 to D-776); a Use a talent grants carries
+  // `onUse.sb.talent`, which SB-A's `judgeSpellbreakerUse` hands to `effects/spellbreaker-talents.mjs#judgeSbTalentUse`.
+  spellbreaker: {
+    /* ---- Magebane ---- */
+    // *Feedback Strike makes its target lose 1 more Power per rank*: the burn's amount (`sbFeedbackTalents`).
+    "deep-burn": { modifies: mod("Feedback Strike", { sb: { burn: SBT.DEEP_BURN.perRank } }) },
+    // *Your weapon attacks deal 1 extra damage per rank against a creature that cast a spell since the end of your last
+    // turn or is Sustaining a spell*: a fired row on the hit (`sbHitTalents`, `huntTheCasterHolds`).
+    "hunt-the-caster": { sb: { hunt: SBT.HUNT_THE_CASTER.perRank } },
+    // *When a creature within 60 feet of you casts a spell, you know its school and its tier*: a whisper from the cast
+    // record (`sbTalentsOnCast`). *At rank 2, you have a Boon on the Casting Test Arcane Siphon makes ...*: the Siphon's patch.
+    "weave-reader": { modifies: mod("Arcane Siphon", { sb: { readerBoon: { atRank: SBT.WEAVE_READER.boonRank } } }), sb: { reader: SBT.WEAVE_READER.feet } },
+    // *When your weapon attack hits, you may spend 2 Spellcharge. The target makes a Spirit Resilience Test ...*: offered
+    // on the hit, its Test the creature's own Resist card (`silencingStrike`).
+    "silencing-strike": {
+      grants: grant({ action: null, resist: SBT.SILENCING_STRIKE.resilience, inflicts: [{ condition: SBT.SILENCING_STRIKE.condition, value: null, until: "targetTurnEnd", onFail: true }] }),
+      onUse: { sb: { talent: SBT.SILENCING_STRIKE.identifier, aims: true } },
+      sb: { silence: SBT.SILENCING_STRIKE.spellcharge }
+    },
+    // *When Feedback Strike makes a creature lose Power, you regain 1 Mana per rank*.
+    "mana-tap": { modifies: mod("Feedback Strike", { sb: { manaTap: SBT.MANA_TAP.perRank } }) },
+    // *When a creature within 30 feet of you casts a spell, you may use your Reaction to move up to half your Speed
+    // toward it ...*: a row on the cast's whisper (`sbTalentsOnCast`, `pursuitPress`).
+    "casters-pursuit": { sb: { pursuit: SBT.CASTERS_PURSUIT.feet } },
+    // *Once a round, when your weapon attack hits a creature, you may use Transference on an effect that creature
+    // carries without spending a Half-Action ...*: offered on the hit (`spellSnatch`).
+    "spell-snatch": { modifies: mod("Transference", { sb: { snatch: true } }) },
+    // *When Feedback Strike would make a creature lose more Power than it holds ...*: `feedbackPlan`'s overdraw.
+    "overdraw": { modifies: mod("Feedback Strike", { sb: { overdraw: true } }) },
+    // *Your Control Magic reaches 60 feet, and the creature makes its Test with a Bane. At rank 2, keeping the creature
+    // costs no Spellcharge*.
+    // `widen` is what the Use's range door reads (`reachWidenFor`); `sb.reach` is what `judgeSpellbreakerUse` reads.
+    "bound-thrall": { modifies: mod("Control Magic", { widen: SBT.BOUND_THRALL.widen, sb: { reach: true, freeKeep: { atRank: SBT.BOUND_THRALL.freeKeepRank } } }) },
+    // *When Arcane Siphon succeeds, the caster takes Arcane damage equal to your tier per rank*.
+    "recoil": { modifies: mod("Arcane Siphon", { sb: { recoil: true } }) },
+    // *Your Spellcharge cap rises by 1 per rank*: `momentum.mjs#capFor`.
+    "hungering-steel": { sb: { cap: SBT.HUNGERING_STEEL.perRank } },
+    // *Once per encounter, as a Half-Action, spend 4 Spellcharge and choose a creature within your reach that holds Power
+    // ...*: the Use's own Resist (`judgeSbTalentUse`, `sbTalentAfterResist`, `breakOutcome`).
+    "break-the-caster": {
+      // `sb.lays`: the condition `sbTalentAfterResist` lays on a failed Test, named on the row for the census.
+      sb: { lays: SBT.BREAK_THE_CASTER.condition },
+      grants: grant({ action: "half", uses: uses(1, "encounter"), resist: SBT.BREAK_THE_CASTER.resilience }),
+      onUse: { sb: { talent: SBT.BREAK_THE_CASTER.identifier, aims: true } }
+    },
+    /* ---- Nullblade ---- */
+    // *Spellstrike deals 1 more damage per rank*.
+    "turned-magic": { modifies: mod("Spellstrike", { sb: { plus: SBT.TURNED_MAGIC.perRank } }) },
+    // *When Arcane Siphon succeeds, you have Ward 1 per rank against the spell's school until the end of your next turn*.
+    "hardened-by-magic": { modifies: mod("Arcane Siphon", { sb: { harden: SBT.HARDENED_BY_MAGIC.perRank } }) },
+    // *Damage that Spellstrike deals ignores 1 Ward per rank*: the typed amount's pierce (`mitigation.mjs#extraPart`).
+    "piercing-return": { modifies: mod("Spellstrike", { sb: { pierce: SBT.PIERCING_RETURN.perRank } }) },
+    // *Each enemy within 10 feet of you pays 1 more Mana or Power per rank for every spell it casts*.
+    "null-presence": { sb: { presence: SBT.NULL_PRESENCE.perRank } },
+    // *Arcane Siphon costs 1 less Mana per rank*.
+    "ready-catch": { modifies: mod("Arcane Siphon", { sb: { cheaper: SBT.READY_CATCH.perRank } }) },
+    // *Spellstrike may spend Spellcharge of two schools on one hit. The damage of each school meets its own Ward*.
+    "twin-schools": { modifies: mod("Spellstrike", { sb: { twin: true } }) },
+    // *When Arcane Siphon succeeds, you regain Health equal to the spell's tier per rank*.
+    "magic-eater": { modifies: mod("Arcane Siphon", { sb: { eat: SBT.MAGIC_EATER.perRank } }) },
+    // *An enemy within 10 feet of you makes its Casting Tests with a Bane*: an automatic line on the caster's dialog.
+    "dead-zone": { sb: { deadZone: SBT.DEAD_ZONE.banes } },
+    // *Spellstrike may spend up to your tier plus your rank*.
+    "brimming-steel": { modifies: mod("Spellstrike", { sb: { more: SBT.BRIMMING_STEEL.perRank } }) },
+    // *You have a Boon on Resilience Tests against spells. At rank 2 a spell cannot make you Charmed or Frightened*.
+    "spellproof-mind": { sb: { spellproof: SBT.SPELLPROOF_MIND.boons } },
+    // *As a Half-Action, spend 3 Spellcharge of one school. Each enemy within 10 feet of you makes a Reflex Resilience
+    // Test ...*: the school chosen in the judgement and stamped on the card's damage.
+    "release-the-hoard": {
+      grants: grant({ action: "half", resist: SBT.RELEASE_THE_HOARD.resilience, area: "A 10 ft radius centered on you", damage: { amount: "tier+rank", type: "arcane", half: true } }),
+      onUse: { sb: { talent: SBT.RELEASE_THE_HOARD.identifier } }
+    },
+    // *Damage that Spellstrike deals ignores all Ward. Once a round, ... end one effect a spell laid on the target and
+    // gain 1 Spellcharge of its school*.
+    "edge-of-nothing": { modifies: mod("Spellstrike", { sb: { pierceAll: true, edge: true } }) },
+    /* ---- Violet Warden ---- */
+    // *Arcane Siphon may answer a spell aimed at one ally within 10 feet of you, or within 20 feet at rank 2. You become
+    // the spell's target, then make the Casting Test*: the Siphon's offer widened (`sbStepOffers`).
+    "step-into-the-spell": { modifies: mod("Arcane Siphon", { sb: { step: true } }) },
+    // *While you hold Spellcharge of a school, you have Ward against that school equal to the Spellcharge of it you hold,
+    // to no more than your rank*: derived in `CharacterData`.
+    "stolen-ward": { sb: { stolenWard: true } },
+    // *You know Quick Ward. At rank 2 the Ward it gives rises by 1*.
+    "warding-drill": { spell: { names: [SBT.WARDING_DRILL.spell], learn: true }, sb: { drill: true } },
+    // *A spell that Step Into the Spell made you the target of deals you 2 less damage per rank*: taken off the card's
+    // row when the Step rewrites it to name the Spellbreaker (`steppedRow`).
+    "braced-against-magic": { modifies: mod("Arcane Siphon", { sb: { braced: SBT.BRACED_AGAINST_MAGIC.perRank } }) },
+    // *You know Ley Circle. At rank 2 you name two schools as you cast it, and its Ward and its added cost apply to
+    // both*: a second pick at the cast (`castSpell`), carried to the Region's Ward and an enemy's price.
+    "circle-keeper": { spell: { names: [SBT.CIRCLE_KEEPER.spell], learn: true }, sb: { circle: SBT.CIRCLE_KEEPER.twoRank } },
+    // *Allies within 10 feet of you, other than you, have Ward 1 against every school*: the one aura door (D-755).
+    "warding-presence": {
+      aura: aura({ feet: SBT.WARDING_PRESENCE.feet, excludeOwner: true, ward: { schools: ["arcane", "fel", "fire", "frost", "holy", "nature", "shadow"], amount: SBT.WARDING_PRESENCE.ward } })
+    },
+    // *When an ally within 30 feet of you makes a Resilience Test against a spell, you may use your Reaction to give it a
+    // Boon on that Test ...*: an offer card for the Warden at the cast (`sbTalentsOnCast`), read at the Resist.
+    "answering-ward": { sb: { answer: SBT.ANSWERING_WARD.boons } },
+    // *You may center your Ley Circle on yourself as you cast it. It then moves with you*: asked at Place area, the
+    // Region attached to the caster's token (`canvas/place.mjs#placeItemArea`'s `anchor`).
+    "anchor-the-circle": { sb: { anchor: true } },
+    // *As a Half-Action, spend as much Spellcharge of one school as you choose ...*.
+    "lend-the-charge": { grants: grant({ action: "half" }), onUse: { sb: { talent: SBT.LEND_THE_CHARGE.identifier, aims: true } } },
+    // *As a Half-Action, spend 8 Mana. Until the start of your next turn, every spell aimed at one ally within 30 feet of
+    // you is aimed at you instead ...*.
+    "bastion-of-dalaran": {
+      // *you may use Arcane Siphon against one of them without spending your Reaction*: read by SB-A's `siphonPress`.
+      modifies: mod("Arcane Siphon", { sb: { bastion: true } }),
+      grants: grant({ action: "half", cost: cost("mana", SBT.BASTION_OF_DALARAN.mana) }),
+      onUse: { sb: { talent: SBT.BASTION_OF_DALARAN.identifier } }
+    },
+    // *The Ward that Quick Ward, Ley Circle and Shared Ward give rises by 1 per rank*.
+    "deep-wards": { automated: "inline", sb: { deep: SBT.DEEP_WARDS.perRank } },
+    // *As an action, spend 12 Mana. For 1 minute, a 20 ft radius centered on you is shielded ...*.
+    "shield-of-dalaran": {
+      grants: grant({ action: "action", cost: cost("mana", SBT.SHIELD_OF_DALARAN.mana) }),
+      onUse: { sb: { talent: SBT.SHIELD_OF_DALARAN.identifier } }
+    }
+  },
+  // **THE VOIDCALLER'S THIRTY-SIX** (04-TALENTS; the three-classes plan, agent VC-B). A talent that changes Dread Gaze,
+  // The Voices Turn or Hear the Dark rides that feature's patch (`vc` on the `mod`, read by `patchRowsOf`); a Use is a
+  // grant whose judgement is `effects/voidcaller-talents.mjs#judgeVcTalentUse`; the rest are `vc` rows the doors read.
+  voidcaller: {
+    /* ---- Terror ---- */
+    // *At the start of each of its turns, a creature within 60 feet of you that is Frightened of you takes Shadow damage*.
+    "creeping-horror": { vc: { creeping: VCT.CREEPING_HORROR.feet, turnStart: true } },
+    // *A creature that fails its Test against your Dread Gaze uses its first Half-Action on its next turn to Move*.
+    "headlong-flight": { modifies: mod("Dread Gaze", { vc: { flight: true } }) },
+    // *Your Dread Gaze may name 1 more creature per rank*.
+    "spreading-gaze": { modifies: mod("Dread Gaze", { vc: { more: VCT.SPREADING_GAZE.perRank } }) },
+    // *When a creature that is already Frightened of you fails a Resilience Test against one of your spells or features*.
+    "frozen-in-terror": { vc: { frozen: true, lays: ["slowed", "stunned"] } },
+    // *A creature Frightened of you by your Dread Gaze stays Frightened for 1 more round per rank ... repeats the Test*.
+    "lasting-terror": { modifies: mod("Dread Gaze", { vc: { lasting: VCT.LASTING_TERROR.perRank } }) },
+    // *While you hold 4 or more Murmur, each enemy that starts its turn within 10 feet of you makes a Spirit Test*.
+    "what-it-sees-in-you": { vc: { sees: true } },
+    // *Once a round, when a creature Frightened of you drops to 0 Health, each other enemy within 10 feet of it ...*.
+    "blind-panic": { vc: { panic: true } },
+    // *A creature Frightened of you stays Frightened when you are out of its sight* (no door ends it on sight); *At rank
+    // 2, your Dread Gaze reaches 60 feet*.
+    // The range door (`canvas/range.mjs#useRangeRefusal`) reads 02's *within 30 feet* off the feature's text and is
+    // widened only by a patch's `widen` (`class-talents.mjs#reachWidenFor`): 30 feet more at rank 2, none at rank 1.
+    "never-out-of-sight": { modifies: mod("Dread Gaze", {
+      widen: `${VCT.NEVER_OUT_OF_SIGHT.reach - VCT.DREAD_GAZE_FEET}*min(max(rank-${VCT.NEVER_OUT_OF_SIGHT.reachRank - 1},0),1)`,
+      vc: { reach: { atRank: VCT.NEVER_OUT_OF_SIGHT.reachRank, feet: VCT.NEVER_OUT_OF_SIGHT.reach } }
+    }) },
+    // *A creature Frightened of you cannot take Reactions. At rank 2, it cannot spend Momentum either*: a bar on the
+    // Frightened's own effect (`vcStampFear`), read by `reaction-bar.mjs` and `momentumPayer`.
+    "trembling-hands": { vc: { trembling: true } },
+    // *Once per Long Rest, spend 4 Mana and speak to a creature ... it will not willingly come within 60 feet of you or
+    // attack you*: the attack door refuses, the move door refuses a willing move into the 60 feet, and a blow by the
+    // Voidcaller or an ally ends it (agent VC-B2, O-913, D-2521).
+    "marked-by-dread": {
+      grants: grant({ action: null, cost: cost("mana", VCT.MARKED_BY_DREAD.mana), uses: once("long"), resist: "spirit" }),
+      onUse: { vc: { talent: VCT.MARKED_BY_DREAD.identifier, aims: true } }
+    },
+    // *As an action, spend 4 Murmur. Each enemy within 30 feet of you that is Frightened of you makes a Spirit Test*.
+    "rout": {
+      grants: grant({ action: "action", cost: cost("murmur", VCT.ROUT.murmur), resist: "spirit" }),
+      onUse: { vc: { talent: VCT.ROUT.identifier } }
+    },
+    // *Once per encounter, as a Half-Action, spend 6 Murmur. Each enemy within 60 feet of you ... Frightened for 1 minute*.
+    "terror-incarnate": {
+      grants: grant({ action: "half", cost: cost("murmur", VCT.TERROR_INCARNATE.murmur), uses: once("encounter"), resist: "spirit" }),
+      onUse: { vc: { talent: VCT.TERROR_INCARNATE.identifier } },
+      vc: { lays: ["frightened", "stunned"] }
+    },
+    /* ---- Madness ---- */
+    // *Using no action, you may speak without sound to a creature you can see within 120 feet*: a whisper card.
+    "inner-voice": { grants: grant({ action: null }), onUse: { vc: { talent: VCT.INNER_VOICE.identifier, aims: true } } },
+    // *An attack you turn with The Voices Turn adds your rank to its damage. At rank 2, it also has a Boon*.
+    "turned-blade": { modifies: mod("The Voices Turn", { vc: { blade: VCT.TURNED_BLADE.perRank } }) },
+    // *Once a round, when a creature fails a Spirit Resilience Test against one of your spells or features, gain 1 Murmur*.
+    "voices-feed": { vc: { feed: true } },
+    // *As a Half-Action, spend 3 Murmur ... Charmed by you until the end of its next turn. At rank 2 ... for 1 minute*.
+    "a-friends-voice": {
+      grants: grant({ action: "half", cost: cost("murmur", VCT.A_FRIENDS_VOICE.murmur), resist: "spirit" }),
+      onUse: { vc: { talent: VCT.A_FRIENDS_VOICE.identifier, aims: true } }
+    },
+    // *When a creature fails a Spirit Resilience Test against one of your spells or features, you may spend 2 Murmur*.
+    "lost-thread": { vc: { thread: VCT.LOST_THREAD.murmur } },
+    // *Once per Long Rest, spend 4 Mana and speak to a creature ... The GM decides what it does about it. At rank 2, you
+    // may use it twice per Long Rest*: the Test and the eight hours built; the belief is the GM's (D2 §12).
+    "seed-of-madness": {
+      grants: grant({ action: null, cost: cost("mana", VCT.SEED_OF_MADNESS.mana), uses: uses("rank", "long"), resist: "spirit" }),
+      onUse: { vc: { talent: VCT.SEED_OF_MADNESS.identifier, aims: true } }
+    },
+    // *A creature hit by an attack you turned with The Voices Turn makes a Spirit Resilience Test*.
+    "grudge": { modifies: mod("The Voices Turn", { vc: { grudge: true } }) },
+    // *Your Hear the Dark asks one more of its questions per rank. At rank 2 ... twice between Long Rests*.
+    "hear-everything": { modifies: mod("Hear the Dark", { vc: { questions: VCT.HEAR_EVERYTHING.perRank } }) },
+    // *As a Half-Action, spend 4 Murmur ... Stunned until the end of its next turn. At rank 2, it costs 3 Murmur*.
+    "lost-to-the-voices": {
+      grants: grant({ action: "half", cost: cost("murmur", VCT.LOST_TO_THE_VOICES.murmur[0]), resist: "spirit",
+        inflicts: [{ condition: "stunned", value: null, until: "targetTurnEnd", onFail: true }],
+        atRank: [{ rank: 2, cost: cost("murmur", VCT.LOST_TO_THE_VOICES.murmur[1]) }] }),
+      onUse: { vc: { talent: VCT.LOST_TO_THE_VOICES.identifier, aims: true } }
+    },
+    // *Your The Voices Turn costs 2 Murmur. At rank 2, once a round you may use it without spending your Reaction*.
+    "chorus": {
+      modifies: mod("The Voices Turn", { cost: { delta: VCT.CHORUS.cost - 3 } }),
+      freeUse: { feature: "The Voices Turn", per: "round", action: true, minRank: VCT.CHORUS.freeRank }
+    },
+    // *When Brimming asks you for a Test, you may choose an enemy within 30 feet of you to make a Test instead*.
+    "spill-over": { vc: { spill: VCT.SPILL_OVER.feet, onFail: true } },
+    // *Once per encounter, as an action, spend 6 Murmur. Choose an enemy you can see within 60 feet ...*.
+    "bedlam": {
+      grants: grant({ action: "action", cost: cost("murmur", VCT.BEDLAM.murmur), uses: once("encounter"), resist: "spirit" }),
+      onUse: { vc: { talent: VCT.BEDLAM.identifier, aims: true } }
+    },
+    /* ---- The Thing Beneath ---- */
+    // *You see in darkness as you see in daylight, out to 15 feet per rank*: the token's sight (`eyesInTheWalls`).
+    "eyes-in-the-walls": { vc: { eyes: VCT.EYES_IN_THE_WALLS.perRank } },
+    // *As a Half-Action, spend 2 Murmur ... Body Resilience Test ... pulled up to 10 feet toward a point you choose*.
+    "grasping-dark": {
+      grants: grant({ action: "half", cost: cost("murmur", VCT.GRASPING_DARK.murmur), resist: "body" }),
+      onUse: { vc: { talent: VCT.GRASPING_DARK.identifier, aims: true } },
+      vc: { lays: ["entangled"] }
+    },
+    // *As a Half-Action, spend 3 Murmur. Choose yourself or an ally within 30 feet. One condition it has ends*.
+    "mouth-below": {
+      grants: grant({ action: "half", cost: cost("murmur", VCT.MOUTH_BELOW.murmur) }),
+      onUse: { vc: { talent: VCT.MOUTH_BELOW.identifier, aims: true } }
+    },
+    // *A creature your Grasping Dark pulls is also Prone. At rank 2, it also takes Shadow damage*.
+    "held-below": { vc: { held: true } },
+    // *As an action, spend 4 Mana. Choose a 10 ft radius you can see within 60 feet. For 1 minute ...*.
+    "mouths-in-the-ground": {
+      grants: grant({ action: "action", cost: cost("mana", VCT.MOUTHS_IN_THE_GROUND.mana) }),
+      onUse: { vc: { talent: VCT.MOUTHS_IN_THE_GROUND.identifier, aims: true } }
+    },
+    // *Once a round, when an attack hits you, you may spend 2 Murmur. You take half its damage*: the one mitigation mark
+    // `applyDamage` spends (Survival Instincts' door).
+    "old-gods-tricks": {
+      grants: grant({ action: null, cost: cost("murmur", VCT.OLD_GODS_TRICKS.murmur[0]), atRank: [{ rank: 2, cost: cost("murmur", VCT.OLD_GODS_TRICKS.murmur[1]) }] }),
+      onUse: { mitigate: "halve", vc: { talent: VCT.OLD_GODS_TRICKS.identifier } }
+    },
+    // *Your Grasping Dark may name 1 more creature per rank*.
+    "deep-pull": { vc: { deep: VCT.DEEP_PULL.perRank } },
+    // *As a Half-Action, spend 2 Mana and touch a surface. An invisible eye ... As a Half-Action, at any distance, you
+    // see and hear through it*: finding it is a Perception Test the table makes (D2 §12).
+    "eye-of-cthun": {
+      grants: grant({ action: "half" }),
+      onUse: { vc: { talent: VCT.EYE_OF_CTHUN.identifier } }
+    },
+    // *When you or an ally within 30 feet is the target of a spell or inside its area, you may use your Reaction*: a
+    // row on the cast for the Voidcaller (`swallowOffers`).
+    "swallow-the-spell": { vc: { swallow: VCT.SWALLOW_THE_SPELL.feet } },
+    // *As a Half-Action, spend 4 Murmur. For 1 minute, or until you end it as a Half-Action, you take the Form of N'Zoth*.
+    "form-of-nzoth": {
+      grants: grant({ action: "half", cost: cost("murmur", VCT.FORM_OF_NZOTH.murmur) }),
+      onUse: { vc: { talent: VCT.FORM_OF_NZOTH.identifier } },
+      vc: { lays: ["stunned"], onFail: true }
+    },
+    // *Once per encounter, as an action, spend 4 Murmur. A creature within 60 feet of you that is Entangled ...*.
+    "pulled-under": {
+      grants: grant({ action: "action", cost: cost("murmur", VCT.PULLED_UNDER.murmur), uses: once("encounter"), resist: "body" }),
+      onUse: { vc: { talent: VCT.PULLED_UNDER.identifier, aims: true } }
+    },
+    // *Once per encounter, as an action, spend 6 Murmur. Choose a 30 ft radius you can see within 60 feet ...*.
+    "the-sleeper-stirs": {
+      grants: grant({ action: "action", cost: cost("murmur", VCT.THE_SLEEPER_STIRS.murmur), uses: once("encounter"), resist: "body" }),
+      onUse: { vc: { talent: VCT.THE_SLEEPER_STIRS.identifier, aims: true } },
+      vc: { lays: ["entangled", "frightened"], onFail: true }
+    }
+  },
+
+  // **THE SOULWARDEN** (04-TALENTS; the three-classes plan, agent SW-B): Shield of Valor, Wings of Eyir and Bearer of the
+  // Fallen. Every number is `rules/soulwarden-talents.mjs`'. A talent that changes one of 02's class features rides that
+  // feature's `mod(...)` patch marked `sw: {talent}` and is read through `class-talents.mjs#patchRowsOf` (D-773) by the
+  // feature's own door (`effects/soulwarden-features.mjs`); `SOULWARDEN_TALENT_DOORS` names every call site.
+  soulwarden: {
+    /* ---- Shield of Valor ---- */
+    // *While you carry a shield, each ally within 5 feet of you adds 1 to its Defense*: the one aura door (D-696), the
+    // holder among the allies (the lead's ruling on *ally*, D-755).
+    "linked-shields": { aura: aura({ feet: SWT.LINKED_SHIELDS.feet, gate: "shield", defense: SWT.LINKED_SHIELDS.defense }) },
+    // *While you carry a shield, your attacks with a spear add 1 to their Damage Rating per rank, to no more than your
+    // tier*: a dialog line, a spear in the main hand and a shield carried (`wield.mjs#wieldFacts`).
+    "spear-and-shield": { damage: damage(["all"], "attack", { amount: "min(rank,tier)", when: { wields: ["spear", "shield"] } }) },
+    // *When you finish a Short or Long Rest, name one ally as your Shieldmate ... **Take the Blow** answers a hit on your
+    // Shieldmate from any creature*: a Use that names it while the rest's window is open, and Take the Blow's reach.
+    "shieldmate-oath": {
+      grants: grant({ action: null }),
+      onUse: { aims: true, sw: { talent: SWT.SHIELDMATE_OATH.identifier } },
+      modifies: mod("Take the Blow", { sw: { talent: SWT.SHIELDMATE_OATH.identifier } })
+    },
+    // *When you take a hit with **Take the Blow** while you carry a shield, you **Block** it as well, without spending
+    // another Reaction. At rank 2 that Block reduces 2 more damage*.
+    "guard-and-answer": { modifies: mod("Take the Blow", { sw: { talent: SWT.GUARD_AND_ANSWER.identifier, blockMore: SWT.GUARD_AND_ANSWER.more } }) },
+    // *As a Half-Action, spend 2 Valor. Until the end of your next turn, your **Worthy Foe** takes a Bane per rank on
+    // attacks against anyone but you*: a Use laying the mark on the foe, and an automatic line on its dialog.
+    "call-to-combat": {
+      grants: grant({ action: "half", cost: cost("valor", SWT.CALL_TO_COMBAT.valor) }),
+      onUse: { sw: { talent: SWT.CALL_TO_COMBAT.identifier } },
+      modifies: mod("Worthy Foe", { sw: { talent: SWT.CALL_TO_COMBAT.identifier } })
+    },
+    // *Once a round, when an attack hits your Shieldmate ... gain 1 Valor. At rank 2, your Shieldmate adds 1 to its
+    // Armor Points on every location while it is within 10 feet of you*: the damage door's Valor, and the aura.
+    "oathbound": { aura: aura({ feet: SWT.OATHBOUND.feet, armor: "rank-1", who: { shieldmate: true } }) },
+    // *When you **Block** an attack made by a creature within 5 feet of you, that creature takes Nature damage equal to
+    // your rank plus half your Wisdom modifier, rounded down*: Holy Shield's retort, at its own feet.
+    "stormshield": { blockRetort: { amount: SWT.STORMSHIELD.amount, type: SWT.STORMSHIELD.type, feet: SWT.STORMSHIELD.feet } },
+    // *Your Opportunity Attacks with a spear add your tier to their damage. At rank 2, a creature your Opportunity Attack
+    // hits is **Entangled** until the end of its turn*.
+    "spearwall": {
+      damage: damage(["all"], "attack", { amount: "tier", when: ["opportunity", { wields: ["spear"] }] }),
+      hitLays: { condition: null, when: "opportunity", atRank: [{ rank: SWT.SPEARWALL.entangledRank, condition: SWT.SPEARWALL.condition, until: "endOfTurn" }] }
+    },
+    // *When you take a hit with **Take the Blow**, your next attack against the attacker before the end of your next
+    // turn gains a Boon and adds your rank to its damage*: a promise to the next attack (D-772).
+    "valors-rebuke": { modifies: mod("Take the Blow", { sw: { talent: SWT.VALORS_REBUKE.identifier } }) },
+    // *As a Reaction, when a spell is cast whose area holds you or an ally within 10 feet of you, spend 2 Valor*: a Use;
+    // whether the area holds one is the table's (D2 §12), and the school is picked in the one chooser at the Use.
+    "eyirs-shield": {
+      grants: grant({ action: "reaction", cost: cost("valor", SWT.EYIRS_SHIELD.valor) }),
+      onUse: { sw: { talent: SWT.EYIRS_SHIELD.identifier } },
+      auraReason: "A Reaction laid once on the Soulwarden and every ally within 10 feet, for the turn, by the talent's own Use (`effects/soulwarden-talents.mjs`); it moves with nobody."
+    },
+    // *While you carry a shield, you cannot be moved or knocked **Prone** against your will, and your first **Take the
+    // Blow** each round costs no Reaction*.
+    "rooted-stand": { modifies: mod("Take the Blow", { sw: { talent: SWT.ROOTED_STAND.identifier } }) },
+    // ***Take the Blow** reaches an ally within 30 feet of you. When the ally is more than 5 feet away, spend 1 Valor:
+    // as part of the Reaction you fly with **Eyir's Wings** to a space beside it*.
+    "shield-on-wings": {
+      modifies: [
+        mod("Take the Blow", { sw: { talent: SWT.SHIELD_ON_WINGS.identifier } }),
+        mod("Eyir's Wings", { sw: { talent: SWT.SHIELD_ON_WINGS.identifier } })
+      ]
+    },
+
+    /* ---- Wings of Eyir ---- */
+    "long-wings": { modifies: mod("Eyir's Wings", { sw: { talent: SWT.LONG_WINGS.identifier } }) },
+    "updraft": { modifies: mod("Eyir's Wings", { sw: { talent: SWT.UPDRAFT.identifier } }) },
+    "rise-on-wings": { modifies: mod("Eyir's Wings", { sw: { talent: SWT.RISE_ON_WINGS.identifier } }) },
+    "bear-aloft": { modifies: mod("Eyir's Wings", { sw: { talent: SWT.BEAR_ALOFT.identifier } }) },
+    "thunderous-dive": { modifies: mod("Stormfall", { sw: { talent: SWT.THUNDEROUS_DIVE.identifier } }) },
+    "wingbeat": { modifies: mod("Eyir's Wings", { sw: { talent: SWT.WINGBEAT.identifier } }) },
+    "hang-on-the-wind": { modifies: mod("Eyir's Wings", { sw: { talent: SWT.HANG_ON_THE_WIND.identifier } }) },
+    "charged-descent": { modifies: mod("Stormfall", { sw: { talent: SWT.CHARGED_DESCENT.identifier } }) },
+    // *As a Reaction, when an enemy ends a move within reach of an ally within 30 feet of you, spend 2 Valor*: a row on
+    // the move's own card for the Soulwarden (`effects/soulwarden-talents.mjs#snatchWatch`).
+    "snatch-from-the-fray": {
+      modifies: [
+        mod("Eyir's Wings", { sw: { talent: SWT.SNATCH_FROM_THE_FRAY.identifier } })
+      ]
+    },
+    // *Once a turn, a thrown spear that hits deals extra Nature damage equal to your Wisdom modifier ... At rank 2 the
+    // lightning leaps to one other creature*: a fired row and a button on the hit's card. **Extra Attack** is named only
+    // to say it does not double the leap (`talent-feature-depends.test.mjs#NOT_A_DEPENDENCY`).
+    "stormspear": { sw: { talent: SWT.STORMSPEAR.identifier } },
+    "sky-born": { modifies: mod("Eyir's Wings", { sw: { talent: SWT.SKY_BORN.identifier } }) },
+    // *Until the start of your next turn, you may descend ... whenever you choose, using no action*: a Use that lands.
+    "wings-unfurled": {
+      grants: grant({ action: null }),
+      onUse: { sw: { talent: SWT.WINGS_UNFURLED.identifier } },
+      modifies: mod("Eyir's Wings", { sw: { talent: SWT.WINGS_UNFURLED.identifier } })
+    },
+
+    /* ---- Bearer of the Fallen ---- */
+    "wide-claim": { modifies: mod("Stay the Fall", { sw: { talent: SWT.WIDE_CLAIM.identifier } }) },
+    "weigh-the-worthy": { modifies: mod("Worthy Foe", { sw: { talent: SWT.WEIGH_THE_WORTHY.identifier } }) },
+    "valiant-end": { modifies: mod("Stay the Fall", { sw: { talent: SWT.VALIANT_END.identifier } }) },
+    "souls-reprieve": { modifies: mod("Stay the Fall", { sw: { talent: SWT.SOULS_REPRIEVE.identifier } }) },
+    "valor-rewarded": { modifies: mod("Worthy Foe", { sw: { talent: SWT.VALOR_REWARDED.identifier } }) },
+    "ferry-the-fallen": {
+      modifies: [
+        mod("Stay the Fall", { sw: { talent: SWT.FERRY_THE_FALLEN.identifier } }),
+        mod("Eyir's Wings", { sw: { talent: SWT.FERRY_THE_FALLEN.identifier } })
+      ]
+    },
+    "second-claim": { modifies: mod("Stay the Fall", { sw: { talent: SWT.SECOND_CLAIM.identifier } }) },
+    "searing-verdict": { modifies: mod("Judgment of Valor", { sw: { talent: SWT.SEARING_VERDICT.identifier } }) },
+    // *Your weapon attacks against an undead deal extra Holy damage equal to your rank*: a fired row of its own type.
+    "reclaimer": { sw: { talent: SWT.RECLAIMER.identifier } },
+    "borne-gently": { modifies: mod("Stay the Fall", { sw: { talent: SWT.BORNE_GENTLY.identifier } }) },
+    "keeper-of-the-threshold": { modifies: mod("Stay the Fall", { sw: { talent: SWT.KEEPER_OF_THE_THRESHOLD.identifier, cheaper: SWT.KEEPER_OF_THE_THRESHOLD.less } }) },
+    // *Once per encounter, when you choose *Fight on* with **Stay the Fall**, the ally also regains Health*.
+    "sent-back": {
+      grants: counter(1, "encounter"),
+      modifies: mod("Stay the Fall", { sw: { talent: SWT.SENT_BACK.identifier, heal: true } })
+    }
   }
 });
 
@@ -4329,6 +4719,9 @@ export const DAMAGE_FACTS = Object.freeze({
   boundDemon: true,
   // The roller says so: 06 §7's Riposte is a Reaction's blow after a Parry.
   riposte: true,
+  // The roller says so: 06 §6's Opportunity Attack (04's Spearwall: *Your Opportunity Attacks with a spear add your
+  // tier to their damage*; agent SW-B), the attack door's own `opportunity` option.
+  opportunity: true,
   // 04's Shadowform (D-774): no Holy dealt and no heal given since the priest's
   // last turn, off the priest's own `lightUsed` flag - readable in a fight.
   shadowform: true,
@@ -4651,6 +5044,10 @@ export const CENSUS_DETECTORS = Object.freeze({
   costsLess: {
     re: /\bcosts?\s+\d+\s+(?:\w+\s+)?less\b|\b\d+\s+(?:Mana|Rage|Zeal|Focus|Energy|Ferocity|Quarry|Combo Points?)\s+less\b/i,
     covers: e => Boolean(e.discount || e.rider?.discount || e.nextSpell?.amount || e.castLine?.free) || modifiesOf(e).some(m => m.cost?.delta !== undefined)
+      // And the Spellbreaker's (slice SB-B): Ready Catch's cheaper Arcane Siphon (`sbSiphonTalents`).
+      || modifiesOf(e).some(m => m.sb?.cheaper)
+      // And the Soulwarden's (agent SW-B): Keeper of the Threshold's cheaper Stay the Fall (`stayWithTalents`).
+      || modifiesOf(e).some(m => m.sw?.cheaper)
       // And D-775's: a school's spells made cheaper for good (Emberstorm) or while
       // a Use's state stands (Icy Veins).
       || Boolean(e.spellCost?.less || e.onUse?.veins?.less)
@@ -4674,6 +5071,8 @@ export const CENSUS_DETECTORS = Object.freeze({
     // And a laid Ward's reduction on every source (Shield Discipline, D-774).
     covers: e => passiveTouches(e, k => k === "system.damageReduction") || Boolean(e.aura?.damageReduction) || Boolean(e.block?.add)
       || modifiesOf(e).some(m => m.reduction !== undefined)
+      // And the Soulwarden's (agent SW-B): Guard and Answer's Block inside Take the Blow (`swTakeTheBlowLanded`).
+      || modifiesOf(e).some(m => m.sw?.blockMore)
       // And D-779's: a talent the lead REWORKED, whose 04 words are drafted for
       // change (Main Gauche's free Parry, O-180; `book-edits-2.md` (a)).
       || Boolean(e.reworked)
@@ -4691,6 +5090,8 @@ export const CENSUS_DETECTORS = Object.freeze({
     // (Ancestral Tide).
     covers: e => Boolean(e.grants?.heal || e.grants?.tick || e.tick || e.heal?.add || e.shares?.heal || e.turnStart?.heal || e.beacon?.share)
       || riderHeals(e.rider) || modifiesOf(e).some(m => m.heal || m.tickRounds || m.atone?.heal)
+      // And the Soulwarden's (agent SW-B): Sent Back's Health on Fight on (`soulwardenFall`).
+      || modifiesOf(e).some(m => m.sw?.heal === true)
       || Boolean(e.drain?.heal || e.earthliving?.heal || e.spell?.addTick)
       || e.restorativeTotem === "Healing Stream"
       // And D-775's: Siphon's turn-start Health, and Health on a death (Soul
@@ -4744,6 +5145,8 @@ export const CENSUS_DETECTORS = Object.freeze({
       || Boolean(e.onUse?.tide?.heal)
       // And the Witch Hunter's (wave 2b): Potent Brews' Health on an elixir, at the brew's stamp (`stampBrew`).
       || e.wh?.heal === true
+      // And the Spellbreaker's (slice SB-B): Magic Eater's Health on a successful Arcane Siphon (`sbSiphonAfter`).
+      || modifiesOf(e).some(m => m.sb?.eat)
   },
   // *Your Fortitude rises by 2 per rank*, *your Defense rises by 1 per rank*.
   risesBy: {
@@ -4753,6 +5156,9 @@ export const CENSUS_DETECTORS = Object.freeze({
     covers: e => Boolean(e.passive || e.damage || e.aura || e.range || e.moved || e.firstAttack) || modifiesOf(e).some(m => Object.keys(m).length > 1)
       // And D-779's: Armor Points a turn without a move lays (Bracing).
       || Boolean(e.bracing)
+      // And the Spellbreaker's (slice SB-B): Hungering Steel's cap (`momentum.mjs#capFor`) and Warding Drill's Quick Ward
+      // (`sbWardRaise`).
+      || Boolean(e.sb?.cap || e.sb?.drill)
       // And the Legacy branches' (B3): Armor Points and Ward a Use lays for the
       // encounter (The Mountain Wakes' *your Armor Points rise by 2*).
       || Boolean(e.onUse?.armor)
@@ -4789,7 +5195,10 @@ export const CENSUS_DETECTORS = Object.freeze({
       // And the Sovereign's (Phase 5): Untouchable's Defense a rank while temporary Health lasts.
       || e.sov?.stat === "defense"
       // And the class talent audit's Precise Strike (class agent A, D-1870): a rider's Pierce on its own blow.
-      || (e.rider?.onHit?.pierce !== undefined && e.rider?.onHit?.pierce !== null))
+      || (e.rider?.onHit?.pierce !== undefined && e.rider?.onHit?.pierce !== null)
+      // And the Spellbreaker's (slice SB-B): Hardened by Magic's Ward on a successful Siphon and Piercing Return's Ward
+      // ignored by Spellstrike (`sbSiphonAfter`, `mitigation.mjs#extraPart`).
+      || modifiesOf(e).some(m => m.sb?.harden || m.sb?.pierce))
   },
   // 05's temporary Health (D-777): a grant at the healing door or on a named
   // spell (`tempHealth`), or a Use's own (Last Stand's `onUse.tempHealth`).
@@ -4838,6 +5247,9 @@ export const CENSUS_DETECTORS = Object.freeze({
       // And class agent B's (D-1886, D-1887): Eye of the Storm's strike and Tide of the Ancestors' heal
       // at the shaman's turn start (`effects/audit-cunning.mjs#shamanTurnStart`).
       || Boolean(e.eyeOfTheStorm || e.onUse?.tide)
+      // And the Voidcaller's (agent VC-B): Creeping Horror's damage at a Frightened creature's turn start
+      // (`effects/voidcaller-talents.mjs#vcTalentsTurnStart`).
+      || Boolean(e.vc?.turnStart)
   },
   // **THREE THE PLAN'S LIST DID NOT NAME** (D-768), each a family of talents
   // with no row and no carrier, found reading the worklist against 04: a
@@ -4867,6 +5279,11 @@ export const CENSUS_DETECTORS = Object.freeze({
       // Entangled until*) and what a bound creature's hit lays (Serpent Ward's *is
       // also Slowed until*).
       || Boolean(e.onUse?.trap?.condition) || (e.boundAttack?.lays ?? []).some(l => l?.condition)
+      // And the Spellbreaker's (slice SB-B): Break the Caster's Silenced on a failed Test (`sbTalentAfterResist`).
+      || Boolean(e.sb?.lays)
+      // And the Voidcaller's (agent VC-B): the conditions its talents lay on a failed Test or a hit
+      // (`effects/voidcaller-talents.mjs`: `talentFailed`, `promptFailed`, `vcTalentsAfterResist`).
+      || (Array.isArray(e.vc?.lays) && e.vc.lays.length > 0)
       // And B1's own, which no cover named: a condition the Use lays on its user
       // (Ancestral Spirit's *You gain **Fatigued***, door 26).
       || Boolean(e.onUse?.self?.condition)
@@ -5576,7 +5993,10 @@ export function talentAurasFor(talents = [], rowOf = talentEffect, { tier = 1 } 
       ...(entry.aura.bane ? { bane: { ...entry.aura.bane } } : {}),
       ...(entry.aura.healthFloor ? { healthFloor: amount(entry.aura.healthFloor) } : {}),
       ...(entry.aura.ward ? { ward: { schools: [...(entry.aura.ward.schools ?? [])], amount: amount(entry.aura.ward.amount) } } : {}),
-      ...(entry.aura.who ? { who: { ...entry.aura.who } } : {})
+      ...(entry.aura.who ? { who: { ...entry.aura.who } } : {}),
+      // **AND DEFENSE ADDED** (04's Linked Shields, agent SW-B): `auraStamp` is a feature item's stored shape and has
+      // no `defense`, so a talent's is carried here or it never reaches the door.
+      ...(entry.aura.defense ? { defense: amount(entry.aura.defense) } : {})
     };
     out.push({ talent, identifier: talent.identifier, name: talent.name, rank, aura: Object.keys(beside).length ? { ...stamped, ...beside } : stamped });
   }

@@ -97,6 +97,11 @@ import { COMMAND_SURGE } from "./necromancer-features.mjs";
 import { HUNTERS_LEAP } from "./demon-hunter-features.mjs";
 // The Witch Hunter's numbers (02 §7; the Witch Hunter plan's wave 2a-B).
 import { EXPOSE_WEAKNESS_RULE, MEDALLION_RULE, THE_LAST_HUNT_RULE, WHIRLING_STEEL_RULE } from "./witch-hunter-features.mjs";
+// The Soulwarden's Thunderfall row reads its numbers off the law (the three-classes plan, agent SW-A).
+import { THUNDERFALL as THUNDERFALL_RULE } from "./soulwarden-features.mjs";
+import { VALOR as VALOR_POOL } from "./valor.mjs";
+// The Voidcaller's numbers (02 §7; slice VC-A).
+import { VOIDCALLER_RULES } from "./voidcaller-features.mjs";
 
 // The descriptor vocabulary, shared with `rules/talent-effects.mjs` (D-642).
 export const passive = (extra = {}) => ({ kind: "passive", action: null, cost: null, casting: false, uses: null, heal: null, damage: null, resist: null, ...extra });
@@ -736,6 +741,131 @@ export const CLASS_FEATURES = Object.freeze({
     // *Once per Long Rest, as a Half-Action, for 1 minute*: the carrier `capFor`, `studiedTypes` and `signCost` read
     // (`effects/witch-hunter-features.mjs#startLastHunt`), the Tempo clipped when it ends.
     "The Last Hunt": action({ action: THE_LAST_HUNT_RULE.action, uses: once(THE_LAST_HUNT_RULE.per), onUse: { wh: { lastHunt: true } } })
+  },
+  // **THE SPELLBREAKER, THE SOULWARDEN AND THE VOIDCALLER** (02 §7; the three-classes plan). Registered empty by the
+  // groundwork phase so the class identifiers resolve; each class's feature phase writes its rows, and the census
+  // above (`class-features.test.mjs`) names every feature the pack holds and this table still lacks.
+  // **THE SPELLBREAKER** (02 §7; the three-classes plan, agent SB-A). Every number is `rules/spellbreaker-features.mjs`',
+  // held to the pack's text by `spellbreaker-features.test.mjs`; each `onUse.sb` is judged by `effects/spellbreaker-features.mjs
+  // #judgeSpellbreakerUse` before anything is paid and landed by `landSpellbreakerUse` once it is (D-768).
+  spellbreaker: {
+    // *Once each turn, when your weapon attack hits a creature that has cast a spell since the start of its last turn ...*:
+    // the attack door's on-hit (`spellbreakerOnHit`), off the ONE cast record (`recordCastFromCard`).
+    "Feedback Strike": passive({ note: "AZEROTH.Feature.Note.FeedbackStrike" }),
+    // *When an enemy's spell would affect you, you may use your Reaction and spend 2 Mana ...*: a row on the spell's card
+    // for each Spellbreaker it names (`data-reaction-owner`, D-779), never a Use from the sheet.
+    "Arcane Siphon": passive({ note: "AZEROTH.Feature.Note.ArcaneSiphon" }),
+    // *When your weapon attack hits, you may spend Spellcharge of one school, up to your tier*: a line on the attack's
+    // dialog, paid on the hit through the one chooser (`SB_FEATURE_RIDERS`, D-770).
+    "Spellstrike": passive({ note: "AZEROTH.Feature.Note.Spellstrike" }),
+    // *As a Half-Action, spend 2 Mana and choose an effect that a spell laid ...*: the effect chosen through the one chooser.
+    "Transference": action({ action: "half", cost: cost("mana", 2), onUse: { sb: { transference: true, aims: true } } }),
+    "Extra Attack": passive({ extraAttack: true }),
+    // *As an action, spend 6 Mana and choose a creature ... Spirit Resilience Test against your Spell DC*.
+    "Control Magic": action({ action: "action", cost: cost("mana", 6), resist: "spirit", onUse: { sb: { control: true, aims: true } } }),
+    // *As a Reaction ... make one weapon attack against it ... half your Intelligence modifier, at least 1* a Short Rest:
+    // Pummel's shape (06 §6), a mark laid on the creature its next Casting Test reads.
+    "Interrupting Strike": action({ action: "reaction", uses: { max: "max(floor(int/2),1)", per: "short" }, onUse: { sb: { interrupt: true, aims: true } } }),
+    // *When Arcane Siphon succeeds against a spell whose only target is you*: a row on the Siphon's own answer.
+    "Reroute the Weave": passive({ note: "AZEROTH.Feature.Note.RerouteTheWeave" }),
+    // *As a Half-Action, spend 12 Mana. Each enemy within 20 feet of you that holds Power ...*
+    "Feedback Surge": action({ action: "half", cost: cost("mana", 12), resist: "spirit", onUse: { sb: { surge: true } } }),
+    // *Once per Short Rest, as a Half-Action, spend 15 Mana. For 10 minutes ...*: the carrier G's `spellImmunityStands` reads.
+    "Spell Immunity": action({ action: "half", cost: cost("mana", 15), uses: once("short"), onUse: { sb: { immunity: true } } })
+  },
+  // **THE SOULWARDEN** (02 §7; the three-classes plan, agent SW-A). Every number is `rules/soulwarden-features.mjs`',
+  // held to the pack's text by `soulwarden-features.test.mjs`; each `onUse.sw` is judged by `effects/soulwarden-features.mjs
+  // #judgeSoulwardenUse` before anything is paid and landed by `landSoulwardenUse` once it is (D-768). The two Reactions and
+  // the lifetime save are asked where their trigger happens, so their rows draw no Use.
+  soulwarden: {
+    // *Once a turn, using no action, name a creature you can see as your **Worthy Foe***: the creature targeted (`aims`),
+    // the turn's mark and the flag (`judgeFoe`, `landFoe`); the death watch and the fight's end clear it.
+    "Worthy Foe": action({ action: null, onUse: { aims: true, sw: { foe: true } }, note: "AZEROTH.Feature.Note.WorthyFoe" }),
+    // *As a Reaction, when an ally you can see within 30 feet of you drops to 0 Health, spend 3 Valor*: asked in the blow
+    // that drops the ally (`AzerothActor#_struckBy` -> `soulwardenFall`), never from the sheet.
+    "Stay the Fall": passive({ note: "AZEROTH.Feature.Note.StayTheFall" }),
+    // *As a Reaction, when your **Worthy Foe** hits an ally within 5 feet of you*: a move row on D-777's door
+    // (`effects/blow-doors.mjs#movesOf` -> `takeTheBlowFor`), asked on the incoming blow.
+    "Take the Blow": passive({ note: "AZEROTH.Feature.Note.TakeTheBlow" }),
+    // *As part of a Move, spend 1 Valor ... up to 60 feet through the air*: the Half-Action IS the Move, the price judged
+    // with the space picked (`judgeWings`), the flight a displacement (`landWings`).
+    "Eyir's Wings": action({ action: "half", onUse: { sw: { wings: true } } }),
+    // *the first weapon attack you make before the end of the turn deals extra Nature damage equal to your tier*: the
+    // attack door's on-hit (`soulwardenOnHit`), off the turn's flight.
+    "Stormfall": passive({ note: "AZEROTH.Feature.Note.Stormfall" }),
+    "Extra Attack": passive({ extraAttack: true }),
+    // *As part of a weapon attack against your **Worthy Foe**, spend 2 Valor*: a line on the attack's dialog
+    // (`soulwardenRiders`), its Holy on the hit (`soulwardenOnHit`).
+    "Judgment of Valor": passive({ note: "AZEROTH.Feature.Note.JudgmentOfValor" }),
+    // *Your weapon attacks against your **Worthy Foe** ignore 1 Armor Point and 1 Ward*: the attack door's per-target row
+    // (`soulwardenBlow`).
+    "Measure of the Worthy": passive({ note: "AZEROTH.Feature.Note.MeasureOfTheWorthy" }),
+    // *Once a turn, when you land with **Eyir's Wings**, you may spend 4 Valor*: offered after the flight's card
+    // (`afterSoulwardenCard`) and usable from the sheet that turn; the card's damage and Body Resist do the rest.
+    "Thunderfall": action({
+      action: null, cost: cost(VALOR_POOL, THUNDERFALL_RULE.cost), damage: { amount: "tier", type: THUNDERFALL_RULE.type },
+      resist: THUNDERFALL_RULE.resist, inflicts: [{ condition: THUNDERFALL_RULE.condition, value: null, until: null, onFail: true }],
+      onUse: { sw: { thunderfall: true } }
+    }),
+    // *As a Half-Action, spend all your Valor, at least 1*: the carrier (`landChosen`).
+    "Eyir's Chosen": action({ action: "half", onUse: { sw: { chosen: true } } }),
+    // *Once in your lifetime, when an ally ... takes its third Death Step*: asked at the step (`AzerothActor#takeDeathStep`
+    // -> `hallsAtThirdStep`).
+    "The Halls Can Wait": passive({ note: "AZEROTH.Feature.Note.TheHallsCanWait" })
+  },
+  // **THE VOIDCALLER** (02 §7; slice VC-A). Every number is `rules/voidcaller-features.mjs#VOIDCALLER_RULES`; the
+  // Uses that name creatures or a point are judged by `effects/voidcaller-features.mjs#judgeVoidcallerUse` before
+  // anything is paid and landed by `landVoidcallerUse` once it is (D-768), through `onUse.vc`.
+  voidcaller: {
+    // *One creature you can see within 30 feet makes a Spirit Resilience Test against your Spell DC. On a failure it
+    // is Frightened of you until the end of its next turn*: the card's Resist, its failure landing the Frightened
+    // with the Voidcaller's uuid in `laidBy` (`dice/chat.mjs`' `onFailInflicts`). A creature with no mind is refused.
+    "Dread Gaze": action({
+      action: VOIDCALLER_RULES.dreadGaze.action, cost: cost(VOIDCALLER_RULES.dreadGaze.pool, VOIDCALLER_RULES.dreadGaze.cost), resist: VOIDCALLER_RULES.dreadGaze.resist,
+      inflicts: [{ condition: "frightened", until: "targetTurnEnd", onFail: true }], onUse: { vc: { gaze: true, aims: true } }
+    }),
+    // *When you cast a Shadow spell, you may spend Murmur before you make its Casting Test*: the cast dialog's lines
+    // (`unspeakableLines`), judged and paid by `castSpell`.
+    "Unspeakable": passive({ note: "AZEROTH.Feature.Note.Unspeakable" }),
+    // *Spend 1 minute ... and spend 2 Mana. It makes a Spirit Resilience Test*: the question chosen before the Mana,
+    // its answer the GM's (`voidcallerAfterResist`), once a creature between Long Rests.
+    "Hear the Dark": action({
+      action: null, cost: cost(VOIDCALLER_RULES.hearTheDark.pool, VOIDCALLER_RULES.hearTheDark.cost), resist: VOIDCALLER_RULES.hearTheDark.resist,
+      onUse: { vc: { hear: true, aims: true } }
+    }),
+    // *When a creature ... makes an Attack Test, you may use your Reaction and spend 3 Murmur before it rolls*: the
+    // Reaction's Use and the attacker's Test on its card; a failure marks the attacker (`TURNED_FLAG`), whose next
+    // Attack Test the attack door turns (`turnedAttackTargets`).
+    "The Voices Turn": action({
+      action: VOIDCALLER_RULES.voicesTurn.action, cost: cost(VOIDCALLER_RULES.voicesTurn.pool, VOIDCALLER_RULES.voicesTurn.cost), resist: VOIDCALLER_RULES.voicesTurn.resist,
+      onUse: { vc: { voices: true, aims: true } }
+    }),
+    // *When you finish a Long Rest ... lower your Void by any amount up to your tier*: the rest's own offer
+    // (`voidcallerLongRest`), and the Void ladder `corruption-effects.mjs#VOIDCALLER_VOID` reads while it is held.
+    "Unheard": passive({ note: "AZEROTH.Feature.Note.Unheard" }),
+    // *Once a round, when a creature becomes Frightened of you, you may spend 1 Murmur*: the offer the landing posts
+    // (`effects/inflict.mjs` -> `dreadSpreadsOffer`).
+    "Dread Spreads": passive({ note: "AZEROTH.Feature.Note.DreadSpreads" }),
+    // *You cannot be Frightened or Charmed*: `CharacterData`'s `conditionImmunities`.
+    "Nothing Left to Fear": passive({ note: "AZEROTH.Feature.Note.NothingLeftToFear" }),
+    // *Choose a 40 ft radius you can see within 120 feet. For 1 minute*: the minute's effect on the Voidcaller,
+    // centred on the creature targeted, read at each enemy's turn start (`voidcallerTurnStart`).
+    "A Thousand Eyes": action({
+      action: VOIDCALLER_RULES.thousandEyes.action, cost: cost(VOIDCALLER_RULES.thousandEyes.pool, VOIDCALLER_RULES.thousandEyes.cost),
+      onUse: { vc: { eyes: true, aims: true } }
+    }),
+    // *Choose up to five creatures ... On a failure it is Stunned ... On a success it is Frightened of you*: the
+    // card's Resist; the success's Frightened is `voidcallerAfterResist`'s.
+    "The Unbearable Truth": action({
+      action: VOIDCALLER_RULES.unbearableTruth.action, cost: cost(VOIDCALLER_RULES.unbearableTruth.pool, VOIDCALLER_RULES.unbearableTruth.cost), resist: VOIDCALLER_RULES.unbearableTruth.resist,
+      inflicts: [{ condition: "stunned", until: "targetTurnEnd", onFail: true }], onUse: { vc: { truth: true, aims: true } }
+    }),
+    // *As a Half-Action, spend 15 Mana and gain 1 Void ... For 1 minute, or until you end it as a Half-Action*: the
+    // minute's effect (`FACE_FLAG`), its Ward added in `CharacterData`; a Use while it stands ends it, at no Mana.
+    "The Face Beneath": action({
+      action: VOIDCALLER_RULES.faceBeneath.action, cost: cost(VOIDCALLER_RULES.faceBeneath.pool, VOIDCALLER_RULES.faceBeneath.cost),
+      onUse: { vc: { face: true } }
+    })
   }
 });
 

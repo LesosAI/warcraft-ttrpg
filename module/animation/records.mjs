@@ -59,6 +59,12 @@ import { PREY_FLAG, preyMarkState, sovereignCardCue } from "../rules/sovereign-a
 import { demonHunterCardCue } from "../rules/demon-hunter-animations.mjs";
 // The Witch Hunter's Signs filed by the Sign used, its own cards, and the Ash ring under Ashen Ring (wave 3, D-2096).
 import { ashRingKeyOf, witchHunterCardCue, witchHunterCardKey } from "../rules/witch-hunter-animations.mjs";
+// The Spellbreaker's Arcane Siphon card, and Reroute the Weave on it (slice SB-D).
+import { spellbreakerCardCue } from "../rules/spellbreaker-feature-animations.mjs";
+import { voidcallerCardCue } from "../rules/voidcaller-feature-animations.mjs";
+// The Soulwarden's own cards and its Worthy Foe's mark (slice SW-D).
+import { WORTHY_FOE_MARK_KIND, soulwardenCardCue, worthyFoeCastOf } from "../rules/soulwarden-feature-animations.mjs";
+import { SW_FEATURES, WORTHY_FOE_FLAG } from "../rules/soulwarden-features.mjs";
 
 /**
  * The spells whose row loops on a recorded Resilience Test, which is the only
@@ -479,6 +485,30 @@ export function cardRecord(message) {
   if (wh) {
     const source = speakerToken(message);
     return featureRecord({ trigger: wh.trigger, contentVisible, sceneId: source?.sceneId ?? null, identifier: wh.key, source });
+  }
+  // **A SPELLBREAKER DOOR'S OWN CARD** (slice SB-D): Arcane Siphon's success, speaking from the Spellbreaker's token and
+  // naming the caster it drew on, rerouted or not (`rules/spellbreaker-feature-animations.mjs#spellbreakerCardCue`).
+  const sb = spellbreakerCardCue(flags);
+  if (sb) {
+    const source = speakerToken(message);
+    const named = [tokenOfUuid(sb.casterUuid)].filter(Boolean);
+    return featureRecord({ trigger: sb.trigger, contentVisible, sceneId: source?.sceneId ?? named[0]?.sceneId ?? null, identifier: sb.key, source, targets: named });
+  }
+  // **A VOIDCALLER'S BRIMMING CARD** (slice VC-D): the prompt, the free line under the Face Beneath, or Spill Over's
+  // offer, each speaking from the Voidcaller's token (`rules/voidcaller-feature-animations.mjs#voidcallerCardCue`).
+  const vc = voidcallerCardCue(flags);
+  if (vc) {
+    const source = speakerToken(message);
+    return featureRecord({ trigger: vc.trigger, contentVisible, sceneId: source?.sceneId ?? null, identifier: vc.key, source });
+  }
+  // **A SOULWARDEN DOOR'S OWN CARD** (slice SW-D): the fall's, the moved blow's, the Halls' and the claim's end, each
+  // from the creature its own uuid names (a linked actor's speaker names no token), else the speaker's token
+  // (`rules/soulwarden-feature-animations.mjs#soulwardenCardCue`).
+  const sw = soulwardenCardCue(flags);
+  if (sw) {
+    const source = tokenOfUuid(sw.sourceUuid) ?? speakerToken(message);
+    const named = [tokenOfUuid(sw.targetUuid)].filter(Boolean);
+    return featureRecord({ trigger: sw.trigger, contentVisible, sceneId: source?.sceneId ?? named[0]?.sceneId ?? null, identifier: sw.key, source, targets: named });
   }
   return null;
 }
@@ -1186,6 +1216,9 @@ export function stateSnapshot({ resisted = RESISTED_IDENTIFIERS } = {}) {
     // The Sovereign's prey (02 §7's Hunt Mortal), on the creature marked, seen by every reader.
     const prey = preyRowOf(actor);
     if (prey) marks.push(prey);
+    // The Soulwarden's Worthy Foe (02 §7), on the creature its flag names, seen by every reader (slice SW-D).
+    const foe = worthyFoeRowOf(actor);
+    if (foe) marks.push(foe);
     for (const effect of actor.effects ?? []) {
       if (effect.active === false) continue;
       const challenge = markRow("challenge", flagsOf(effect)[CHALLENGE_FLAG] ?? null, { cast: effect.id, owned: true, actorId: actor.id });
@@ -1303,6 +1336,18 @@ function preyRowOf(actor) {
 }
 
 /**
+ * **THE SOULWARDEN'S WORTHY FOE, AS A MARK** (02 §7; slice SW-D): the creature the Soulwarden's flag names
+ * (`soulwarden-features.mjs#WORTHY_FOE_FLAG`, `cleanMark`'s `{tokenId, sceneId, actorId, name}`), filed under the
+ * feature's own name. The doors clear the flag when the foe falls, the fight ends or another is named, and the
+ * reconciler ends the loop with it (D-729). Null where no foe is named or the flag names no token.
+ */
+function worthyFoeRowOf(actor) {
+  const raw = actor.getFlag?.("azeroth-rpg", WORTHY_FOE_FLAG) ?? null;
+  if (!raw?.tokenId) return null;
+  return markRow(WORTHY_FOE_MARK_KIND, { tokenId: raw.tokenId, sceneId: raw.sceneId ?? null, source: SW_FEATURES.worthyFoe }, { cast: worthyFoeCastOf(actor.id), owned: true, actorId: actor.id });
+}
+
+/**
  * One mark as the snapshot keeps it: the feature's key off the name the mark
  * records (`source`, written by `workflows.useFeature` beside the creature), the
  * creature marked, and whether this client may see it. Null for a mark that names
@@ -1341,6 +1386,7 @@ export function liveFeatureCasts() {
     seen.add(actor.uuid);
     if (actor.getFlag?.("azeroth-rpg", WATCH_FLAG)) casts.add(actor.id);
     if (actor.getFlag?.("azeroth-rpg", PREY_FLAG)) casts.add(preyCastOf(actor));
+    if (actor.getFlag?.("azeroth-rpg", WORTHY_FOE_FLAG)) casts.add(worthyFoeCastOf(actor.id));
     for (const effect of actor.effects ?? []) {
       const flags = flagsOf(effect);
       if (flags[CHALLENGE_FLAG]) casts.add(effect.id);

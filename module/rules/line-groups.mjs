@@ -30,7 +30,9 @@ export const LINE_GROUP_OF_KIND = Object.freeze({
   freeCast: "freeCasts",
   // 04's Chromatic Champion branch spell lines.
   lifebinder: "championSpells",
-  voidSurge: "championSpells"
+  voidSurge: "championSpells",
+  // 02 §7's Unspeakable (the Voidcaller): a benefit for each 2 Murmur, on a Shadow spell.
+  unspeakable: "unspeakable"
 });
 
 /** The group a kind is drawn under, `talents` where none is named. */

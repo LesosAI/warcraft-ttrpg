@@ -790,6 +790,9 @@ export function auraReaches(aura, candidate = {}) {
   // and `up` refuses a creature the pass reads as down (defeated, or a creature at 0 Health).
   if (aura.who?.mana === true && candidate.mana !== true) return false;
   if (aura.who?.up === true && candidate.down === true) return false;
+  // **ONLY THE HOLDER'S SHIELDMATE** (04's Oathbound: *your Shieldmate adds 1 to its Armor Points on every location
+  // while it is within 10 feet of you*; agent SW-B): the holder's own `swShieldmate` flag, measured by the pass.
+  if (aura.who?.shieldmate === true && candidate.shieldmate !== true) return false;
   const feet = candidate.feet;
   if (typeof feet !== "number" || !Number.isFinite(feet)) return false;
   return feet <= aura.feet;
@@ -1294,11 +1297,13 @@ export function ownerAuras(sources = [], facts = {}) {
       // Who among those in reach (D-911): a faction, or only the living. Carried
       // only where it names one, so every source before it keeps its shape.
       ...(a.who && (a.who.faction || a.who.living === true || a.who.undead === true || a.who.healTick === true || a.who.raised === true
-        || a.who.mana === true || a.who.up === true)
+        || a.who.mana === true || a.who.up === true || a.who.shieldmate === true)
         ? { who: { faction: a.who.faction ?? null, living: a.who.living === true, ...(a.who.undead === true ? { undead: true } : {}),
           ...(a.who.healTick === true ? { healTick: true } : {}), ...(a.who.raised === true ? { raised: true } : {}),
           // 02 §7's Mana Tide (O-784): a Mana pool, and not down.
-          ...(a.who.mana === true ? { mana: true } : {}), ...(a.who.up === true ? { up: true } : {}) } } : {}),
+          ...(a.who.mana === true ? { mana: true } : {}), ...(a.who.up === true ? { up: true } : {}),
+          // 04's Oathbound (the Soulwarden, agent SW-B): the holder's Shieldmate from **Shieldmate Oath** alone.
+          ...(a.who.shieldmate === true ? { shieldmate: true } : {}) } } : {}),
       // A totem's *Up to 5 targets* and its sparing of totems (02 §7), carried only where named.
       ...(atLeast(a.most, 1) ? { most: atLeast(a.most, 1) } : {}),
       ...(a.spareTotems === true ? { spareTotems: true } : {}),

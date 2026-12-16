@@ -49,7 +49,7 @@ import { categoryAtMost, isArmorCategory } from "./armor.mjs";
 
 /** What the user wields and wears, as a gate may name it (door 15). */
 // And the Demon Hunter's two grips (04's Twin Blades and the Souleater's scythe; `rules/wield.mjs`).
-export const WIELD_FACTS = Object.freeze(["twoHanded", "noSuit", "twoTypes", "hammerOrMace", "bothHands", "oneInEach", "eitherGrip", "glaiveEach", "scytheTwoHands"]);
+export const WIELD_FACTS = Object.freeze(["twoHanded", "noSuit", "twoTypes", "hammerOrMace", "bothHands", "oneInEach", "eitherGrip", "glaiveEach", "scytheTwoHands", "spear", "shield"]);
 
 /** The keys of a gate that read the TARGET (doors 17 and 18). */
 // `quarried`: the target is the user's Quarry, the creature its Hunter's Mark names (the class talent

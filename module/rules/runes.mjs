@@ -194,7 +194,10 @@ export function runicPowerCap(chaMod = 0) {
 // And Tribute (02 §7: *A hit with your main-hand weapon, scoring SL 2 and winning an Opposed Test give
 // you none*; the San'layn and Sovereign plan's B.4): its two lanes and its named doors are the only way in.
 // And Hatred (the Demon Hunter plan's class entry: *Hitting, SL 2 and winning an Opposed Test give you none*).
-export const NO_UNIVERSAL_GAINS = Object.freeze([RUNIC_POWER, "essence", "tribute", "hatred"]);
+// And the three pools of 0.19.0 (D-2253 to D-2255): Valor (*A hit on any other creature gives you no Valor*; the
+// Worthy Foe's hit is its own named door), Murmur (*Hitting, scoring SL 2 and winning an Opposed Test give you none*)
+// and Spellcharge (*Hitting, scoring SL 2 and winning an Opposed Test give you none*).
+export const NO_UNIVERSAL_GAINS = Object.freeze([RUNIC_POWER, "essence", "tribute", "hatred", "valor", "murmur", "spellcharge"]);
 
 /**
  * **WHETHER A MOMENTUM POOL GAINS FROM 05 §11's UNIVERSAL TRIGGERS** - the +1 for a

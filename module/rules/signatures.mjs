@@ -2537,6 +2537,18 @@ export function breathSource({ title = null, featureKey = null, spellName = null
 }
 
 /**
+ * **WHETHER A BLOW IS A BREATH**, as the damage door is handed it: `true` from a door that knows, or the
+ * card's record (`{title, featureKey, spellName}`, which every card's Apply passes, breath or not) read by
+ * `breathSource`. Never `Boolean(breath)`: the record is an object on every card, so that reading made
+ * every weapon blow landed from a card a breath, and 14's weapon-scoped walls (Loro's Improved
+ * Blocking), Withering Contempt, Unworthy Hand and Unholy Weapon never met one (TRIAGE-1, O-804).
+ */
+export function isBreathBlow(breath) {
+  if (breath === true) return true;
+  return breath !== null && typeof breath === "object" ? breathSource(breath) : false;
+}
+
+/**
  * **HALF OF A BREATH, ROUNDED DOWN** (Foror's Lesson, D-912), or the whole where the
  * bearer holds nothing that halves it.
  */

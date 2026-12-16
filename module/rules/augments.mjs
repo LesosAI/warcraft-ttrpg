@@ -60,7 +60,10 @@ export const AUGMENTS = Object.freeze({
   bonecharm: Object.freeze({ className: "Necromancer", forms: "A carved skull, a finger-bone rosary, a wand of fused vertebrae" }),
   // The Sovereign's (D-1133, the Bonecharm's shape): the standard bonus, +1 at tiers 1 and 2 and +2 at
   // tiers 3 and 4. The forms are 07 §3's row, word for word (`augments.test.mjs`).
-  bloodglass: Object.freeze({ className: "Sovereign", forms: "A stoppered vial on a chain, a phial set in a ring, a glass heart worn at the throat" })
+  bloodglass: Object.freeze({ className: "Sovereign", forms: "A stoppered vial on a chain, a phial set in a ring, a glass heart worn at the throat" }),
+  // The Voidcaller's (the three-classes plan, D-2252): the standard bonus, +1 at tiers 1 and 2 and +2 at
+  // tiers 3 and 4, carried in the Ranged slot as every Augment is. The forms are 07 §3's row, word for word.
+  godstone: Object.freeze({ className: "Voidcaller", forms: "A sliver of Old God stone, a black pearl, a lens of dark glass" })
 });
 
 /**

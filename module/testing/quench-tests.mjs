@@ -86,6 +86,29 @@ import { witchHunterBrewsBatch, witchHunterGroundworkBatch, witchHunterTomeBatch
 import { witchHunterFeaturesBatch, witchHunterSignsBatch } from "./quench-witch-hunter-signs.mjs";
 import { witchHunterPicksBatch } from "./quench-witch-hunter-picks.mjs";
 import { witchHunterAnimationsBatch } from "./quench-witch-hunter-animations.mjs";
+// The three classes' groundwork (D-2250 to D-2263): written and registered, not yet on EXPECTED_BATCHES.
+import { threeClassesGroundworkBatch } from "./quench-three-classes-groundwork.mjs";
+import { voidcallerFeaturesBatch } from "./quench-voidcaller-features.mjs";
+// The Voidcaller's 28 spells and their pictures (slice VC-C): written, registered and on EXPECTED_BATCHES.
+import { voidcallerSpellsBatch } from "./quench-voidcaller-spells.mjs";
+import { voidcallerAnimationsSpellsBatch } from "./quench-voidcaller-animations-spells.mjs";
+// The Voidcaller's features, Murmur and Void pictures (slice VC-D): written, registered and on EXPECTED_BATCHES.
+import { voidcallerAnimationsFeaturesBatch } from "./quench-voidcaller-animations-features.mjs";
+// The Spellbreaker's ten features (slice SB-A): written and registered, not yet on EXPECTED_BATCHES.
+import { spellbreakerFeaturesBatch } from "./quench-spellbreaker-features.mjs";
+// The Spellbreaker's eight spells and their pictures (slice SB-C): written, registered and on EXPECTED_BATCHES.
+import { spellbreakerSpellsBatch } from "./quench-spellbreaker-spells.mjs";
+import { spellbreakerAnimationsSpellsBatch } from "./quench-spellbreaker-animations-spells.mjs";
+import { spellbreakerAnimationsFeaturesBatch } from "./quench-spellbreaker-animations-features.mjs";
+// The Spellbreaker's thirty-six talents (slice SB-B): written, registered and on EXPECTED_BATCHES.
+import { spellbreakerTalentsBatch } from "./quench-spellbreaker-talents.mjs";
+import { voidcallerTalentsBatch } from "./quench-voidcaller-talents.mjs";
+// The Soulwarden's features (slice SW-A): written, registered and on EXPECTED_BATCHES.
+import { soulwardenFeaturesBatch } from "./quench-soulwarden-features.mjs";
+// The Soulwarden's thirty-six talents and O-868's moved conditions (slice SW-B): written, registered and on EXPECTED_BATCHES.
+import { soulwardenTalentsBatch } from "./quench-soulwarden-talents.mjs";
+// The Soulwarden's feature, Valor and talent pictures (slice SW-D): written, registered and on EXPECTED_BATCHES.
+import { soulwardenAnimationsFeaturesBatch } from "./quench-soulwarden-animations-features.mjs";
 import { witchHunterTalentsBatch } from "./quench-witch-hunter-talents.mjs";
 // What the other Witch Hunter batches left unpressed (the plan's wave 2d-B; the architect review's section E).
 import { witchHunterCoverageBatch } from "./quench-witch-hunter-coverage.mjs";
@@ -520,6 +543,48 @@ export function registerQuenchTests() {
     });
     quench.registerBatch("azeroth-rpg.witch-hunter-animations", witchHunterAnimationsBatch, {
       displayName: "AZEROTH: The Witch Hunter's Signs, features, brews, Tempo and talents each play a picture and a sound, read back live (wave 3)"
+    });
+    quench.registerBatch("azeroth-rpg.three-classes-groundwork", threeClassesGroundworkBatch, {
+      displayName: "AZEROTH: The three classes' groundwork: Mana by level, Valor, Murmur and Spellcharge, and their pictures on the sheet (D-2250)"
+    });
+    quench.registerBatch("azeroth-rpg.voidcaller-features", voidcallerFeaturesBatch, {
+      displayName: "AZEROTH: The Voidcaller's features, Brimming, Listening Too Long, Unheard, Unspeakable and the Godstone through the real controls (slice VC-A)"
+    });
+    quench.registerBatch("azeroth-rpg.voidcaller-spells", voidcallerSpellsBatch, {
+      displayName: "AZEROTH: The Voidcaller's 28 spells through the sheet's Cast and the card's Resist: the mindless, the failed Test's tick, the pull, the charm, the broken voice (slice VC-C)"
+    });
+    quench.registerBatch("azeroth-rpg.voidcaller-animations-spells", voidcallerAnimationsSpellsBatch, {
+      displayName: "AZEROTH: The Voidcaller's 28 spells each play a picture and a sound, read back live off the sheet's Cast (slice VC-C)"
+    });
+    quench.registerBatch("azeroth-rpg.voidcaller-animations-features", voidcallerAnimationsFeaturesBatch, {
+      displayName: "AZEROTH: The Voidcaller's features, Murmur and Void each play a picture and a sound, read back live off the real doors, with the marks and minutes standing as loops (slice VC-D)"
+    });
+    quench.registerBatch("azeroth-rpg.spellbreaker-features", spellbreakerFeaturesBatch, {
+      displayName: "AZEROTH: The Spellbreaker's ten features: Arcane Siphon, Reroute, Spell Immunity, Feedback Strike, Spellstrike, Interrupting Strike, Transference, Control Magic, Feedback Surge and the Ward's gain, through the real controls (slice SB-A)"
+    });
+    quench.registerBatch("azeroth-rpg.spellbreaker-spells", spellbreakerSpellsBatch, {
+      displayName: "AZEROTH: The Spellbreaker's eight spells through the sheet's Cast, the card's Resist and Apply and the board: the fetter, Quick Ward, the pulse, the thread, the rebuke, Shared Ward, Ley Circle and Mana Void (slice SB-C)"
+    });
+    quench.registerBatch("azeroth-rpg.spellbreaker-animations-spells", spellbreakerAnimationsSpellsBatch, {
+      displayName: "AZEROTH: The Spellbreaker's eight spells each play a picture and a sound, read back live off the sheet's Cast (slice SB-C)"
+    });
+    quench.registerBatch("azeroth-rpg.spellbreaker-animations-features", spellbreakerAnimationsFeaturesBatch, {
+      displayName: "AZEROTH: The Spellbreaker's features and Spellcharge each play a picture and a sound, read back live off the real doors, with the shell and the chains standing as loops (slice SB-D)"
+    });
+    quench.registerBatch("azeroth-rpg.spellbreaker-talents", spellbreakerTalentsBatch, {
+      displayName: "AZEROTH: The Spellbreaker's talents through the sheet's Use, the Attack, the Siphon row and the Resist (slice SB-B)"
+    });
+    quench.registerBatch("azeroth-rpg.voidcaller-talents", voidcallerTalentsBatch, {
+      displayName: "AZEROTH: The Voidcaller's talents through the sheet's Use, the card's Resist, the prompts, the offers and the turn (agent VC-B)"
+    });
+    quench.registerBatch("azeroth-rpg.soulwarden-features", soulwardenFeaturesBatch, {
+      displayName: "AZEROTH: The Soulwarden's features: Worthy Foe, Valor, Stay the Fall and Claimed, Take the Blow, Eyir's Wings, Eyir's Chosen and The Halls Can Wait, through the real controls (slice SW-A)"
+    });
+    quench.registerBatch("azeroth-rpg.soulwarden-talents", soulwardenTalentsBatch, {
+      displayName: "AZEROTH: The Soulwarden's talents, with Stormfall, Judgment of Valor, Measure of the Worthy and Thunderfall, and Take the Blow's moved conditions (slice SW-B)"
+    });
+    quench.registerBatch("azeroth-rpg.soulwarden-animations-features", soulwardenAnimationsFeaturesBatch, {
+      displayName: "AZEROTH: The Soulwarden's features, Valor and talents each play a picture and a sound, read back live off the real doors, with the Worthy Foe, Claimed, Eyir's Chosen and the talents' marks standing as loops (slice SW-D)"
     });
     quench.registerBatch("azeroth-rpg.witch-hunter-talents", witchHunterTalentsBatch, {
       displayName: "AZEROTH: The Witch Hunter's forty-eight talents, one case each, through the panel, the sheet, the dialog and the cards (wave 2b)"

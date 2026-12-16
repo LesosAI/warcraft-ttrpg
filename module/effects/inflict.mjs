@@ -34,6 +34,11 @@ import { LAID_BY_FLAG, laidByWith } from "../rules/talent-gates.mjs";
 // 08 §20 (D-911): a condition refused from one source, and a mark the damage door ends.
 import { ENDS_ON_DAMAGE_FLAG, refusedFromSource } from "../rules/signatures.mjs";
 import { beingMovedBy } from "./forced-movement.mjs";
+import { hollowCalmRefuses } from "../rules/voidcaller-spell-states.mjs";
+// 07 §14's N'Zoth's Maw (*no creature can see, target or affect it*; VC-C3).
+import { refuseMaw } from "./maw-shield.mjs";
+import { SB_CONTROL_STATE } from "../rules/spellbreaker-feature-animations.mjs";
+import { VC_FEAR_STATE, VC_STUN_STATE, cleanVcMark } from "../rules/voidcaller-feature-animations.mjs";
 // R8: Bleeding by source (the class talent audit; D-1866).
 import { BLEED_SOURCES_FLAG, BLEED_SOURCE_MARK, UNSOURCED, bleedLayered, bleedLayers, bleedReconciled, bleedTotal } from "../rules/bleeding.mjs";
 
@@ -59,6 +64,16 @@ function cleanMarks(marks) {
   for (const key of MARKS) {
     const raw = marks?.[key] ?? null;
     if (raw && typeof raw === "object" && typeof raw.source === "string" && raw.source) out[key] = { source: raw.source };
+  }
+  // The Spellbreaker's Control Magic on the Charmed it lays (slice SB-D): `{source: "Control Magic"}`, which names the
+  // feature for its chains (`rules/spellbreaker-feature-animations.mjs#SB_CONTROL_STATE`). Only that one name.
+  const control = marks?.[SB_CONTROL_STATE] ?? null;
+  if (control && typeof control === "object" && control.source === "Control Magic") out[SB_CONTROL_STATE] = { source: control.source };
+  // A Voidcaller feature's mark on the Frightened or the Stun it lays (slice VC-D): `{source}` naming one of the class's
+  // marking features (`rules/voidcaller-feature-animations.mjs#cleanVcMark`), for its picture.
+  for (const key of [VC_FEAR_STATE, VC_STUN_STATE]) {
+    const mark = cleanVcMark(marks?.[key] ?? null);
+    if (mark) out[key] = mark;
   }
   const escape = cleanEscape(marks?.[ESCAPE_FLAG] ?? null);
   if (escape) out[ESCAPE_FLAG] = escape;
@@ -126,6 +141,12 @@ async function inflictHere({ victim, id, value, until = null, marks = {}, byUuid
   if (refusedFromSource(victim.system?.signatureEffects?.refusesFrom ?? [], id, layerTypeOf(byUuid)) !== null) {
     return landing(victim.name, id, value, false, "immune");
   }
+  // **07 §14's HOLLOW CALM** (*cannot be Frightened by any creature but you*; VC-C2): judged against the creature
+  // that lays it, where the door knows one.
+  if (hollowCalmRefuses([...(victim.effects ?? [])], id, byUuid)) return landing(victim.name, id, value, false, "immune");
+  // **07 §14's N'ZOTH'S MAW** (*no creature can ... affect it*; VC-C3): no blow, rider or Inflict lays a condition on a
+  // creature under the ground (the Prone it returns with is laid once the Maw has ended).
+  if (refuseMaw(victim, { by: byUuid ? { uuid: byUuid } : null })) return landing(victim.name, id, value, false, "maw");
   // **05's BEING MOVED, ITS PRONE HALF** (*cannot be ... knocked Prone against your will by
   // anything more than one size smaller than you*; the lead, D-913: *"Enforce it, include
   // Prone, exempt willing allies"*): judged against the creature that lays it, where the
@@ -192,6 +213,23 @@ async function inflictHere({ victim, id, value, until = null, marks = {}, byUuid
   }
   // Permafrost's feet on a Slowed (D-778): changes of their own on the same effect.
   if (effect && id === "slowed" && slowedFeet) await addSlowedFeet(effect, slowedFeet);
+  // **DREAD SPREADS** (02 §7's Voidcaller: *Once a round, when a creature becomes Frightened of you*): this landing
+  // named a striker new on the Frightened, so a Voidcaller holding the feature is offered its spread.
+  if (effect && id === "frightened" && laidByAdded) {
+    try {
+      const { dreadSpreadsOffer } = await import("./voidcaller-features.mjs");
+      await dreadSpreadsOffer({ victim, byUuid: laidByAdded });
+    } catch (err) {
+      console.warn("azeroth-rpg | Dread Spreads' offer failed", err);
+    }
+    // **04's TREMBLING HANDS** (agent VC-B): the bar on the Frightened's own effect (`vcStampFear`).
+    try {
+      const { vcStampFear } = await import("./voidcaller-talents.mjs");
+      await vcStampFear({ victim, byUuid: laidByAdded, effect });
+    } catch (err) {
+      console.warn("azeroth-rpg | Trembling Hands' bar failed", err);
+    }
+  }
   return landing(victim.name, id, value, Boolean(effect), effect ? null : "refused", { had, prior, laidByAdded });
 }
 

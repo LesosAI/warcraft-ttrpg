@@ -102,8 +102,15 @@ import { utilityCapability } from "../rules/utility-draughts.mjs";
 import { REFINED_DECOCTIONS, SEASONED_BLOOD } from "../rules/toxicity.mjs";
 // 04's Night Eyes and Unbowed: the table's lines on a Stealth and a Resilience Test (wave 2b).
 import { IRON_STOMACH, NIGHT_EYES, UNBOWED, ironStomachBoons, whDialogLines, whRankOfItems } from "../rules/witch-hunter-talents.mjs";
+// 04's Dead Zone (agent SB-B): the Bane a nearby Spellbreaker lays on an enemy's Casting Test.
+import { deadZoneLine } from "../effects/spellbreaker-talents.mjs";
+import { callToCombatLine } from "../effects/soulwarden-talents.mjs";
 // 02's Lull Sign's calm on the hunter's Persuasion and Deception Tests (wave 2a-B).
 import { lullBoons } from "../effects/witch-hunter-signs.mjs";
+// 07 §14's False Friend Boon (VC-C): pure, read against the target's own effects.
+import { falseFriendBoon } from "../rules/voidcaller-spells.mjs";
+// 07 §14's Lidless Watch (VC-C2): its Boon on noticing a hidden creature, the table's line.
+import { lidlessLine } from "../rules/voidcaller-spell-states.mjs";
 import { laidByMap } from "../rules/talent-gates.mjs";
 import { cursedBy } from "../rules/sovereign-spells.mjs";
 // A throw a ticked rider makes on its own ability (04's Storm Bolt; the B6 review).
@@ -520,6 +527,12 @@ function skillTargetBoons(actor, target, skill, kind, given = null) {
     boons += lull.boons;
     names.push(...lull.names);
   }
+  // 07 §14's False Friend: *While it is Charmed, you have a Boon on Persuasion and Deception Tests* against it.
+  const friend = uuid ? falseFriendBoon(fromUuidSync(uuid)?.effects ?? [], actor?.uuid ?? null, skill) : null;
+  if (friend) {
+    boons += friend.boons;
+    names.push(game.i18n.localize("AZEROTH.VcSpell.FalseFriend.Name"));
+  }
   return boons > 0 ? { talentBoons: { boons, names } } : {};
 }
 
@@ -841,6 +854,18 @@ export function prepareRoll(actor, given) {
       if (stomach > 0) situational.automatic.push({ id: "iron-stomach", label: "AZEROTH.WhTalent.IronStomach.Line", name: IRON_STOMACH.name, boons: stomach, banes: 0, modifier: 0, checked: true });
     }
   }
+  // **07 §14's LIDLESS WATCH** (*You have a Boon on Tests to notice a creature that is hiding*; VC-C2): a Perception
+  // Test while the spell stands, unticked - whether this Test is to notice a hidden creature is the table's (D2 §12).
+  {
+    const lidless = lidlessLine([...(actor.effects ?? [])], { kind: test.kind ?? "skill", skill: spec.skill ?? null });
+    if (lidless) situational.judgement.push({ ...lidless, label: "AZEROTH.VcSpell.Lidless.Line" });
+  }
+  // **04's DEAD ZONE** (*An enemy within 10 feet of you makes its Casting Tests with a Bane*; agent SB-B): an
+  // automatic line on the caster's own dialog, read off the board (`effects/spellbreaker-talents.mjs#deadZoneLine`).
+  if (test.kind === "casting") {
+    const zone = deadZoneLine(actor, feetApart);
+    if (zone) situational.automatic.push({ ...zone, label: "AZEROTH.SbTalent.DeadZone.Line" });
+  }
   // **02's BLESSING OF KINGS** is a row of the Test's own modifiers (`workflows.mjs#resilienceModifiers`, the
   // cleanup's review), so it reaches every Resilience Test from one place and is never a second line here.
   // **04's WEIGHT OF AGES** (*A creature you have Slowed takes a Bane on Attack Tests against
@@ -849,6 +874,12 @@ export function prepareRoll(actor, given) {
   if (test.kind === "attack" && typeof actor.weightOfAgesLayers === "function") {
     const weight = weightOfAgesBanes(actor.weightOfAgesLayers(), { targetUuids: (targets ?? []).map(t => targetActorOf(t)?.uuid).filter(Boolean) });
     if (weight.banes) situational.automatic.push({ id: "weight-of-ages", label: "AZEROTH.WeightOfAges.Line", name: weight.names.join(", "), boons: 0, banes: weight.banes, modifier: 0, checked: true });
+  }
+  // **04's CALL TO COMBAT** (*your **Worthy Foe** takes a Bane per rank on attacks against anyone but you*): read
+  // off the mark the Soulwarden laid on the roller (`effects/soulwarden-talents.mjs#callToCombatLine`), never a Parry.
+  if (test.kind === "attack" && spec.parry !== true) {
+    const call = callToCombatLine(actor, (targets ?? []).map(t => targetActorOf(t)?.uuid).filter(Boolean));
+    if (call) situational.automatic.push(call);
   }
   situational.judgement.push(...militiaDrillChoice(actor.getFlag?.('azeroth-rpg', MILITIA_DRILL_FLAG), test.kind));
   situational.judgement.push(...signatureSkillChoices({kind:test.kind,skill:spec.skill,

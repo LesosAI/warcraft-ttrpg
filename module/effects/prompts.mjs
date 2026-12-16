@@ -21,7 +21,7 @@ export const PROMPT_TEMPLATE = "systems/azeroth-rpg/templates/chat/prompt-card.h
 export async function postPrompt(actor, {
   purpose, title, text, testLabel = "", dc = null, stabilize = false, cardClass = "azeroth-card-attack", resilience = "body",
   effectId = null, escape = null, noTest = false, offer = false, cuttingGear = false, ownerSees = false, seduction = false,
-  whisper = null, blind = false
+  whisper = null, blind = false, flags = null
 } = {}) {
   const { renderTemplate } = foundry.applications.handlebars;
   const seductionMessageUuid = seduction && effectId
@@ -34,7 +34,9 @@ export async function postPrompt(actor, {
     speaker: ChatMessage.getSpeaker({ actor }),
     content,
     ...(Array.isArray(whisper) ? { whisper: [...whisper], blind: Boolean(blind) } : {}),
-    flags: { "azeroth-rpg": { kind: "prompt", purpose, actorUuid: actor.uuid,
+    // What a feature's prompt carries for its own after-resist door (the Voidcaller's `vc` record; slice VC-A),
+    // spread first so the prompt's own keys always win.
+    flags: { "azeroth-rpg": { ...(flags && typeof flags === "object" ? flags : {}), kind: "prompt", purpose, actorUuid: actor.uuid,
       ...(seduction && effectId ? { seduction: { effectId, ...(seductionMessageUuid ? { messageUuid: seductionMessageUuid } : {}) } } : {}),
       ...(purpose === "poisoned" && effectId ? { poisoned: { effectId } } : {}),
       ...(escape ? { escape: { effectId, ...escape } } : {}) } }

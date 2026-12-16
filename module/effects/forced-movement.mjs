@@ -27,8 +27,13 @@ import { allyOf } from "../canvas/engaged.mjs";
 import { refusesPushFor } from "../rules/class-talents.mjs";
 // 04's Unbowed at rank 2 (the Witch Hunter plan's wave 2b).
 import { UNBOWED, unbowedRefuses, whRankOfItems } from "../rules/witch-hunter-talents.mjs";
+// 04's Rooted Stand (the Soulwarden; agent SW-B).
+import { ROOTED_STAND, carriesShield, rootedHolds, swRankOfItems } from "../rules/soulwarden-talents.mjs";
+import { meldsGear } from "../rules/shapes.mjs";
 import { shapeCentre } from "../rules/area-ticks.mjs";
 import { dispersionRefusal } from "../rules/dispersion.mjs";
+// 07 §14's N'Zoth's Maw (*no creature can see, target or affect it*; VC-C3): nothing moves a creature under the ground.
+import { mawWords, unreachable } from "./maw-shield.mjs";
 // 07 §12's Stasis: *cannot act, move, speak or be moved* (O-306).
 import { unmovableBy } from "../rules/chronomancer.mjs";
 // 02 §7's March of the Damned: *cannot be moved against your will* (door 12).
@@ -141,11 +146,24 @@ function unbowedHolds(actor, by) {
   return unbowedRefuses({ rank: whRankOfItems(actor.items ?? [], UNBOWED.identifier), bothHands: actor.gateFacts?.()?.wield?.bothHands === true, willing });
 }
 
+/**
+ * Whether 04's Rooted Stand holds this creature against this move: the talent, a shield carried, and a mover that is
+ * neither the creature nor its ally (Unbowed's own willing reading).
+ */
+function rootedStandHolds(actor, by) {
+  if (!actor || actor.type !== "character") return false;
+  const willing = Boolean(by) && (by.uuid === actor.uuid || allyOf(by, actor));
+  if (willing) return false;
+  const melded = Boolean(actor.shape && meldsGear(actor.shape.kind));
+  return rootedHolds({ rank: swRankOfItems(actor.items ?? [], ROOTED_STAND.identifier), shield: carriesShield(actor.items ?? [], { melded }) });
+}
+
 /** Move it here; the caller has established that this client may write the token. */
 async function moveHere({ token, from, feet, toward, by = null, ignoreSize = null, cue = null }) {
   const actor = token.actor ?? null;
   const name = token.name ?? actor?.name ?? "";
   if (dispersionRefusal(actor, "forcedMove")) return result(name, 0, false, "dispersion");
+  if (unreachable(actor)) return result(name, 0, false, "maw");
   // **05's BEING MOVED** (*You cannot be pushed, pulled or knocked Prone against your will
   // by anything more than one size smaller than you*; D-912, read at this door for the
   // King's Frame - the lead, on O-319: *"Bag slots and forced movement"*): the size of
@@ -162,6 +180,9 @@ async function moveHere({ token, from, feet, toward, by = null, ignoreSize = nul
   // against your will*; the Witch Hunter plan's wave 2b): a push or a pull alike, never one the creature is willing to
   // take, said in the creature's own refusal's words.
   if (unbowedHolds(actor, by)) return result(name, 0, false, "refuses");
+  // **04's ROOTED STAND** (the Soulwarden: *While you carry a shield, you cannot be moved ... against your will*; agent
+  // SW-B): a push or a pull alike, never one the creature is willing to take, in Unbowed's words.
+  if (rootedStandHolds(actor, by)) return result(name, 0, false, "refuses");
   const grid = gridOf(token.parent);
   const centre = token.getCenterPoint();
   const plan = forcedPlan({ centre, from, feet, toward, grid });
@@ -229,6 +250,8 @@ function cueOf(raw) {
 export async function forceMove({ token = null, from = null, feet = 0, toward = "away", by = null, name = "", ignoreSize = null, cue = null } = {}) {
   if (!token?.parent) return result(name, 0, false, "gone");
   if (dispersionRefusal(token.actor, "forcedMove")) return result(token.name ?? name, 0, false, "dispersion");
+  // 07 §14's N'Zoth's Maw (VC-C3): no push or pull reaches a creature under the ground.
+  if (unreachable(token.actor)) return result(token.name ?? name, 0, false, "maw");
   if (!from) return result(token.name, 0, false, "unmeasured");
   try {
     if (token.isOwner) return await moveHere({ token, from, feet, toward, by, ignoreSize, cue: cueOf(cue) });
@@ -281,6 +304,7 @@ export async function putBack({ token = null, to = null, name = "" } = {}) {
  */
 export function forcedWords(r, { toward = "away", source = "" } = {}) {
   if (r?.reason === "dispersion") return game.i18n.localize("AZEROTH.Dispersion.Restricted");
+  if (r?.reason === "maw") return mawWords({ name: r.name });
   if (r?.moved) return game.i18n.format(toward === "toward" ? "AZEROTH.Forced.Pulled" : "AZEROTH.Forced.Pushed", { name: r.name, feet: r.feet, source });
   return game.i18n.format(FORCED_REFUSALS[r?.reason] ?? "AZEROTH.Forced.Refuse.Nothing", { name: r?.name ?? "", source });
 }

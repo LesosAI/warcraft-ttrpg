@@ -121,6 +121,7 @@ import { spellRetaliationFrom } from "./spell-retaliation.mjs";
 // A Demon Hunter spell whose damage rides the weapon blows or a failed Test's tick, and whose healing is the
 // caster's a failure at a time (07 §15; D-1541): the card deals and heals none of it at the cast.
 import { dhDamageNotCast, dhHealNotCast } from "./demon-hunter-spells.mjs";
+import { vcDamageNotCast } from "./voidcaller-spells.mjs";
 
 /** The kinds a clause may name (D-753): `creature-kinds.mjs#kindsOf` answers them. */
 export const AREA_TICK_KINDS = CREATURE_KINDS;
@@ -142,7 +143,9 @@ export const AREA_CHECK_ON = Object.freeze(["turn", "enter", "both", "cross", "c
  * *until it leaves*, *until the start of your next turn* (the CASTER's),
  * *until the end of its next turn*, or "" - the condition's own **Ends** (A1).
  */
-export const AREA_UNTIL = Object.freeze(["", "leaves", "casterTurnStart", "endOfNextTurn", "endOfTurn"]);
+// `turnStart` is the CREATURE's own next turn start: the Voidcaller's Pall of Whispers and The Deep Rises, *until the
+// start of its next turn*, said of a creature struck as its turn starts (07 §14).
+export const AREA_UNTIL = Object.freeze(["", "leaves", "casterTurnStart", "endOfNextTurn", "endOfTurn", "turnStart"]);
 
 /** When a creature starts carrying what an area lays while it remains (D-757). */
 export const AREA_REMAINS_WHEN = Object.freeze(["inside", "turn", "turnEnd"]);
@@ -520,10 +523,19 @@ function checkTrigger(s) {
   if (CROSS_TRIGGER.test(s)) return "cross";
   if (FIRST_ENTRY.test(s)) return "enter";
   if (/^(?:While you hold both, |For the duration, while you sustain that [A-Z][a-z]+, )?[Aa] creature that enters the area or (?:starts|begins) its turn (?:inside it|there|in it|inside|in the area)\b/.test(s)) return "both";
+  // 07's Mana Void (the Spellbreaker's; slice SB-C): *Each creature other than you that starts its turn inside the
+  // area, or enters it*.
+  if (/^Each creature other than you that starts its turn inside the area, or enters it\b/.test(s)) return "both";
   if (/^A creature that enters the area\b(?! or)/.test(s)) return "enter";
   if (/\b(?:[Aa] creature|one) (?:you choose )?that (?:is not native to fire and )?(?:starts|begins) its turn (?:in the area|inside|in it|there|at the center)\b/.test(s)) return "turn";
+  // The Voidcaller's (07 §14): Pall of Whispers' *Each creature of your choice that starts its turn in the area*, The
+  // Deep Rises' and Gaze of C'Thun's *Each enemy that starts its turn in the area*.
+  if (VOID_SUBJECT.test(s)) return "turn";
   return null;
 }
+
+/** The Voidcaller's start-of-turn subjects (07 §14): whom the row reaches is read off the same words. */
+const VOID_SUBJECT = /^Each (enemy|creature of your choice) that starts its turn in the area\b/;
 
 /** The Test a sentence makes: a named Resilience, or *the same Test* / *the Test again* - the entry's own. */
 const CHECK_TEST = /\b(?:makes|must pass) an? (Body|Reflex|Spirit) Resilience Test against your Spell DC\b|\bmakes the (?:same )?Test(?: again)?\b/;
@@ -536,8 +548,53 @@ function untilIn(text) {
   // Sandstorm's *until the end of that turn* (07 §12): the turn it started in the area.
   if (/\buntil the end of that turn\b/i.test(text)) return "endOfTurn";
   // Shifting Hours' *while it stays in the area* is *until it leaves*.
-  if (/\bwhile it stays in the area\b/i.test(text)) return "leaves";
+  // And Mana Void's *while it stays inside the area* (07; slice SB-C).
+  if (/\bwhile it stays (?:in|inside) the area\b/i.test(text)) return "leaves";
+  // The Voidcaller's (07 §14): *until the start of its next turn* and Gaze of C'Thun's *until the end of its turn*.
+  if (/\buntil the start of its next turn\b/i.test(text)) return "turnStart";
+  if (/\buntil the end of its turn\b/i.test(text)) return "endOfTurn";
   return "";
+}
+
+/**
+ * **THE VOIDCALLER'S AREA OUTCOMES** (07 §14): the failure and the success its sentences after the Test write, in the
+ * shapes 07 prints for Pall of Whispers, The Deep Rises and Gaze of C'Thun - damage with a pull toward the centre and a
+ * condition, damage with no Reaction, half on a success, and a condition on a success. Null unless one of the shapes
+ * only these entries write is there, so every other area keeps `outcomeAround`'s reading.
+ */
+function voidOutcome(list) {
+  const fail = {};
+  const success = {};
+  let own = false;
+  for (const raw of list) {
+    const s = String(raw).replace(/\.$/, "");
+    let m = /^On a failure it takes (\d+) ([A-Z][a-z]+) damage, is pulled up to (\d+) feet toward the centre, and is (.+?) (until the start of its next turn)$/.exec(s);
+    if (m) {
+      Object.assign(fail, { rating: Number(m[1]), school: schoolOf(m[2]), statuses: conditionsIn(m[4]), until: untilIn(m[5]), forced: { feet: Number(m[3]), toward: "toward" } });
+      own = true;
+      continue;
+    }
+    m = /^On a failure it takes (\d+) ([A-Z][a-z]+) damage and has no Reaction (until the start of its next turn)$/.exec(s);
+    if (m) {
+      Object.assign(fail, { rating: Number(m[1]), school: schoolOf(m[2]), noReaction: true, until: untilIn(m[3]) });
+      own = true;
+      continue;
+    }
+    if (/^On a success it takes half of that, rounded down$/.test(s)) {
+      success.half = true;
+      own = true;
+      continue;
+    }
+    m = /^On a success it is (.+?) (until the end of its turn)$/.exec(s);
+    if (m && conditionsIn(m[1]).length) {
+      Object.assign(success, { statuses: conditionsIn(m[1]), until: untilIn(m[2]) });
+      own = true;
+      continue;
+    }
+    m = /^On a failure it is (.+?) (until the end of its turn)$/.exec(s);
+    if (m && conditionsIn(m[1]).length && !fail.statuses?.length) Object.assign(fail, { statuses: conditionsIn(m[1]), until: untilIn(m[2]) });
+  }
+  return own ? { fail, success } : null;
 }
 
 /**
@@ -668,15 +725,30 @@ function readChecks(list, fields = {}, body = "") {
     row.resilience = resilience;
     row.where = /\bat the center\b/.test(s) ? "centre" : "";
     row.gate = holds && HOLDS_GATE.test(s) ? `holds:${slug(holds[1])}` : "";
-    row.exempt = exempt;
+    // Mana Void's *Each creature other than you* (07; slice SB-C): the row spares its caster, and its *once each
+    // turn* is one Test a creature a turn, at its turn's start or on its entry (`area-strikes.mjs#postAreaTest`).
+    row.exempt = exempt || (/^Each creature other than you\b/.test(s) ? "caster" : "");
+    if (/, once each turn\b/.test(s)) row.once = "turn";
     // Named only where the row has one (the B9a pass), so every other row keeps its shape.
     if (FIRST_ENTRY.test(s)) row.first = true;
     if (spares) row.spares = spares;
     // Time Trap reaches an enemy alone; Shifting Hours the creatures named at the cast alone.
     if (FIRST_ENEMY.test(s)) row.who = "enemy";
     if (YOU_CHOOSE.test(s)) row.picks = "named";
-    const inSentence = outcomeInSentence(s.slice(test.index + test[0].length));
-    if (inSentence) {
+    // **THE VOIDCALLER'S THREE** (07 §14): *Each enemy* reaches an enemy of the caster alone; *Each creature of your
+    // choice* the creatures named at the cast (MY READING, Shifting Hours' reading of *A creature you choose*); *and can
+    // see the eye* spares a Blinded creature; *A creature with no mind is unaffected* spares a mindless one.
+    const voidSubject = VOID_SUBJECT.exec(s);
+    if (voidSubject?.[1] === "enemy") row.who = "enemy";
+    if (voidSubject?.[1] === "creature of your choice") row.picks = "named";
+    if (voidSubject && /\band can see the eye\b/.test(s)) row.sees = true;
+    if (voidSubject && /\bA creature with no mind is unaffected\b/.test(body)) row.mindless = "spared";
+    const voided = voidSubject ? voidOutcome(list.slice(i + 1)) : null;
+    const inSentence = voided ? null : outcomeInSentence(s.slice(test.index + test[0].length));
+    if (voided) {
+      Object.assign(row.fail, voided.fail);
+      Object.assign(row.success, voided.success);
+    } else if (inSentence) {
       Object.assign(row.fail, inSentence.fail ?? {});
       if (inSentence.success) {
         row.success = { statuses: inSentence.success.statuses ?? [], until: inSentence.success.until ?? "" };
@@ -761,6 +833,10 @@ function readRemains(list, against = []) {
       any = true;
     }
     if (/\bmay stand from \*\*Prone\*\* without spending movement\b/.test(s)) { row.standFree = true; any = true; }
+    // **07's LEY CIRCLE** (the Spellbreaker's; slice SB-C): *Each ally inside the circle has Ward 2 against that
+    // school* - the school the cast named, which the card fills in (`named-school.mjs#namedAreaTick`).
+    const namedWard = /^Each ally inside the circle has Ward (\d+) against that school\b/.exec(s);
+    if (namedWard) { row.ward = { schools: [], amount: Number(namedWard[1]) }; row.wardNamed = true; any = true; }
     if (!any) continue;
     if (/\bwearing metal armor or holding a metal weapon\b/.test(s)) row.gear = "metal";
     // *Healing it receives WHILE INSIDE is halved* names its own time, whatever
@@ -972,6 +1048,9 @@ export function castDealsDamage(sys = {}) {
   // **AND NOT A DEMON HUNTER SPELL WHOSE DAMAGE IS SOMEWHERE ELSE** (07 §15; D-1541): Searing Edge's and Glaive
   // Tempest's *more Fel damage* rides the weapon hits (the typed lane), and Inner Demon's 3 is the failed Test's tick.
   if (dhDamageNotCast(sys)) return false;
+  // **AND NOT A VOIDCALLER SPELL WHOSE DAMAGE LANDS AT A TURN** (07 §14): Gnawing Whisper's and Drowning Dark's failed
+  // Test's tick, and Pall of Whispers' and The Deep Rises' area Test at each creature's turn.
+  if (vcDamageNotCast(sys)) return false;
   const tick = sys?.areaTick;
   if (!hasAreaTick(tick)) return true;
   // Firewake's cast deals the entry's own number beside the area's (D-1714).
@@ -1225,10 +1304,13 @@ export function firstEntry(memory, tokenId, turnKey) {
  * @param {{relation?: string, atCentre?: boolean, holds?: Set<string>|string[], named?: boolean}} o
  * @returns {object[]}  the check rows
  */
-export function checksFor(tick, trigger, { relation = "other", atCentre = false, holds = [], named = false, immune = [] } = {}) {
+export function checksFor(tick, trigger, { relation = "other", atCentre = false, holds = [], named = false, immune = [], mindless = false, blinded = false } = {}) {
   if (!hasAreaTick(tick)) return [];
   const held = holds instanceof Set ? holds : new Set(holds ?? []);
   return (tick.checks ?? []).filter(c => {
+    // The Voidcaller's (07 §14): a creature with no mind is unaffected, and one that cannot see the eye makes no Test.
+    if (c.mindless === "spared" && mindless === true) return false;
+    if (c.sees === true && blinded === true) return false;
     // **A CREATURE IMMUNE TO THE AREA'S SCHOOL IGNORES IT** (02's Desecration, D-938: *A
     // creature immune to Shadow damage ignores Desecration*): `spareImmune` names the school.
     if (c.spareImmune && (immune ?? []).includes(c.spareImmune)) return false;
@@ -1358,7 +1440,10 @@ export function checkOutcome(check, { success = false, kinds = [] } = {}) {
     // 02's Plague spreading (D-962): a failure contracts the knight's Blood Plague.
     ...(fail.plague === "bloodPlague" || fail.plague === "frostFever" ? { plague: fail.plague } : {}),
     ...(fail.wardDrop?.school && Number(fail.wardDrop.amount) > 0
-      ? { wardDrop: { school: String(fail.wardDrop.school), amount: Math.trunc(Number(fail.wardDrop.amount)) } } : {})
+      ? { wardDrop: { school: String(fail.wardDrop.school), amount: Math.trunc(Number(fail.wardDrop.amount)) } } : {}),
+    // Pall of Whispers' *has no Reaction until the start of its next turn* (07 §14), on an outcome only where its row
+    // names one: the reaction bar, on the failure's own span.
+    ...(fail.noReaction === true ? { noReaction: { until: fail.until || "turnStart" } } : {})
   };
 }
 
@@ -1711,18 +1796,29 @@ function cleanCheckRow(r) {
       // - the same shapes `checkOutcome` reads, so a cleaned row keeps what it does.
       ...(fail.plague === "bloodPlague" || fail.plague === "frostFever" ? { plague: fail.plague } : {}),
       ...(fail.wardDrop?.school && Number(fail.wardDrop.amount) > 0
-        ? { wardDrop: { school: String(fail.wardDrop.school), amount: Math.trunc(Number(fail.wardDrop.amount)) } } : {})
+        ? { wardDrop: { school: String(fail.wardDrop.school), amount: Math.trunc(Number(fail.wardDrop.amount)) } } : {}),
+      // **THE VOIDCALLER'S** (07 §14), named only where a row names one: The Deep Rises' pull toward the centre and
+      // Pall of Whispers' *has no Reaction*.
+      ...(Number(fail.forced?.feet) > 0 ? { forced: { feet: Math.trunc(Number(fail.forced.feet)), toward: fail.forced.toward === "toward" ? "toward" : "away" } } : {}),
+      ...(fail.noReaction === true ? { noReaction: true } : {})
     },
     success: {
       statuses: conditionList(success.statuses),
       until: AREA_UNTIL.includes(success.until) ? success.until : "",
       // Ring of Fire's *on a success it crosses and takes 5 Fire damage* (the B9a pass).
-      ...(successRating > 0 ? { rating: successRating, school: damageKey(success.school) } : {})
+      ...(successRating > 0 ? { rating: successRating, school: damageKey(success.school) } : {}),
+      // The Deep Rises' *On a success it takes half of that, rounded down* (07 §14).
+      ...(success.half === true ? { half: true } : {})
     },
+    // Gaze of C'Thun's *and can see the eye* and the Voidcaller's *A creature with no mind is unaffected* (07 §14).
+    ...(r?.sees === true ? { sees: true } : {}),
+    ...(r?.mindless === "spared" ? { mindless: "spared" } : {}),
     // **THE B9a PASS'S TWO** (the lead: *"Build the triggers"*), named only where a row
     // names one, so every row stored before them keeps its exact shape: Frozen Rune's
     // first entry, and the creatures named at the cast that a row spares.
     ...(r?.first === true ? { first: true } : {}),
+    // 07's Mana Void's *once each turn* (slice SB-C), named only where a row names it.
+    ...(r?.once === "turn" ? { once: "turn" } : {}),
     ...(r?.spares === "named" ? { spares: "named" } : {}),
     // The sand spells' two (07 §12), named only where a row names one.
     ...(r?.who === "enemy" ? { who: "enemy" } : {}),
@@ -1768,6 +1864,8 @@ function cleanRemainsRow(r) {
     // Dying friendly target inside it adds no Death Step* (`noDeathStep`).
     ...(testKind(r?.boon) ? { boon: testKind(r.boon) } : {}),
     ...(r?.noDeathStep === true ? { noDeathStep: true } : {}),
+    // 07's Ley Circle: the Ward is against the school the cast names (slice SB-C), named only where a row says so.
+    ...(r?.wardNamed === true ? { wardNamed: true } : {}),
     // **02's ASH SIGN** (*A creature in the ring loses **Immune (Physical)***; wave 2a-B, D-2072): the Immune types
     // the row takes off a creature while it remains, named only where a row names one.
     ...(loseList(r?.loseImmune).length ? { loseImmune: loseList(r.loseImmune) } : {})

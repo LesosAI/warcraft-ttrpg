@@ -81,6 +81,10 @@ export function weaponTraining(item, access = []) {
   // Moonglaive, the Warglaive, the seven glaives of C59), and 08's Fist type or a Classic fist weapon.
   const glaive = type === "glaive" || /glaive/.test(words);
   const fist = type === "fist" || classic === "fist weapon";
+  // **"spears"** is 02's Soulwarden row (*Spears, polearms, swords, axes, thrown*; the three-classes plan):
+  // 08's Spear type or the `spear` strike form, which holds the spear, the boar spear, the pike, the
+  // lance, the trident and the javelin (`strikes.mjs`).
+  const spear = type === "spear" || form === "spear" || /\bspears?\b/.test(words);
   const thrown = classic === "thrown" || (sys.traits ?? []).some(t => /^Thrown\b/i.test(t));
   const grip = gripOf(doc);
   const shortBlade = dagger || (sword && (form === "shortsword" || /\bLight\b/i.test((sys.traits ?? []).join(" "))));
@@ -93,7 +97,7 @@ export function weaponTraining(item, access = []) {
     || (a === "hammers" && hammer) || (a === "axes" && axe) || (a === "polearms" && polearm)
     || (a === "wands" && wand) || (a === "claws" && claw) || (a === "thrown" && thrown)
     || (a === "sickles" && sickle) || (a === "scythes" && scythe)
-    || (a === "glaives" && glaive) || (a === "fist weapons" && fist)
+    || (a === "glaives" && glaive) || (a === "fist weapons" && fist) || (a === "spears" && spear)
     || (a === "one-handed melee" && oneHanded));
 }
 

@@ -311,6 +311,13 @@
     ],
     "reason": "A paladin is surrounded by a bright golden halo. Beacon of Light marks one person as the destination for the paladin’s later healing, matching the visible beacon."
   },
+  "spell:between-the-walls": {
+    "name": "Between the Walls",
+    "source": "07-MAGIC",
+    "icon": "spell_priest_voidshift",
+    "previousIcons": [],
+    "reason": "A violet helix twisting through the dark: the caster and the targets slip between the walls to a place known before."
+  },
   "spell:bind-banshee": {
     "name": "Bind Banshee",
     "source": "07-MAGIC",
@@ -367,6 +374,174 @@
       "spell_holy_auraoflight"
     ],
     "reason": "The old art is a blue blade and shield. Blessing of Freedom lets someone continue moving; the replacement’s feather conveys lightness and release."
+  },
+  "spell:breaking-point": {
+    "name": "Breaking Point",
+    "source": "07-MAGIC",
+    "icon": "spell_priest_voidsear",
+    "previousIcons": [],
+    "reason": "Violet cracks splitting the dark: a Frightened mind driven to its breaking point and Stunned."
+  },
+  "spell:clutching-dark": {
+    "name": "Clutching Dark",
+    "source": "07-MAGIC",
+    "icon": "spell_priest_voidtendrils",
+    "previousIcons": [],
+    "reason": "A violet void tentacle curling up out of darkness: it clutches the target, drags it closer and Entangles it."
+  },
+  "spell:devouring-dark": {
+    "name": "Devouring Dark",
+    "source": "07-MAGIC",
+    "icon": "spell_priest_void blast",
+    "previousIcons": [],
+    "reason": "A black hole ringed in violet: the dark devours the spells in its area and feeds Murmur."
+  },
+  "spell:drowning-dark": {
+    "name": "Drowning Dark",
+    "source": "07-MAGIC",
+    "icon": "spell_shadow_demonbreath",
+    "previousIcons": [],
+    "reason": "Glowing eyes behind bubbles in black water: the target held under and drowning while the spell lasts."
+  },
+  "spell:false-friend": {
+    "name": "False Friend",
+    "source": "07-MAGIC",
+    "icon": "ability_priest_phantasm",
+    "previousIcons": [],
+    "reason": "A pale masked figure in a dark hood: a friendly face that is not what it seems, for a Charmed target."
+  },
+  "spell:gaze-of-cthun": {
+    "name": "Gaze of C'Thun",
+    "source": "07-MAGIC",
+    "icon": "achievement_boss_cthun",
+    "previousIcons": [],
+    "reason": "C'Thun's own slit eye, alone on black: the Old God's gaze that Stuns or Frightens all who see it."
+  },
+  "spell:gibbering-chorus": {
+    "name": "Gibbering Chorus",
+    "source": "07-MAGIC",
+    "icon": "spell_nzinsanity_seeingdouble",
+    "previousIcons": [],
+    "reason": "Two twisted faces crowded together: a gibbering chorus that turns its listeners on whoever stands nearest."
+  },
+  "spell:glimpse": {
+    "name": "Glimpse",
+    "source": "07-MAGIC",
+    "icon": "spell_nzinsanity_dontlook",
+    "previousIcons": [],
+    "reason": "A single slit eye glaring out of pink shadow: one glimpse of it and the target is Blinded."
+  },
+  "spell:gnawing-whisper": {
+    "name": "Gnawing Whisper",
+    "source": "07-MAGIC",
+    "icon": "spell_nzinsanity_creepycrawlies",
+    "previousIcons": [],
+    "reason": "A crimson tendril coiling like a gnawing worm: a whisper that keeps eating at the target each turn."
+  },
+  "spell:hollow-calm": {
+    "name": "Hollow Calm",
+    "source": "07-MAGIC",
+    "icon": "spell_warlock_focusshadow",
+    "previousIcons": [],
+    "reason": "Two pale hands cradling a still shard of shadow: a hollow calm that no fear but yours can break."
+  },
+  "spell:ley-circle": {
+    "name": "Ley Circle",
+    "source": "07-MAGIC",
+    "icon": "spell_mage_runeofpower",
+    "previousIcons": [],
+    "reason": "A glowing blue rune circle on the ground: the circle that wards allies and taxes enemy casters inside it."
+  },
+  "spell:lidless-watch": {
+    "name": "Lidless Watch",
+    "source": "07-MAGIC",
+    "icon": "spell_priest_void flay",
+    "previousIcons": [],
+    "reason": "A grey, unblinking eye set in violet shadow: a lidless watch that sees in every direction and in darkness."
+  },
+  "spell:lost-in-the-dark": {
+    "name": "Lost in the Dark",
+    "source": "07-MAGIC",
+    "icon": "ability_priest_darkness",
+    "previousIcons": [],
+    "reason": "A hooded face sinking into black: the target lost in the dark and Stunned while the spell is sustained."
+  },
+  "spell:lure-of-the-deep": {
+    "name": "Lure of the Deep",
+    "source": "07-MAGIC",
+    "icon": "achievement_boss_bazil_akumai",
+    "previousIcons": [],
+    "reason": "Aku'mai, the Old God's hydra under Blackfathom Deeps: the deep that lures a creature toward the point it calls from."
+  },
+  "spell:madness-of-yogg-saron": {
+    "name": "Madness of Yogg-Saron",
+    "source": "07-MAGIC",
+    "icon": "achievement_boss_yoggsaron_01",
+    "previousIcons": [],
+    "reason": "Yogg-Saron's green tentacle: the madness of the Old God that turns each target on the creature nearest it."
+  },
+  "spell:mana-fetter": {
+    "name": "Mana Fetter",
+    "source": "07-MAGIC",
+    "icon": "ability_paladin_empoweredsealsinsight",
+    "previousIcons": [],
+    "reason": "A violet arcane gem locked inside a seal: the target's magic is fettered and every spell it casts costs more."
+  },
+  "spell:mana-pulse": {
+    "name": "Mana Pulse",
+    "source": "07-MAGIC",
+    "icon": "spell_arcane_blast",
+    "previousIcons": [],
+    "reason": "A white and violet arcane burst radiating from a dark centre: one pulse that strikes every enemy in the area and tears Power from it."
+  },
+  "spell:mana-rebuke": {
+    "name": "Mana Rebuke",
+    "source": "07-MAGIC",
+    "icon": "ability_mage_arcanebarrage_nightborne",
+    "previousIcons": [],
+    "reason": "Violet arcane bolts streaking at a target: the rebuke that strikes a creature as it begins its Casting Test."
+  },
+  "spell:mana-void": {
+    "name": "Mana Void",
+    "source": "07-MAGIC",
+    "icon": "inv_enchant_essencearcanelarge",
+    "previousIcons": [],
+    "reason": "A large violet vortex swallowing the light around it: a void in the weave where creatures inside are Silenced."
+  },
+  "spell:night-terror": {
+    "name": "Night Terror",
+    "source": "07-MAGIC",
+    "icon": "spell_shadow_twilight",
+    "previousIcons": [],
+    "reason": "A violet night sky over dark trees: the terror that comes in sleep and ruins a Long Rest."
+  },
+  "spell:nzoths-maw": {
+    "name": "N'Zoth's Maw",
+    "source": "07-MAGIC",
+    "icon": "achievement_nzothraid_nzoth",
+    "previousIcons": [],
+    "reason": "N'Zoth himself, tentacled and vast: the Old God's maw that swallows the target into the ground."
+  },
+  "spell:overheard-thoughts": {
+    "name": "Overheard Thoughts",
+    "source": "07-MAGIC",
+    "icon": "ability_kaztik_dominatemind",
+    "previousIcons": [],
+    "reason": "A glowing blue brain: the target's recent thoughts and wants laid open to the caster."
+  },
+  "spell:pall-of-whispers": {
+    "name": "Pall of Whispers",
+    "source": "07-MAGIC",
+    "icon": "sha_spell_shadow_shadesofdarkness",
+    "previousIcons": [],
+    "reason": "A lone figure beneath a looming pall of black shadow: the whispering cloud that steals Reactions."
+  },
+  "spell:quick-ward": {
+    "name": "Quick Ward",
+    "source": "07-MAGIC",
+    "icon": "spell_holy_improvedresistanceauras",
+    "previousIcons": [],
+    "reason": "A pale blue shield inside a ring of light: a ward raised in an instant against one school."
   },
   "spell:resistance-aura": {
     "name": "Resistance Aura",
@@ -3995,6 +4170,13 @@
     ],
     "reason": "An orange fire ring clearly depicts the Wall of Flame closing into a boundary."
   },
+  "spell:riot-of-voices": {
+    "name": "Riot of Voices",
+    "source": "07-MAGIC",
+    "icon": "ability_warlock_eradication",
+    "previousIcons": [],
+    "reason": "A wailing violet skull-spirit: a riot of voices that drives each listener to attack whoever is nearest."
+  },
   "spell:ritual-circle": {
     "name": "Ritual Circle",
     "source": "07-MAGIC",
@@ -4179,6 +4361,13 @@
     "previousIcons": [],
     "reason": "Blood called across the room: a thread of the target's blood crosses to the caster's lips."
   },
+  "spell:sapping-thread": {
+    "name": "Sapping Thread",
+    "source": "07-MAGIC",
+    "icon": "inv_enchant_essencearcanesmall",
+    "previousIcons": [],
+    "reason": "A small violet vortex trailing a thin thread downward: Power drawn out along a thread into the caster's Spellcharge."
+  },
   "spell:scent-of-blood": {
     "name": "Scent of Blood",
     "source": "07-MAGIC",
@@ -4267,6 +4456,13 @@
     "icon": "spell_druid_germination_rejuvenation",
     "previousIcons": [],
     "reason": "The growth and renewal icon fits accelerated germination of viable seeds."
+  },
+  "spell:seizing-dark": {
+    "name": "Seizing Dark",
+    "source": "07-MAGIC",
+    "icon": "spell_shadow_shadowembrace",
+    "previousIcons": [],
+    "reason": "Shadowed hands reaching up out of the dark: the darkness seizes everyone in the area and pulls them in."
   },
   "spell:sending": {
     "name": "Sending",
@@ -4379,6 +4575,13 @@
     ],
     "reason": "A hooded figure in purple shadow fits concealment and a protective Shadow veil."
   },
+  "spell:shared-ward": {
+    "name": "Shared Ward",
+    "source": "07-MAGIC",
+    "icon": "spell_holy_prayerofspirit",
+    "previousIcons": [],
+    "reason": "Three figures inside one shared glow: a ward given to several targets at once."
+  },
   "spell:shattering-bolt": {
     "name": "Shattering Bolt",
     "source": "07-MAGIC",
@@ -4424,6 +4627,20 @@
     "icon": "spell_shadow_nethercloak",
     "previousIcons": [],
     "reason": "A shadow cloak. Shroud of the Grave gives temporary Health and wards off fear and disease."
+  },
+  "spell:shudder": {
+    "name": "Shudder",
+    "source": "07-MAGIC",
+    "icon": "spell_shadow_unstableaffliction_3_purple",
+    "previousIcons": [],
+    "reason": "A screaming face bursting from violet shadow: the shudder of terror that leaves its victims Frightened."
+  },
+  "spell:sight-of-the-deep": {
+    "name": "Sight of the Deep",
+    "source": "07-MAGIC",
+    "icon": "inv_eyeofnzothpet",
+    "previousIcons": [],
+    "reason": "An eye of N'Zoth burning orange in a violet frame: the sight of the deep that fills its viewers with fear."
   },
   "spell:signal-fire": {
     "name": "Signal Fire",
@@ -4925,6 +5142,13 @@
     ],
     "reason": "A dark violet shroud fits an area without light or sound where creatures are Blinded and Deafened."
   },
+  "spell:the-deep-rises": {
+    "name": "The Deep Rises",
+    "source": "07-MAGIC",
+    "icon": "achievement_nzothraid_ilgynoth",
+    "previousIcons": [],
+    "reason": "Il'gynoth, a heaving mass of violet flesh and eyes: the deep rises and drags enemies down into it."
+  },
   "spell:the-fifth-light": {
     "name": "The Fifth Light",
     "source": "07-MAGIC",
@@ -4942,6 +5166,13 @@
       "spell_nature_giftofthewaterspirit"
     ],
     "reason": "The old art is a blue glyph with no wild life in it. The Great Wild opens the caster to ancient nature; the replacement shows living branches."
+  },
+  "spell:the-ground-opens": {
+    "name": "The Ground Opens",
+    "source": "07-MAGIC",
+    "icon": "spell_animamaw_groundstate",
+    "previousIcons": [],
+    "reason": "A ring of dark tendrils churning on the ground: the earth splits open into Difficult ground that bites."
   },
   "spell:the-last-word": {
     "name": "The Last Word",
@@ -5182,6 +5413,13 @@
     "previousIcons": [],
     "reason": "A figure blurred by its own speed: a body moving faster than attacks can follow."
   },
+  "spell:unsound-word": {
+    "name": "Unsound Word",
+    "source": "07-MAGIC",
+    "icon": "ability_priest_clarityofpower",
+    "previousIcons": [],
+    "reason": "A gaping, howling mouth in pink-violet light: a single word that wounds and frightens."
+  },
   "spell:unweave": {
     "name": "Unweave",
     "source": "07-MAGIC",
@@ -5245,6 +5483,13 @@
       "spell_holy_fanaticism"
     ],
     "reason": "A golden figure stands inside a radiant ward. Vigil asks the Light to keep watch, matching the guarded figure."
+  },
+  "spell:voice-that-breaks": {
+    "name": "Voice That Breaks",
+    "source": "07-MAGIC",
+    "icon": "spell_shadow_unstableaffliction_3_purpleb",
+    "previousIcons": [],
+    "reason": "A violet face torn open in a scream: the voice that breaks a target's turn in half."
   },
   "spell:void-eruption": {
     "name": "Void Eruption",
@@ -5340,6 +5585,13 @@
       "spell_nature_healingwavelesser"
     ],
     "reason": "Green water curls from an open hand. Wellspring finds someone who needs healing and keeps the help running, matching the restorative water."
+  },
+  "spell:what-the-walls-heard": {
+    "name": "What the Walls Heard",
+    "source": "07-MAGIC",
+    "icon": "trade_archaeology_cthunspuzzlebox",
+    "previousIcons": [],
+    "reason": "C'Thun's puzzle box, a stone cube with an eye carved in its side: the walls remember what was said near them."
   },
   "spell:whiteout": {
     "name": "Whiteout",
@@ -5471,6 +5723,13 @@
     "previousIcons": [],
     "reason": "The citadel on the glacier: a favour called in from the court that still serves there, and somebody in Icecrown learns where you are."
   },
+  "talent:a-friends-voice": {
+    "name": "A Friend's Voice",
+    "source": "04-TALENTS",
+    "icon": "achievement_boss_shrine_zaxasj_the_speaker",
+    "previousIcons": [],
+    "reason": "Za'xasj the Speaker, the faceless whisperer: a friend's voice in the head that leaves the listener Charmed."
+  },
   "talent:abject-obedience": {
     "name": "Abject Obedience",
     "source": "04-TALENTS",
@@ -5485,12 +5744,40 @@
     "previousIcons": [],
     "reason": "An ascension: the Sovereign sheds a condition beneath its notice."
   },
+  "talent:anchor-the-circle": {
+    "name": "Anchor the Circle",
+    "source": "04-TALENTS",
+    "icon": "inv_misc_rune_15",
+    "previousIcons": [],
+    "reason": "A violet rune set in dark stone: the Ley Circle anchored on you, moving where you move."
+  },
+  "talent:answering-ward": {
+    "name": "Answering Ward",
+    "source": "04-TALENTS",
+    "icon": "spell_arcane_blast_nightborne",
+    "previousIcons": [],
+    "reason": "A golden ring of warding around a dark centre: a Reaction that answers a spell with a Boon to an ally's Test."
+  },
   "talent:ashen-ring": {
     "name": "Ashen Ring",
     "source": "04-TALENTS",
     "icon": "ability_fomor_boss_rune_brown",
     "previousIcons": [],
     "reason": "An ash-brown rune in a ring: the Ash Sign's ring widened and burning the undead and demons."
+  },
+  "talent:bastion-of-dalaran": {
+    "name": "Bastion of Dalaran",
+    "source": "04-TALENTS",
+    "icon": "inv_legion_faction_kirintor",
+    "previousIcons": [],
+    "reason": "The Kirin Tor's violet banner: Dalaran's bastion, where every spell aimed at an ally is turned on you."
+  },
+  "talent:bear-aloft": {
+    "name": "Bear Aloft",
+    "source": "04-TALENTS",
+    "icon": "ability_paladin_beaconsoflight",
+    "previousIcons": [],
+    "reason": "Two figures lifted together in light: an ally carried aloft with you."
   },
   "talent:bears-endurance": {
     "name": "Bear's Endurance",
@@ -5520,12 +5807,75 @@
     "previousIcons": [],
     "reason": "A blue bear's paw, the bear form's mark: Tempo from the blows that land on you."
   },
+  "talent:bedlam": {
+    "name": "Bedlam",
+    "source": "04-TALENTS",
+    "icon": "achievement_boss_generalvezax_01",
+    "previousIcons": [],
+    "reason": "General Vezax, Yogg-Saron's faceless lieutenant: bedlam that leaves a foe Frightened and Slowed."
+  },
+  "talent:blind-panic": {
+    "name": "Blind Panic",
+    "source": "04-TALENTS",
+    "icon": "spell_nzinsanity_panicattack",
+    "previousIcons": [],
+    "reason": "A dark shape screaming in panic: the fall of one Frightened creature spreads blind panic to those near it."
+  },
+  "talent:borne-gently": {
+    "name": "Borne Gently",
+    "source": "04-TALENTS",
+    "icon": "ability_priest_savinggrace",
+    "previousIcons": [],
+    "reason": "A golden figure held aloft in grace: the fallen creature borne gently, stabilized as Claimed ends."
+  },
+  "talent:bound-thrall": {
+    "name": "Bound Thrall",
+    "source": "04-TALENTS",
+    "icon": "spell_shaman_bindelemental",
+    "previousIcons": [],
+    "reason": "A violet crystal bound in chains: a creature taken by Control Magic and held as a thrall."
+  },
+  "talent:braced-against-magic": {
+    "name": "Braced Against Magic",
+    "source": "04-TALENTS",
+    "icon": "spell_magic_greaterblessingofkings",
+    "previousIcons": [],
+    "reason": "A golden helm braced in light: the spell you stepped into deals you less damage."
+  },
+  "talent:break-the-caster": {
+    "name": "Break the Caster",
+    "source": "04-TALENTS",
+    "icon": "ability_mage_shattershield",
+    "previousIcons": [],
+    "reason": "A blue arcane shield cracking apart: the caster's Power and every spell it holds broken at once."
+  },
+  "talent:brimming-steel": {
+    "name": "Brimming Steel",
+    "source": "04-TALENTS",
+    "icon": "spell_mage_overpowered",
+    "previousIcons": [],
+    "reason": "A figure overflowing with violet power: Spellstrike may spend more Spellcharge than before."
+  },
   "talent:bursting-rowan": {
     "name": "Bursting Rowan",
     "source": "04-TALENTS",
     "icon": "inv_misc_herb_cinderbloom",
     "previousIcons": [],
     "reason": "A cinderbloom bursting into flame: the Rowan Sign that bursts with fire on the enemies beside the ward."
+  },
+  "talent:call-to-combat": {
+    "name": "Call to Combat",
+    "source": "04-TALENTS",
+    "icon": "ability_warrior_battleshout",
+    "previousIcons": [],
+    "reason": "A warrior shouting a challenge: your Worthy Foe is called to fight you and no one else."
+  },
+  "talent:casters-pursuit": {
+    "name": "Caster's Pursuit",
+    "source": "04-TALENTS",
+    "icon": "ability_skyreach_piercing_rush",
+    "previousIcons": [],
+    "reason": "A silver blade streaking forward: a Reaction dash toward a creature as it casts."
   },
   "talent:cats-dance": {
     "name": "Cat's Dance",
@@ -5541,12 +5891,40 @@
     "previousIcons": [],
     "reason": "A prowling cat's face: a lighter, faster step in leather."
   },
+  "talent:charged-descent": {
+    "name": "Charged Descent",
+    "source": "04-TALENTS",
+    "icon": "spell_shaman_crashlightning",
+    "previousIcons": [],
+    "reason": "Lightning crashing down on a target: Stormfall's descent knocks it Prone and sparks to its neighbours."
+  },
+  "talent:chorus": {
+    "name": "Chorus",
+    "source": "04-TALENTS",
+    "icon": "ability_priest_auspiciousspirits",
+    "previousIcons": [],
+    "reason": "A violet spirit in a sphere of whispering shadow: the chorus that makes The Voices Turn cheaper and quicker."
+  },
+  "talent:circle-keeper": {
+    "name": "Circle Keeper",
+    "source": "04-TALENTS",
+    "icon": "achievement_dungeon_theviolethold",
+    "previousIcons": [],
+    "reason": "The Violet Hold's warded eye sigil: the keeper of a Ley Circle that covers two schools."
+  },
   "talent:cluster-bomb": {
     "name": "Cluster Bomb",
     "source": "04-TALENTS",
     "icon": "inv_misc_bomb_07",
     "previousIcons": [],
     "reason": "A bundle of red charges tied together: a second bomb thrown at once."
+  },
+  "talent:creeping-horror": {
+    "name": "Creeping Horror",
+    "source": "04-TALENTS",
+    "icon": "spell_warlock_soulburn_haunt",
+    "previousIcons": [],
+    "reason": "A violet skull leering out of the dark: a horror that creeps in and wounds the Frightened each turn."
   },
   "talent:crushing-sweep": {
     "name": "Crushing Sweep",
@@ -5555,12 +5933,40 @@
     "previousIcons": [],
     "reason": "A heavy cleaving swing: a cheaper Whirling Steel."
   },
+  "talent:dead-zone": {
+    "name": "Dead Zone",
+    "source": "04-TALENTS",
+    "icon": "ability_monk_counteractmagic",
+    "previousIcons": [],
+    "reason": "Two opposing currents cancelling each other: magic falters near you and Casting Tests take a Bane."
+  },
+  "talent:deep-burn": {
+    "name": "Deep Burn",
+    "source": "04-TALENTS",
+    "icon": "spell_mage_supernova",
+    "previousIcons": [],
+    "reason": "A violet burst flaring outward: Feedback Strike burns deeper and the target loses more Power."
+  },
   "talent:deep-lull": {
     "name": "Deep Lull",
     "source": "04-TALENTS",
     "icon": "spell_nature_sleep",
     "previousIcons": [],
     "reason": "A heavy sleeping eyelid: the Lull Sign's charm that lasts longer."
+  },
+  "talent:deep-pull": {
+    "name": "Deep Pull",
+    "source": "04-TALENTS",
+    "icon": "inv_misc_ahnqirajtrinket_05",
+    "previousIcons": [],
+    "reason": "A barbed Qiraji claw with an eye set in it: Grasping Dark pulls more creatures into the deep."
+  },
+  "talent:deep-wards": {
+    "name": "Deep Wards",
+    "source": "04-TALENTS",
+    "icon": "inv_misc_rune_10",
+    "previousIcons": [],
+    "reason": "A dark crystal rune glowing deep blue: Quick Ward, Ley Circle and Shared Ward each ward more deeply."
   },
   "talent:divine-favor": {
     "name": "Divine Favor",
@@ -5571,12 +5977,40 @@
     ],
     "reason": "Divine Favor is a different talent under its old identifier (the class talent audit, D-1875): Classic's own Divine Favor icon, for a Holy heal cast as a Half-Action."
   },
+  "talent:edge-of-nothing": {
+    "name": "Edge of Nothing",
+    "source": "04-TALENTS",
+    "icon": "spell_nature_purge",
+    "previousIcons": [],
+    "reason": "A figure stripped of magic in a violet glare: Spellstrike cuts through every Ward and ends a spell's effect."
+  },
   "talent:extra-measure": {
     "name": "Extra Measure",
     "source": "04-TALENTS",
     "icon": "inv_misc_cauldron_nature",
     "previousIcons": [],
     "reason": "A bubbling cauldron of green brew: more doses brewed at each rest."
+  },
+  "talent:eye-of-cthun": {
+    "name": "Eye of C'Thun",
+    "source": "04-TALENTS",
+    "icon": "inv_inscription_80_vantusrune_nyalotha",
+    "previousIcons": [],
+    "reason": "An eye carved as a rune in the stone: the coin-sized eye of C'Thun opened on a surface."
+  },
+  "talent:eyes-in-the-walls": {
+    "name": "Eyes in the Walls",
+    "source": "04-TALENTS",
+    "icon": "spell_mage_evanesce",
+    "previousIcons": [],
+    "reason": "Two eyes opening in a wall of dark: you see in darkness, and at rank 2 the unseen."
+  },
+  "talent:eyirs-shield": {
+    "name": "Eyir's Shield",
+    "source": "04-TALENTS",
+    "icon": "ability_priest_angelicbulwark",
+    "previousIcons": [],
+    "reason": "A golden shield with wings spread from its sides: Eyir's shield raised over you and your allies against a spell."
   },
   "talent:far-signs": {
     "name": "Far Signs",
@@ -5591,6 +6025,13 @@
     "icon": "ability_rogue_reinforcedleather",
     "previousIcons": [],
     "reason": "Reinforced leather: Defense in light armor."
+  },
+  "talent:ferry-the-fallen": {
+    "name": "Ferry the Fallen",
+    "source": "04-TALENTS",
+    "icon": "ability_bastion_monk",
+    "previousIcons": [],
+    "reason": "A figure borne on a pale wind: the fallen ally ferried farther from danger."
   },
   "talent:fervor": {
     "name": "Fervor",
@@ -5622,6 +6063,62 @@
     "previousIcons": [],
     "reason": "The witch-hunting dig's fetish of the questioning mind: one more type kept Studied at once."
   },
+  "talent:form-of-nzoth": {
+    "name": "Form of N'Zoth",
+    "source": "04-TALENTS",
+    "icon": "achievement_boss_heraldofnzoth",
+    "previousIcons": [],
+    "reason": "The Herald of N'Zoth: you take the Form of N'Zoth, and those who strike you pay for it."
+  },
+  "talent:frozen-in-terror": {
+    "name": "Frozen in Terror",
+    "source": "04-TALENTS",
+    "icon": "sha_ability_rogue_envelopingshadows",
+    "previousIcons": [],
+    "reason": "A small figure frozen in place under a looming black shape: terror that Slows and then Stuns the Frightened."
+  },
+  "talent:grasping-dark": {
+    "name": "Grasping Dark",
+    "source": "04-TALENTS",
+    "icon": "ability_deathwing_grasping_tendrilsgreen",
+    "previousIcons": [],
+    "reason": "A sickly green tentacle grasping upward: the dark grabs a creature and drags it to the point you choose."
+  },
+  "talent:grudge": {
+    "name": "Grudge",
+    "source": "04-TALENTS",
+    "icon": "ability_warlock_whiplash",
+    "previousIcons": [],
+    "reason": "A tendril lashing back: the creature an attack was turned on bears a grudge and strikes back."
+  },
+  "talent:guard-and-answer": {
+    "name": "Guard and Answer",
+    "source": "04-TALENTS",
+    "icon": "ability_warrior_shieldguard",
+    "previousIcons": [],
+    "reason": "A gauntlet bracing a shield against a blow: Take the Blow becomes a Block as well."
+  },
+  "talent:hang-on-the-wind": {
+    "name": "Hang on the Wind",
+    "source": "04-TALENTS",
+    "icon": "inv_trinket_bastion_02_light",
+    "previousIcons": [],
+    "reason": "A pale feather adrift on the air: you end a Move hanging aloft on the wind."
+  },
+  "talent:hardened-by-magic": {
+    "name": "Hardened by Magic",
+    "source": "04-TALENTS",
+    "icon": "spell_magic_magearmor",
+    "previousIcons": [],
+    "reason": "A steel helm glowing with a magical sheen: a Ward against the school you just siphoned."
+  },
+  "talent:headlong-flight": {
+    "name": "Headlong Flight",
+    "source": "04-TALENTS",
+    "icon": "spell_nzinsanity_chasedbyshadows",
+    "previousIcons": [],
+    "reason": "A figure fleeing through violet shadow: the Dread Gaze sends its victim running headlong."
+  },
   "talent:healing-hands": {
     "name": "Healing Hands",
     "source": "04-TALENTS",
@@ -5630,6 +6127,20 @@
       "spell_holy_heal02"
     ],
     "reason": "Healing Hands (the class talent audit's Benediction, D-1875): the open hands of the Light are the Holy heals and Lay on Hands it strengthens."
+  },
+  "talent:hear-everything": {
+    "name": "Hear Everything",
+    "source": "04-TALENTS",
+    "icon": "achievement_boss_shrine_uunat",
+    "previousIcons": [],
+    "reason": "Uu'nat, Harbinger of the Void: Hear the Dark asks more of what the dark has heard."
+  },
+  "talent:held-below": {
+    "name": "Held Below",
+    "source": "04-TALENTS",
+    "icon": "spell_animamaw_debuff",
+    "previousIcons": [],
+    "reason": "A figure bound in dark, thorny tendrils: the creature Grasping Dark pulls is held down Prone."
   },
   "talent:hobbling-cut": {
     "name": "Hobbling Cut",
@@ -5645,6 +6156,20 @@
     "previousIcons": [],
     "reason": "A searing holy light: the Ember Sign turned to Holy fire."
   },
+  "talent:hungering-steel": {
+    "name": "Hungering Steel",
+    "source": "04-TALENTS",
+    "icon": "spell_mage_focusingcrystal",
+    "previousIcons": [],
+    "reason": "A violet crystal crackling with stored power: steel that hungers for more Spellcharge than before."
+  },
+  "talent:hunt-the-caster": {
+    "name": "Hunt the Caster",
+    "source": "04-TALENTS",
+    "icon": "ability_hunter_markedfordeath",
+    "previousIcons": [],
+    "reason": "A red hunter's mark: the creature that cast or sustains a spell is marked as prey for every weapon blow."
+  },
   "talent:hunters-riposte": {
     "name": "Hunter's Riposte",
     "source": "04-TALENTS",
@@ -5652,12 +6177,26 @@
     "previousIcons": [],
     "reason": "A hooded fighter turning a blow aside with a blade: a cheaper Riposte."
   },
+  "talent:inner-voice": {
+    "name": "Inner Voice",
+    "source": "04-TALENTS",
+    "icon": "ability_priest_heavanlyvoice",
+    "previousIcons": [],
+    "reason": "A blue face with sound pouring into it: a voice heard inside the head, with no sound at all."
+  },
   "talent:iron-stomach": {
     "name": "Iron Stomach",
     "source": "04-TALENTS",
     "icon": "inv_drink_32_disgustingrotgut",
     "previousIcons": [],
     "reason": "A mug of foul green rotgut kept down: Body Resilience Tests made with SL to spare."
+  },
+  "talent:keeper-of-the-threshold": {
+    "name": "Keeper of the Threshold",
+    "source": "04-TALENTS",
+    "icon": "ability_bastion_priest",
+    "previousIcons": [],
+    "reason": "A haloed figure standing in pale light: the keeper at the threshold between life and death, for whom Stay the Fall costs less."
   },
   "talent:kill-rhythm": {
     "name": "Kill Rhythm",
@@ -5673,12 +6212,26 @@
     "previousIcons": [],
     "reason": "Evergreen moss in a green whorl: an elixir that lasts longer."
   },
+  "talent:lasting-terror": {
+    "name": "Lasting Terror",
+    "source": "04-TALENTS",
+    "icon": "ability_priest_surgeofdarkness",
+    "previousIcons": [],
+    "reason": "A violet skull sigil ringed in a circle: fear from the Dread Gaze that lasts round after round."
+  },
   "talent:leaping-strike": {
     "name": "Leaping Strike",
     "source": "04-TALENTS",
     "icon": "ability_karoz_leap",
     "previousIcons": [],
     "reason": "A booted leap through the air: a strike that lands after a run."
+  },
+  "talent:lend-the-charge": {
+    "name": "Lend the Charge",
+    "source": "04-TALENTS",
+    "icon": "inv_enchant_shardprismaticlarge",
+    "previousIcons": [],
+    "reason": "A prismatic crystal held out: Spellcharge lent to an ally as a Ward."
   },
   "talent:lethal-edge": {
     "name": "Lethal Edge",
@@ -5687,12 +6240,61 @@
     "previousIcons": [],
     "reason": "A curved blade drawing blood: a wider Critical Injury range."
   },
+  "talent:linked-shields": {
+    "name": "Linked Shields",
+    "source": "04-TALENTS",
+    "icon": "ability_paladin_shieldofthetemplar",
+    "previousIcons": [],
+    "reason": "A golden templar's shield: shields linked with the allies beside you, each adding to Defense."
+  },
   "talent:living-rowan": {
     "name": "Living Rowan",
     "source": "04-TALENTS",
     "icon": "inv_misc_herb_whispervine",
     "previousIcons": [],
     "reason": "A blue living vine curled into a ward: the Rowan Sign's Ward raised."
+  },
+  "talent:long-wings": {
+    "name": "Long Wings",
+    "source": "04-TALENTS",
+    "icon": "inv_icon_wing06a",
+    "previousIcons": [],
+    "reason": "A great white feathered wing: Eyir's Wings carries you farther."
+  },
+  "talent:lost-thread": {
+    "name": "Lost Thread",
+    "source": "04-TALENTS",
+    "icon": "spell_nzinsanity_desynchronized",
+    "previousIcons": [],
+    "reason": "An hourglass crossed through in violet: the target loses the thread of its turn and half its actions."
+  },
+  "talent:lost-to-the-voices": {
+    "name": "Lost to the Voices",
+    "source": "04-TALENTS",
+    "icon": "spell_shadow_coneofsilence",
+    "previousIcons": [],
+    "reason": "A pale head screaming in blue shadow: the creature lost to the voices and Stunned."
+  },
+  "talent:magic-eater": {
+    "name": "Magic Eater",
+    "source": "04-TALENTS",
+    "icon": "spell_holy_consumemagic",
+    "previousIcons": [],
+    "reason": "A hooded figure drinking in a stream of magic: a siphoned spell consumed to heal you."
+  },
+  "talent:mana-tap": {
+    "name": "Mana Tap",
+    "source": "04-TALENTS",
+    "icon": "spell_misc_conjuremanajewel",
+    "previousIcons": [],
+    "reason": "A clear mana gem: Mana tapped back from the Power Feedback Strike tears away."
+  },
+  "talent:marked-by-dread": {
+    "name": "Marked by Dread",
+    "source": "04-TALENTS",
+    "icon": "achievement_boss_triumvirate_darknaaru",
+    "previousIcons": [],
+    "reason": "A dark naaru's violet sigil: a mark of dread that keeps a creature away from you until your next Long Rest."
   },
   "talent:mending-word": {
     "name": "Mending Word",
@@ -5719,6 +6321,27 @@
     "previousIcons": [],
     "reason": "A great black bear claw: the capstone's two-handed fury and thick hide."
   },
+  "talent:mouth-below": {
+    "name": "Mouth Below",
+    "source": "04-TALENTS",
+    "icon": "inv_nzothfish_void",
+    "previousIcons": [],
+    "reason": "A violet maw of needle teeth: the mouth below that eats a condition away."
+  },
+  "talent:mouths-in-the-ground": {
+    "name": "Mouths in the Ground",
+    "source": "04-TALENTS",
+    "icon": "achievement_nzothraid_shadhar",
+    "previousIcons": [],
+    "reason": "Shad'har the Insatiable, a void beast all mouths: mouths open in the ground and bite those who start their turn there."
+  },
+  "talent:never-out-of-sight": {
+    "name": "Never Out of Sight",
+    "source": "04-TALENTS",
+    "icon": "spell_nzinsanity_shortsighted",
+    "previousIcons": [],
+    "reason": "A red spiral eye that will not close: a creature you frighten stays Frightened out of your sight."
+  },
   "talent:night-eyes": {
     "name": "Night Eyes",
     "source": "04-TALENTS",
@@ -5733,6 +6356,34 @@
     "previousIcons": [],
     "reason": "A black cat before the moon: the cat's nine lives against an area's damage."
   },
+  "talent:null-presence": {
+    "name": "Null Presence",
+    "source": "04-TALENTS",
+    "icon": "ability_mage_netherwindpresence",
+    "previousIcons": [],
+    "reason": "A violet wind circling a figure: a presence that makes every nearby enemy's spell cost more."
+  },
+  "talent:oathbound": {
+    "name": "Oathbound",
+    "source": "04-TALENTS",
+    "icon": "ability_warrior_vigilance",
+    "previousIcons": [],
+    "reason": "A warrior standing watch behind a shield: bound by oath to the Shieldmate, and strengthened when it is struck."
+  },
+  "talent:old-gods-tricks": {
+    "name": "Old God's Tricks",
+    "source": "04-TALENTS",
+    "icon": "inv_qiraj_huskoldgod",
+    "previousIcons": [],
+    "reason": "The husk of an Old God: a trick of the shell that takes half an attack's damage."
+  },
+  "talent:overdraw": {
+    "name": "Overdraw",
+    "source": "04-TALENTS",
+    "icon": "inv_enchant_shardnexuslarge",
+    "previousIcons": [],
+    "reason": "A pink crystal cracking with too much charge: Power overdrawn past what the creature holds becomes Arcane damage."
+  },
   "talent:overpower": {
     "name": "Overpower",
     "source": "04-TALENTS",
@@ -5741,6 +6392,13 @@
       "ability_parry"
     ],
     "reason": "Overpower replaces Bladeturn (the class talent audit, D-1870): the punishing blow is the strike that answers a miss, a Parry or a Block."
+  },
+  "talent:piercing-return": {
+    "name": "Piercing Return",
+    "source": "04-TALENTS",
+    "icon": "ability_paladin_bladeofjusticeblue",
+    "previousIcons": [],
+    "reason": "A blue blade driving through: Spellstrike's damage pierces the target's Ward."
   },
   "talent:potent-brews": {
     "name": "Potent Brews",
@@ -5756,12 +6414,40 @@
     "previousIcons": [],
     "reason": "A small blue potion held ready: an elixir or an oil used without losing the Half-Action."
   },
+  "talent:pulled-under": {
+    "name": "Pulled Under",
+    "source": "04-TALENTS",
+    "icon": "spell_animamaw_nova",
+    "previousIcons": [],
+    "reason": "A dark vortex of tendrils: the Entangled creature pulled under the ground."
+  },
   "talent:quick-script": {
     "name": "Quick Script",
     "source": "04-TALENTS",
     "icon": "ability_demonhunter_sigilyellow",
     "previousIcons": [],
     "reason": "A yellow sigil drawn in one stroke: the first Sign of a turn costs less."
+  },
+  "talent:ready-catch": {
+    "name": "Ready Catch",
+    "source": "04-TALENTS",
+    "icon": "ability_shaman_cleansespirit",
+    "previousIcons": [],
+    "reason": "A gauntleted hand closing on a burst of light: a spell caught more cheaply with Arcane Siphon."
+  },
+  "talent:reclaimer": {
+    "name": "Reclaimer",
+    "source": "04-TALENTS",
+    "icon": "spell_holy_harmundeadaura",
+    "previousIcons": [],
+    "reason": "A golden skull in holy light: the undead reclaimed with Holy damage on every weapon attack."
+  },
+  "talent:recoil": {
+    "name": "Recoil",
+    "source": "04-TALENTS",
+    "icon": "ability_warrior_shieldreflection",
+    "previousIcons": [],
+    "reason": "A shield throwing a bolt back the way it came: the caster takes the recoil when Arcane Siphon succeeds."
   },
   "talent:refined-decoctions": {
     "name": "Refined Decoctions",
@@ -5770,12 +6456,47 @@
     "previousIcons": [],
     "reason": "A refined violet concentrate in a square bottle: a Decoction that weighs less on the body."
   },
+  "talent:release-the-hoard": {
+    "name": "Release the Hoard",
+    "source": "04-TALENTS",
+    "icon": "spell_mage_nethertempest",
+    "previousIcons": [],
+    "reason": "A violet storm bursting outward: the hoarded Spellcharge released on every enemy within 10 feet."
+  },
+  "talent:rise-on-wings": {
+    "name": "Rise on Wings",
+    "source": "04-TALENTS",
+    "icon": "ability_priest_ascendance",
+    "previousIcons": [],
+    "reason": "A golden figure lifting upward: you rise from Prone straight into flight."
+  },
+  "talent:rooted-stand": {
+    "name": "Rooted Stand",
+    "source": "04-TALENTS",
+    "icon": "ability_warrior_stalwartprotector",
+    "previousIcons": [],
+    "reason": "An armoured protector planted behind a shield: you cannot be moved or knocked Prone."
+  },
+  "talent:rout": {
+    "name": "Rout",
+    "source": "04-TALENTS",
+    "icon": "spell_priest_divinestar_shadow2",
+    "previousIcons": [],
+    "reason": "A violet star bursting outward: the Frightened routed and fleeing at full Speed."
+  },
   "talent:searing-script": {
     "name": "Searing Script",
     "source": "04-TALENTS",
     "icon": "ability_fomor_boss_rune_red",
     "previousIcons": [],
     "reason": "A red rune burning in a spiral: the Ember Sign drawn to burn hotter."
+  },
+  "talent:searing-verdict": {
+    "name": "Searing Verdict",
+    "source": "04-TALENTS",
+    "icon": "ability_paladin_judgementofthepure",
+    "previousIcons": [],
+    "reason": "A radiant golden judgement: Judgment of Valor's verdict sears harder."
   },
   "talent:seasoned-blood": {
     "name": "Seasoned Blood",
@@ -5791,12 +6512,33 @@
     "previousIcons": [],
     "reason": "A cauldron over a red fire: the brews refilled a second time."
   },
+  "talent:second-claim": {
+    "name": "Second Claim",
+    "source": "04-TALENTS",
+    "icon": "ability_argus_soulburst",
+    "previousIcons": [],
+    "reason": "A burst of blue soul-light: a second Claimed creature held, and Stay the Fall needs no Reaction once a round."
+  },
   "talent:second-cut": {
     "name": "Second Cut",
     "source": "04-TALENTS",
     "icon": "ability_rogue_slicedice",
     "previousIcons": [],
     "reason": "A second slash after the first: one more attack against the same target."
+  },
+  "talent:seed-of-madness": {
+    "name": "Seed of Madness",
+    "source": "04-TALENTS",
+    "icon": "inv_misc_herb_nightmareseed",
+    "previousIcons": [],
+    "reason": "A swollen nightmare seed cracking open: one false belief planted to grow for eight hours."
+  },
+  "talent:sent-back": {
+    "name": "Sent Back",
+    "source": "04-TALENTS",
+    "icon": "spell_holy_revivechampion",
+    "previousIcons": [],
+    "reason": "A champion's helm under a rising beam: the ally sent back into the fight with Health restored."
   },
   "talent:sharper-oils": {
     "name": "Sharper Oils",
@@ -5919,12 +6661,96 @@
     "previousIcons": [],
     "reason": "A violet gust of wind: the Gale Sign that strikes as well as pushes."
   },
+  "talent:shield-of-dalaran": {
+    "name": "Shield of Dalaran",
+    "source": "04-TALENTS",
+    "icon": "achievement_reputation_kirintor",
+    "previousIcons": [],
+    "reason": "The Kirin Tor's own eye emblem: the shield of Dalaran raised around you and your allies."
+  },
+  "talent:shield-on-wings": {
+    "name": "Shield on Wings",
+    "source": "04-TALENTS",
+    "icon": "inv_shield_1h_bastion_d_01",
+    "previousIcons": [],
+    "reason": "A shield with a wing on its edge: you fly with Eyir's Wings to an ally's side and take the blow for it."
+  },
+  "talent:shieldmate-oath": {
+    "name": "Shieldmate Oath",
+    "source": "04-TALENTS",
+    "icon": "spell_holy_championsbond",
+    "previousIcons": [],
+    "reason": "A blue champion's helm in a bond of light: the oath that names a Shieldmate for Take the Blow."
+  },
   "talent:sign-of-the-order": {
     "name": "Sign of the Order",
     "source": "04-TALENTS",
     "icon": "inv_tabard_orderoftheembers",
     "previousIcons": [],
     "reason": "The Order of Embers' own tabard: every Sign costs 1 Energy less."
+  },
+  "talent:silencing-strike": {
+    "name": "Silencing Strike",
+    "source": "04-TALENTS",
+    "icon": "spell_holy_silence",
+    "previousIcons": [],
+    "reason": "A finger pressed to a pair of lips: the hit that leaves its target Silenced. Shared with the spell Nullify, the same silencing."
+  },
+  "talent:sky-born": {
+    "name": "Sky-Born",
+    "source": "04-TALENTS",
+    "icon": "ability_priest_archangel",
+    "previousIcons": [],
+    "reason": "A pair of golden wings blazing open: born to the sky, Eyir's Wings carries you twice as far."
+  },
+  "talent:snatch-from-the-fray": {
+    "name": "Snatch from the Fray",
+    "source": "04-TALENTS",
+    "icon": "ability_paladin_speedoflight",
+    "previousIcons": [],
+    "reason": "A golden streak of speed: you fly to a threatened ally and snatch it out of the fight."
+  },
+  "talent:souls-reprieve": {
+    "name": "Soul's Reprieve",
+    "source": "04-TALENTS",
+    "icon": "ability_argus_soulbombdebufflarge",
+    "previousIcons": [],
+    "reason": "A soul held glowing in a sphere: the Claimed creature's reprieve lasts longer."
+  },
+  "talent:spear-and-shield": {
+    "name": "Spear and Shield",
+    "source": "04-TALENTS",
+    "icon": "ability_warrior_swordandboard",
+    "previousIcons": [],
+    "reason": "A shield with a weapon held behind it: a spear fought together with a shield."
+  },
+  "talent:spearwall": {
+    "name": "Spearwall",
+    "source": "04-TALENTS",
+    "icon": "ability_bastion_warrior",
+    "previousIcons": [],
+    "reason": "A spear thrust forward in a streak of blue: Opportunity Attacks with a spear that hit hard and Entangle."
+  },
+  "talent:spell-snatch": {
+    "name": "Spell Snatch",
+    "source": "04-TALENTS",
+    "icon": "ability_mage_incantersabsorbtion",
+    "previousIcons": [],
+    "reason": "A black hand with an eye in its palm: the hit that snatches a spell's effect off a creature with Transference."
+  },
+  "talent:spellproof-mind": {
+    "name": "Spellproof Mind",
+    "source": "04-TALENTS",
+    "icon": "spell_holy_mindsooth",
+    "previousIcons": [],
+    "reason": "A shielded eye with a bolt glancing off it: a mind that spells struggle to bend."
+  },
+  "talent:spill-over": {
+    "name": "Spill Over",
+    "source": "04-TALENTS",
+    "icon": "spell_priest_shadoworbs",
+    "previousIcons": [],
+    "reason": "A violet orb brimming over: Murmur that would be lost to Brimming spills onto an enemy instead."
   },
   "talent:splitting-blow": {
     "name": "Splitting Blow",
@@ -5933,12 +6759,75 @@
     "previousIcons": [],
     "reason": "An axe splitting a shield: a cheaper Sunder."
   },
+  "talent:spreading-gaze": {
+    "name": "Spreading Gaze",
+    "source": "04-TALENTS",
+    "icon": "inv_maweye_white",
+    "previousIcons": [],
+    "reason": "An eye radiating spines in every direction: a Dread Gaze that spreads to more creatures."
+  },
   "talent:steel-guard": {
     "name": "Steel Guard",
     "source": "04-TALENTS",
     "icon": "ability_warrior_weaponmastery",
     "previousIcons": [],
     "reason": "A blade caught on a blade: a successful Parry with a two-handed weapon gives Tempo."
+  },
+  "talent:step-into-the-spell": {
+    "name": "Step Into the Spell",
+    "source": "04-TALENTS",
+    "icon": "spell_holy_spellwarding",
+    "previousIcons": [],
+    "reason": "A figure standing in a warding glow: you step in front of the spell aimed at an ally and take it yourself."
+  },
+  "talent:stolen-ward": {
+    "name": "Stolen Ward",
+    "source": "04-TALENTS",
+    "icon": "inv_enchant_shardglowinglarge",
+    "previousIcons": [],
+    "reason": "A violet crystal glowing with stored charge: Spellcharge held becomes a Ward against its own school."
+  },
+  "talent:stormshield": {
+    "name": "Stormshield",
+    "source": "04-TALENTS",
+    "icon": "spell_nature_lightningshield",
+    "previousIcons": [],
+    "reason": "A dark shield crackling with lightning: a Block that answers with Nature damage. Shared with Lightning Shield, the same storm on a guard."
+  },
+  "talent:stormspear": {
+    "name": "Stormspear",
+    "source": "04-TALENTS",
+    "icon": "inv_polearm_2h_odynspear_d_01",
+    "previousIcons": [],
+    "reason": "A spear wreathed in blue lightning: a thrown spear that strikes with Nature damage and returns to your hand."
+  },
+  "talent:swallow-the-spell": {
+    "name": "Swallow the Spell",
+    "source": "04-TALENTS",
+    "icon": "ability_devour",
+    "previousIcons": [],
+    "reason": "A huge toothed maw: the spell swallowed before it reaches you or your ally."
+  },
+  "talent:terror-incarnate": {
+    "name": "Terror Incarnate",
+    "source": "04-TALENTS",
+    "icon": "achievement_nzothraid_xanesh",
+    "previousIcons": [],
+    "reason": "Dark Inquisitor Xanesh of N'Zoth: terror incarnate that Frightens every enemy who can see you."
+  },
+  "talent:the-sleeper-stirs": {
+    "name": "The Sleeper Stirs",
+    "source": "04-TALENTS",
+    "icon": "achievement_nzothraid_nyalothaguildrun",
+    "previousIcons": [],
+    "reason": "Ny'alotha, the Sleeping City, rising: the Sleeper stirs and the ground answers."
+  },
+  "talent:thunderous-dive": {
+    "name": "Thunderous Dive",
+    "source": "04-TALENTS",
+    "icon": "spell_nature_stormreach",
+    "previousIcons": [],
+    "reason": "A bolt of lightning striking down out of a dark sky: Stormfall dives with more thunder."
   },
   "talent:thunderous-swing": {
     "name": "Thunderous Swing",
@@ -11531,6 +12420,13 @@
     ],
     "reason": "Retain the tree of life: the capstone shelters every ally carrying the druid's healing."
   },
+  "talent:trembling-hands": {
+    "name": "Trembling Hands",
+    "source": "04-TALENTS",
+    "icon": "spell_shadow_shadowfiend",
+    "previousIcons": [],
+    "reason": "A clawed violet hand trembling in the dark: the Frightened cannot take Reactions."
+  },
   "talent:trolls-blood": {
     "name": "Troll's Blood",
     "source": "04-TALENTS",
@@ -11572,12 +12468,33 @@
     ],
     "reason": "A shield, Sand gained from a Block and a missed attack."
   },
+  "talent:turned-blade": {
+    "name": "Turned Blade",
+    "source": "04-TALENTS",
+    "icon": "spell_nzinsanity_stophittingyourself",
+    "previousIcons": [],
+    "reason": "A shield struck by its own arrow: the attack The Voices Turn redirects, harder for the turning."
+  },
+  "talent:turned-magic": {
+    "name": "Turned Magic",
+    "source": "04-TALENTS",
+    "icon": "spell_holy_righteousnessaura",
+    "previousIcons": [],
+    "reason": "A sword wrapped in blue magic: the stolen magic turned into Spellstrike's extra damage."
+  },
   "talent:twin-blades": {
     "name": "Twin Blades",
     "source": "04-TALENTS",
     "icon": "inv_glaive_1h_artifactazgalor_d_02dual",
     "previousIcons": [],
     "reason": "A pair of fel-lit warglaives: one in each hand."
+  },
+  "talent:twin-schools": {
+    "name": "Twin Schools",
+    "source": "04-TALENTS",
+    "icon": "ability_rogue_shadowstrikes",
+    "previousIcons": [],
+    "reason": "Two blue blades crossed: Spellstrike spends two schools of Spellcharge on one hit."
   },
   "talent:twin-signs": {
     "name": "Twin Signs",
@@ -11793,12 +12710,40 @@
     ],
     "reason": "Replace: Eye for an Eye depicts retaliation. The shield wall image depicts an immovable stance that resists slowing and falling."
   },
+  "talent:updraft": {
+    "name": "Updraft",
+    "source": "04-TALENTS",
+    "icon": "spell_animabastion_nova",
+    "previousIcons": [],
+    "reason": "A pale blue updraft spiralling upward: Eyir's Wings free of Valor once more each fight."
+  },
   "talent:ursine-fury": {
     "name": "Ursine Fury",
     "source": "04-TALENTS",
     "icon": "ability_warrior_bloodfrenzy",
     "previousIcons": [],
     "reason": "A clenched bloodied fist: more Tempo held at once."
+  },
+  "talent:valiant-end": {
+    "name": "Valiant End",
+    "source": "04-TALENTS",
+    "icon": "spell_holy_weaponmastery",
+    "previousIcons": [],
+    "reason": "Two golden swords crossed in light: a Claimed creature fights its valiant end with more force."
+  },
+  "talent:valor-rewarded": {
+    "name": "Valor Rewarded",
+    "source": "04-TALENTS",
+    "icon": "spell_holy_sealofvalor",
+    "previousIcons": [],
+    "reason": "A seal of valor marked with a sword: Valor given when the Worthy Foe falls."
+  },
+  "talent:valors-rebuke": {
+    "name": "Valor's Rebuke",
+    "source": "04-TALENTS",
+    "icon": "ability_paladin_shieldofvengeance",
+    "previousIcons": [],
+    "reason": "A shield charged with vengeful light: after Take the Blow, the attacker is rebuked by your next attack."
   },
   "talent:vampiric-blood": {
     "name": "Vampiric Blood",
@@ -11850,6 +12795,13 @@
       "spell_shadow_cripple"
     ],
     "reason": "Herald of the Void replaces Void Eruption (the class talent audit, D-1885): the dark archangel is the priest given over to the Void for a minute."
+  },
+  "talent:voices-feed": {
+    "name": "Voices Feed",
+    "source": "04-TALENTS",
+    "icon": "spell_warlock_darkregeneration",
+    "previousIcons": [],
+    "reason": "A pale hand drinking in violet energy: the voices feed on a failed Test and give Murmur and Mana."
   },
   "talent:void-surge": {
     "name": "Void Surge",
@@ -11906,12 +12858,26 @@
     ],
     "reason": "Retain: the green mail armor image depicts the studded and mail armor access granted."
   },
+  "talent:warding-drill": {
+    "name": "Warding Drill",
+    "source": "04-TALENTS",
+    "icon": "inv_misc_rune_14",
+    "previousIcons": [],
+    "reason": "A carved rune tablet glowing blue: the drilled ward of Quick Ward, learned and practised."
+  },
   "talent:warding-ink": {
     "name": "Warding Ink",
     "source": "04-TALENTS",
     "icon": "ability_demonhunter_empowerwards",
     "previousIcons": [],
     "reason": "A fel rune drawn as a ward: tattoo ink that holds back more of the demon."
+  },
+  "talent:warding-presence": {
+    "name": "Warding Presence",
+    "source": "04-TALENTS",
+    "icon": "spell_holy_arcaneintellect",
+    "previousIcons": [],
+    "reason": "A blue arcane glyph radiating outward: a presence that wards every ally beside you against every school."
   },
   "talent:warsong-memory": {
     "name": "Warsong Memory",
@@ -11948,6 +12914,13 @@
     ],
     "reason": "A weathered earthen skin, Fortitude raised."
   },
+  "talent:weave-reader": {
+    "name": "Weave Reader",
+    "source": "04-TALENTS",
+    "icon": "spell_holy_magicalsentry",
+    "previousIcons": [],
+    "reason": "A blue glyph shaped like a watching eye: you read the school and tier of each spell cast near you."
+  },
   "talent:weavers-lore": {
     "name": "Weaver's Lore",
     "source": "04-TALENTS",
@@ -11966,6 +12939,13 @@
     ],
     "reason": "An arcane mind image for the utility spells that sense and shape magic."
   },
+  "talent:weigh-the-worthy": {
+    "name": "Weigh the Worthy",
+    "source": "04-TALENTS",
+    "icon": "ability_paladin_judgementofthewise",
+    "previousIcons": [],
+    "reason": "A blue judgement sealed in light: the Worthy Foe weighed, its Health and its keywords known."
+  },
   "talent:weight-of-ages": {
     "name": "Weight of Ages",
     "source": "04-TALENTS",
@@ -11974,6 +12954,13 @@
       "spell_nature_slowingtotem"
     ],
     "reason": "A slowing image for the Bane and lost Reaction on a creature you have Slowed."
+  },
+  "talent:what-it-sees-in-you": {
+    "name": "What It Sees in You",
+    "source": "04-TALENTS",
+    "icon": "ability_priest_innerlightandshadow",
+    "previousIcons": [],
+    "reason": "A figure lit from within by shadow: what enemies see in you when your Murmur runs high frightens them."
   },
   "talent:what-sylvanas-kept": {
     "name": "What Sylvanas Kept",
@@ -12027,6 +13014,13 @@
     "previousIcons": [],
     "reason": "A round black bomb with a lit fuse: a bomb thrown farther with a wider blast."
   },
+  "talent:wide-claim": {
+    "name": "Wide Claim",
+    "source": "04-TALENTS",
+    "icon": "spell_animabastion_wave",
+    "previousIcons": [],
+    "reason": "A broad blue wave sweeping outward: Stay the Fall claims across a wider reach."
+  },
   "talent:wide-swing": {
     "name": "Wide Swing",
     "source": "04-TALENTS",
@@ -12063,6 +13057,13 @@
     ],
     "reason": "Replace: The proposed cobra head suggests poison, while this attack cuts the target’s Speed. Several barbed arrows depict the wounding shot that slows the target."
   },
+  "talent:wingbeat": {
+    "name": "Wingbeat",
+    "source": "04-TALENTS",
+    "icon": "ability_druid_flightform",
+    "previousIcons": [],
+    "reason": "A pair of beating blue wings: the downbeat of take-off throws nearby enemies back."
+  },
   "talent:wings-beneath": {
     "name": "Wings Beneath",
     "source": "02-CHARACTER-OPTIONS",
@@ -12079,6 +13080,13 @@
     "icon": "ability_demonhunter_glide",
     "previousIcons": [],
     "reason": "A figure spreading leathery wings: the demon's wings, whatever the Fel."
+  },
+  "talent:wings-unfurled": {
+    "name": "Wings Unfurled",
+    "source": "04-TALENTS",
+    "icon": "inv_valkierpet",
+    "previousIcons": [],
+    "reason": "A Val'kyr with her wings spread wide: Eyir's Wings unfurled at no cost, carrying you high into the air."
   },
   "talent:witch-doctor": {
     "name": "Witch Doctor",

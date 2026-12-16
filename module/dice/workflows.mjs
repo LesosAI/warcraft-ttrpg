@@ -43,6 +43,8 @@ import { attackResolutionSeed } from "../effects/attack-resolution-state.mjs";
 import { phaseShiftRefusal } from "../rules/phase-shift.mjs";
 import { iceBlockFor } from "../rules/ice-block.mjs";
 import { refuseDispersion } from "../effects/dispersion-protection.mjs";
+// 07 §14's N'Zoth's Maw (*no creature can see, target or affect it*; VC-C3): the one reader of the doors that name creatures.
+import { refuseMawTargets } from "../effects/maw-shield.mjs";
 import { seductionRefusal } from "../effects/seduction-refusal.mjs";
 import { despairRefusal } from "../rules/ancient-despair.mjs";
 import { sleepRefusal } from "../rules/dreadlord-sleep.mjs";
@@ -56,6 +58,8 @@ import { castingModPlus, effectDuration, riderRating } from "../rules/spell-effe
 import { NAMED_SCHOOL_FLAG, cleanNamedSchool, namedSchoolKeys, namedSchoolRow, namedWardChanges } from "../rules/named-school.mjs";
 import { abilityModifier } from "../rules/abilities.mjs";
 import { applyExposure, castingCorruption, thresholdsCrossed } from "../rules/corruption.mjs";
+// The Voidcaller's Void cue on the three track writes below (the three-classes plan, slice VC-D).
+import { voidcallerTrackOptions } from "../effects/voidcaller-cues.mjs";
 import { explainDamage } from "../rules/mitigation.mjs";
 // A sand spell's Physical damage meets Armor Points at the Body, never a Ward (07 §9, D-864).
 import { PHYSICAL, spellDamageLane, spellDamageType } from "../rules/spell-damage-type.mjs";
@@ -102,7 +106,7 @@ import { isScroll, readerResistDC } from "../rules/scrolls.mjs";
 import { cardName, disguisedNameOf, hiddenToViewer, shownName } from "../helpers/identify-words.mjs";
 import { routeSignatureHit, prepareSignatureHitTarget } from "../effects/signature-hit-routing.mjs";
 import { hitBonusDamageForTarget } from "../rules/signature-hit-target.mjs";
-import { forcedSlOf, resultName, succeeded } from "../rules/resolution.mjs";
+import { computeSL, forcedSlOf, resultName, succeeded } from "../rules/resolution.mjs";
 import { areaFor, intScaledArea, lengthenArea, widenArea } from "../rules/areas.mjs";
 // An area that strikes at the start of a turn (D-756): the cast deals none of
 // it, and the tick adds what the caster STANDS on, as the cast does.
@@ -417,6 +421,9 @@ import { HATRED, castGain, felSurgePlan } from "../rules/hatred.mjs";
 // The Demon Hunter's features (the Demon Hunter plan's Phase 4a): a track lowered (Fel Lash's shed) and the gain
 // refused while unleashed, both pure.
 import { corruptionReduction, dhWeaponAttack, unleashedGainRefusal } from "../rules/demon-hunter-features.mjs";
+// The Voidcaller (02 §7; slice VC-A): Unheard's lowering, the second caller of `reduceCorruption`.
+import { hollowingPierce, unheardLowering, unspeakablePlan } from "../rules/voidcaller-features.mjs";
+import { MURMUR } from "../rules/murmur.mjs";
 // The Witch Hunter's attack door (the Witch Hunter plan's wave 2a-A): the Tome, Studied, the oils.
 import { blindweedOnHit, witchHunterBlow } from "../effects/witch-hunter-tome.mjs";
 // 04's Iron Will on a Spirit Test against Fel (the Demon Hunter plan's Phase 5).
@@ -498,6 +505,14 @@ import { clawRollStamp } from "../rules/claws.mjs";
 import { sovereignSpellCast } from "../rules/sovereign-scope.mjs";
 // The Demon Hunter's spell doors, asked before their module loads (07 §15; D-1540; `rules/demon-hunter-scope.mjs`).
 import { dhSpellCast } from "../rules/demon-hunter-scope.mjs";
+// The Voidcaller's spell doors, asked before their module loads (07 §14; VC-C; `rules/voidcaller-spells.mjs`).
+import { vcSpellCast } from "../rules/voidcaller-spells.mjs";
+// The compelled attack's bar on every other action, asked synchronously at the turn's budget (07 §14; VC-C2).
+import { VC_STATE, compelledRefusal, stateOf } from "../rules/voidcaller-spell-states.mjs";
+// 07's Spellbreaker spells (slice SB-C): whose cast the doors carry, and whether a cast's price may rise, asked before any import.
+import { sbCostMayRise, sbSpellCast } from "../rules/spellbreaker-spells.mjs";
+// The keys a Spellbreaker hit's fired rows answer to (slice SB-D).
+import { firedKeysOf } from "../rules/spellbreaker-feature-animations.mjs";
 // The Sovereign's own spell price (04's Swift Hunger, Crimson Flourish, the Blood Monarch form): pure, read in `castSpell`.
 import { flourishCurrent, sovereignCastPrice } from "../rules/sovereign-talents.mjs";
 
@@ -587,8 +602,12 @@ function boundOwnerOf(actor) {
  * @param {{actor: Actor, fromFeature?: object|null, riderRows?: Array<{identifier?: string}>}} o
  * @returns {{fromFeature?: object, patchedBy?: string[], ridden?: string[]}}
  */
-function attackRecords({ actor, fromFeature = null, riderRows = [], echo = 0 } = {}) {
+function attackRecords({ actor, fromFeature = null, riderRows = [], echo = 0, fired = [] } = {}) {
   const out = {};
+  // **WHAT THE HIT'S FIRED ROWS ANSWER TO** (the Spellbreaker, slice SB-D): Feedback Strike's burn that landed and each
+  // school a Spellstrike paid, by the `animKey` the row carries (`spellbreaker-feature-animations.mjs#firedKeysOf`).
+  const firedBy = firedKeysOf(fired);
+  if (firedBy.length) out.firedBy = firedBy;
   const from = cleanFromFeature(fromFeature);
   if (from) out.fromFeature = from;
   // 04's Echo of the Blade (stage 2c): an echo's roll is filed under the talent's key, at its
@@ -855,6 +874,9 @@ function targetActorOf(t) {
 /** Resolve again at payment: a snapshot predating Dispersion is not permission
  * to target its owner now. Reject the whole selection without silently changing it. */
 function refuseDispersedTargets(targets = []) {
+  // **AND A CREATURE UNDER N'ZOTH'S MAW** (07 §14: *no creature can see, target or affect it*; VC-C3): refused whole,
+  // in words, by the one reader (`effects/maw-shield.mjs#refuseMawTargets`), at every door that asks this.
+  if (refuseMawTargets(targets)) return true;
   return (targets ?? []).some(target => refuseDispersion(targetActorOf(target), "target"));
 }
 
@@ -1288,6 +1310,17 @@ export async function rollTest({
       ui.notifications?.warn(refusedAttack);
       return null;
     }
+    // **04's MARKED BY DREAD** (agent VC-B: *until your next Long Rest it will not willingly ... attack you*): an attack
+    // on the Voidcaller who marked it is refused in words, before anything is spent - whichever target it is (FIX-2, R1 m1:
+    // every creature the attack names is read, not only the first).
+    if (actor?.effects?.some?.(e => e.flags?.["azeroth-rpg"]?.vcMarked)) {
+      const { markedRefuses } = await import("../rules/voidcaller-talents.mjs");
+      const aimed = (list.length ? list : [first]).map(row => targetActorOf(row)).find(a => markedRefuses(actor.effects, a?.uuid ?? null)) ?? null;
+      if (aimed) {
+        ui.notifications?.warn(game.i18n.format("AZEROTH.VcTalent.Marked.Refused", { name: actor.name, target: aimed?.name ?? "" }));
+        return null;
+      }
+    }
   }
   // 0. **EVERY REFUSAL, BEFORE ANYTHING IS SPENT** (D-768's order: judgement,
   // budget, reveal, payment; the lead, 2026-10-03: *"Keeps the Half-Action"*).
@@ -1506,6 +1539,10 @@ export async function rollTest({
     const { interruptConsumeFor } = await import("../effects/consume-shadows-use.mjs");
     if (!await interruptConsumeFor(actor)) return null;
   }
+  // **07 §14's COMPELLED ATTACK, JUDGED BEFORE THE RELOAD AND THE BUDGET** (Gibbering Chorus, Riot of Voices, Madness of Yogg-Saron;
+  // VC-C2): at the creature nearest, and under Riot and Madness one attack a turn. Never a Parry.
+  const vcCompelledHere = kind === "attack" && !parry && fight ? (fight.getCombatantsByActor(actor)?.[0] ?? null) : null;
+  if (vcCompelledHere && !(await (await import("../effects/voidcaller-spell-states.mjs")).vcCompelledAttack({ actor, list, combatant: vcCompelledHere }))) return null;
   let reloadReservation = null;
   let reloadPaymentStarted = false;
   let reloadMessage = null;
@@ -1580,6 +1617,8 @@ export async function rollTest({
   // Dance leave the Hide standing (`effects/stealth.mjs#reveal`).
   reloadPaymentStarted = true;
   if (kind === "attack" && !parry) await reveal(actor, { acting: true, kind: "attack" });
+  // Gibbering Chorus' first Attack Test is made once the budget has agreed to it (VC-C2).
+  if (vcCompelledHere) await (await import("../effects/voidcaller-spell-states.mjs")).vcCompelledSpent({ actor, combatant: vcCompelledHere });
   // Pay first, everything judged above: one marked off the bundle (08 §7,
   // D-407), then the Momentum off the primary pool (06 SS7) before any die is
   // rolled.
@@ -2230,6 +2269,13 @@ export async function rollTest({
   const whBlow = kind === "attack" && !parry && actor?.type === "character"
     ? witchHunterBlow(actor, { list, weaponId, weaponAttack: dhWeaponAttack({ weaponId, strike }) })
     : null;
+  // **02's MEASURE OF THE WORTHY** (the Soulwarden; agent SW-A: *Your weapon attacks against your **Worthy Foe** ignore 1
+  // Armor Point and 1 Ward*): a row for each target, laid on its own resolution by `mitigate` below
+  // (`effects/soulwarden-features.mjs#soulwardenBlow`); null where the feature is not held.
+  const swMeasure = kind === "attack" && !parry && Boolean(damage) && actor?.type === "character"
+    && actor.items?.some?.(i => i.type === "class" && i.system?.identifier === "soulwarden")
+    ? (await import("../effects/soulwarden-features.mjs")).soulwardenBlow(actor, { list, weaponAttack: dhWeaponAttack({ weaponId, strike }) })
+    : null;
   if (kind === "attack" && !parry) {
     // **08's BLINDWEED OIL** (*A creature the coated weapon hits takes a Bane on its next Casting Test*): on a hit,
     // through the one Bane door, and said on the card.
@@ -2263,6 +2309,12 @@ export async function rollTest({
       // A weapon attack, never an unarmed strike (the review's M3): Bane of the Legion and the scythe's talents ask it.
       fired.push(...await demonHunterOnHit({ actor, hit: outcome.success, riderRows, list, weaponId, weaponAttack: dhWeaponAttack({ weaponId, strike }) }));
     }
+    // **02's FEEDBACK STRIKE AND SPELLSTRIKE** (the Spellbreaker, slice SB-A): fired rows of their own type (D-777) on a
+    // weapon hit (`effects/spellbreaker-features.mjs#spellbreakerOnHit`). Asked only of a character who holds the class.
+    if (outcome.success && actor?.type === "character" && actor.items?.some?.(i => i.type === "class" && i.system?.identifier === "spellbreaker")) {
+      const { spellbreakerOnHit } = await import("../effects/spellbreaker-features.mjs");
+      fired.push(...await spellbreakerOnHit({ actor, hit: true, list, weaponAttack: dhWeaponAttack({ weaponId, strike }) }));
+    }
     // **04's THUNDEROUS SWING** (the Witch Hunter's Bear: *When you hit with a weapon in two hands, the target is pushed
     // 5 feet away from you per rank*; the Witch Hunter plan's wave 2b): a fired row of what landed on whom, each push
     // recorded for a Parry to take back (`effects/witch-hunter-talents.mjs#whTalentsOnHit`). Asked only of a character
@@ -2271,6 +2323,28 @@ export async function rollTest({
       const { whTalentsOnHit } = await import("../effects/witch-hunter-talents.mjs");
       fired.push(...await whTalentsOnHit({ actor, list, hit: true, weaponId, weaponAttack: dhWeaponAttack({ weaponId, strike }), recordHit,
         tokenDocOf: t => tokenDocOfTarget(t), actorOf: t => targetActorOf(t) }));
+    }
+    // **02's JUDGMENT OF VALOR AND STORMFALL** (the Soulwarden; agent SW-A): fired rows of their own type (D-777) - the
+    // paid line's Holy on a hit, and Stormfall's Nature on the turn's first weapon attack after a flight, spent by that
+    // attack hit or miss (`effects/soulwarden-features.mjs#soulwardenOnHit`). Asked only of a character who holds the class.
+    if (actor?.type === "character" && actor.items?.some?.(i => i.type === "class" && i.system?.identifier === "soulwarden")) {
+      const { soulwardenOnHit } = await import("../effects/soulwarden-features.mjs");
+      // A maneuver's Opposed Test carries no damage row and is no weapon attack.
+      fired.push(...await soulwardenOnHit({ actor, hit: outcome.success, riderRows, list, weaponAttack: Boolean(damage) && dhWeaponAttack({ weaponId, strike }), weaponId, strike }));
+    }
+    // **04's GRUDGE AND THE FORM OF N'ZOTH** (agent VC-B): an attack a Voidcaller turned asks the creature it hit for
+    // Grudge's Test, and a melee hit on a Voidcaller in the Form asks the attacker for its Test
+    // (`effects/voidcaller-talents.mjs#vcTalentsOnHit`). Asked only where a turned mark or the Form stands.
+    if (outcome.success && kind === "attack" && !parry && (actor?.effects?.some?.(e => e.flags?.["azeroth-rpg"]?.vcTurned)
+      || list.some(row => targetActorOf(row)?.effects?.some?.(e => e.flags?.["azeroth-rpg"]?.vcNzoth)))) {
+      const { vcTalentsOnHit } = await import("../effects/voidcaller-talents.mjs");
+      fired.push(...await vcTalentsOnHit({ actor, list, melee: (strike?.rangeKind ?? null) === "melee", actorOf: row => targetActorOf(row) }));
+    }
+    // **02's THE VOICES TURN, SPENT** (FIX-2 M3): the attack the mark turned is made, hit or miss, so the mark carrying
+    // the Voidcaller's pick goes with it, after Grudge has read it (`effects/voices-turn.mjs#spendTurnedMark`).
+    if (actor?.effects?.some?.(e => e.flags?.["azeroth-rpg"]?.vcTurned?.chosen)) {
+      const { spendTurnedMark } = await import("../effects/voices-turn.mjs");
+      await spendTurnedMark(actor);
     }
     // And on an Opportunity Attack alone where the row says so (04's Hold the Hall:
     // *On a hit it is knocked Prone*; the Legacy branches' door 22).
@@ -2792,7 +2866,8 @@ export async function rollTest({
   const ownExtra = f => !f.extraType || f.extraType === blowType;
   const extraDamage = fired.reduce((n, f) => n + (ownExtra(f) ? (f.extraDamage ?? 0) : 0), 0);
   const typedExtras = [
-    ...fired.filter(f => !ownExtra(f) && (f.extraDamage ?? 0) > 0).map(f => ({ type: f.extraType, amount: f.extraDamage })),
+    // A row's Ward pierce rides with its amount (04's Piercing Return and Edge of Nothing on Spellstrike; agent SB-B).
+    ...fired.filter(f => !ownExtra(f) && (f.extraDamage ?? 0) > 0).map(f => ({ type: f.extraType, amount: f.extraDamage, ...(f.extraPierce > 0 ? { pierce: f.extraPierce } : {}) })),
     // What a standing effect adds to every attack AS ITS OWN TYPE (the typed lane).
     ...(kind === "attack" && !parry ? typedLaneExtras(actor?.system, "attack") : []),
     // **02 §7's MARCH OF THE DAMNED** (door 12: *each undead ally ... deals Shadow damage equal to
@@ -2978,7 +3053,10 @@ export async function rollTest({
   // The Witch Hunter's row for this target (`whBlow` above): its Rating, its Pierce and its Ward map less what the
   // blow ignores. A targetless blow reads the empty row.
   const wh = whBlow ? (whBlow.rows[index < 0 ? 0 : index] ?? null) : null;
+  // And the Soulwarden's Measure of the Worthy against this target: its Armor Point on the Pierce, its Ward off every school.
+  const swm = swMeasure ? (swMeasure[index < 0 ? 0 : index] ?? null) : null;
   const whWard = wh ? wh.wardBySchool(t?.wardBySchool ?? {}) : (t?.wardBySchool ?? {});
+  const swWard = swm ? swm.wardBySchool(whWard) : whWard;
   return resolveDamage({
     ...(equipmentDamage ? { sourceDamageBonus: equipmentDamage } : {}),
     fireTakenBonus: t?.fireTakenBonus ?? 0,
@@ -2994,9 +3072,9 @@ export async function rollTest({
     // an SL ignores Armor Points** (04's Critical Strike at rank 2; door 26): the
     // Pierce raised to the target's own Armor Points at the location struck.
     penetration: slIgnoresArmor
-      ? Math.max((damage.penetration ?? 0) + promisedPierce + talentPierce + (wh?.penetration ?? 0), Math.trunc(Number(t?.apByLocation?.[location ?? "body"])) || 0)
-      : (damage.penetration ?? 0) + promisedPierce + talentPierce + (wh?.penetration ?? 0),
-    ward: damage.school ? (whWard?.[damage.school] ?? 0) : 0,
+      ? Math.max((damage.penetration ?? 0) + promisedPierce + talentPierce + (wh?.penetration ?? 0) + (swm?.pierce ?? 0), Math.trunc(Number(t?.apByLocation?.[location ?? "body"])) || 0)
+      : (damage.penetration ?? 0) + promisedPierce + talentPierce + (wh?.penetration ?? 0) + (swm?.pierce ?? 0),
+    ward: damage.school ? (swWard?.[damage.school] ?? 0) : 0,
     // What an ally's aura adds after the Ward, on a magical blow (04's
     // Avenging Bulwark, D-755). `resolveDamage` takes it on that lane alone.
     schoolArmor: damage.school ? (t?.schoolArmor?.[damage.school] ?? 0) : 0,
@@ -3007,7 +3085,7 @@ export async function rollTest({
     // because 08 §6's grammar only adds and adding lands after the SL.
     multiplier: damage.multiplier ?? 1,
     // The blow's second amounts, each met by the target's own type (D-777).
-    extras: [...typedExtras,...bonus.extras], wardBySchool: whWard, schoolArmorBySchool: t?.schoolArmor ?? {},
+    extras: [...typedExtras,...bonus.extras], wardBySchool: swWard, schoolArmorBySchool: t?.schoolArmor ?? {},
     dealtHalved: halvedBy,
     // 08 §20's The Sorcerer-Thane's Pact (D-911): the weapon's own blow passes an
     // Immune of these types at half (`attackWithDialog` stamps it off the weapon).
@@ -3169,6 +3247,17 @@ export async function rollTest({
     // Attack's second roll mark the round's last hit for the idle drain (Combo Points, Tempo); only the gain is withheld.
     const struckBy = fight.getCombatantsByActor(actor)?.[0] ?? null;
     if (struckBy?.isOwner) await struckBy.setFlag("azeroth-rpg", "lastHitRound", fight.round);
+  }
+  // **02's VALOR** (the Soulwarden; agent SW-A: *1 for a hit with an Attack Test against it and 1 for winning an Opposed
+  // Test against it, with 1 more for either at SL 2 or higher*): 05 §11's own trigger, read against the Worthy Foe alone,
+  // through the named-gain door (`effects/soulwarden-features.mjs#valorFromAttack`); recorded for a withdrawal (door 13).
+  if (fight && kind === "attack" && actor?.type === "character" && actor.items?.some?.(i => i.type === "class" && i.system?.identifier === "soulwarden")) {
+    const { valorFromAttack } = await import("../effects/soulwarden-features.mjs");
+    const valor = await valorFromAttack({ actor, first, parry: Boolean(parry), success: outcome.success, gainsMomentum, offHand: Boolean(momentumOffHand), damage: Boolean(damage), sl: outcome.sl, inFight: true });
+    if (valor.gained > 0) {
+      recordBuilt(actor, [{ itemId: valor.itemId, kind: "momentum", name: "valor", gained: valor.gained }]);
+      roll.options.provenance.push({ label: "AZEROTH.Soulwarden.Valor.Gained", value: null, formula: `+${valor.gained}` });
+    }
   }
   // **THE ONCE-MARKS A HIT SPENT WHERE IT BUILT NO MOMENTUM** (the final review of 0.18.1): a fired row's
   // round mark (Crusader's) is spent whether or not the hit gains Momentum, so the card records it here too,
@@ -3560,7 +3649,7 @@ export async function rollTest({
       // 2): the feature card it was made from, the bound attack patches that shaped
       // it (04's Serpent Ward on the Searing totem), and the riders ridden with it -
       // whatever the die said, since a miss is the animation layer's word to say.
-      ...(kind === "attack" && !parry ? attackRecords({ actor, fromFeature, riderRows, echo }) : {}),
+      ...(kind === "attack" && !parry ? attackRecords({ actor, fromFeature, riderRows, echo, fired }) : {}),
       ...(parry ? { parry: true } : {}),
       // **`answers` IS A RECORD WITH NO READER YET, AND DELIBERATELY SO**
       // (D-724). Nothing in `module/` or `templates/` reads it: the
@@ -4109,6 +4198,9 @@ export function turnBudgetRefusal(actor, action, spendOptions = {}) {
   if (!combatant) return null;
   // A GM out of the creature's turn: no refusal for the turn (the playtest note; `gmFreeOfTurn`).
   if (gmFreeOfTurn(actor, combatant, cost)) return null;
+  // **07 §14's COMPELLED ATTACK** (Riot of Voices, Madness of Yogg-Saron: *takes no other action*; VC-C2).
+  const compelled = cost !== "reaction" ? compelledRefusal({ mark: stateOf([...(actor?.effects ?? [])], VC_STATE.compelled), onTurn: combatant.isCurrentTurn === true, isAttack: spendOptions?.isAttack === true }) : null;
+  if (compelled) return { reason: `AZEROTH.VcSpell.Refuse.Compelled.${compelled}`, params: { name: actor?.name ?? "", spell: stateOf([...(actor?.effects ?? [])], VC_STATE.compelled)?.source ?? "", nearest: "" } };
   const judged = judgeSpend(combatant.budget, cost, { isAttack: spendOptions?.isAttack === true, isOffHand: spendOptions?.isOffHand === true, onTurn: combatant.isCurrentTurn });
   if (judged.ok) return null;
   // **A CONSTRUCT THE SHARED TURN REFUSES SAYS SO** (the B2 review): the escape, the
@@ -4144,6 +4236,16 @@ export async function spendTurnBudget(actor, action, spendOptions = {}) {
   }
   const combatant = fight.getCombatantsByActor(actor)?.[0] ?? null;
   if (!combatant) return true;
+  // **07 §14's COMPELLED ATTACK** (Riot of Voices, Madness of Yogg-Saron: *makes one attack ... and takes no other
+  // action*; VC-C2): every other action on its own turn refused in words. A Move is not an action here (O-915).
+  if (cost !== "reaction") {
+    const mark = stateOf([...(actor?.effects ?? [])], VC_STATE.compelled);
+    const why = compelledRefusal({ mark, onTurn: combatant.isCurrentTurn === true, isAttack: spendOptions?.isAttack === true });
+    if (why) {
+      ui.notifications?.warn(game.i18n.format(`AZEROTH.VcSpell.Refuse.Compelled.${why}`, { name: actor?.name ?? "", spell: mark?.source ?? "", nearest: "" }));
+      return false;
+    }
+  }
   // **A GM OUT OF THE CREATURE'S TURN SPENDS NOTHING** (the playtest note; `gmFreeOfTurn`): the creature's
   // own bars (Ice Block, sleep and their kin) are still asked, and a channel an action ends still ends.
   if (gmFreeOfTurn(actor, combatant, cost)) {
@@ -4460,6 +4562,32 @@ export async function castSpell({
       first = list[0] ?? null;
     }
   }
+  // **07 §14's VOIDCALLER SPELLS** (VC-C): the plan the Resist door reads off the card (`voidcallerSpell`), for a cast
+  // the Voidcaller doors carry. A shared Shadow spell never reaches it (`vcSpellCast`), so the Priest and the Warlock
+  // cast it exactly as before.
+  let vcPlan = null;
+  const vcCast = vcSpellCast(sys, actor?.classNames ?? []);
+  if (vcCast) {
+    const { judgeVcSpell } = await import("../effects/voidcaller-spells.mjs");
+    const judgedVc = await judgeVcSpell({ actor, spell, list, source });
+    if (!judgedVc) return null;
+    vcPlan = judgedVc.plan;
+  }
+  // **07's SPELLBREAKER SPELLS, JUDGED BEFORE ANYTHING IS PAID** (slice SB-C; D-768's order): Quick Ward's spell found
+  // on the board, Mana Pulse's enemies - whose card rows become them - Shared Ward's four, one creature where the
+  // entry names one, and a GM where a write lands elsewhere (`effects/spellbreaker-spells.mjs#judgeSbSpell`). A shared
+  // Arcane spell never reaches it (`sbSpellCast`), so every class casts it exactly as before.
+  let sbPlan = null;
+  if (sbSpellCast(sys, actor?.classNames ?? [])) {
+    const { judgeSbSpell } = await import("../effects/spellbreaker-spells.mjs");
+    const judgedSb = await judgeSbSpell({ actor, spell, list, source });
+    if (!judgedSb) return null;
+    sbPlan = judgedSb.plan;
+    if (judgedSb.list !== list) {
+      list = judgedSb.list;
+      first = list[0] ?? null;
+    }
+  }
 
   const missileTools=sys.identifier==='arcane-missiles'?await import('../effects/arcane-missiles-targets.mjs'):null;
   if(missileTools&&!missileTools.validArcaneMissilesTargets(list)){
@@ -4587,7 +4715,16 @@ export async function castSpell({
   // **07 §14's CURSE OF TONGUES** (*pays 2 more Mana for every spell it casts for the duration, and 2
   // more again for each point of Spellpower: Shadow you carry*; run 4c-S): on the cursed caster's own
   // spell, before its discounts, a free cast and an item's casting paying none.
-  const tonguesMore = viaItem || free ? 0 : curseOn(actor.effects ?? [], "tongues");
+  // **07's MANA FETTER AND LEY CIRCLE** (the Spellbreaker's; slice SB-C): *each spell it casts costs 2 more Mana or
+  // Power*, and *An enemy inside the circle pays 2 more ... for each spell of that school*, beside Tongues' and before
+  // the discounts; the module loads only where a fetter or a circle could apply (`sbCostMayRise`).
+  const sbScene = actor.getActiveTokens?.(true)?.[0]?.document?.parent ?? null;
+  const sbMore = viaItem || free || !sbCostMayRise({ effects: actor.effects ?? [], regions: sbScene?.regions ?? [] }) ? 0
+    : await (await import("../effects/spellbreaker-spells.mjs")).spellbreakerCostMore(actor, { school });
+  // **04's NULL PRESENCE** (*Each enemy within 10 feet of you pays 1 more Mana or Power per rank for every spell it
+  // casts. A creature that cannot pay cannot cast the spell*; agent SB-B): every Spellbreaker on the board holding it.
+  const nullMore = viaItem || free ? 0 : await (await import("../effects/spellbreaker-talents.mjs")).nullPresenceFor(actor);
+  const tonguesMore = viaItem || free ? 0 : curseOn(actor.effects ?? [], "tongues") + sbMore + nullMore;
   const manaListed = borrowed ? sys.mana : spellManaCost({ mana: (sys.mana ?? 0) + tonguesMore, name: spell.name, school: discountSchool }, actor.system?.signatureEffects, { viaItem: Boolean(viaItem) || Boolean(free), next: take.amount, less: discountRead.amount });
   const fleshAsked = !viaItem && !free && (talentLines ?? []).includes(FLESH_OFFERING.identifier) ? (talentsNow.find(t => t.identifier === FLESH_OFFERING.identifier && t.className === FLESH_OFFERING.className) ?? null) : null;
   const fleshLess = fleshAsked ? manaListed - fleshOfferingPrice(manaListed, fleshAsked.taken) : 0;
@@ -4630,6 +4767,19 @@ export async function castSpell({
   }) : null;
   if (felSurgeCast && !felSurgeCast.ok) {
     ui.notifications?.warn(game.i18n.format(`AZEROTH.DemonHunter.FelSurge.Refuse.${felSurgeCast.reason}`, { name: spell.name, max: felSurgeCast.max }));
+    return null;
+  }
+  // **02 §7's UNSPEAKABLE, JUDGED WHOLE** (the Voidcaller; slice VC-A): the benefits ticked on the dialog, 2 Murmur
+  // each, once a casting, a Shadow spell only, against the Murmur held BEFORE the cast
+  // (`rules/voidcaller-features.mjs#unspeakablePlan`), refused in words with nothing spent. Paid below beside Fel
+  // Surge, whatever the Casting Test does (*The Murmur is spent even if the Casting Test fails*).
+  const unspeakableTicked = linesNow.taken.filter(l => l.kind === "unspeakable").map(l => l.benefit);
+  const unspeakableCast = unspeakableTicked.length ? unspeakablePlan({
+    picks: unspeakableTicked, school: school ?? sys.school ?? "",
+    murmur: (actor.poolSnapshot?.() ?? []).find(p => p.kind === "momentum" && p.name === MURMUR)?.value ?? 0
+  }) : null;
+  if (unspeakableCast?.refusal) {
+    ui.notifications?.warn(game.i18n.format(`AZEROTH.Voidcaller.Unspeakable.Refuse.${unspeakableCast.refusal}`, { name: spell.name, n: unspeakableCast.cost }));
     return null;
   }
   // **A FREE CAST, ONCE PER REST** (the Chromatic Champion plan: *"the utility spells
@@ -5163,6 +5313,8 @@ export async function castSpell({
   // Sight) and a creature's Spells line. Recorded on the card, the Sustain and the laid effect.
   const namedRow = namedSchoolRow(sys.identifier ?? null);
   let namedSchool = null;
+  // 04's Circle Keeper at rank 2 (agent SB-B): Ley Circle's second school named at the cast.
+  let sbSecondSchool = null;
   if (namedRow) {
     const short = turnBudgetRefusal(actor, castAction);
     if (short) {
@@ -5175,6 +5327,17 @@ export async function castSpell({
     if (!namedSchool) {
       ui.notifications?.info(game.i18n.format("AZEROTH.NamedSchool.Dismissed", { spell: spell.name }));
       return null;
+    }
+    // **04's CIRCLE KEEPER** (*At rank 2 you name two schools as you cast it, and its Ward and its added cost apply to
+    // both*; agent SB-B): a second pick through the one chooser, the first school left out.
+    if (sys.identifier === "ley-circle" && (await import("../effects/spellbreaker-talents.mjs")).sbCircleTalents(actor).schools > 1) {
+      const second = await chooseOption(spell, namedSchoolKeys().filter(key => key !== namedSchool).map(key => ({ key, name: game.i18n.localize(AZEROTH.schools[key]), description: "" })),
+        null, { prompt: game.i18n.format("AZEROTH.SbTalent.CircleKeeper.Prompt", { spell: spell.name, school: game.i18n.localize(AZEROTH.schools[namedSchool]) }) });
+      sbSecondSchool = cleanNamedSchool(second?.key ?? null);
+      if (!sbSecondSchool || sbSecondSchool === namedSchool) {
+        ui.notifications?.info(game.i18n.format("AZEROTH.NamedSchool.Dismissed", { spell: spell.name }));
+        return null;
+      }
     }
   }
 
@@ -5689,6 +5852,15 @@ export async function castSpell({
     if (paidSurge.ok) felSurgePaid = { damage: felSurgeCast.damage, dc: felSurgeCast.dc };
     necroRows.push({ label: game.i18n.localize("AZEROTH.DemonHunter.FelSurge.Name"), value: null, formula: game.i18n.format(paidSurge.ok ? "AZEROTH.DemonHunter.FelSurge.Paid" : "AZEROTH.DemonHunter.FelSurge.Short", { n: felSurgeCast.spend, damage: felSurgeCast.damage, dc: felSurgeCast.dc }) });
   }
+  // **AND UNSPEAKABLE'S MURMUR** (slice VC-A): one delta in the pool queue; a pool that fell short since the
+  // judgement buys nothing, said in words.
+  let unspeakablePaid = [];
+  if (unspeakableCast?.cost > 0) {
+    const { adjustPool } = await import("../documents/pool-writes.mjs");
+    const paidWords = await adjustPool(actor, { kind: "momentum", name: MURMUR }, -unspeakableCast.cost, { need: true });
+    if (paidWords.ok) unspeakablePaid = [...unspeakableCast.picks];
+    necroRows.push({ label: game.i18n.localize("AZEROTH.Voidcaller.Unspeakable.Name"), value: null, formula: game.i18n.format(paidWords.ok ? "AZEROTH.Voidcaller.Unspeakable.Paid" : "AZEROTH.Voidcaller.Unspeakable.Short", { n: unspeakableCast.cost, benefits: unspeakableCast.picks.map(b => game.i18n.localize(`AZEROTH.Voidcaller.Unspeakable.Benefit.${b}`)).join(", ") }) });
+  }
   if (hatredPool) {
     const { adjustPool } = await import("../documents/pool-writes.mjs");
     const due = castGain(sys.tier ?? 1);
@@ -5967,6 +6139,12 @@ export async function castSpell({
   // **NOT ON A READ SCROLL** (08 §14): Elune's Regard, Paradox, Time Lapse and Another Timeline
   // all turn or re-roll the roller's own die, and a scroll's Test is the writer's, with none.
   if (writtenTotal === null) await actor.offerElunesRegard?.(roll);
+  // **02's INTERRUPTING STRIKE** (the Spellbreaker, slice SB-A): the mark a hit laid on this caster is taken by this
+  // Casting Test, its SL lowered by the Spellbreaker's tier (`roll.options.slShift`) before the outcome is read. A
+  // read scroll's Test is the writer's and takes nothing.
+  if (writtenTotal === null && !attackCalculation && actor.getFlag?.("azeroth-rpg", "interruptingStrike")) {
+    await (await import("../effects/spellbreaker-features.mjs")).takeInterruptMark(actor, roll);
+  }
   // **HALT BOUGHT WITH SAND SUCCEEDS** (04's Halt the Sands; the lead: *"if you do, the
   // casting test always succeeds"*; D-869): at SL 0 or better, said on the card.
   const outcomeRolled = roll.outcome;
@@ -5994,7 +6172,20 @@ export async function castSpell({
   if (blessed.length) {
     roll.options.provenance.push({ label: "AZEROTH.Modifier.LaidBoon", value: null, formula: blessed.join(", ") });
   }
-  const success = outcome.success;
+  // **04's SHIELD OF DALARAN** (*its Casting Test is made against your Spell DC as well as the spell's own DC. On a
+  // failure against your Spell DC, the spell does nothing, and the caster still spends its Mana*; agent SB-B): the
+  // same total against each shield the cast meets, said on the card.
+  const sbShield = outcome.success && writtenTotal === null ? await (await import("../effects/spellbreaker-talents.mjs")).sbShieldCheck({ actor, list, total: roll.total }) : null;
+  if (sbShield?.line) roll.options.provenance.push({ label: "AZEROTH.Dialog.Circumstance", value: null, formula: sbShield.line });
+  const success = outcome.success && sbShield?.stopped !== true;
+  // **04's BASTION OF DALARAN** (*every spell aimed at one ally within 30 feet of you is aimed at you instead*; agent
+  // SB-B): a cast naming one creature, an ally of a standing Bastion's holder within its reach, names the holder.
+  const sbBastion = success && list.length === 1 ? await (await import("../effects/spellbreaker-talents.mjs")).sbBastionRetarget({ actor, list }) : null;
+  if (sbBastion) {
+    list = sbBastion.list;
+    first = list[0] ?? null;
+    roll.options.provenance.push({ label: "AZEROTH.Dialog.Circumstance", value: null, formula: sbBastion.line });
+  }
   const reflectedTargets = success && reflectedPlan.reflections.length ? [...list] : null;
   if (reflectedTargets) {
     list = reflectedPlan.targets;
@@ -6242,7 +6433,9 @@ export async function castSpell({
   // the Fire spell cast at a Half-Action through its line.
   const lavaPierce = pierceLine && success ? pierceLine.amount : 0;
   const blastPierce = castSwift ? Math.max(0, Math.trunc(Number(swiftRow?.pierce)) || 0) : 0;
-  const wardPierce = Math.max(0, Math.trunc(Number(actor.spellWardPierce?.(bonusKey)) || 0)) + lavaPierce + blastPierce;
+  // 02 §7's Unspeakable's Hollowing (slice VC-A): *ignores 2 of each creature's Ward against Shadow*, on a Shadow blow.
+  const hollowPierce = bonusKey === "shadow" ? hollowingPierce(unspeakablePaid) : 0;
+  const wardPierce = Math.max(0, Math.trunc(Number(actor.spellWardPierce?.(bonusKey)) || 0)) + lavaPierce + blastPierce + hollowPierce;
   if (lavaPierce > 0 && await strikeTalentUse(actor, pierceLine.identifier)) {
     roll.options.provenance.push({ label: pierceLine.name, value: null, formula: game.i18n.format("AZEROTH.Cast.WardPierceRow", { n: lavaPierce }) });
   }
@@ -6429,6 +6622,7 @@ export async function castSpell({
   // The school named at the cast, in words (D-2237); Unweave's *may not benefit* is the table's call.
   if (namedSchool) conditionLines.unshift(game.i18n.format(namedRow?.table ? "AZEROTH.NamedSchool.CardLineTable" : "AZEROTH.NamedSchool.CardLine", {
     school: game.i18n.localize(AZEROTH.schools[namedSchool]), spell: spell.name }));
+  if (sbSecondSchool) conditionLines.splice(1, 0, game.i18n.format("AZEROTH.SbTalent.CircleKeeper.Line", { school: game.i18n.localize(AZEROTH.schools[sbSecondSchool]), spell: spell.name }));
   // What a Void Surge spend on this cast lands beside its damage (04's Obsidian Skin and
   // Earthshatter; stage 3A), on every creature the card records.
   if (surgeDone) {
@@ -6884,6 +7078,9 @@ export async function castSpell({
   // `binding: true` marks the row, so a creature an area of this cast has already asked takes none
   // (`dice/chat.mjs#rollResists`, the 4a review's MUST-FIX 3).
   if (empowerFx.binding && resist) resistBanes.push({ name: game.i18n.localize("AZEROTH.Essence.Empower.binding"), banes: 1, binding: true });
+  // **02 §7's UNSPEAKABLE: INSISTENT** (*Each creature makes the first Resilience Test the spell asks of it with a
+  // Bane*): Binding's own row and its *first Test* reading (slice VC-A).
+  if (unspeakablePaid.includes("insistent") && resist) resistBanes.push({ name: game.i18n.localize("AZEROTH.Voidcaller.Unspeakable.Benefit.insistent"), banes: 1, binding: true });
   // **07's ENSLAVE THE DEAD: *A Mindless target takes a Bane on this Test*** (the Necromancer plan's
   // door 3): the one target's own marker, read off the creature.
   if (enslavePlan && resist && /mindless/i.test(String(targetActorOf(list[0])?.system?.typeMarker ?? ""))) {
@@ -7347,6 +7544,18 @@ export async function castSpell({
     const { dhSpellAfterCast } = await import("../effects/demon-hunter-spells.mjs");
     raiseLines.push(...await dhSpellAfterCast({ actor, spell, plan: dhPlan, list, spellDC, cast, source }));
   }
+  // **AND WHAT A SPELLBREAKER SPELL DOES THAT NO DESCRIPTOR CARRIES** (slice SB-C), once the Casting Test has
+  // succeeded: Quick Ward's Ward and Mana Rebuke's Bane at SL 2 (`effects/spellbreaker-spells.mjs#sbSpellAfterCast`).
+  // **AND WHAT A VOIDCALLER STATE SPELL DOES ONCE IT SUCCEEDS** (VC-C2): Between the Walls' Fatigue Test and What the
+  // Walls Heard's prompt to the GM (`effects/voidcaller-spell-states.mjs#vcStatesAfterCast`).
+  if (success && vcPlan) {
+    const { vcStatesAfterCast } = await import("../effects/voidcaller-spell-states.mjs");
+    raiseLines.push(...await vcStatesAfterCast({ actor, spell, plan: vcPlan, list }));
+  }
+  if (success && sbPlan) {
+    const { sbSpellAfterCast } = await import("../effects/spellbreaker-spells.mjs");
+    raiseLines.push(...await sbSpellAfterCast({ actor, spell, plan: sbPlan, sl, cast }));
+  }
   const spellCardContext = {
     dismissEverburn:success&&sys.identifier==='everburn',
     chainLightning: sys.identifier === "chain-lightning",
@@ -7373,7 +7582,11 @@ export async function castSpell({
     dc: resolvedDC,
     sl,
     success,
-    verdict: verdictFor({ sl, success }),
+    // **A CAST SHIELD OF DALARAN STOPPED SAYS SO** (04; FIX-2, R1 m3, D-622): the word is the shield's and the margin
+    // is the total's against the Spellbreaker's Spell DC, never the roll's own Success against the spell's DC.
+    verdict: sbShield?.stopped
+      ? verdictFor({ sl: computeSL(roll.total, sbShield.dc), success: false }, { word: game.i18n.format("AZEROTH.SbTalent.Shield.Verdict", { name: sbShield.name ?? "" }) })
+      : verdictFor({ sl, success }),
     critical: outcome.critical,
     fumble: outcome.fumble,
     overchannel: oc.points ? oc : null,
@@ -7493,6 +7706,10 @@ export async function castSpell({
         ...(sovPlan?.card ? { sovereignSpell: sovPlan.card } : {}),
         // What a Demon Hunter spell's Resist reads: the spell Spellsunder, Siphon the Weave or Devour the Spell ends (D-1540).
         ...(dhPlan?.card ? { demonHunterSpell: dhPlan.card } : {}),
+        // What a Voidcaller spell's Resist reads: the mindless reading and the caster's Spell DC (07 §14; VC-C).
+        ...(vcPlan?.card ? { voidcallerSpell: vcPlan.card } : {}),
+        // The Spellbreaker's plan the Resist door reads (slice SB-C; `effects/spellbreaker-spells.mjs#sbSpellAfterResist`).
+        ...(sbPlan?.card ? { sbSpell: sbPlan.card } : {}),
         ...(sys.bloodCurse === true ? { bloodCurse: true } : {}),
         ...(necroPlan?.corpse ? { corpse: necroPlan.corpse } : {}),
         // **DRAIN LIFE AND SIPHON LIFE GIVE THE CAST'S HIT BACK** (07: *When you cast this spell and
@@ -7573,6 +7790,9 @@ export async function castSpell({
         lengthen: spellArea.lengthen,
         // What the caster's items lay on the Resist (The Blade Hungers, The Fifth Pylon; D-912).
         ...(resistBanes.length ? { resistBanes } : {}),
+        // **02 §7's UNSPEAKABLE: DREADFUL** (slice VC-A): the caster a failed Resist on this card also leaves the
+        // creature Frightened of (`effects/voidcaller-features.mjs#voidcallerAfterResist`).
+        ...(unspeakablePaid.includes("dreadful") ? { vcDreadful: actor.uuid } : {}),
         // **02 §7's EMPOWER BENEFITS THIS CAST BOUGHT** (door 2): what the Place area reads off the card -
         // Far-reaching's range, and Potent and Binding for every area the cast places (the 4a review's
         // MUST-FIX 2 and 3). `strikes`: the cast deals, heals or grants temporary Health on its own, so
@@ -7681,6 +7901,8 @@ export async function castSpell({
         castSchool: sys.school ?? null,
         // The school named at the cast (D-2237), read by the Apply.
         ...(namedSchool ? { [NAMED_SCHOOL_FLAG]: namedSchool } : {}),
+        // And Circle Keeper's second (agent SB-B), read by the Region's flags and an enemy's price.
+        ...(sbSecondSchool ? { sbSecondSchool } : {}),
         spellName: spell.name,
         spellImg: spell.img,
         effectHTML: await enrich(sys.effect, { relativeTo: spell })
@@ -9030,6 +9252,8 @@ export async function useFeature({
   // gathers (the B6 fix; the lead: *"Measure the area"*), and Cloudburst adds to it.
   const list = [...(targets ?? [])];
   const first = list[0] ?? null;
+  // **NO USE NAMES A CREATURE UNDER N'ZOTH'S MAW** (07 §14; VC-C3), refused in words before anything is paid.
+  if (refuseMawTargets(list)) return null;
   // **THE USE'S REACH AND WHOM IT NAMES, BEFORE ANYTHING IS PAID** (O-288, O-293, D-893): the
   // first *within N feet* that names its creatures, and a Reaction pressed from a card judged
   // by its trigger's distance (Interposed Moment: *an ally within 10 feet of you*).
@@ -11311,6 +11535,33 @@ export async function useFeature({
     whPlan = await judgeWitchHunterUse({ actor, item, onUse, rank, list, source: useSource });
     if (!whPlan) return undoBinds();
   }
+  // **THE SOULWARDEN'S USES, JUDGED BEFORE ANYTHING IS PAID** (02 §7; the three-classes plan, agent SW-A): the Worthy
+  // Foe's one creature and the turn's mark, Eyir's Wings' price and the space picked, Thunderfall's landing and its
+  // enemies gathered into the list in place, Eyir's Chosen's Valor (`effects/soulwarden-features.mjs#judgeSoulwardenUse`).
+  let swPlan = null;
+  if (onUse?.sw) {
+    const { judgeSoulwardenUse } = await import("../effects/soulwarden-features.mjs");
+    swPlan = await judgeSoulwardenUse({ actor, item, onUse, rank, list, source: useSource });
+    if (!swPlan) return undoBinds();
+  }
+  // **THE SPELLBREAKER'S USES, JUDGED BEFORE ANYTHING IS PAID** (02 §7; slice SB-A): Transference's effect and its two
+  // creatures, Control Magic's creature, Interrupting Strike's caster in reach, Feedback Surge's enemies gathered into
+  // the list in place (`effects/spellbreaker-features.mjs#judgeSpellbreakerUse`).
+  let sbPlan = null;
+  if (onUse?.sb) {
+    const { judgeSpellbreakerUse } = await import("../effects/spellbreaker-features.mjs");
+    sbPlan = await judgeSpellbreakerUse({ actor, item, onUse, rank, list, source: useSource });
+    if (!sbPlan) return undoBinds();
+  }
+  // **THE VOIDCALLER'S USES, JUDGED BEFORE ANYTHING IS PAID** (02 §7; slice VC-A): Dread Gaze's, Hear the Dark's and
+  // The Voices Turn's one creature with a mind, Hear the Dark's question, The Unbearable Truth's five, A Thousand Eyes'
+  // centre, and The Face Beneath ended for its Half-Action while it stands (`effects/voidcaller-features.mjs`).
+  let vcPlan = null;
+  if (onUse?.vc) {
+    const { judgeVoidcallerUse } = await import("../effects/voidcaller-features.mjs");
+    vcPlan = await judgeVoidcallerUse({ actor, item, onUse, rank, list });
+    if (!vcPlan) return undoBinds();
+  }
   // **THE CLASS TALENT AUDIT'S MARTIAL USES, JUDGED BEFORE ANYTHING IS PAID** (class agent A; D-1870 to
   // D-1879): Readiness's refill, Avenging Wrath's and Beacon of Hope's encounter effects, Unbreakable's
   // Reaction, Mending Word's friendly target and Mercy of Uther's condition (`effects/audit-martial.mjs`).
@@ -11509,8 +11760,9 @@ export async function useFeature({
   // effect behind Everlasting Affliction and its kin; the gates are counted off the picks judged above and their
   // windows opened here too, so `gateCastingTest` never opens one after the payment. (`spellLock` and
   // `gateWindows` are declared with `undoBinds`, which gives them back on a refusal.)
+  // And Transference's Casting Test (02 §7; O-840, D-2317): its window opens here with the gates', before the Use is paid.
   const gateCount = [...(dispelling?.picks ?? []), ...(spiritsPlan?.areaDispel?.picks ?? [])]
-    .reduce((n, pick) => n + (pick.gated?.length ?? 0), 0);
+    .reduce((n, pick) => n + (pick.gated?.length ?? 0), 0) + (Math.trunc(Number(sbPlan?.gates)) || 0);
   if (sys.casting || gateCount > 0) {
     const plainCost = (ps.walk && mine) ? "half"
       : negating?.answeredWithLost || freeAction || shiftFree || actionNow === "reaction" ? null : actionNow;
@@ -11775,6 +12027,31 @@ export async function useFeature({
     // What this Use paid, so a landing the GM's client could not write gives it back (the architect review's A4, D-2136).
     answerLines.push(...await landWitchHunterUse({ actor, item, plan: whPlan, list, paid: { pool: sys.cost?.pool ? pool : null, spent } }));
     if (whPlan.sys) sys = { ...sys, ...whPlan.sys };
+  }
+  // **AND A SOULWARDEN'S** (agent SW-A), now that it is paid for: the Worthy Foe named, the flight flown, Thunderfall's
+  // turn mark, Eyir's Chosen's carrier.
+  if (swPlan?.key) {
+    const { landSoulwardenUse } = await import("../effects/soulwarden-features.mjs");
+    answerLines.push(...await landSoulwardenUse({ actor, item, plan: swPlan, list }));
+    // Eyir's Wings' take-off and landing, recorded before the flight, for the card's pictures (slice SW-D).
+    if (swPlan.step) stepsMade.push(swPlan.step);
+  }
+  // **AND A SPELLBREAKER'S** (slice SB-A), now that it is paid for: Spell Immunity's carrier, Interrupting Strike's
+  // attack and mark, Transference's move, and the records Feedback Surge's and Control Magic's Resists read. A Control
+  // Magic aimed at a creature that succeeds without rolling draws no Resist (`plan.sys`).
+  if (sbPlan?.key) {
+    const { landSpellbreakerUse } = await import("../effects/spellbreaker-features.mjs");
+    answerLines.push(...await landSpellbreakerUse({ actor, item, plan: sbPlan, list, gateWindows }));
+    if (sbPlan.sys) sys = { ...sys, ...sbPlan.sys };
+  }
+  // **AND A VOIDCALLER'S** (slice VC-A), now that it is paid for: Hear the Dark's creature recorded, A Thousand Eyes'
+  // area and The Face Beneath's minute with its unresisted Void.
+  if (vcPlan?.key) {
+    const { landVoidcallerUse } = await import("../effects/voidcaller-features.mjs");
+    answerLines.push(...await landVoidcallerUse({ actor, item, plan: vcPlan, list }));
+    // 04's talents (agent VC-B): Lasting Terror's and Terror Incarnate's inflicts, Grasping Dark's under Held Below,
+    // and a Use that asks no Test (`plan.sys`), as the Spellbreaker's plan does.
+    if (vcPlan.sys) sys = { ...sys, ...vcPlan.sys };
   }
   // **AND A MARTIAL ONE** (the class talent audit, class agent A), now that it is paid for.
   if (martialPlan?.key) {
@@ -12854,6 +13131,8 @@ export async function useFeature({
     // And a Boon somebody laid (04's Blessing, D-772).
     const blessed = await spendLaidBoons(actor, "casting");
     if (blessed.length) roll.options.provenance.push({ label: "AZEROTH.Modifier.LaidBoon", value: null, formula: blessed.join(", ") });
+    // 02's Interrupting Strike (slice SB-A): a casting feature's Test takes the mark too.
+    if (actor.getFlag?.("azeroth-rpg", "interruptingStrike")) await (await import("../effects/spellbreaker-features.mjs")).takeInterruptMark(actor, roll);
     sl = roll.outcome.sl;
     success = roll.outcome.success;
     // **MANA BACK AT SL 2** (04's Illumination: *When a Casting Test of yours
@@ -13650,6 +13929,11 @@ export async function useFeature({
       // The Witch Hunter's (wave 2a-B): which Sign, the Gale Sign's push on a failure, the Ember Sign's Scorched layer, the
       // Tome's weakness record its Resist reads.
       ...(whPlan?.cardFlags ?? {}),
+      // The Spellbreaker's (slice SB-A): Feedback Surge's, Control Magic's and Transference's records its Resist reads
+      // (`effects/spellbreaker-features.mjs#spellbreakerAfterResist`).
+      ...(sbPlan?.cardFlags ?? {}),
+      // The Voidcaller's (slice VC-A): which feature and whose, read by `voidcallerAfterResist`.
+      ...(vcPlan?.cardFlags ?? {}),
       source: useSource ?? null,
       featureKey: useKey,
       casting: sys.casting === true,
@@ -13725,6 +14009,12 @@ export async function useFeature({
   if (posted && whPlan?.key) {
     const { afterWitchHunterCard } = await import("../effects/witch-hunter-features.mjs");
     await afterWitchHunterCard({ actor, item, plan: whPlan, posted });
+  }
+  // **A LANDING OFFERS THUNDERFALL** (agent SW-A): asked once the flight's card stands, and not awaited, so the Use
+  // returns while the offer waits on its answer (`effects/soulwarden-features.mjs#afterSoulwardenCard`).
+  if (posted && swPlan?.key === "wings") {
+    import("../effects/soulwarden-features.mjs").then(m => m.afterSoulwardenCard({ actor, plan: swPlan }))
+      .catch(err => console.warn("azeroth-rpg | Thunderfall's offer", err));
   }
   if (hammerFalls) await hammerAfterUse(actor, item, list);
   await completeSpellLockGates({ actor, rolls: extraRolls, message: posted });
@@ -13830,6 +14120,8 @@ async function hammerAfterUse(actor, item, list) {
  * `actions.mjs#castNamedSpell` and never arrives here.
  */
 export async function useAbility({ actor, list = "creatureAbilities", index = 0, dc = null, boons = 0, banes = 0, targets = null, answers = null } = {}) {
+  // **NO ABILITY NAMES A CREATURE UNDER N'ZOTH'S MAW** (07 §14; VC-C3), refused in words before a Boss point, a use or the turn.
+  if (refuseMawTargets(targets ?? [])) return null;
   // **THE ABILITY'S REACH, BEFORE ANYTHING IS PAID** (O-288, O-293, D-893): *One creature within
   // 30 feet* refuses a creature 40 feet off in words, before a Boss point, a use or the turn.
   {
@@ -14596,6 +14888,8 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
     // Paladin, D-772).
     const blessed = await spendLaidBoons(actor, "casting");
     if (blessed.length) roll.options.provenance.push({ label: "AZEROTH.Modifier.LaidBoon", value: null, formula: blessed.join(", ") });
+    // 02's Interrupting Strike (slice SB-A): a creature's casting ability is a Casting Test and takes the mark.
+    if (actor.getFlag?.("azeroth-rpg", "interruptingStrike")) await (await import("../effects/spellbreaker-features.mjs")).takeInterruptMark(actor, roll);
     sl = roll.outcome.sl;
     success = roll.outcome.success;
   }
@@ -14859,6 +15153,8 @@ function attackFor(a, actor) {
  * @returns {Promise<ChatMessage|null>}
  */
 export async function useGear({ actor, item, targets = null, free = false } = {}) {
+  // **NOTHING IS USED ON A CREATURE UNDER N'ZOTH'S MAW** (07 §14; VC-C3), refused in words before anything is spent.
+  if (refuseMawTargets(targets ?? [])) return null;
   if(item?.type==="gear"&&item.system?.identifier==="healers-kit-10-uses")
     return (await import("../effects/healer-kit.mjs")).useHealerKit({actor,item,targets});
   if (refuseDispersion(actor, "gear")) return null;
@@ -17289,7 +17585,7 @@ export async function corruptionExposure({
     ? AZEROTH.CORRUPTION_THRESHOLDS.filter(t => to >= t).at(-1)
     : null;
 
-  if (to !== from) await actor.update({ [`system.corruption.${track}`]: to });
+  if (to !== from) await actor.update({ [`system.corruption.${track}`]: to }, voidcallerTrackOptions(actor, { track, from, to, occasion }));
 
   const content = await renderTemplate(TEMPLATE.corruption, {
     config: AZEROTH,
@@ -17896,7 +18192,7 @@ export async function accrueCorruption(actor, { track, points = 1, occasion = ""
     reduction: actor.system?.signatureEffects?.corruptionReduction?.[track] ?? 0
   });
   if (to === from) return null;
-  await actor.update({ [`system.corruption.${track}`]: to });
+  await actor.update({ [`system.corruption.${track}`]: to }, voidcallerTrackOptions(actor, { track, from, to, occasion }));
 
   const crossed = thresholdsCrossed(to) > thresholdsCrossed(from)
     ? AZEROTH.CORRUPTION_THRESHOLDS.filter(t => to >= t).at(-1)
@@ -17928,13 +18224,19 @@ export async function accrueCorruption(actor, { track, points = 1, occasion = ""
  * @param {{track: string, points: number, occasion?: string}} o
  * @returns {Promise<{from: number, to: number, lost: number, refused: null|"ended"|"none"}|null>}
  */
-export async function reduceCorruption(actor, { track, points = 1, occasion = "" } = {}) {
+export async function reduceCorruption(actor, { track, points = 1, occasion = "", endedToo = false } = {}) {
   if (!actor || actor.type !== "character" || !AZEROTH.corruptionTracks[track]) return null;
   const from = Math.max(0, Math.trunc(Number(actor.system?.corruption?.[track])) || 0);
-  const r = corruptionReduction({ before: from, points });
+  // **THE VOIDCALLER'S UNHEARD IS THE SECOND CALLER** (10's *The Voidcaller's Void*: *Unheard still lowers its Void
+  // at 20, the one exception to section 9's rule*): `endedToo` lowers an ended track, through Unheard's own law,
+  // capped at the actor's OWN tier (FIX-2, R1 m5: the cap was a hardcoded tier 4, so any other caller could lower up to 4).
+  const r = endedToo
+    ? unheardLowering({ tier: Math.max(1, Math.trunc(Number(actor.system?.tier)) || 1), before: from, points })
+    : corruptionReduction({ before: from, points });
   if (r.refused) return { from, to: from, lost: 0, refused: r.refused };
-  // No operation option: nothing read `azerothCorruptionLowered` (the review's S9). `occasion` names the door for its callers.
-  await actor.update({ [`system.corruption.${track}`]: r.after });
+  // No lowering option: nothing read `azerothCorruptionLowered` (the review's S9). `occasion` names the door for its callers,
+  // and Unheard's (`occasion: "unheard"`) carries its picture (slice VC-D).
+  await actor.update({ [`system.corruption.${track}`]: r.after }, voidcallerTrackOptions(actor, { track, from, to: r.after, occasion }));
   return { from, to: r.after, lost: r.lost, refused: null };
 }
 
@@ -17984,7 +18286,7 @@ async function bossShrugsOff(actor) {
  * The d20 is rolled here and handed to the table, so the card's number and
  * the table's row are one roll.
  */
-export async function rollCriticalInjury({ actor, location = "body", unignorable = null } = {}) {
+export async function rollCriticalInjury({ actor, location = "body", unignorable = null, twiceLower = null } = {}) {
   const injuryFight = injuryFightOf(actor);
   // **07's AEGIS OF THE LIGHT** (*A creature held at 1 Health this way does not
   // begin dying, and every Critical Injury it would have taken it does not take*;
@@ -18014,7 +18316,10 @@ export async function rollCriticalInjury({ actor, location = "body", unignorable
   // as carried (MY READING, for the lead: a shield in a pack is not carried in
   // the sense a shield protects), and the card says both dice.
   // (04's Ruin's higher die went with the class talent audit, D-1891.)
-  const lower = criticalRollCount({ unbreakable: (actor?.talentRanks?.("Unbreakable") ?? 0) > 0, shield: actor?.shieldInHand === true }) > 1;
+  // 04's Borne Gently at rank 2 (*it rolls its Critical Injury twice and takes the lower roll*; agent SW-B): the
+  // Soulwarden's talent, named by the caller (`twiceLower`), read the same way.
+  const unbreakableLower = criticalRollCount({ unbreakable: (actor?.talentRanks?.("Unbreakable") ?? 0) > 0, shield: actor?.shieldInHand === true }) > 1;
+  const lower = unbreakableLower || Boolean(twiceLower);
   const count = lower ? 2 : 1;
   const dice = [];
   for (let i = 0; i < count; i += 1) {
@@ -18025,7 +18330,7 @@ export async function rollCriticalInjury({ actor, location = "body", unignorable
   const kept = lowerRoll(dice.map(d => d.total));
   const roll = dice.find(d => d.total === kept) ?? dice[0];
   const twice = dice.length > 1
-    ? { talent: "Unbreakable", totals: dice.map(d => d.total).join(", "), key: "AZEROTH.Card.CriticalTwice" }
+    ? { talent: unbreakableLower ? "Unbreakable" : String(twiceLower), totals: dice.map(d => d.total).join(", "), key: "AZEROTH.Card.CriticalTwice" }
     : null;
   const band = CRITICAL_BANDS.find(b => roll.total >= b.min && roll.total <= b.max);
 

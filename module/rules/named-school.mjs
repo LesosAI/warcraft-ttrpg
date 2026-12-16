@@ -40,8 +40,38 @@ export const NAMED_SCHOOL_SPELLS = Object.freeze({
   "dampen-magic": Object.freeze({ ward: 2 }),
   "prismatic-cascade": Object.freeze({ ward: 3, negate: true }),
   "prismatic-shield": Object.freeze({ shield: true }),
-  "unweave": Object.freeze({ table: true })
+  "unweave": Object.freeze({ table: true }),
+  // The Spellbreaker's two (07, Restricted Spellbreaker; slice SB-C): Ley Circle's ally Ward is the area's
+  // remains row, given the school the cast named (`namedAreaTick`), and its enemy's price is the cast door's
+  // (`effects/spellbreaker-spells.mjs#spellbreakerCostMore`); Shared Ward lays Ward 3 through the Apply.
+  "ley-circle": Object.freeze({ area: true }),
+  "shared-ward": Object.freeze({ ward: 3 })
 });
+
+/**
+ * **AN AREA'S WARD AGAINST THE SCHOOL NAMED AT THE CAST** (07's Ley Circle: *Each ally inside the circle has Ward 2
+ * against that school*): every remains row the reader marked `wardNamed` takes the named school, so the aura door
+ * lays it as it lays Hallowed Ground's Ward. The descriptor as it was where the cast named no school.
+ *
+ * **And 04's Deep Wards** (*The Ward that Quick Ward, Ley Circle and Shared Ward give rises by 1 per rank*; agent
+ * SB-B): `more` is added to the named row's Ward, worked out at the cast off the caster's talent.
+ *
+ * @param {object|null} areaTick  a card's `areaTick`
+ * @param {string|null} school
+ * **And 04's Circle Keeper** (*At rank 2 you name two schools as you cast it, and its Ward ... apply to both*): `also`
+ * is the second school, which the named row's Ward takes beside the first.
+ *
+ * @param {{more?: number, also?: string|null}} [o]
+ */
+export function namedAreaTick(areaTick, school, { more = 0, also = null } = {}) {
+  const key = cleanNamedSchool(school);
+  if (!areaTick || !key || !Array.isArray(areaTick.remains)) return areaTick ?? null;
+  if (!areaTick.remains.some(row => row?.wardNamed)) return areaTick;
+  const raise = Math.max(0, Math.trunc(Number(more)) || 0);
+  const second = cleanNamedSchool(also);
+  const schools = second && second !== key ? [key, second] : [key];
+  return { ...areaTick, remains: areaTick.remains.map(row => (row?.wardNamed && row.ward ? { ...row, ward: { ...row.ward, schools, ...(raise ? { amount: (Number(row.ward.amount) || 0) + raise } : {}) } } : row)) };
+}
 
 /** Whether an entry's effect names a school at the cast (HTML or plain). */
 export function namesSchoolAtCast(effect = "") {

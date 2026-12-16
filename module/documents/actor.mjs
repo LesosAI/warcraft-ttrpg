@@ -89,7 +89,7 @@ import { boundOf, releaseAll, releaseAtLongRest, syncBoundFor } from "./bound.mj
 // A people's faction, for a `faction` gate (02 §1; D-911).
 import { factionsFor } from "../rules/factions.mjs";
 // 08 §20's Legendary readers at the damage door, and 08 §5's trait Corruption (D-911).
-import { ADAPTIVE_WARD_FLAG, ENDS_ON_DAMAGE_FLAG, SIGNATURE_SHIELD_FLAG, adaptiveWardFor, attackerBanesFrom, breathSource, breathTaken, gateHolds, hitThisTurn, pressTrigger, resistBanesForCast, killTemporaryHealth, pressEntryRefusal, pressedWeaponBonus, pressesOf } from "../rules/signatures.mjs";
+import { ADAPTIVE_WARD_FLAG, ENDS_ON_DAMAGE_FLAG, SIGNATURE_SHIELD_FLAG, adaptiveWardFor, attackerBanesFrom, breathSource, breathTaken, isBreathBlow, gateHolds, hitThisTurn, pressTrigger, resistBanesForCast, killTemporaryHealth, pressEntryRefusal, pressedWeaponBonus, pressesOf } from "../rules/signatures.mjs";
 import { traitExposures } from "../rules/trait-corruption.mjs";
 import { chainLightningLiving } from "../rules/chain-lightning.mjs";
 
@@ -132,6 +132,7 @@ import { refillAfter, usesAfterRestamp, usesStamp } from "../rules/uses.mjs";
 import { legacyResync, owedTalents } from "../rules/legacy-branches.mjs";
 import { fatigueState } from "../rules/fatigue.mjs";
 import { gainOnHurt, gainWhenStruck, unkillableFloor } from "../rules/momentum.mjs";
+import { MARKED_BY_DREAD, vcBarred } from "../rules/voidcaller-talents.mjs";
 // What a blow does beyond its target, run from the one damage door (D-768).
 import { afterBlow, strikeAround } from "../effects/after-blow.mjs";
 import * as mindControlHarm from "../effects/mind-control-harm.mjs";
@@ -188,6 +189,8 @@ import { AZEROTH } from "../config.mjs";
 import { projectionPhaseFor } from "../rules/image-projection.mjs";
 import { refuseIceBlockTarget } from "../effects/ice-block-protection.mjs";
 import { refuseDispersion } from "../effects/dispersion-protection.mjs";
+// 07 §14's N'Zoth's Maw (*no creature can see, target or affect it*; VC-C3): the damage and healing doors' refusal.
+import { refuseMaw } from "../effects/maw-shield.mjs";
 import { offerElunesRegard } from "../effects/elunes-regard.mjs";
 import { dispersionFor, dispersionSuppressesEquipmentEffect } from "../rules/dispersion.mjs";
 import { healingReceived } from "../rules/corruption-effects.mjs";
@@ -205,6 +208,8 @@ import { blowCutCanReach, burdenCanReach, harmEndsCanReach, majestyCanReach, mir
 import { RUNES, RUNIC_POWER } from "../rules/runes.mjs";
 // The ONE named-gain refusal (Runic Power, Essence, Tribute, Vitae; the San'layn and Sovereign plan's C3).
 import { gainSourceFor, isNamedGainPool, namedGainRefusal, namedGainWords } from "../rules/named-gains.mjs";
+// The Spellbreaker's Spellcharge records a school on each point, written beside its value (D-2255).
+import { SPELLCHARGE, SPELLCHARGE_SCHOOLS, recordWrite } from "../rules/spellcharge.mjs";
 // The Sovereign's doors (02 §7): the Vitae payment, the feeding and the prey (`effects/sovereign-core.mjs`).
 import { feedOn as sovereignFeedOn, isPrey as sovereignIsPrey, loseHealthForVitae, markPrey as sovereignMarkPrey, payVitae as sovereignPayVitae, preyOf } from "../effects/sovereign-core.mjs";
 // The Necromancer's Essence (the plan's Phase 3): the doors a rise comes through, and that it
@@ -223,8 +228,16 @@ import { FEL_LASH, FEL_SURGE_FEATURE, QUIET_THE_WHISPERS, demonHunterRiders, fel
 import { brewRefillExtra, tomeFacts, tomeFlagOf } from "../rules/witch-hunter-standing.mjs";
 // The Witch Hunter's Tempo cue, carried on the write that moves the Tempo (wave 3, D-2097).
 import { TEMPO_CUE_OPTION, TEMPO_POOL, tempoCue } from "../rules/witch-hunter-animations.mjs";
+// The Voidcaller's Murmur cue, carried the same way (the three-classes plan, slice VC-D).
+import { murmurCue, withVcCues } from "../rules/voidcaller-feature-animations.mjs";
+// The Soulwarden's Valor cue, carried the same way (the three-classes plan, slice SW-D).
+import { valorCue, withSwCues } from "../rules/soulwarden-feature-animations.mjs";
+import { VALOR as VALOR_POOL_NAME } from "../rules/valor.mjs";
 // The class talent audit's martial law (class agent A, D-1870 to D-1879): the Ranger's riding features.
 import { rangerRiders } from "../rules/audit-martial.mjs";
+// The Soulwarden's riding feature, its Worthy Foe, and Claimed's fall (the three-classes plan, agent SW-A).
+import { WORTHY_FOE_FLAG, isWorthyFoe, soulwardenRiders } from "../rules/soulwarden-features.mjs";
+import { claimedFall, claimedOfActor } from "../rules/claimed.mjs";
 // 04's Demon's Due (the Demon Hunter plan's Phase 5): who makes a Fel Lash free.
 import { DEMONS_DUE, felLashFreeBy } from "../rules/demon-hunter-talents.mjs";
 import { castDealsDamage } from "../rules/area-ticks.mjs";
@@ -264,6 +277,10 @@ import { auraBoonsOn, auraStamp, halvedHealing } from "../rules/auras.mjs";
 // the table judges (D-601). A Long Rest's exposure opens no dialog, so it rolls
 // exactly that (D-755's review).
 import { defaultChoice } from "../applications/roll-dialog.mjs";
+// The Voidcaller's Listening Too Long (02 §7; slice VC-A): the count Brimming's failures keep, and its Test.
+import { BRIMMING_FAILURES_FLAG, MURMUR, listeningTooLong } from "../rules/murmur.mjs";
+// And Unspeakable's lines on a Shadow spell's dialog.
+import { VOIDCALLER_RULES, spokenToFatigue, unspeakableLines } from "../rules/voidcaller-features.mjs";
 // The Sovereign's Claws: kept by Blood-Forged Claws, read as plain facts (02 §7, 04's Ravenous;
 // the San'layn and Sovereign plan, C1 and C16; D-1164, D-1166).
 import { CLAWS_FEATURE, CLAWS_SYNC, clawFactsFrom, clawsCreateData, clawsDue } from "../rules/claws.mjs";
@@ -1408,7 +1425,8 @@ export class AzerothActor extends Actor {
     // holder first; every other row carries none. A write that names any member reaches it
     // (`rules/pools.mjs#poolHeldBy`).
     for (const p of s.powers ?? []) out.push({ itemId: p.itemId, kind: "power", name: p.name, value: p.value ?? 0, max: p.max ?? 0, ...(Array.isArray(p.itemIds) ? { itemIds: [...p.itemIds] } : {}) });
-    for (const p of s.momenta ?? []) out.push({ itemId: p.itemId, kind: "momentum", name: p.name, value: p.value ?? 0, max: p.max ?? 0 });
+    // Spellcharge's per-school record rides its row (D-2255), so a door reads the schools held where it reads the count.
+    for (const p of s.momenta ?? []) out.push({ itemId: p.itemId, kind: "momentum", name: p.name, value: p.value ?? 0, max: p.max ?? 0, ...(p.schools ? { schools: { ...p.schools } } : {}) });
     return out;
   }
 
@@ -1478,8 +1496,8 @@ export class AzerothActor extends Actor {
    * itself. Everything else calls `updatePool`.
    */
   async writePoolsNow(changes, extra = {}, options = {}) {
-    const { runicGain = null, essenceGain = null, tributeGain = null, vitaeGain = null, hatredGain = null, ...updateOptions } = options ?? {};
-    const gainSources = { runicGain, essenceGain, tributeGain, vitaeGain, hatredGain };
+    const { runicGain = null, essenceGain = null, tributeGain = null, vitaeGain = null, hatredGain = null, valorGain = null, murmurGain = null, spellchargeGain = null, ...updateOptions } = options ?? {};
+    const gainSources = { runicGain, essenceGain, tributeGain, vitaeGain, hatredGain, valorGain, murmurGain, spellchargeGain };
     options = updateOptions;
     const list = Array.isArray(changes) ? changes : [changes];
     if (!list.length && !Object.keys(extra).length) return this;
@@ -1501,11 +1519,15 @@ export class AzerothActor extends Actor {
       return Object.keys(update).length ? this.update(update, options) : this;
     }
     const snapshot = this.poolSnapshot();
-    const classes = (this.system?.classes ?? []).map(c => ({ ...c, power: { ...c.power }, momentum: { ...c.momentum } }));
+    const classes = (this.system?.classes ?? []).map(c => ({ ...c, power: { ...c.power }, momentum: { ...c.momentum, ...(c.momentum?.schools ? { schools: { ...c.momentum.schools } } : {}) } }));
     let moved = false;
     // The Witch Hunter's Tempo before and after this write, for its cue (wave 3, D-2097).
     let tempoMove = null;
-    for (const { itemId, kind, value } of list) {
+    // And the Voidcaller's Murmur (slice VC-D).
+    let murmurMove = null;
+    // And the Soulwarden's Valor (slice SW-D).
+    let valorMove = null;
+    for (const { itemId, kind, value, schools } of list) {
       // **ONE ENERGY POOL, WRITTEN ON THE HOLDER AND MIRRORED** (02 §10, D-1723): a write naming any
       // member of the merged pool finds it (`poolHeldBy`), lands on the holder's entry, and the same
       // value is mirrored into every other member's `power.value` below.
@@ -1546,7 +1568,18 @@ export class AzerothActor extends Actor {
         }
       }
       if (pool.kind === "momentum" && pool.name === TEMPO_POOL) tempoMove = { before: tempoMove?.before ?? (entry[kind]?.value ?? 0), after: next };
+      if (pool.kind === "momentum" && pool.name === MURMUR) murmurMove = { before: murmurMove?.before ?? (entry[kind]?.value ?? 0), after: next };
+      if (pool.kind === "momentum" && pool.name === VALOR_POOL_NAME) valorMove = { before: valorMove?.before ?? (entry[kind]?.value ?? 0), after: next };
       if (next !== (entry[kind]?.value ?? 0)) moved = true;
+      // **SPELLCHARGE'S SCHOOLS RIDE THE SAME UPDATE AS ITS VALUE** (D-2255, D-761): the record the change carries,
+      // else the one stored, reconciled to the value written so the two always agree (`spellcharge.mjs#recordWrite`).
+      if (pool.kind === "momentum" && pool.name === SPELLCHARGE) {
+        const record = recordWrite({ value: next, record: schools ?? null, before: entry.momentum?.schools ?? null });
+        const was = entry.momentum?.schools ?? {};
+        if (SPELLCHARGE_SCHOOLS.some(s => (Number(was[s]) || 0) !== record[s])) moved = true;
+        entry[kind] = { ...entry[kind], value: next, schools: record };
+        continue;
+      }
       entry[kind] = { ...entry[kind], value: next };
       // The mirror: a write that moves only a member's copy still counts as a move, so a stale mirror heals.
       for (const memberId of mirrorMembers(pool)) {
@@ -1565,6 +1598,16 @@ export class AzerothActor extends Actor {
     const tempoToken = tempoMove ? (this.getActiveTokens?.(true) ?? []).find(t => t.document?.parent?.id === globalThis.canvas?.scene?.id) ?? null : null;
     const tempoMoved = tempoMove ? tempoCue({ ...tempoMove, token: tempoToken ? { sceneId: tempoToken.document.parent.id, tokenId: tempoToken.document.id } : null }) : null;
     if (tempoMoved) options = { ...options, [TEMPO_CUE_OPTION]: tempoMoved };
+    // **THE MURMUR'S RISE, FALL AND EMPTYING RIDE THIS WRITE** (slice VC-D), beside any cue the caller carries (Dread
+    // Spreads' spread): the Voidcaller's token on this client's board, else none.
+    const murmurToken = murmurMove ? (this.getActiveTokens?.(true) ?? []).find(t => t.document?.parent?.id === globalThis.canvas?.scene?.id) ?? null : null;
+    const murmurMoved = murmurMove ? murmurCue({ ...murmurMove, token: murmurToken ? { sceneId: murmurToken.document.parent.id, tokenId: murmurToken.document.id } : null }) : null;
+    if (murmurMoved) options = withVcCues(options, murmurMoved);
+    // **VALOR'S RISE, FALL AND EMPTYING RIDE THIS WRITE** (slice SW-D): a hit, a Parry, a rest and a Critical Injury
+    // alike, at the Soulwarden's token on this client's board, else none.
+    const valorToken = valorMove ? (this.getActiveTokens?.(true) ?? []).find(t => t.document?.parent?.id === globalThis.canvas?.scene?.id) ?? null : null;
+    const valorMoved = valorMove ? valorCue({ ...valorMove, token: valorToken ? { sceneId: valorToken.document.parent.id, tokenId: valorToken.document.id } : null }) : null;
+    if (valorMoved) options = withSwCues(options, valorMoved);
     return this.update({ "system.classes": classes, ...extra }, options);
   }
 
@@ -2290,6 +2333,15 @@ export class AzerothActor extends Actor {
     return suspendedNow(this);
   }
 
+  /**
+   * 07 §14's N'Zoth's Maw (*no creature can see, target or affect it*; VC-C3): whether the Maw keeps this off the
+   * creature, said in words - never what the creature does to itself (`by` is the creature) nor the Maw's own damage
+   * (`own`). The one reader is `effects/maw-shield.mjs#refuseMaw`.
+   */
+  _mawRefuses({ by = null, own = false } = {}) {
+    return refuseMaw(this, { by, own });
+  }
+
   /** 04's Withering Hours on a heal this creature takes (`witheringHalves`; stage 2b). */
   _withered(amount) {
     return witheringHalves(this, amount);
@@ -2645,7 +2697,7 @@ export class AzerothActor extends Actor {
     if (hatredHeld) r.gains.push({ kind: "hatredFel", held: hatredHeld.counted, fel: hatredHeld.fel });
     const restBefore = this.system?.health?.value ?? 0;
     if (this.getFlag("azeroth-rpg","indexOfDalaran")) await this.unsetFlag("azeroth-rpg","indexOfDalaran");
-    if (this.type === "character") await this.updatePool(r.pools, { "system.health.value": r.health, "system.fatigue": Math.max(r.fatigue, this.system.fatigueFloor ?? 0) });
+    if (this.type === "character") await this.updatePool(r.pools, { "system.health.value": r.health, "system.fatigue": Math.max(r.fatigue, this.system.fatigueFloor ?? 0, Math.min(this.system.fatigue ?? 0, this.system.restFatigueFloor ?? 0)) });
     else {
       // A creature's Power on a rest (2026-09-06): the Mana rule of 05 §16
       // - half back on a Short Rest, all on a Long - since 14 prints a
@@ -2700,6 +2752,8 @@ export class AzerothActor extends Actor {
     // **02 §7's FIELD BREWS, TOME AND STUDIED AT THE REST'S END** (the Witch Hunter plan's wave 2a-A): the brewing window
     // keyed by this rest's generation, the Tome's learning chance, and the card's lines (`witchHunterRest`).
     if (this.type === "character") await import("../effects/witch-hunter-brews.mjs").then(m => m.witchHunterRest(this, "short", { generation: restGeneration(this), gains: r.gains })).catch(err => console.warn("azeroth-rpg | Witch Hunter rest", err));
+    // The Soulwarden's free flight back, and its Worthy Foe gone (agent SW-A; `effects/soulwarden-features.mjs#soulwardenRest`).
+    if (this.type === "character") await import("../effects/soulwarden-features.mjs").then(m => m.soulwardenRest(this, "short")).catch(err => console.warn("azeroth-rpg | Soulwarden rest", err));
     // **A SHORT REST TAKES ITS HOUR** (05 §16; D-2241): said on the card, and the world's clock moved once the
     // rest is done, so every span that ends with the hour ends after the rest has done its work.
     const restTime = restTimeGain(this, "short");
@@ -2751,21 +2805,24 @@ export class AzerothActor extends Actor {
     const s = this.system;
     const restBefore = s?.health?.value ?? 0;
     const diseased = this.statuses?.has("diseased") ?? false;
+    // **07 §14's NIGHT TERROR** (VC-C2): the dream a failed Test laid spoils this Long Rest, and is spent by it.
+    const { nightTerrorAtRest } = await import("../effects/voidcaller-spell-states.mjs");
+    const spoiled = await nightTerrorAtRest(this);
     const r = longRest({
       // *Druid's own Health* (the lead, D-769): the character's own Constitution.
       health: s.health, conMod: s.abilities?.con?.own?.mod ?? s.abilities?.con?.mod ?? 0, tier: s.tier ?? 1, fatigue: s.fatigue ?? 0,
-      pools: this.poolSnapshot(), diseased, withheld
+      pools: this.poolSnapshot(), diseased, withheld, spoiled
     });
     if (hatredHeld) r.gains.push({ kind: "hatredFel", held: hatredHeld.counted, fel: hatredHeld.fel });
     // Void's Fatigue does not clear on a Long Rest (10 §5): the floor holds.
     if (this.getFlag("azeroth-rpg","indexOfDalaran")) await this.unsetFlag("azeroth-rpg","indexOfDalaran");
-    if (this.type === "character") await this.updatePool(r.pools, { "system.health.value": r.health, "system.fatigue": Math.max(r.fatigue, this.system.fatigueFloor ?? 0) });
+    if (this.type === "character") await this.updatePool(r.pools, { "system.health.value": r.health, "system.fatigue": Math.max(r.fatigue, this.system.fatigueFloor ?? 0, Math.min(this.system.fatigue ?? 0, this.system.restFatigueFloor ?? 0)) });
     else {
       const power = this.system?.power;
       // As the Short Rest above: the stated maximum, else the tier's floor (D-705).
       const powerMax = this.system?.powerMax ?? power?.max ?? null;
       const update = { "system.health.value": r.health };
-      if (powerMax !== null && powerMax !== undefined) update["system.power.value"] = powerMax;
+      if (powerMax !== null && powerMax !== undefined && !spoiled) update["system.power.value"] = powerMax;
       await this.update(update);
     }
     // 08 SS12: one dressing restores Health across a Short Rest, and the
@@ -2874,6 +2931,8 @@ export class AzerothActor extends Actor {
       if ((this.system?.classKeys ?? []).includes("death-knight")) r.gains.push({ kind: "inscribeOpen" });
       // **02 §7's FIELD BREWS, TOME AND STUDIED AT THE REST'S END** (the Witch Hunter plan's wave 2a-A).
       await import("../effects/witch-hunter-brews.mjs").then(m => m.witchHunterRest(this, "long", { generation: restGeneration(this), gains: r.gains })).catch(err => console.warn("azeroth-rpg | Witch Hunter rest", err));
+      // The Soulwarden's claims since the last Long Rest cleared, with the Short Rest's own (agent SW-A).
+      await import("../effects/soulwarden-features.mjs").then(m => m.soulwardenRest(this, "long")).catch(err => console.warn("azeroth-rpg | Soulwarden rest", err));
     }
     // **A LONG REST TAKES ITS EIGHT HOURS** (05 §16; D-2241): said here, moved at the very end below, after the
     // Haven's cure and every exposure, so a poison the rest cures is not ticked eight times first.
@@ -2964,6 +3023,28 @@ export class AzerothActor extends Actor {
         boons: choice.boons, banes: choice.banes,
         provenanceExtra: [...choice.provenanceExtra, ...auraBoonProvenance(this, row.resilience, choice)]
       });
+    }
+    // **02 §7's LISTENING TOO LONG** (the Voidcaller: *When you finish a Long Rest, if you failed a Test
+    // **Brimming** asked for since your last Long Rest, make a Spirit Resilience Test against DC 12 plus the number
+    // of those failures. On a failure, gain 1 Void for each*; slice VC-A): through the one exposure door, rolled as
+    // every other rest Test here is. Then **Unheard**'s offer, after every Test this rest asked
+    // (`effects/voidcaller-features.mjs#voidcallerLongRest`), which also clears the count and Hear the Dark's list.
+    const listening = listeningTooLong(this.getFlag("azeroth-rpg", BRIMMING_FAILURES_FLAG) ?? 0);
+    if (this.type === "character" && listening.asks) {
+      const choice = defaultChoice(this, { kind: "resilience", resilience: "spirit", dc: listening.dc, targets: [] });
+      await game.system.azeroth.workflows.corruptionExposure({
+        actor: this, track: "void", dc: listening.dc, resilience: "spirit", points: listening.voidOnFailure, occasion: "listeningTooLong",
+        boons: choice.boons, banes: choice.banes,
+        provenanceExtra: [...choice.provenanceExtra, ...auraBoonProvenance(this, "spirit", choice)]
+      });
+    }
+    if (this.type === "character") {
+      try {
+        const { voidcallerLongRest } = await import("../effects/voidcaller-features.mjs");
+        await voidcallerLongRest(this);
+      } catch (err) {
+        console.warn("azeroth-rpg | the Voidcaller's Long Rest", err);
+      }
     }
     // Gadgeteer's replacement is offered within this Long Rest, never banked
     // as permission to change gadgets later in an encounter.
@@ -3086,6 +3167,18 @@ export class AzerothActor extends Actor {
     // options reach every client's _onUpdate, so the Health before the write
     // rides there and each client draws the change over the tokens it sees.
     if (changed && "system" in changed) options.azerothHealthBefore = this.system?.health?.value ?? null;
+    // **10's SPOKEN TO** (the Voidcaller; FIX-2 R2 m1: *1 Fatigue that does not clear on a Long Rest*): a write that takes a
+    // Voidcaller's Void from under 10 to 10 or more takes the Fatigue in the same update, whichever door wrote the Void
+    // (`rules/voidcaller-features.mjs#spokenToFatigue`). A rest keeps it (`restFatigueFloor`); a treatment may take it.
+    const voidWrite = changed?.system?.corruption;
+    if (this.type === "character" && voidWrite && typeof voidWrite === "object" && "void" in voidWrite) {
+      const fatigueNow = Math.trunc(Number(changed.system.fatigue ?? this._source.system?.fatigue)) || 0;
+      const add = spokenToFatigue({
+        voidcaller: this.items.some(i => i.type === "feature" && i.name === VOIDCALLER_RULES.unheard.name),
+        before: this._source.system?.corruption?.void ?? 0, after: voidWrite.void, fatigue: fatigueNow, max: AZEROTH.FATIGUE_MAX
+      });
+      if (add > 0) changed.system.fatigue = fatigueNow + add;
+    }
     return allowed;
   }
 
@@ -3611,6 +3704,8 @@ export class AzerothActor extends Actor {
   }
 
   momentumPayer({ amount = 0 } = {}) {
+    // **04's TREMBLING HANDS AT RANK 2** (*it cannot spend Momentum either*; agent VC-B): the bar on its Frightened.
+    if (vcBarred(this.effects ?? [], "momentum")) return null;
     // **02's RUNIC DISCIPLINE** (*Each maneuver costs you 1 Runic Power, whatever its listed
     // price*; the Death Knight plan's door 6): the price a held feature sets, which every
     // maneuver's door reads off the payer as `price` - the called shot's included.
@@ -3740,6 +3835,12 @@ export class AzerothActor extends Actor {
         held: (this.poolSnapshot?.() ?? []).find(p => p.kind === "momentum" && p.name === HATRED)?.value ?? 0,
         tier: this.system?.tier ?? 1, action: spellSystem.action ?? null,
         hasDamage: castDealsDamage(spellSystem), hasTest: Boolean(spellSystem.test?.resilience)
+      }),
+      // 02 §7's Unspeakable (the Voidcaller; slice VC-A): a benefit a line on a Shadow spell, judged again by `castSpell`.
+      ...unspeakableLines({
+        holds: this.hasFeature?.(VOIDCALLER_RULES.unspeakable.name) === true,
+        murmur: (this.poolSnapshot?.() ?? []).find(p => p.kind === "momentum" && p.name === MURMUR)?.value ?? 0,
+        school: spellSystem.school ?? ""
       })
     ];
   }
@@ -3853,7 +3954,13 @@ export class AzerothActor extends Actor {
     // D-1872), through the same reading (`rules/audit-martial.mjs#rangerRiders`).
     const ranger = rangerRiders(this.items.filter(i => i.type === "feature").map(i => i.name));
     const rangerLines = ranger.talents.length ? ridersFor(ranger.talents, { ...sharedRiderOptions, rowOf: ranger.rowOf }) : [];
-    const featureLines = [...dkLines, ...dhLines, ...rangerLines];
+    // **AND THE SOULWARDEN'S** (02 §7's Judgment of Valor; agent SW-A: *As part of a weapon attack against your **Worthy
+    // Foe**, spend 2 Valor*), drawn only against the Worthy Foe and never on an unarmed strike (`soulwardenRiders`).
+    const sw = soulwardenRiders(this.items.filter(i => i.type === "feature").map(i => i.name), {
+      unarmed, againstFoe: Boolean(target) && isWorthyFoe(this.getFlag("azeroth-rpg", WORTHY_FOE_FLAG) ?? null, target)
+    });
+    const swLines = sw.talents.length ? ridersFor(sw.talents, { ...sharedRiderOptions, rowOf: sw.rowOf }) : [];
+    const featureLines = [...dkLines, ...dhLines, ...rangerLines, ...swLines];
     return [...ridersFor(this.takenTalents(), {
       pools: this.riderPools(),
       form: this.inShapeshiftForm === true,
@@ -4139,6 +4246,12 @@ export class AzerothActor extends Actor {
       if (outcome) outcome.complete = true;
       return this;
     }
+    // **07 §14's N'ZOTH'S MAW** (*no creature can ... affect it*; VC-C3): no other creature's healing reaches a creature
+    // under the ground, said in words; its own does.
+    if (Math.trunc(amount) > 0 && this._mawRefuses?.({ by: (givenBy && typeof givenBy === "object" ? givenBy : null) ?? from ?? null })) {
+      if (outcome) outcome.complete = true;
+      return this;
+    }
     // **THE UNDEAD HEALING JUDGEMENT** (D-946; `rules/undead.mjs#healingRefusal`), asked
     // before anything lands: a Death Knight's healing reaches the undead alone, and a
     // Death Knight is healed by nothing another creature does but a Death spell. Said in
@@ -4263,6 +4376,11 @@ export class AzerothActor extends Actor {
     if (sovHeal?.by?.length) healed = sovHeal.healed;
     const excess = overflow ? overflowTemporary({ before, max: this.system?.health?.max ?? 0, healed }) : 0;
     await this.adjustHealth(healed);
+    // **02's CLAIMED ENDS WHEN IT REGAINS HEALTH** (agent SW-A: *It stands at the Health it regained, its Death Steps
+    // clear, and it takes no Critical Injury for that fall*): the carrier deleted as `healed`, so no injury lands.
+    if (this.type === "character" && before === 0 && (this.system?.health?.value ?? 0) > 0 && claimedOfActor(this)) {
+      await (await import("../effects/soulwarden-features.mjs")).endClaimed(this, "healed");
+    }
     if (this.type === "character" && before === 0 && (this.system?.health?.value ?? 0) > 0) await this.standUp();
     if (excess > 0) await this.grantTemporaryHealth(excess, { source: overflowSource, span: "longRest" });
     if (sovHeal?.temp > 0) await this.grantTemporaryHealth(sovHeal.temp, { source: "Overflowing Cup", span: "encounter" });
@@ -4548,6 +4666,20 @@ export class AzerothActor extends Actor {
       return this;
     }
     const maxSteps = this.system?.deathStepLimit ?? AZEROTH.DEATH_STEPS;
+    // **02's THE HALLS CAN WAIT** (the Soulwarden; agent SW-A: *when an ally you can see within 60 feet of you takes its
+    // third Death Step, it does not die*): asked before the third step is written, and a yes writes the ally at 1 Health
+    // instead (`effects/soulwarden-features.mjs#hallsAtThirdStep`). Guarded: a throw takes the step.
+    if ((this.system?.deathSteps ?? 0) + 1 >= maxSteps) {
+      try {
+        const halls = await (await import("../effects/soulwarden-features.mjs")).hallsAtThirdStep(this, { due });
+        if (halls.saved) return this;
+      } catch (err) {
+        console.warn("azeroth-rpg | The Halls Can Wait", err);
+      }
+      // **STILL DUE AFTER THE HALLS' ASK** (FIX-2, the R1 review's M3): the Soulwarden's dialog stands open up to
+      // `ASK_MS`, so a heal, a Tether or an offer that landed meanwhile leaves no step to write, as after the holds' ask.
+      if (!due()) return this;
+    }
     const steps = Math.min(maxSteps, (this.system?.deathSteps ?? 0) + 1);
     const fight = this.activeFight?.() ?? null;
     const started = Boolean(fight?.started);
@@ -4639,7 +4771,7 @@ export class AzerothActor extends Actor {
    *   as a creature's poison tick names the creature that laid it. Only the death watch's
    *   10 §3 exposure reads it; `by` wins where both are given.
    */
-  async applyDamage(damage, { struck = false, attack = true, location = "body", type = null, messageId = null, by = null, riposte = false, wardTook = 0, spell = false, ignite = false, moved = false, shared = false, parts = null, drain = null, lifesteal = null, transfer = null, outcome = null, healthFloor = null, falling = false, breath = false, mitigation = null, dealtBy = null } = {}) {
+  async applyDamage(damage, { struck = false, attack = true, location = "body", type = null, messageId = null, by = null, riposte = false, wardTook = 0, spell = false, ignite = false, moved = false, shared = false, parts = null, drain = null, lifesteal = null, transfer = null, outcome = null, healthFloor = null, falling = false, breath = false, mitigation = null, dealtBy = null, mawOwn = false } = {}) {
     // Optional local receipt; retain the historical Actor return value. This
     // reports this actor's committed Health/temp loss, never guesses shares.
     const report = outcome && typeof outcome === "object" ? outcome : null;
@@ -4655,6 +4787,13 @@ export class AzerothActor extends Actor {
       if(protectedFall)return completeOutcome();
     }
     if (refuseIceBlockTarget(this) || refuseDispersion(this, "damage")) {
+      if (transfer) await consumeAttackTransfer(transfer, { target: this, messageId }).note("protected");
+      return completeOutcome();
+    }
+    // **07 §14's N'ZOTH'S MAW** (*no creature can see, target or affect it*; VC-C3): no blow reaches a creature under
+    // the ground but the Maw's own 8 Shadow (`mawOwn`), whoever deals it and however it arrives - a card's Apply pressed
+    // after the Maw, a moved or shared blow, a laid tick - said in words.
+    if (this._mawRefuses?.({ by: by ?? dealtBy ?? null, own: mawOwn === true })) {
       if (transfer) await consumeAttackTransfer(transfer, { target: this, messageId }).note("protected");
       return completeOutcome();
     }
@@ -4725,7 +4864,7 @@ export class AzerothActor extends Actor {
       // its next turn*; D-2166): the cut laid on the ATTACKER by a blade it was struck with, off its own WEAPON
       // blows alone (Withering Contempt's reading, `isWeaponBlow`), the largest standing, once, before the blow
       // is moved or shared (`enchanter-signatures.mjs#weaponCutOn`).
-      if (amount > 0 && isWeaponBlow({ attack, spell, breath: Boolean(breath), ignite, struck })) {
+      if (amount > 0 && isWeaponBlow({ attack, spell, breath: isBreathBlow(breath), ignite, struck })) {
         const unholy = weaponCutOn(by.effects ?? []);
         if (unholy.amount > 0) {
           ui.notifications?.info(game.i18n.format("AZEROTH.WeaponCut.Took", { name: by.name, n: Math.min(amount, unholy.amount), sources: unholy.sources.join(", ") }));
@@ -4738,7 +4877,7 @@ export class AzerothActor extends Actor {
       if (attack && !spell && amount > 0 && blowCutCanReach({ byEffects: by.effects, byUuid: by.uuid, byTokenUuid: by.token?.uuid ?? null, marks: preyMarksOf(game.actors) })) {
         try {
           const { sovereignBlowCut } = await import("../effects/sovereign-features.mjs");
-          const withered = await sovereignBlowCut(this, by, { attack, spell, breath: Boolean(breath), ignite, struck });
+          const withered = await sovereignBlowCut(this, by, { attack, spell, breath: isBreathBlow(breath), ignite, struck });
           if (withered.cut > 0) {
             ui.notifications?.info(game.i18n.format("AZEROTH.Sovereign.Cut", { name: by.name, n: Math.min(amount, withered.cut), sources: withered.by.join(", ") }));
             amount = Math.max(0, amount - withered.cut);
@@ -5235,6 +5374,19 @@ export class AzerothActor extends Actor {
         console.warn("azeroth-rpg | Royal Due", err);
       }
     }
+    // **04's MARKED BY DREAD** (*The effect ends if you or an ally harms it*; agent VC-B2, O-913): a blow that took
+    // Health or temporary Health from a marked creature, dealt by its Voidcaller or an ally of it, ends the mark.
+    // Asked only where a mark stands; guarded, so the blow stands whatever it says.
+    const harmedBy = by ?? dealtBy;
+    const harmDealt = amount + Math.max(0, Number(soaked?.absorbed) || 0);
+    if (harmedBy && harmDealt > 0 && [...(this.effects ?? [])].some(e => e.flags?.["azeroth-rpg"]?.[MARKED_BY_DREAD.flag])) {
+      try {
+        const { markedHarmed } = await import("../effects/voidcaller-talents.mjs");
+        await markedHarmed(this, harmedBy, { dealt: harmDealt });
+      } catch (err) {
+        console.warn("azeroth-rpg | Marked by Dread's end", err);
+      }
+    }
     const healthAfterWrite = (this.system?.health?.value ?? 0) + Math.max(0, Number(this.system?.health?.temp) || 0);
     const healthAfterHoly = this.system?.health?.value ?? 0;
     let verdict = null;
@@ -5565,6 +5717,27 @@ export class AzerothActor extends Actor {
       await afterWardedBlow({ target: this, type, wardTook: Math.max(0, Math.trunc(Number(wardTook)) || 0), standingTook, standing, dealt: amount, parts: parts ?? [] });
     } catch (err) {
       console.error("azeroth-rpg | ward", err);
+    }
+    // **A SPELLBREAKER'S WARD** (02 §7; slice SB-A): a Ward that took damage of a school gives 1 Spellcharge of that
+    // school, once a round (`effects/spellbreaker-features.mjs#spellbreakerWardGain`). Guarded as above.
+    if (this.type === "character" && ((Math.trunc(Number(wardTook)) || 0) > 0 || (parts ?? []).some(p => (Number(p?.wardTook) || 0) > 0))) {
+      try {
+        const { spellbreakerWardGain } = await import("../effects/spellbreaker-features.mjs");
+        await spellbreakerWardGain(this, { type, wardTook: Math.max(0, Math.trunc(Number(wardTook)) || 0), parts: parts ?? [] });
+      } catch (err) {
+        console.warn("azeroth-rpg | a Spellbreaker's Ward", err);
+      }
+    }
+    // **07's QUICK WARD AND SHARED WARD** (slice SB-C): one of these Wards that reduced this blow gives its caster
+    // Spellcharge - Quick Ward the first time, Shared Ward once a round (`effects/spellbreaker-spells.mjs
+    // #sbSpellWardsAfterBlow`), on any creature that carries one. Never throws into the damage door.
+    if ((Math.trunc(Number(wardTook)) || 0) > 0 && (this.effects ?? []).some(e => e.flags?.["azeroth-rpg"]?.sbSpellWard || e.flags?.["azeroth-rpg"]?.identifier === "shared-ward")) {
+      try {
+        const { sbSpellWardsAfterBlow } = await import("../effects/spellbreaker-spells.mjs");
+        await sbSpellWardsAfterBlow(this, { type, wardTook: Math.max(0, Math.trunc(Number(wardTook)) || 0) });
+      } catch (err) {
+        console.warn("azeroth-rpg | a Spellbreaker spell's Ward", err);
+      }
     }
     return completeOutcome();
   }
@@ -6099,7 +6272,19 @@ export class AzerothActor extends Actor {
     // and a tick is not one (S1).
     if (this.type === "character" && amount > 0) {
       if (before > 0 && after === 0) {
-        if (!this.statuses?.has("prone")) await this.toggleStatusEffect("prone", { active: true });
+        // **02's STAY THE FALL, IN THE BLOW** (the Soulwarden; agent SW-A): asked before the Prone and the Critical
+        // Injury, so *Fight on* lays Claimed and the fall's injury waits (`rules/claimed.mjs#claimedFall`). Guarded: a
+        // throw takes the fall as usual.
+        let stay = { mode: null };
+        try {
+          stay = await (await import("../effects/soulwarden-features.mjs")).soulwardenFall(this, {
+            location, injuries: verdict?.suppressNewCriticalInjury ? 0 : 1 + (shapeKind === "avatar" ? AVATAR.extraCriticalInjuries : 0)
+          });
+        } catch (err) {
+          console.warn("azeroth-rpg | Stay the Fall", err);
+        }
+        const fall = claimedFall({ claimed: stay?.mode === "fightOn" });
+        if (fall.prone && !this.statuses?.has("prone")) await this.toggleStatusEffect("prone", { active: true });
         // **02 §7's UNHOLY PRESENCE ENDS AT 0 HEALTH** (*until you end it, you drop to 0 Health or
         // you finish a Long Rest*; door 10), guarded so a throw never skips what the blow does next.
         await this._endPresenceAtZero?.();
@@ -6108,15 +6293,16 @@ export class AzerothActor extends Actor {
         // (`afterBlow`, the Ward's `afterWardedBlow`), which runs after this. 04's Ruin no
         // longer rolls it twice (the class talent audit, D-1891: Ruin adds damage on a
         // natural 19 or 20, at the cast).
+        // Claimed's fall rolls none now: it waits on the carrier until Claimed ends (`fall.rollNow`).
         try {
-          if (!verdict?.suppressNewCriticalInjury) await game.system.azeroth.workflows.rollCriticalInjury({ actor: this, location });
+          if (!verdict?.suppressNewCriticalInjury && fall.rollNow > 0) await game.system.azeroth.workflows.rollCriticalInjury({ actor: this, location });
         } catch (err) {
           console.error("azeroth-rpg | critical injury at 0", err);
         }
         // **THE AVATAR'S PRICE** (02 §7, D-769): *If you are reduced to 0 Health
         // while in this form, you take an additional Critical Injury and start
         // dying.* The shape it was in when the blow landed, since 0 ends it.
-        if (shapeKind === "avatar" && !verdict?.suppressNewCriticalInjury) {
+        if (shapeKind === "avatar" && !verdict?.suppressNewCriticalInjury && fall.rollNow > 0) {
           for (let i = 0; i < AVATAR.extraCriticalInjuries; i++) {
             try {
               await game.system.azeroth.workflows.rollCriticalInjury({ actor: this, location });
@@ -6132,7 +6318,21 @@ export class AzerothActor extends Actor {
         // #burialSpares`), and the attack's step is not taken.
         const spared = burialSpares(this);
         if (spared !== null) ui.notifications?.info(game.i18n.format("AZEROTH.DeathHold.Spared", { name: this.name, area: spared }));
+        // **A CLAIMED CREATURE'S STEP** (02's Claimed: *Each attack that damages it gives it one Death Step ... At three
+        // Death Steps it dies*; agent SW-A): the same step, through `rules/claimed.mjs#claimedBlow`, and Claimed ends
+        // quietly at the last (`effects/soulwarden-features.mjs#claimedStruck`).
+        else if (claimedOfActor(this)) await (await import("../effects/soulwarden-features.mjs")).claimedStruck(this, { attack, amount });
         else await this.takeDeathStep();
+      }
+    }
+    // **04's OATHBOUND** (*Once a round, when an attack hits your Shieldmate from **Shieldmate Oath** while it is within
+    // 10 feet of you, gain 1 Valor*; agent SW-B): each Soulwarden who named this creature, on the client that may write
+    // its Valor (`effects/soulwarden-talents.mjs#shieldmateStruck`). Guarded: a throw never skips the round's record.
+    if (attack && amount > 0) {
+      try {
+        await (await import("../effects/soulwarden-talents.mjs")).shieldmateStruck(this, { attack, by });
+      } catch (err) {
+        console.warn("azeroth-rpg | Oathbound", err);
       }
     }
     const combat = this.activeFight();

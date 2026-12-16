@@ -39,6 +39,27 @@ import { isArmorCategory } from "./armor.mjs";
 import { isShot } from "./ammunition.mjs";
 // A glaive thrown by Flame Crash lies where it landed and is in no hand (the review's C4).
 import { glaiveAway } from "./demon-hunter-spells.mjs";
+// A spear by its strike form (04's Spear and Shield and Spearwall; agent SW-B).
+import { strikeFor, weaponFacts } from "./strikes.mjs";
+
+/**
+ * **A SPEAR** (04's Spear and Shield, Spearwall and Stormspear; agent SW-B): 08's Spear type, the `spear` strike form
+ * (the spear, the boar spear, the pike, the lance, the trident, the javelin) or a name holding *spear* - the reading
+ * `equipment-training.mjs` gives 02's Soulwarden row, which this module cannot import (a cycle through the talents).
+ */
+export function isSpear(doc) {
+  if (!doc || doc.type !== "weapon") return false;
+  const sys = doc.system ?? {};
+  if (String(sys.weaponType ?? "").toLowerCase() === "spear") return true;
+  let form = null;
+  try {
+    form = strikeFor(weaponFacts(doc), { mode: "melee" }).form;
+  } catch {
+    form = null;
+  }
+  if (form === "spear") return true;
+  return /\bspears?\b/.test([sys.identifier, doc.name].filter(Boolean).join(" ").toLowerCase());
+}
 
 /**
  * The category of the suit in the Chest tile (`figureSlots`' `body`): `none` with no suit, the suit's
@@ -193,6 +214,11 @@ export function wieldFacts(items = [], { melded = false } = {}) {
     eitherGrip: bothHands || oneInEach,
     glaiveEach,
     scytheTwoHands,
+    // **A SPEAR IN THE MAIN HAND, AND A SHIELD CARRIED** (04's Spear and Shield: *While you carry a shield, your
+    // attacks with a spear ...*; Spearwall: *Your Opportunity Attacks with a spear*; agent SW-B). MY READING: the
+    // attack is the main hand's, which is the spear's place beside a shield.
+    spear: !melded && inTheHand(main) && isSpear(main),
+    shield: !melded && (items ?? []).some(i => i?.type === "armor" && i.system?.equipped === true && i.system?.shield === true),
     mainType,
     offType,
     // **THE WORN SUIT'S CATEGORY** (the Witch Hunter plan's armor-category gate, `talent-gates.mjs

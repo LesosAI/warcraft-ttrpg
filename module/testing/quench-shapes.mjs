@@ -652,16 +652,19 @@ export function shapesBatch(context) {
       await until(() => poolOf(warlock, "mana").value === mana.max, "a full Mana pool");
       const ward = warlock.system.ward?.fel ?? 0;
       const fel = warlock.system.corruption.fel;
-      const card = await useWithPicks(warlock, "Metamorphosis", ["Felhunter"], [game.i18n.localize("AZEROTH.School.Fel")]);
+      // **THE INFERNAL, NOT THE FELHUNTER** (0.18.5, D-2222): 02 §7's table made the Felhunter a level 9 demon
+      // (`greater: false`), and Metamorphosis takes *a greater demon from the table above* - the Infernal, the
+      // Doomguard and, with its talent, the Felguard. The test named the Felhunter from before that pass.
+      const card = await useWithPicks(warlock, "Metamorphosis", ["Infernal"], [game.i18n.localize("AZEROTH.School.Fel")]);
       made.push(card);
       assert.ok(card, "Metamorphosis posted no card");
       await until(() => warlock.shape?.kind === "metamorphosis", "the greater demon's form");
       assert.equal(poolOf(warlock, "mana").value, mana.max - 12, "Metamorphosis did not cost its 12 Mana");
       assert.equal(warlock.system.ward.fel, ward + 3, "no Ward 3 against Fel");
       await until(() => warlock.system.corruption.fel === fel + 1, "the 1 Fel Corruption");
-      const felhunter = await fromPack("azeroth-rpg.bestiary", "Felhunter");
+      const infernal = await fromPack("azeroth-rpg.bestiary", "Infernal");
       const [bite] = warlock.readyWeapons();
-      assert.equal(bite?.name, felhunter.system.attacks[0].name);
+      assert.equal(bite?.name, infernal.system.attacks[0].name);
       const unpin = pinDie(19);
       let swing;
       try {
@@ -670,7 +673,7 @@ export function shapesBatch(context) {
         unpin();
       }
       made.push(swing);
-      const rating = felhunter.system.attacks[0].damage + 2;
+      const rating = infernal.system.attacks[0].damage + 2;
       assert.match(damageText(swing), new RegExp(`^${rating}\\b`), `Metamorphosis did not add 2 to the Damage Rating: ${damageText(swing)}`);
       assert.include(swing.content, game.i18n.localize("AZEROTH.Shape.DamageBonus"), "the card does not say where the 2 came from");
     });

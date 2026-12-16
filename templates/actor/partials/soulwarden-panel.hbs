@@ -1,0 +1,30 @@
+{{!--
+  The Soulwarden panel (02 SS7, the Soulwarden; agent SW-A). Drawn off `effects/soulwarden-features.mjs
+  #soulwardenPanelFor` over `rules/soulwarden-features.mjs#soulwardenPanel`. It reuses the Features list's own rows:
+  a name, the state in words as chips, and the Core tab's own `useFeature` button on the feature's item, so the door
+  pressed is the one `useFeature` judges. A greyed control always carries its reason in words beside it (D5).
+--}}
+<div class="azeroth-soulwarden-panel" data-soulwarden-panel>
+  {{#if panel.claimed}}
+  <p class="azeroth-soulwarden-claimed" data-soulwarden-claimed><span class="azeroth-feature-chip">{{panel.claimed}}</span></p>
+  {{#if panel.claimedRule}}<p class="azeroth-signature-why" data-soulwarden-claimed-rule>{{panel.claimedRule}}</p>{{/if}}
+  {{/if}}
+  {{#if panel.rows.length}}
+  <ul class="azeroth-features">
+    {{#each panel.rows as |row|}}
+    <li class="azeroth-feature{{#unless row.available}} is-spent{{/unless}}"{{#if row.itemId}} data-item-id="{{row.itemId}}"{{/if}} data-soulwarden-row="{{row.key}}">
+      <span class="azeroth-feature-name">{{row.label}}</span>
+      <span class="azeroth-feature-meta">
+        {{#if row.value}}<span class="azeroth-feature-chip">{{row.value}}</span>{{/if}}
+        {{#if row.state}}<span class="azeroth-feature-chip">{{row.state}}</span>{{/if}}
+      </span>
+      {{#if row.button}}
+      <button type="button" class="azeroth-use" data-action="useFeature"{{#unless row.available}} disabled{{/unless}}>{{row.button}}</button>
+      {{/if}}
+      {{#if row.why}}<span class="azeroth-signature-why azeroth-feature-why">{{row.why}}</span>{{/if}}
+      {{#if row.note}}<span class="azeroth-signature-why">{{row.note}}</span>{{/if}}
+    </li>
+    {{/each}}
+  </ul>
+  {{/if}}
+</div>

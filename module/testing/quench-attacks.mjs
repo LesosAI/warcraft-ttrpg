@@ -455,10 +455,11 @@ export function attacksPerRoundBatch(context) {
       const combat = await fightWith([boss, party]);
       // Its own turn: a Half-Action is spent on it (the lead: *"Refuse off-turn Half-Actions"*).
       await giveTurn(combat, boss);
-      // 14 §1's exemption is gone with the limit it was an exemption from
-      // (D-711): the budget carries no Attack counter for anybody.
-      assert.notProperty(combatantOf(combat, boss).budget, "attacks",
-        "a Boss's budget still carries an Attack counter");
+      // 14 §1's exemption is gone with the limit it was an exemption from (D-711), and **THE TURN COUNTS
+      // ITS ATTACKS ON THE BUDGET** (R6, D-1846, D-1864, 0.16.2; CLAUDE.md §8): `rules/initiative.mjs#freshTurn` writes
+      // `attacks: 0` for every combatant, a Boss included, and `spend` refuses one past `ATTACKS_PER_TURN`. This
+      // case asserted D-711's *no counter*, which D-1846 overturned (TRIAGE-1).
+      assert.equal(combatantOf(combat, boss).budget.attacks, 0, "a Boss's fresh turn does not start its Attack count at 0");
       const unpin = pinDie(18);
       try {
         const first = await cardsFrom(boss, () => npcAttackWithDialog(boss, 0));
@@ -487,7 +488,8 @@ export function attacksPerRoundBatch(context) {
       const combat = await fightWith([foe, party]);
       // Its own turn: a Half-Action is spent on it (the lead: *"Refuse off-turn Half-Actions"*).
       await giveTurn(combat, foe);
-      assert.notProperty(combatantOf(combat, foe).budget, "attacks", "a Standard still carries an Attack counter");
+      // The same count for everybody (R6, D-1846, D-1864; see the Boss case above).
+      assert.equal(combatantOf(combat, foe).budget.attacks, 0, "a Standard's fresh turn does not start its Attack count at 0");
       const unpin = pinDie(18);
       try {
         assert.equal((await cardsFrom(foe, () => npcAttackWithDialog(foe, 0))).length, 1, "the first blow did not land");

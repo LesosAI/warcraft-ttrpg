@@ -44,6 +44,9 @@ import { sovereignCoreRecords } from "../rules/sovereign-core-animations.mjs";
 import { sovereignAnimationRecords } from "../rules/sovereign-animations.mjs";
 // The Witch Hunter's Tempo rising and falling, read off the pool write's options (wave 3, D-2097).
 import { tempoRecords } from "../rules/witch-hunter-animations.mjs";
+import { spellchargeRecords } from "../rules/spellbreaker-feature-animations.mjs";
+import { voidcallerRecords } from "../rules/voidcaller-feature-animations.mjs";
+import { soulwardenRecords } from "../rules/soulwarden-feature-animations.mjs";
 // A totem falling, read off its Token delete (the class adjustment pass, D-2226).
 import { doomguardReturnRecords, totemFallRecords } from "../rules/class-pass-creature-animations.mjs";
 import { SequencerPlayer, warn } from "./player.mjs";
@@ -633,6 +636,16 @@ export function registerAnimationHooks() {
   // **THE WITCH HUNTER'S TEMPO** (wave 3, D-2097): `writePoolsNow` writes the cue on the same update that moves the
   // Tempo (`rules/witch-hunter-animations.mjs#tempoCue`), which reaches every client's hook.
   Hooks.on("updateActor", guarded("wh-tempo", (actor, changed, options) => playCuesFor(tempoRecords(options))));
+  // **THE SPELLBREAKER'S SPELLCHARGE** (slice SB-D): `adjustSpellcharge` writes the cue on the same update that moves the
+  // points, and Spell Immunity's end on the trim (`rules/spellbreaker-feature-animations.mjs#spellchargeCue`).
+  Hooks.on("updateActor", guarded("sb-spellcharge", (actor, changed, options) => playCuesFor(spellchargeRecords(options))));
+  // **THE VOIDCALLER'S MURMUR AND VOID** (slice VC-D): `writePoolsNow` writes the Murmur's cue on the update that moves
+  // it (with Dread Spreads' spread beside it), and the track writes the Void's threshold and Unheard's lowering
+  // (`rules/voidcaller-feature-animations.mjs#voidcallerRecords`).
+  Hooks.on("updateActor", guarded("vc-cues", (actor, changed, options) => playCuesFor(voidcallerRecords(options))));
+  // **THE SOULWARDEN'S VALOR** (slice SW-D): `writePoolsNow` writes the Valor's cue on the update that moves it - a gain,
+  // a spend, a rest or a Critical Injury emptying it (`rules/soulwarden-feature-animations.mjs#soulwardenRecords`).
+  Hooks.on("updateActor", guarded("sw-cues", (actor, changed, options) => playCuesFor(soulwardenRecords(options))));
   // **A RAISED DEAD COLLAPSING** (the animation contract's section 3): the collapse door writes the
   // bodies on the Token delete that removes them, which reaches every client's hook.
   Hooks.on("deleteToken", guarded("horde-collapse", (token, options) => playCuesFor(collapseRecords(token, options))));

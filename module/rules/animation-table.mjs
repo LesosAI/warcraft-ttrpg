@@ -152,6 +152,17 @@ import { CLASS_PASS_CREATURE_ANIMATIONS } from "./class-pass-creature-animations
 // The Witch Hunter's Signs, features, brews, states, Tempo and talents, and its recolours (the Witch Hunter plan's
 // wave 3; D-2095 to D-2099). A talent's row joins only once the door writing its record has landed.
 import { WH_FEATURE_ANIMATIONS, WH_FILTERS, liveWhTalentAnimations } from "./witch-hunter-animations.mjs";
+// The Voidcaller's eight tier 1 spells and its void recolours (07 §14; the three-classes plan, VC-C).
+import { VC_FILTERS, VC_SPELL_ANIMATIONS } from "./voidcaller-animations.mjs";
+// The Spellbreaker's three tier 1 spells (07, Restricted Spellbreaker; the three-classes plan, slice SB-C).
+import { SB_SPELL_ANIMATIONS, SB_TALENT_ANIMATIONS } from "./spellbreaker-animations.mjs";
+// The Spellbreaker's features, its Spellstrike by school and its Spellcharge point (the three-classes plan, slice SB-D).
+import { SB_FEATURE_ANIMATIONS, SB_FILTERS } from "./spellbreaker-feature-animations.mjs";
+// The Voidcaller's talents that grant a Use, and Form of N'Zoth's standing eyes (the three-classes plan, agent VC-B).
+import { VC_TALENT_ANIMATIONS } from "./voidcaller-talent-animations.mjs";
+import { VC_FEATURE_ANIMATIONS } from "./voidcaller-feature-animations.mjs";
+import { SW_TALENT_ANIMATIONS } from "./soulwarden-talent-animations.mjs";
+import { SW_FEATURE_ANIMATIONS } from "./soulwarden-feature-animations.mjs";
 import { FORCED_MOVE_KEY } from "./animation-records.mjs";
 
 /* ------------------------------------------------------------------ */
@@ -331,7 +342,11 @@ export const FILTERS = Object.freeze({
   // The Demon Hunter's fel washes for a near-white file (`rules/demon-hunter-animations.mjs`).
   ...DH_FILTERS,
   // The Witch Hunter's silver, ash, rowan, dark blood and Tempo red (`rules/witch-hunter-animations.mjs`).
-  ...WH_FILTERS
+  ...WH_FILTERS,
+  // The Voidcaller's void purple and the deep under the ground (`rules/voidcaller-animations.mjs`).
+  ...VC_FILTERS,
+  // The Spellbreaker's seven school washes for its Spellcharge (`rules/spellbreaker-feature-animations.mjs`).
+  ...SB_FILTERS
 });
 
 /* ------------------------------------------------------------------ */
@@ -1516,7 +1531,15 @@ export const SPELL_ANIMATIONS = Object.freeze({
 
   /* ================= The Demon Hunter's tier 1 (07, Restricted Demon Hunter) ================= */
   // Eight rows, written in `rules/demon-hunter-animations.mjs` (the Demon Hunter plan's Phase 6).
-  ...DH_SPELL_ANIMATIONS
+  ...DH_SPELL_ANIMATIONS,
+
+  /* ================= The Voidcaller's tier 1 (07 §14, Restricted Voidcaller) ================= */
+  // Eight rows, written in `rules/voidcaller-animations.mjs` (the three-classes plan, VC-C).
+  ...VC_SPELL_ANIMATIONS,
+
+  /* ================= The Spellbreaker's tier 1 (07, Restricted Spellbreaker) ================= */
+  // Three rows, written in `rules/spellbreaker-animations.mjs` (the three-classes plan, slice SB-C).
+  ...SB_SPELL_ANIMATIONS
 });
 
 /* ------------------------------------------------------------------ */
@@ -4113,6 +4136,22 @@ export const FEATURE_ANIMATIONS = Object.freeze({
   // 04's talents whose doors have landed (`rules/witch-hunter-animations.mjs`; the Witch Hunter plan's wave 3).
   ...WH_FEATURE_ANIMATIONS,
   ...liveWhTalentAnimations(),
+  // 04's Spellbreaker talents that grant a Use (`rules/spellbreaker-animations.mjs`; the three-classes plan, agent SB-B).
+  ...SB_TALENT_ANIMATIONS,
+  // 02's Spellbreaker features, Spellstrike's hit by school and the Spellcharge point gained, spent and lost
+  // (`rules/spellbreaker-feature-animations.mjs`; the three-classes plan, slice SB-D).
+  ...SB_FEATURE_ANIMATIONS,
+  // 04's Voidcaller talents that grant a Use (`rules/voidcaller-talent-animations.mjs`; the three-classes plan, agent VC-B).
+  ...VC_TALENT_ANIMATIONS,
+  // 02's Voidcaller features, the Murmur gained, spent, emptied and spilled, and a Void threshold crossed
+  // (`rules/voidcaller-feature-animations.mjs`; the three-classes plan, slice VC-D).
+  ...VC_FEATURE_ANIMATIONS,
+  // 04's Soulwarden talents that grant a Use or post a card of their own (`rules/soulwarden-talent-animations.mjs`;
+  // the three-classes plan, agent SW-B).
+  ...SW_TALENT_ANIMATIONS,
+  // 02's Soulwarden features, the Valor gained, spent and emptied, and a Claimed ally's fall
+  // (`rules/soulwarden-feature-animations.mjs`; the three-classes plan, slice SW-D).
+  ...SW_FEATURE_ANIMATIONS,
   // The class adjustment pass: Presence of Mind, Arcane Mastery and its state, the Blessing with a loop for
   // each blessing, and Greater Blessing's ring (`rules/class-pass-animations.mjs`; D-2219 to D-2230).
   ...CLASS_PASS_ANIMATIONS,

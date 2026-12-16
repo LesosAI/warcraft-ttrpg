@@ -95,6 +95,10 @@ export async function restCard({
     // Hatred empties when a Short or Long Rest finishes (the Demon Hunter plan's R2), and the Fel it
     // gave is said beside it; the Fel's own card follows from the unresisted door.
     else if (g.kind === "hatredEmptied") lines.push({ label: game.i18n.localize("AZEROTH.Pool.Hatred"), value: `\u2212${Math.abs(g.amount)}` });
+    // Valor, Murmur and Spellcharge empty when a Short or Long Rest finishes (D-2253 to D-2255).
+    else if (g.kind === "valorEmptied") lines.push({ label: game.i18n.localize("AZEROTH.Pool.Valor"), value: `−${Math.abs(g.amount)}` });
+    else if (g.kind === "murmurEmptied") lines.push({ label: game.i18n.localize("AZEROTH.Pool.Murmur"), value: `−${Math.abs(g.amount)}` });
+    else if (g.kind === "spellchargeEmptied") lines.push({ label: game.i18n.localize("AZEROTH.Pool.Spellcharge"), value: `−${Math.abs(g.amount)}` });
     else if (g.kind === "hatredFel") flags.push(game.i18n.format("AZEROTH.Rest.HatredFel", { n: g.held ?? 0, fel: g.fel ?? 0 }));
     // 02's Blessing (the class adjustment pass, D-2227): Wisdom's Mana or Power at a Short Rest, and the
     // blessings a Paladin's Long Rest ended - or could not reach, with no GM to write them.
@@ -113,6 +117,7 @@ export async function restCard({
     else if (g.kind === "brewOpen") flags.push(game.i18n.format("AZEROTH.Rest.BrewOpen", { n: g.doses ?? 0 }));
     else if (g.kind === "tomeLearnOpen") flags.push(game.i18n.localize("AZEROTH.Rest.TomeLearnOpen"));
     // A San'layn's rest without its blood (02 §5; D-1141, D-1144): what it did not restore.
+    else if (g.kind === "nightTerror") flags.push(game.i18n.localize("AZEROTH.Rest.NightTerror"));
     else if (g.kind === "noBlood") flags.push(game.i18n.localize(kind === "long" ? "AZEROTH.Rest.NoBloodLong" : "AZEROTH.Rest.NoBlood"));
     // The hour or the eight hours the rest took (05 §16; D-2241). A flag, so it never counts as a recovery
     // and *Nothing to recover* still says so.

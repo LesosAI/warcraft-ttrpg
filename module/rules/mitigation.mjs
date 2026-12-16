@@ -260,6 +260,10 @@ const worthOf = (n, halved) => {
 export function typedExtras(extras = [], own = "physical") {
   let merged = 0;
   const byType = new Map();
+  // **A WARD PIERCE RIDES ITS AMOUNT** (04's Piercing Return: *Damage that Spellstrike deals ignores 1 Ward per rank*;
+  // agent SB-B): the highest pierce among a type's amounts, carried only where one is named so every extra before it
+  // keeps its shape.
+  const pierceBy = new Map();
   for (const x of extras ?? []) {
     const amount = Math.max(0, Math.trunc(Number(x?.amount)) || 0);
     if (!amount) continue;
@@ -269,8 +273,10 @@ export function typedExtras(extras = [], own = "physical") {
       continue;
     }
     byType.set(type, (byType.get(type) ?? 0) + amount);
+    const pierce = Math.max(0, Math.trunc(Number(x?.pierce)) || 0);
+    if (pierce) pierceBy.set(type, Math.max(pierceBy.get(type) ?? 0, pierce));
   }
-  return { merged, extras: [...byType.entries()].map(([type, amount]) => ({ type, amount })) };
+  return { merged, extras: [...byType.entries()].map(([type, amount]) => (pierceBy.get(type) ? { type, amount, pierce: pierceBy.get(type) } : { type, amount })) };
 }
 
 /**
@@ -285,7 +291,7 @@ export function typedExtras(extras = [], own = "physical") {
  * branches' B6b): one amount of the blow's type met by the holder's own mitigation
  * (`blow-doors.mjs#burdenMet`), the same reading, never a second one.
  */
-export function extraPart({ type, amount }, { immune = [], vulnerable = [], wardBySchool = null, schoolArmorBySchool = null, apByLocation = {}, location = "body", fireTakenBonus = 0 } = {}) {
+export function extraPart({ type, amount, pierce = 0 }, { immune = [], vulnerable = [], wardBySchool = null, schoolArmorBySchool = null, apByLocation = {}, location = "body", fireTakenBonus = 0 } = {}) {
   const base = { type, amount, immune: false, vulnerable: false, ward: null, armor: null, schoolArmor: 0, wardTook: 0 };
   if ((immune ?? []).includes(type)) return { ...base, damage: 0, immune: true };
   const bonus = fireBonusFor(type, amount, fireTakenBonus);
@@ -295,7 +301,8 @@ export function extraPart({ type, amount }, { immune = [], vulnerable = [], ward
     const ap = armorAt(apByLocation, location) ?? 0;
     return { ...base, armor: ap, damage: Math.max(0, amount - ap) };
   }
-  const ward = Math.max(0, Math.trunc(Number(wardBySchool?.[type])) || 0);
+  // The Ward this amount meets, less the pierce it carries (`typedExtras`; 04's Piercing Return, Edge of Nothing).
+  const ward = Math.max(0, (Math.trunc(Number(wardBySchool?.[type])) || 0) - (Math.max(0, Math.trunc(Number(pierce)) || 0)));
   const afterWard = Math.max(0, amount - ward);
   const aura = Math.max(0, Math.trunc(Number(schoolArmorBySchool?.[type])) || 0);
   const taken = Math.min(aura, afterWard);

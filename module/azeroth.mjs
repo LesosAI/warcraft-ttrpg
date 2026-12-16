@@ -305,6 +305,19 @@ Hooks.once("init", () => {
   // 08 §20's The First Tome of Silver and Ash (D-2162): its two types chosen the first time it is carried.
   import("./effects/witch-hunter-tome.mjs").then(m => m.registerTomeTypes()).catch(err => console.warn("azeroth-rpg | the First Tome's types", err));
   import("./effects/witch-hunter-brews.mjs").then(m => m.registerWitchHunterBrews()).catch(err => console.warn("azeroth-rpg | Witch Hunter brews", err));
+  // 02 §7's Spellbreaker (slice SB-A): the cast record and Arcane Siphon's offer on every spell card, Spell Immunity's
+  // end clipping the Spellcharge, and Control Magic's keep at the Spellbreaker's turn start.
+  import("./effects/spellbreaker-features.mjs").then(m => m.registerSpellbreakerFeatures()).catch(err => console.warn("azeroth-rpg | Spellbreaker features", err));
+  // 04's Voidcaller talents (agent VC-B): Blind Panic on the death watch.
+  import("./effects/voidcaller-talents.mjs").then(m => m.registerVoidcallerTalentHooks()).catch(err => console.warn("azeroth-rpg | Voidcaller talents", err));
+  // 07 §14's Voidcaller spells (VC-C2): Lidless Watch's sight, N'Zoth's Maw's sinking and return, Devouring Dark's area.
+  import("./effects/voidcaller-spell-states.mjs").then(m => m.registerVcSpellStateHooks()).catch(err => console.warn("azeroth-rpg | Voidcaller spell states", err));
+  // N'Zoth's Maw's *no creature can see, target or affect it* (VC-C3): a target on it is let go, on every client.
+  import("./effects/maw-shield.mjs").then(m => m.registerMawShieldHooks()).catch(err => console.warn("azeroth-rpg | N'Zoth's Maw's shield", err));
+  // The Soulwarden's features (agent SW-A): the death watch's Valor, Stay the Fall and Claimed, Eyir's Chosen's flight.
+  import("./effects/soulwarden-features.mjs").then(m => m.registerSoulwardenFeatures()).catch(err => console.warn("azeroth-rpg | Soulwarden features", err));
+  // The Soulwarden's talents (agent SW-B): Hang on the Wind's descent, Snatch from the Fray's watch, the cards' presses.
+  import("./effects/soulwarden-talents.mjs").then(m => m.registerSoulwardenTalents()).catch(err => console.warn("azeroth-rpg | Soulwarden talents", err));
   registerCrushridgeHelpHooks();
   registerTokenShrinkHooks();
   registerElunesLightHooks();

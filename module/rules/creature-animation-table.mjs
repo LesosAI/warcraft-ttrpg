@@ -48,7 +48,7 @@ export function creatureAnimations({ fx, snd, cue, SOUNDS }) {
     "jb2a.cast_generic.fire.01.orange", SOUNDS.fire, { filter: "FEL_O" });
   add("Storm-Struck|Thunderhead|Storm Breath|Arcane Torrent",
     "jb2a.cast_generic.02.blue", SOUNDS.lightning, { filter: "AIR" });
-  add("Arcane Storm|Arcane Explosion|Arcane Vacuum|Reflection|Vent the Section|Obsidian Reservoir|Drain Mana|Counterspell|Spell Steal|Feedback|Class Call|Three Places at Once|Sent to a Room|Shadow Step|Step Aside",
+  add("Arcane Storm|Arcane Explosion|Arcane Vacuum|Reflection|Vent the Section|Obsidian Reservoir|Drain Mana|Counterspell|Arcane Siphon|Feedback Strike|Class Call|Three Places at Once|Sent to a Room|Shadow Step|Step Aside",
     "jb2a.cast_generic.02.blue", SOUNDS.generic);
   // **EACH SHADOW AND MIND ABILITY ITS OWN PICTURE AND VOICE** (the bestiary audit, D-807).
   // Twenty-eight of these shared the Shadow school's restrained cast cue - one blue cast
@@ -153,7 +153,10 @@ export function creatureAnimations({ fx, snd, cue, SOUNDS }) {
   add("Veteran", "jb2a.glint.yellow.few", SOUNDS.boon, { scale: 0.5, opacity: 0.7 });
   add("Gyth Takes the Air", "jb2a.swirling_feathers.outburst.01.textured", "psfx.creature.movement.flight.wings.small",
     { scale: 0.8, opacity: 0.7 });
-  quiet("Mana Tide|Firebox|Call of Flame|Feedback|Bounds Away|Stoneskin|Tremor|Windfury|Made of Ice|The Traitor's Due",
+  // The Spellbreaker creature's Spell Steal and Feedback are Arcane Siphon and Feedback Strike since 14 gave
+  // them the Spellbreaker class's feature names (the three-classes plan): the same recipe and the same quiet row,
+  // under the creature's own `ability:` keys (`spellbreaker-creature-labels.test.mjs`).
+  quiet("Mana Tide|Firebox|Call of Flame|Feedback Strike|Bounds Away|Stoneskin|Tremor|Windfury|Made of Ice|The Traitor's Due",
     "Standing aura, attack rider, passive movement permission or encounter condition; no discrete Use event. Present through its actual resolved action, not a fabricated cast.");
   // Explicitly opted-in prose announcements. The runtime posts the description
   // and source cue only; the GM resolves the prose and no outcome is automated.
