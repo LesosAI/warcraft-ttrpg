@@ -506,5 +506,87 @@ export function lootBatch(context) {
         await generator.close();
       }
     });
+
+    it("a Fine trade kit is found: 08 §11's named Uncommon, copied whole from the gear pack (the lead, 2026-12-17)", async function () {
+      this.timeout(60000);
+      // The draw is walked: the count, the rarity, the kind, the named coin
+      // (0.1 is under half the dial), and the last of the seven by name.
+      const generator = new (game.system.azeroth.loot)({ random: stepping([0.5, 0.5, 0.5, 0.1, 0.99]) });
+      const result = keep(await generator.apply({
+        scenario: "dungeon", tier: 1,
+        table: { weights: { common: 0, uncommon: 1, rare: 0, epic: 0 }, named: 1, combat: 0, count: [1, 1] }
+      }));
+      assert.isTrue(result.ok, JSON.stringify(result.reasons));
+      const kit = result.items[0];
+      assert.match(kit.name, /^Fine /, `drew ${kit.name}, not a Fine kit`);
+      assert.equal(kit.system.rarity, "uncommon");
+      assert.isNull(kit.getFlag("azeroth-rpg", "generated") ?? null, "a named Fine kit was forged rather than copied");
+      assert.equal(kit.getFlag("azeroth-rpg", "loot")?.rarity, "uncommon");
+      const source = (await game.packs.get("azeroth-rpg.gear").getIndex()).find(e => e.name === kit.name);
+      assert.ok(source, `${kit.name} is not in the gear pack`);
+      assert.notEqual(kit.id, source._id, "the copy kept the pack document's id");
+      await generator.close();
+    });
+
+    it("a dungeon whose own finds run above the tier's ceiling lifts it, and says so (the lead, 2026-12-17)", async function () {
+      this.timeout(60000);
+      const generator = generatorOf();
+      await generator.setState({ scenario: "dungeon", tier: 1 });
+      await generator.render({ force: true });
+      await settle();
+      // A render replaces the controls, so each is looked up again before it is pressed (CLAUDE.md section 15).
+      const pick = async (name, value) => {
+        const control = generator.element.querySelector(`[name="${name}"]`);
+        assert.ok(control, `no ${name} control`);
+        control.value = value;
+        change(control);
+        await settle();
+      };
+      const place = name => {
+        const option = [...generator.element.querySelector('select[name="dungeon"]').options].find(o => o.textContent.trim() === name);
+        assert.ok(option, `${name} is not listed`);
+        return option.value;
+      };
+      const lifted = game.i18n.localize("AZEROTH.Loot.CeilingLifted").split("{")[0].trim();
+      assert.equal(generator.state.table.weights.rare, 0, "a tier-1 table with no place offers Rare");
+
+      // The pick names its tier (14 section 14: 1), and the dials open on the lifted rung.
+      await pick("dungeon", place("Ragefire Chasm"));
+      assert.equal(generator.state.tier, 1, "Ragefire Chasm is not a tier-1 dungeon");
+      assert.isAbove(generator.state.table.weights.rare, 0, "the place's own Rares are unreachable at its own tier");
+      assert.equal(generator.state.table.weights.epic, 0, "the place holds no Epic and the dial offers one");
+      assert.include(generator.element.textContent, game.i18n.format("AZEROTH.Loot.CeilingLifted", {
+        rarity: game.i18n.localize(AZEROTH.rarities.rare), usual: game.i18n.localize(AZEROTH.rarities.uncommon), tier: 1
+      }), "the window does not say the ceiling is lifted here");
+
+      // THE DIALS FOLLOW THE PLACE AND THE TIER through the real controls. Every
+      // dial used to count as the GM's the moment ANY control changed, so a later
+      // tier or dungeon pick left the odds where the window opened.
+      await pick("tier", "4");
+      assert.equal(generator.state.tier, 4);
+      assert.isAbove(generator.state.table.weights.epic, 0, "a tier pick did not re-suggest the dials");
+      assert.notInclude(generator.element.textContent, lifted, "tier 4 reaches Epic already, so nothing is lifted");
+      // A place that fits its tier says nothing of the kind, and names its tier.
+      await pick("dungeon", place("Naxxramas"));
+      assert.equal(generator.state.dungeon?.dungeon, "Naxxramas");
+      assert.equal(generator.state.tier, 4, "Naxxramas is not a tier-4 dungeon");
+      assert.isAbove(generator.state.table.weights.epic, 0);
+      assert.notInclude(generator.element.textContent, lifted);
+      // Naming no place again, at tier 1, takes the tier's own ceiling back.
+      await pick("dungeon", "");
+      assert.isNull(generator.state.dungeon, "the blank did not clear the place");
+      await pick("tier", "1");
+      assert.equal(generator.state.table.weights.rare, 0, "naming no place did not put the tier's ceiling back");
+
+      // A dial the GM moves is theirs, and only that one (a weight takes its
+      // family with it, as `setState` does), through the next pick.
+      await pick("weight-common", "70");
+      assert.equal(generator.state.table.weights.common, 70, "a moved weight was not kept");
+      assert.include(generator.state.touched, "table.weights.rare", "a moved weight did not take the family with it");
+      assert.notInclude(generator.state.touched, "table.days", "moving a weight froze the purse");
+      await pick("dungeon", place("Ragefire Chasm"));
+      assert.equal(generator.state.table.weights.common, 70, "the GM's weight was overwritten by a dungeon pick");
+      await generator.close();
+    });
   });
 }

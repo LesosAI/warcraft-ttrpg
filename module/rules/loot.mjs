@@ -92,6 +92,20 @@ export const CEILING = Object.freeze({ 1: "uncommon", 2: "rare", 3: "epic", 4: "
 const TRIES = 8;
 
 /**
+ * THE NAMED SHARE, AT UNCOMMON, IS HALF THE DIAL. The dial (default 50%) says
+ * how many Rare and Epic rows are one of the book's named things, which are a
+ * dozen or two each against a forged rung of hundreds. The named Uncommon is
+ * seven trade kits, and at the full dial they were 12% of every tier 1 row and
+ * about two rolls in five (measured over 3,000 rolls); at half they are about
+ * one roll in five at tier 1 and one in seven at a deeper tier, which keeps the
+ * Common / Fine / Superior / Masterwork ladder in order in an ordinary dungeon
+ * (Fine more often than Superior; a Boss leans to Rare, so there it is the
+ * other way) without a kit in every chest. The GM's dial still rules: 100% is
+ * half of Uncommon noncombat rows, 0% is none.
+ */
+export const UNCOMMON_NAMED = 0.5;
+
+/**
  * The scenario's leaning, before the tier folds it (08 §3's bands). Weights
  * are per cent and sum to 100; `count` is the number of finds; `combat` and
  * `named` are shares in [0, 1]; `days` is the purse at tier 1.
@@ -130,9 +144,55 @@ export function inPriceBand(base, rarity) {
 /** The purse's step by tier, tracking the Quality column's own. */
 const PURSE_STEP = Object.freeze({ 1: 1, 2: 2.5, 3: 5, 4: 10 });
 
-/** Weight above the tier's ceiling moves onto the ceiling rung. */
-function foldAtCeiling(weights, tier) {
-  const ceiling = CEILING[tier] ?? "epic";
+/**
+ * THE CEILING AT A NAMED PLACE: the tier's, or the rarity the place's own finds
+ * reach, whichever is higher (the lead, 2026-12-17: *the tier ceiling should be
+ * fixed to have the items match the tier of the dungeon*).
+ *
+ * The record files Ragefire Chasm's six Rares under tier 1, whose ceiling is
+ * Uncommon, and the Scarlet Monastery's six Epics under tier 2, whose ceiling is
+ * Rare. A dial folded at the tier's ceiling can never draw them, so a dungeon's
+ * own loot was unreachable at the dungeon's own tier - 12 finds, none by
+ * accident of the GM's settings. The tier's ceiling is what the BOOK's pools
+ * and the forge may reach (D1 §4.6's Quality column); a find the conversion
+ * filed under a dungeon is that dungeon's own, so naming the dungeon lifts the
+ * ceiling to it.
+ *
+ * Three limits, each one a way the lift could do more than it says:
+ * - **A place must be named.** With no dungeon the pool is the tier's at large
+ *   and the ceiling is the tier's, so a Site or an Outpost never lifts.
+ * - **Only finds at or below the roll's own tier lift it.** A GM who names
+ *   Naxxramas and rolls tier 1 has said otherwise, and gets tier 1's ceiling.
+ * - **It is a ceiling and not a weight.** It moves where the dial folds, so a
+ *   place whose finds are all Epic still draws a Rare row as often as the
+ *   leaning says, and `foldAtPlace` moves that row to the Epic shelf.
+ *
+ * Read off the pools rather than a list, so a find a later system update adds
+ * above a place's ceiling lifts it with no code change.
+ *
+ * @param {object} pools  `poolsFrom`'s
+ * @param {object} p
+ * @param {string|null} [p.dungeon]  14 §14's own name for the place
+ * @param {string|null} [p.boss]     the CLASSIC record's boss, inside it
+ * @param {number|null} [p.tier]
+ * @returns {"common"|"uncommon"|"rare"|"epic"}
+ */
+export function ceilingAt(pools, { dungeon = null, boss = null, tier = null } = {}) {
+  const own = CEILING[Number(tier)] ?? "epic";
+  if (!dungeon) return own;
+  let top = RARITIES.indexOf(own);
+  for (const rarity of ["rare", "epic"]) {
+    if (RARITIES.indexOf(rarity) <= top) continue;
+    const reached = ["combat", "noncombat"].some(kind => findsFor(pools, { rarity, kind, dungeon, boss, tier })
+      .some(base => Number(base.found?.tier) <= Number(tier)));
+    if (reached) top = RARITIES.indexOf(rarity);
+  }
+  return RARITIES[top];
+}
+
+/** Weight above the ceiling moves onto the ceiling rung: the tier's, or the named place's (`ceilingAt`). */
+function foldAtCeiling(weights, tier, rung = null) {
+  const ceiling = rung ?? CEILING[tier] ?? "epic";
   const top = RARITIES.indexOf(ceiling);
   const out = { common: 0, uncommon: 0, rare: 0, epic: 0 };
   RARITIES.forEach((rarity, i) => {
@@ -148,14 +208,16 @@ function foldAtCeiling(weights, tier) {
  *
  * @param {string} scenario
  * @param {number} tier
+ * @param {object} [options]
+ * @param {string|null} [options.ceiling]  the rung to fold at where a named place lifts it (`ceilingAt`); the tier's where absent
  * @returns {{count: number[], weights: object, combat: number, named: number, days: number}}
  */
-export function tableFor(scenario, tier) {
+export function tableFor(scenario, tier, { ceiling = null } = {}) {
   const lean = LEANING[scenario] ?? LEANING.dungeon;
   const t = TIERS.includes(Number(tier)) ? Number(tier) : 1;
   return {
     count: [...lean.count],
-    weights: foldAtCeiling(lean.weights, t),
+    weights: foldAtCeiling(lean.weights, t, RARITIES.includes(ceiling) ? ceiling : null),
     combat: lean.combat,
     named: lean.named,
     days: Math.round(lean.days * PURSE_STEP[t])
@@ -235,16 +297,27 @@ export function kindOf(item) {
 // so no chest holds one.
 const EXCLUDED = [/·\s*Working animals\s*$/, /·\s*Trained mounts\s*$/, /·\s*War mounts\s*$/, /·\s*Vehicles\s*$/, /·\s*Witch hunter's brews\s*$/];
 
+/**
+ * What no chest holds, whatever its rarity: an affix document, an unarmed
+ * strike, a living mount, a wagon, a brew. `lootable` and the named Uncommon
+ * shelf both ask it, so a later system update's Uncommon mount is refused by
+ * the rule that refuses the Common one.
+ */
+function neverFound(item) {
+  if (!item || item.affix) return true;
+  // 08 §7's Unarmed and the Sovereign's Claws are never looted or sold (C15; D-1162).
+  if (isUnarmed(item)) return true;
+  const section = String(item.system?.source?.section ?? item.source?.section ?? "");
+  return EXCLUDED.some(re => re.test(section));
+}
+
 /** Whether a pack item may be drawn as a Common find. */
 export function lootable(item) {
-  if (!item || item.affix) return false;
-  // 08 §7's Unarmed and the Sovereign's Claws are never looted or sold (C15; D-1162).
-  if (isUnarmed(item)) return false;
+  if (neverFound(item)) return false;
   const rarity = item.system?.rarity ?? item.rarity ?? "common";
   if (rarity !== "common") return false;
   const section = String(item.system?.source?.section ?? item.source?.section ?? "");
   if (sectionNumber(section) === 20) return false;
-  if (EXCLUDED.some(re => re.test(section))) return false;
   return kindOf(item) !== null;
 }
 
@@ -394,9 +467,9 @@ function asBase(entry) {
   return { uuid, name, img: img ?? null, type, flags: flags ?? null, system };
 }
 
-/** An empty `{rare, epic} × {combat, noncombat}` shelf. */
-function emptyNamed() {
-  return { rare: { combat: [], noncombat: [] }, epic: { combat: [], noncombat: [] } };
+/** An empty `{<rarity>} × {combat, noncombat}` shelf for each rarity named. */
+function emptyNamed(rarities = ["rare", "epic"]) {
+  return Object.fromEntries(rarities.map(rarity => [rarity, { combat: [], noncombat: [] }]));
 }
 
 /**
@@ -418,20 +491,37 @@ function emptyNamed() {
  * @param {object[]} p.gear
  * @param {object[]} p.affixes  `affixOf` shapes
  * @param {Map<string, {zone, dungeon, tier}>} [p.zones]  `zoneTiers().zones`
- * @returns {{bases: object, affixable: object, fixed: object, found: object, prefixes: object[], suffixes: object[]}}
+ * @returns {{bases: object, affixable: object, fixed: object, found: object, prefixes: object[], suffixes: object[], unplaced: object[]}}
  */
 export function poolsFrom({ weapons = [], armor = [], gear = [], affixes = [], zones = null } = {}) {
   const prefixes = affixes.filter(a => a?.kind === "prefix");
   const suffixes = affixes.filter(a => a?.kind === "suffix");
   const bases = { combat: [], noncombat: [] };
   const affixable = { combat: [], noncombat: [] };
-  const fixed = emptyNamed();
+  // The book's named things run Uncommon to Epic (the Fine, Superior and
+  // Masterwork trade kits are one each); a Classic find is Rare or Epic only.
+  const fixed = emptyNamed(["uncommon", "rare", "epic"]);
   const found = emptyNamed();
+  // WHAT THE POOLS LEFT OUT, AND WHY (the intake census). Every `continue`
+  // below used to be silent, so an item a later system update added - in a
+  // section number nothing here names, with no section at all, or a Classic
+  // find whose zone `ZONES` lacks - vanished from every draw with nothing
+  // anywhere to say so. `UNPLACED_FAULTS` names the reasons that are that
+  // fault; the others are rules (08 §20's Legendary, a living mount, a brew).
+  const unplaced = [];
+  const leave = (base, reason) => unplaced.push({
+    uuid: base.uuid, name: base.name, reason,
+    rarity: base.system.rarity ?? "common",
+    section: String(base.system.source?.section ?? "")
+  });
   const every = [...weapons, ...armor, ...gear];
   for (const entry of every) {
     const base = asBase(entry);
     const kind = kindOf(base);
-    if (!kind) continue;
+    if (!kind) {
+      leave(base, "unclassified");
+      continue;
+    }
     const rarity = base.system.rarity ?? "common";
     if (isClassicFind(base)) {
       // A find is Rare or Epic by construction (`SUPPORTED_QUALITIES`), so a
@@ -441,13 +531,28 @@ export function poolsFrom({ weapons = [], armor = [], gear = [], affixes = [], z
       // (D-703). Nothing else about `found` moves.
       const where = zones?.get?.(classicZone(base) ?? "") ?? null;
       if (where && found[rarity]) found[rarity][kind].push({ ...base, found: { ...where, boss: classicBoss(base) } });
+      // With no `zones` the shelf is empty on purpose, so nothing is reported.
+      else if (zones) leave(base, where ? "classicShelf" : "classicZone");
       continue;
     }
     if (rarity === "rare" || rarity === "epic") {
       fixed[rarity][kind].push(base);
       continue;
     }
-    if (!lootable(base)) continue;
+    // A NAMED UNCOMMON (08 §11's Fine trade kits) is the book's own, drawn as a
+    // Rare one is. No pool drew one before - `lootable` takes only Common - so
+    // the Fine rung of the Common / Fine / Superior / Masterwork ladder was the
+    // one rung a chest never held. What no chest holds at any rarity is still
+    // refused (`neverFound`), and a Legendary falls through to `rarity` below.
+    if (rarity === "uncommon") {
+      if (neverFound(base)) leave(base, "held");
+      else fixed.uncommon[kind].push(base);
+      continue;
+    }
+    if (!lootable(base)) {
+      leave(base, rarity === "common" ? "held" : "rarity");
+      continue;
+    }
     bases[kind].push(base);
     // A base worth affixing is one at least one affix goes on.
     if (prefixes.some(a => canGoOn(a, base)) || suffixes.some(a => canGoOn(a, base))) affixable[kind].push(base);
@@ -456,13 +561,31 @@ export function poolsFrom({ weapons = [], armor = [], gear = [], affixes = [], z
   for (const kind of ["combat", "noncombat"]) {
     bases[kind].sort(byName);
     affixable[kind].sort(byName);
+    fixed.uncommon[kind].sort(byName);
     for (const rarity of ["rare", "epic"]) {
       fixed[rarity][kind].sort(byName);
       found[rarity][kind].sort(byName);
     }
   }
-  return { bases, affixable, fixed, found, prefixes, suffixes };
+  return { bases, affixable, fixed, found, prefixes, suffixes, unplaced };
 }
+
+/**
+ * The `unplaced` reasons that are FAULTS IN WAITING rather than rules, which
+ * the window says aloud at load (the way it already says an unresolved zone)
+ * and `loot.test.mjs` fails on:
+ *
+ * - `unclassified`: no section `kindOf` knows, or none at all. A section
+ *   number added to 08 after this file was written lands here, and so does
+ *   anything a module or a GM puts in a pack with no `source.section`.
+ * - `classicZone`: a Classic find whose zone `ZONES` does not hold.
+ * - `classicShelf`: a Classic find whose rarity is not Rare or Epic.
+ *
+ * The rest are decisions and are held by their own tests: `rarity` (08 §20's
+ * Legendary, and the Uncommon named gear no pool draws) and `held` (a living
+ * mount, a vehicle, a brew, an unarmed strike: `lootable`'s refusals).
+ */
+export const UNPLACED_FAULTS = Object.freeze(["unclassified", "classicZone", "classicShelf"]);
 
 /**
  * The Classic finds a place admits, and THE ONE PLACE THE SCOPING LIVES.
@@ -586,9 +709,10 @@ export function bossesIn(pools, dungeon) {
  *   a named place's own shelf.
  * - **It moves between Rare and Epic only**, and never turns a Common or an
  *   Uncommon row into either.
- * - **The tier's ceiling still binds.** A fold to Epic at tier 1 or 2 is
- *   refused because `CEILING` says so, exactly as `foldAtCeiling` refuses the
- *   weight.
+ * - **The ceiling still binds.** A fold to Epic at tier 1 or 2 is refused
+ *   because `CEILING` says so, exactly as `foldAtCeiling` refuses the weight -
+ *   **unless the place's own finds reach that rung** (`ceilingAt`), which is the
+ *   same lift the weights took.
  * - **It touches the NAMED branch alone.** A Rare row that finds no Classic
  *   Rare must still be able to become a forged Rare out of the affix pools:
  *   the forge path is about the item, not the place.
@@ -606,7 +730,8 @@ export function foldAtPlace(pools, { rarity, kind, dungeon = null, boss = null, 
   if (rarity !== "rare" && rarity !== "epic") return rarity;
   if (!dungeon) return rarity;
   const other = rarity === "rare" ? "epic" : "rare";
-  const ceiling = CEILING[Number(tier)] ?? "epic";
+  // The place's own ceiling, which is the tier's unless its finds reach higher (`ceilingAt`).
+  const ceiling = ceilingAt(pools, { dungeon, boss, tier });
   if (RARITIES.indexOf(other) > RARITIES.indexOf(ceiling)) return rarity;
   const here = findsFor(pools, { rarity, kind, dungeon, boss, tier });
   if (here.length) return rarity;
@@ -721,10 +846,10 @@ export function rollRow({ tier = 1, table, pools, random, rarity = null, kind = 
   // drawn, the NAMED draw takes the other rung - and the row is stamped at the
   // rarity it actually drew, because the thing IS that rarity.
   const drawn = foldAtPlace(pools, { rarity: want, kind: asked, dungeon, boss, tier: t });
-  const fixedPool = drawn === "epic" || drawn === "rare"
+  const fixedPool = drawn === "epic" || drawn === "rare" || drawn === "uncommon"
     ? free(namedPool(pools, { rarity: drawn, kind: asked, dungeon, boss, tier: t }))
     : [];
-  if (fixedPool.length && random() < (table.named ?? 0.5)) {
+  if (fixedPool.length && random() < (table.named ?? 0.5) * (drawn === "uncommon" ? UNCOMMON_NAMED : 1)) {
     const found = pick(fixedPool, random);
     if (found) {
       return row({ rarity: drawn, base: found, fixedUuid: found.uuid, name: found.name, price: found.system.cost ?? null, spent: found.system.budget ?? null });

@@ -36,8 +36,8 @@ import { presentLoot } from "../documents/loot-offer.mjs";
 import { pickLootPlayers } from "./loot-offer.mjs";
 import { rarityClass } from "../helpers/rarity.mjs";
 import {
-  RARITIES, SCENARIOS, TIERS,
-  bossesIn, catalogueItemData, catalogueRow, dungeonRoster, gadgetBlueprintOf, itemDataFor, poolsFrom, purseFor, reviewRows, rollLoot, rollRow, tableFor, tierForPartyLevel, zoneTiers
+  RARITIES, SCENARIOS, TIERS, UNPLACED_FAULTS,
+  bossesIn, catalogueItemData, catalogueRow, ceilingAt, dungeonRoster, gadgetBlueprintOf, itemDataFor, poolsFrom, purseFor, reviewRows, rollLoot, rollRow, tableFor, tierForPartyLevel, zoneTiers
 } from "../rules/loot.mjs";
 
 const TEMPLATE = "systems/azeroth-rpg/templates/dialog/loot-generator.hbs";
@@ -211,6 +211,18 @@ export class AzerothLootGenerator extends HandlebarsApplicationMixin(Application
       console.warn(`azeroth-rpg | loot: ${unresolved.length} Classic zone(s) resolve to no tier: ${unresolved.join(", ")}`);
     }
     const pools = poolsFrom({ weapons, armor, gear, affixes: affixList, zones });
+    // THE INTAKE SAYS WHAT IT LEFT OUT. The packs are read fresh on every open,
+    // so a thing a system update adds is drawn with no code change - unless it
+    // sits where no rule files it (a section number 08 gained after `kindOf`
+    // was written, none at all, a Classic zone `ZONES` lacks). Those used to
+    // drop out of every draw in silence; they are said here the way an
+    // unresolved zone is, and `loot.test.mjs` fails on them at build time.
+    const faults = pools.unplaced.filter(u => UNPLACED_FAULTS.includes(u.reason));
+    if (faults.length) {
+      const shown = faults.slice(0, 12).map(u => `${u.name} [${u.reason}${u.section ? `: ${u.section}` : ""}]`).join(", ");
+      console.warn(`azeroth-rpg | loot: ${faults.length} item(s) in the weapons, armor and gear packs are on no loot shelf `
+        + `and no rule says why: ${shown}${faults.length > 12 ? ", ..." : ""}`);
+    }
     const found = AzerothLootGenerator.#foundCounts(pools);
     // NEITHER READING REACHED THE BOSS, which would leave the Boss select
     // empty on every dungeon with no word about why (D-703, D-681). Say it.
@@ -289,10 +301,21 @@ export class AzerothLootGenerator extends HandlebarsApplicationMixin(Application
     return { scenario, tier, dungeon: null, boss: null, table, rows: [], coin: purseFor(table.days), folder, touched: new Set() };
   }
 
+  /**
+   * The rarity this place may reach: the tier's ceiling, or the highest its own
+   * finds hold at or below the tier (`ceilingAt`). ONE reader, beside
+   * `#dungeonName()`: the dials and the found line both ask it, so the table the
+   * GM sees and the draw that follows cannot name two ceilings.
+   */
+  #ceiling() {
+    const s = this.#state;
+    return ceilingAt(this.#data.pools, { dungeon: this.#dungeonName(), boss: this.#bossName(), tier: s.tier });
+  }
+
   /** Take the table again for every dial the GM has not moved, then re-roll what is not locked. */
   #resuggest() {
     const s = this.#state;
-    const fresh = tableFor(s.scenario, s.tier);
+    const fresh = tableFor(s.scenario, s.tier, { ceiling: this.#ceiling() });
     const set = (path, value) => { if (!s.touched.has(path)) foundry.utils.setProperty(s, path, value); };
     set("table.count.0", fresh.count[0]);
     set("table.count.1", fresh.count[1]);
@@ -436,14 +459,21 @@ export class AzerothLootGenerator extends HandlebarsApplicationMixin(Application
     }
     const n = this.#data.found.byDungeon.get(dungeon) ?? 0;
     if (!n) return game.i18n.format("AZEROTH.Loot.FoundNone", { dungeon });
+    // A place whose finds run above the tier's ceiling says so, because the
+    // dials it opened on are not the tier's (`ceilingAt`).
+    const ceiling = this.#ceiling();
+    const usual = ceilingAt(this.#data.pools, { tier: s.tier });
+    const lifted = ceiling === usual ? "" : ` ${game.i18n.format("AZEROTH.Loot.CeilingLifted", {
+      rarity: game.i18n.localize(AZEROTH.rarities[ceiling]), usual: game.i18n.localize(AZEROTH.rarities[usual]), tier: s.tier
+    })}`;
     // A boss named says what that boss drops OF the dungeon's own total, so
     // the narrowing is on the window's face rather than implied (D-703).
     const boss = this.#bossName();
     if (boss) {
       const count = bossesIn(this.#data.pools, dungeon).find(b => b.boss === boss)?.count ?? 0;
-      return game.i18n.format("AZEROTH.Loot.FoundBoss", { boss, n: count, dungeon, total: n });
+      return game.i18n.format("AZEROTH.Loot.FoundBoss", { boss, n: count, dungeon, total: n }) + lifted;
     }
-    return game.i18n.format("AZEROTH.Loot.FoundHere", { n, dungeon });
+    return game.i18n.format("AZEROTH.Loot.FoundHere", { n, dungeon }) + lifted;
   }
 
   /**
@@ -519,14 +549,28 @@ export class AzerothLootGenerator extends HandlebarsApplicationMixin(Application
       s.dungeon = found ? { ...found } : null;
     });
     read("boss", e => { s.boss = e.value || null; });
-    read("countLow", e => { s.table.count[0] = num(e.value) || 1; s.touched.add("table.count.0"); });
-    read("countHigh", e => { s.table.count[1] = Math.max(s.table.count[0], num(e.value) || 1); s.touched.add("table.count.1"); });
+    read("countLow", e => { s.table.count[0] = num(e.value) || 1; });
+    read("countHigh", e => { s.table.count[1] = Math.max(s.table.count[0], num(e.value) || 1); });
     for (const rarity of RARITIES) {
-      read(`weight-${rarity}`, e => { s.table.weights[rarity] = Math.max(0, num(e.value)); s.touched.add(`table.weights.${rarity}`); });
+      read(`weight-${rarity}`, e => { s.table.weights[rarity] = Math.max(0, num(e.value)); });
     }
-    read("combatShare", e => { s.table.combat = num(e.value); s.touched.add("table.combat"); });
-    read("namedShare", e => { s.table.named = num(e.value); s.touched.add("table.named"); });
-    read("days", e => { s.table.days = Math.max(0, Math.trunc(num(e.value))); s.touched.add("table.days"); });
+    read("combatShare", e => { s.table.combat = num(e.value); });
+    read("namedShare", e => { s.table.named = num(e.value); });
+    read("days", e => { s.table.days = Math.max(0, Math.trunc(num(e.value))); });
+    // A DIAL THE GM MOVES IS THEIRS, AND ONLY THE ONE THEY MOVED. Every dial in
+    // the form is read above, so marking each as moved there made ANY change -
+    // a tier, a dungeon, a row's kind - freeze all of them, and a later pick of
+    // a dungeon or a tier left the odds on whatever the window opened with:
+    // Naxxramas drew tier 1's dials, and Ragefire Chasm's own Rares stayed
+    // unreachable whatever `ceilingAt` said. The weights and the two counts
+    // are one dial each (a lone weight moved leaves four that no longer add
+    // up), as `#merge` already marks them.
+    const moved = changed?.name ?? "";
+    if (moved.startsWith("weight-")) for (const rarity of RARITIES) s.touched.add(`table.weights.${rarity}`);
+    if (moved === "countLow" || moved === "countHigh") { s.touched.add("table.count.0"); s.touched.add("table.count.1"); }
+    if (moved === "combatShare") s.touched.add("table.combat");
+    if (moved === "namedShare") s.touched.add("table.named");
+    if (moved === "days") s.touched.add("table.days");
     s.rows.forEach((row, i) => {
       read(`accept-${i}`, e => { row.accepted = e.checked; });
     });

@@ -7508,6 +7508,7 @@
       "FoundBoss": "{boss} drops {n} of the {total} Classic finds recorded in {dungeon}, and a named find drawn here is one of those or one of the book's own.",
       "FoundNone": "{dungeon} holds no Classic finds. Only the book's own named things are drawn here.",
       "FoundAtTier": "No dungeon named: any of the {n} Classic finds at tier {tier} may be drawn. Name a dungeon to narrow it to that place.",
+      "CeilingLifted": "Its finds run to {rarity}, above the usual {usual} for tier {tier}, so the odds here reach {rarity}.",
       "TableNote": "These odds are the tool's, not the book's. 08 says what a thing costs and 13 says where it came from; neither prints a drop rate. Every figure here is yours to move.",
       "Count": "Finds",
       "CountLow": "At least",
