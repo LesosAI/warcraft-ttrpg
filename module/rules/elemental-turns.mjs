@@ -12,7 +12,9 @@ export function elementalTurnSlots(ordered = []) {
   }
   const slots = [];
   for (const owner of ordered) {
-    slots.push({ key: `normal:${owner.id}`, id: owner.id, extra: false, side: owner.side });
+    // `group` is the turn group the owner acts in (D-2529); the extra turn below
+    // carries the OWNER's, so it stays with the owner on the tracker.
+    slots.push({ key: `normal:${owner.id}`, id: owner.id, extra: false, side: owner.side, group: owner.group });
     const trained = (owner.talents ?? []).some(t => String(t?.className).toLowerCase() === "shaman"
       && t.identifier === "elemental-mastery" && Number(t.taken) > 0);
     if (!trained || !owner.actorUuid || primary.get(owner.actorUuid) !== owner.id) continue;
@@ -22,7 +24,7 @@ export function elementalTurnSlots(ordered = []) {
         || primary.get(elemental.actorUuid) !== elemental.id || granted.has(elemental.actorUuid)) continue;
       granted.add(elemental.actorUuid);
       slots.push({ key: `mastery:${owner.id}:${elemental.id}`, id: elemental.id,
-        extra: true, ownerId: owner.id, side: owner.side });
+        extra: true, ownerId: owner.id, side: owner.side, group: owner.group });
     }
   }
   return slots;

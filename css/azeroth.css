@@ -9134,7 +9134,81 @@
     color: var(--azeroth-gold-text);
     background: var(--azeroth-creator-well);
   }
-  .azeroth-tracker .azeroth-side {
+  .azeroth-tracker .azeroth-turn-group {
+    --azeroth-temp-health-text: #6fb2f0;
+    --azeroth-page: var(--azeroth-parchment);
+    --azeroth-page-ink: var(--azeroth-ink);
+    --azeroth-page-ink-soft: var(--azeroth-ink-soft);
+    --azeroth-page-heading: var(--azeroth-alliance-blue);
+    --azeroth-page-accent: var(--azeroth-alliance-blue);
+    --azeroth-page-alarm: var(--azeroth-horde-red);
+    --azeroth-page-panel: var(--azeroth-parchment);
+    --azeroth-page-edge: var(--azeroth-ink-soft);
+    --azeroth-page-rule: var(--azeroth-iron);
+    --azeroth-page-hairline: rgb(0 0 0 / 15%);
+    --azeroth-page-field: rgb(255 255 255 / 45%);
+    --azeroth-page-well: rgb(255 255 255 / 35%);
+    --azeroth-page-well-lit: rgb(255 255 255 / 55%);
+    --azeroth-page-quote: rgb(255 255 255 / 30%);
+    --azeroth-page-row: rgb(0 0 0 / 4%);
+    --azeroth-page-hover: rgb(0 0 0 / 8%);
+    --azeroth-page-chip: rgb(169 116 58 / 18%);
+    --azeroth-parchment: #e8dcc0;
+    --azeroth-iron: #3a3f44;
+    --azeroth-ink: #1c1a17;
+    --azeroth-ink-soft: #4a443a;
+    --azeroth-ink-light: #f2ece0;
+    --azeroth-rarity-uncommon: #155c31;
+    --azeroth-rarity-rare: #1b4fa8;
+    --azeroth-rarity-epic: #6a2a9e;
+    --azeroth-rarity-legendary: #853f00;
+    --azeroth-alliance-blue: #1c4587;
+    --azeroth-alliance-gold: #c9a227;
+    --azeroth-horde-red: #8b1a1a;
+    --azeroth-horde-bronze: #a9743a;
+    --azeroth-fel: #6dbf2e;
+    --azeroth-void: #6b3fa0;
+    --azeroth-undeath: #8a9a3b;
+    --azeroth-critical: #5c1010;
+    --azeroth-titlebar: #211d18;
+    --azeroth-creator-charcoal: #11181b;
+    --azeroth-creator-well: #0c1114;
+    --azeroth-creator-gold: #e5c47a;
+    --azeroth-creator-brass: #958052;
+    --azeroth-creator-selected: #30291b;
+    --azeroth-creator-blue: #172b40;
+    --azeroth-tab: #17140f;
+    --azeroth-tab-hover: #2a241c;
+    --azeroth-tab-active: #362b1c;
+    --azeroth-gold-text: #ffd100;
+    --azeroth-green-text: #1aff1a;
+    --azeroth-stone: #7a746a;
+    --azeroth-stone-light: #b0aa9e;
+    --azeroth-stone-dark: #1b1917;
+    --azeroth-panel-dark: #211f1b;
+    --azeroth-slot: #14130f;
+    --azeroth-slot-edge: #746e63;
+    --azeroth-slot-ring: #7a8088;
+    --azeroth-ink-light-soft: #bdb6a8;
+    --azeroth-close-red: #cc2f21;
+    --azeroth-rarity-uncommon-dark: #4bbf6b;
+    --azeroth-rarity-rare-dark: #5aa9ff;
+    --azeroth-rarity-epic-dark: #c07fee;
+    --azeroth-rarity-legendary-dark: #ff9d3d;
+    --azeroth-alliance-blue-dark: #6fb2f0;
+    --azeroth-horde-red-dark: #e8604f;
+    --azeroth-void-dark: #a678e0;
+    --azeroth-rune-blood: #e5483e;
+    --azeroth-rune-frost: #2f6fe0;
+    --azeroth-rune-spent: #8e877b;
+    --azeroth-rune-strike: #f2ece0;
+    --azeroth-runic-power: #8fd3ff;
+    --azeroth-essence: #b9e4c0;
+    --azeroth-bone-edge: #e6dbc0;
+    --azeroth-flesh-edge: #e8604f;
+    --azeroth-health-fill: #6fd36a;
+    --azeroth-vitae: #d13a5c;
+    --azeroth-tribute: #e3b34a;
     display: flex;
     align-items: baseline;
     gap: 8px;
@@ -9144,19 +9218,10 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    border-bottom: 2px solid var(--azeroth-iron);
+    border-bottom: 2px solid var(--azeroth-horde-red-dark);
   }
-  .azeroth-tracker .azeroth-side.azeroth-side-friendly {
-    border-bottom-color: var(--azeroth-alliance-blue);
-  }
-  .azeroth-tracker .azeroth-side.azeroth-side-hostile {
-    border-bottom-color: var(--azeroth-horde-red);
-  }
-  .azeroth-tracker .azeroth-side .azeroth-side-leads {
-    font-size: 12px;
-    font-weight: 400;
-    text-transform: none;
-    letter-spacing: 0;
+  .azeroth-tracker .azeroth-turn-group.azeroth-turn-group-players {
+    border-bottom-color: var(--azeroth-alliance-blue-dark);
   }
   .azeroth-tracker .azeroth-budget {
     display: flex;
@@ -9186,6 +9251,80 @@
     border-radius: 2px;
   }
   .azeroth-tracker .azeroth-spend-action {
+    --azeroth-temp-health-text: #6fb2f0;
+    --azeroth-page: var(--azeroth-parchment);
+    --azeroth-page-ink: var(--azeroth-ink);
+    --azeroth-page-ink-soft: var(--azeroth-ink-soft);
+    --azeroth-page-heading: var(--azeroth-alliance-blue);
+    --azeroth-page-accent: var(--azeroth-alliance-blue);
+    --azeroth-page-alarm: var(--azeroth-horde-red);
+    --azeroth-page-panel: var(--azeroth-parchment);
+    --azeroth-page-edge: var(--azeroth-ink-soft);
+    --azeroth-page-rule: var(--azeroth-iron);
+    --azeroth-page-hairline: rgb(0 0 0 / 15%);
+    --azeroth-page-field: rgb(255 255 255 / 45%);
+    --azeroth-page-well: rgb(255 255 255 / 35%);
+    --azeroth-page-well-lit: rgb(255 255 255 / 55%);
+    --azeroth-page-quote: rgb(255 255 255 / 30%);
+    --azeroth-page-row: rgb(0 0 0 / 4%);
+    --azeroth-page-hover: rgb(0 0 0 / 8%);
+    --azeroth-page-chip: rgb(169 116 58 / 18%);
+    --azeroth-parchment: #e8dcc0;
+    --azeroth-iron: #3a3f44;
+    --azeroth-ink: #1c1a17;
+    --azeroth-ink-soft: #4a443a;
+    --azeroth-ink-light: #f2ece0;
+    --azeroth-rarity-uncommon: #155c31;
+    --azeroth-rarity-rare: #1b4fa8;
+    --azeroth-rarity-epic: #6a2a9e;
+    --azeroth-rarity-legendary: #853f00;
+    --azeroth-alliance-blue: #1c4587;
+    --azeroth-alliance-gold: #c9a227;
+    --azeroth-horde-red: #8b1a1a;
+    --azeroth-horde-bronze: #a9743a;
+    --azeroth-fel: #6dbf2e;
+    --azeroth-void: #6b3fa0;
+    --azeroth-undeath: #8a9a3b;
+    --azeroth-critical: #5c1010;
+    --azeroth-titlebar: #211d18;
+    --azeroth-creator-charcoal: #11181b;
+    --azeroth-creator-well: #0c1114;
+    --azeroth-creator-gold: #e5c47a;
+    --azeroth-creator-brass: #958052;
+    --azeroth-creator-selected: #30291b;
+    --azeroth-creator-blue: #172b40;
+    --azeroth-tab: #17140f;
+    --azeroth-tab-hover: #2a241c;
+    --azeroth-tab-active: #362b1c;
+    --azeroth-gold-text: #ffd100;
+    --azeroth-green-text: #1aff1a;
+    --azeroth-stone: #7a746a;
+    --azeroth-stone-light: #b0aa9e;
+    --azeroth-stone-dark: #1b1917;
+    --azeroth-panel-dark: #211f1b;
+    --azeroth-slot: #14130f;
+    --azeroth-slot-edge: #746e63;
+    --azeroth-slot-ring: #7a8088;
+    --azeroth-ink-light-soft: #bdb6a8;
+    --azeroth-close-red: #cc2f21;
+    --azeroth-rarity-uncommon-dark: #4bbf6b;
+    --azeroth-rarity-rare-dark: #5aa9ff;
+    --azeroth-rarity-epic-dark: #c07fee;
+    --azeroth-rarity-legendary-dark: #ff9d3d;
+    --azeroth-alliance-blue-dark: #6fb2f0;
+    --azeroth-horde-red-dark: #e8604f;
+    --azeroth-void-dark: #a678e0;
+    --azeroth-rune-blood: #e5483e;
+    --azeroth-rune-frost: #2f6fe0;
+    --azeroth-rune-spent: #8e877b;
+    --azeroth-rune-strike: #f2ece0;
+    --azeroth-runic-power: #8fd3ff;
+    --azeroth-essence: #b9e4c0;
+    --azeroth-bone-edge: #e6dbc0;
+    --azeroth-flesh-edge: #e8604f;
+    --azeroth-health-fill: #6fd36a;
+    --azeroth-vitae: #d13a5c;
+    --azeroth-tribute: #e3b34a;
     flex: 0 0 auto;
     min-width: 20px;
     height: auto;
@@ -9194,7 +9333,7 @@
     font-size: 13px;
     background: var(--azeroth-iron);
     color: var(--azeroth-ink-light);
-    border: 1px solid var(--azeroth-ink-soft);
+    border: 1px solid var(--azeroth-ink-light-soft);
   }
   .azeroth-tracker .azeroth-restore-action {
     border-style: dashed;

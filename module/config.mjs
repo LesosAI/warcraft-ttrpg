@@ -1377,6 +1377,20 @@ AZEROTH.weightClasses = {
   boss:     "AZEROTH.Weight.Boss"
 };
 
+// The four TURN GROUPS of a round, in the order they act (D-2529; the lead,
+// 2026-12-17: *"Bosses > elites > players > other enemies. Initiative score still
+// applies for order. But a boss always goes first, then elites then players, then
+// other enemies."*). A group is DERIVED from the combatant's side and its actor's
+// weight class (`rules/initiative.mjs#groupOf`), never stored; Initiative orders
+// the combatants inside a group and never decides between two. Not a "tier": a
+// creature's tier is 1 to 4 and is something else.
+AZEROTH.turnGroups = {
+  boss:    "AZEROTH.Combat.Group.Boss",
+  elite:   "AZEROTH.Combat.Group.Elite",
+  players: "AZEROTH.Combat.Group.Players",
+  others:  "AZEROTH.Combat.Group.Others"
+};
+
 // A closed vocabulary of eight, because other chapters read it: a Test that
 // targets a demon or an elemental finds one by this word (14 SS1). An optional
 // parenthetical marker qualifies it -- `Undead (Mindless)` is what Mind Blast

@@ -1,18 +1,22 @@
 /**
- * The combat tracker, side-based (D-256, D-012).
+ * The combat tracker, group-based (D-2529, D-256, D-012).
  *
  * Core's tracker lists combatants in initiative order with a roll button.
- * Here initiative is never rolled and the sides alternate, so the list is
- * grouped under two side headers with the leading side first, each row
- * carrying its turn budget as pips - two Half-Actions and a Reaction - with
- * the spends beside them, and its primary Momentum pool. The GM can move a
- * combatant to the other side, which is 06's call on a neutral creature.
+ * Here initiative is never rolled and a round is played in four turn groups -
+ * Bosses, Elites, the Party, Enemies - so the list is drawn under one
+ * header a group (`rules/initiative.mjs#turnGroupSections`: Bosses and Elites
+ * only where the fight holds one), each row carrying its turn budget as pips -
+ * two Half-Actions and a Reaction - with the spends beside them, and its
+ * primary Momentum pool. The GM can move a combatant to the other side, which is
+ * 06's call on a neutral creature and moves it between the Party and the
+ * enemy groups.
  *
  * Extends core rather than replacing it: the header and footer parts are
  * core's, `_prepareTrackerContext` builds core's turns and this groups them.
  */
 
 import { AZEROTH } from "../config.mjs";
+import { turnGroupSections } from "../rules/initiative.mjs";
 import { guard } from "./combat-actions.mjs";
 
 const { CombatTracker } = foundry.applications.sidebar.tabs;
@@ -68,12 +72,14 @@ export class AzerothCombatTracker extends CombatTracker {
   /* -------------------------------------------- */
 
   /** A row identifies a turn slot as well as its shared combatant. Core already
-   * determines the active row by index, including adjacent turns of one actor. */
+   * determines the active row by index, including adjacent turns of one actor.
+   * Its turn group is the SLOT's (D-2529), so an Elemental Mastery turn is drawn
+   * with its owner; the combatant's own is the fallback for a slot without one. */
   async _prepareTurnContext(combat, combatant, index) {
     const context = await super._prepareTurnContext(combat, combatant, index);
     const slot = combat.turnSlots?.[index];
     return { ...context, turnIndex: index, turnSlot: slot?.key ?? `normal:${combatant.id}`,
-      extraTurn: slot?.extra === true, slotSide: slot?.side ?? combatant.side };
+      extraTurn: slot?.extra === true, slotGroup: slot?.group ?? combatant.group };
   }
 
   /** @inheritDoc */
@@ -92,7 +98,7 @@ export class AzerothCombatTracker extends CombatTracker {
       const momenta = (combatant.actor?.poolSnapshot?.() ?? []).filter(p => p.kind === "momentum")
         .map(p => ({ name: game.i18n.localize(AZEROTH.momentumTypes[p.name] ?? p.name), value: p.value, max: p.max }));
       Object.assign(turn, {
-        side: turn.slotSide ?? combatant.side,
+        group: turn.slotGroup ?? combatant.group,
         budget: {
           halfActions: budget.halfActions,
           reactions: budget.reactions,
@@ -109,16 +115,12 @@ export class AzerothCombatTracker extends CombatTracker {
       });
     }
 
-    // Two groups, the leading side first (06 SS5: the side holding the highest
-    // initiative acts first, then they alternate).
-    const leading = combat.leadingSide ?? "friendly";
-    const order = leading === "hostile" ? ["hostile", "friendly"] : ["friendly", "hostile"];
-    context.sides = order.map(key => ({
-      key,
-      label: `AZEROTH.Combat.${key[0].toUpperCase()}${key.slice(1)}`,
-      leading: key === leading,
-      turns: (context.turns ?? []).filter(t => t.side === key)
-    }));
+    // **ONE HEADER A TURN GROUP, IN THE ORDER THEY ACT** (D-2529): Bosses, Elites,
+    // the Party, Enemies; Bosses and Elites only where a row holds one. Built
+    // from `context.turns`, which core has already filtered to what this user may
+    // see (`combatant.visible`), never from `combat.combatants`: a Boss hidden from
+    // the players draws no *Bosses* header for them. The rows keep their turn order.
+    context.groups = turnGroupSections(context.turns ?? []);
     context.isGM = game.user.isGM;
     // Core runs the turn's work on the active GM's client alone (D-627).
     context.noGM = !game.users.activeGM;

@@ -1,10 +1,11 @@
 /**
- * AzerothCombat and AzerothCombatant — the side-based tracker (D2 §7).
+ * AzerothCombat and AzerothCombatant — the group-based tracker (D2 §7).
  *
  * Core assumes a per-combatant initiative order and sorts on a rolled number.
- * This system has neither: **initiative is never rolled** (D-256) and **the
- * sides alternate** — everybody on one side, then everybody on the other. So
- * the sort is replaced, not merely configured.
+ * This system has neither: **initiative is never rolled** (D-256) and **a round
+ * is played in four turn groups** (D-2529, replacing D-256's alternating sides):
+ * hostile Bosses, hostile Elites, the friendly side, every other hostile, each
+ * group by descending Initiative. So the sort is replaced, not merely configured.
  *
  * The arithmetic lives in `rules/initiative.mjs`; this is the Foundry wrapper.
  */
@@ -23,6 +24,7 @@ import {
   giveReaction,
   givenKept,
   grantAtOnce,
+  groupOf,
   initiativeFor,
   loseTurn,
   restore,
@@ -354,6 +356,16 @@ export class AzerothCombatant extends Combatant {
 
     const d = this.token?.disposition ?? CONST.TOKEN_DISPOSITIONS.HOSTILE;
     return d === CONST.TOKEN_DISPOSITIONS.FRIENDLY ? "friendly" : "hostile";
+  }
+
+  /**
+   * **THE TURN GROUP THIS COMBATANT ACTS IN** (D-2529): `boss`, `elite`, `players`
+   * or `others`, derived from the side above and the actor's weight class through
+   * `rules/initiative.mjs#groupOf` and never stored. `this.actor` is the token's
+   * synthetic actor for an unlinked token, so its own weight class is read.
+   */
+  get group() {
+    return groupOf({ side: this.side, weightClass: this.actor?.system?.weightClass ?? null });
   }
 
   /** Put this combatant on a side, or clear the override. */
@@ -2122,14 +2134,16 @@ export class AzerothCombat extends Combat {
    * @inheritDoc
    *
    * Replaces core's ordering entirely. Core orders combatant by combatant;
-   * this orders **side by side**, so a slower ally still acts before a faster
-   * enemy when their side holds the lead.
+   * this orders **group by group** (D-2529): Bosses, Elites, players, other
+   * enemies, so a slower player still acts before a faster Standard enemy and a
+   * slow Boss before everybody. Mind Control's saved schedule and Elemental
+   * Mastery's extra turns are laid over that order (`_turnSlots`).
    *
    * THIS CANNOT BE DONE IN `_sortCombatants`. Core calls it as a bare
    * comparator — `this.combatants.contents.sort(this._sortCombatants)` — so
-   * `this` inside it is undefined and a side-based comparator cannot reach the
-   * other combatants it needs. Core's own comparator only ever looks at its two
-   * arguments, which is why it works there and a side-aware one does not.
+   * `this` inside it is undefined and an order built from slots and schedules
+   * cannot reach what it needs. Core's own comparator only ever looks at its two
+   * arguments, which is why it works there and this one would not.
    */
   setupTurns() {
     this.turns ||= [];
@@ -2171,13 +2185,19 @@ export class AzerothCombat extends Combat {
     return mindControlScheduledSlots(this._baseTurnSlots(), this.getFlag("azeroth-rpg", MIND_CONTROL_SCHEDULE), this.round);
   }
 
-  /** Unmodified side/extra-turn ordering for control placement and restoration. */
+  /**
+   * Unmodified group/extra-turn ordering for control placement and restoration.
+   * `turnOrder` stamps each row's `group` off `side` and `weightClass` (D-2529),
+   * the same law `AzerothCombatant#group` reads; `elementalTurnSlots` carries it
+   * onto every slot, an extra turn taking its owner's.
+   */
   _baseTurnSlots() {
     const shaped = this.combatants.map((c, sourceOrder) => ({
       id: c.id,
       sourceOrder,
       name: c.name,
       side: c.side,
+      weightClass: c.actor?.system?.weightClass ?? null,
       initiative: c.derivedInitiative,
       actorUuid: c.actor?.isToken && c.actorId ? `Actor.${c.actorId}` : c.actor?.uuid,
       talents: c.actor?.takenTalents?.() ?? [],
@@ -2209,12 +2229,6 @@ export class AzerothCombat extends Combat {
     }
     if (!rows.length) return [];
     return this.createEmbeddedDocuments("Combatant", rows);
-  }
-
-  /** Which side leads this round, for the tracker to label. */
-  get leadingSide() {
-    const first = this._order()[0];
-    return this.combatants.get(first)?.side ?? null;
   }
 
   /**

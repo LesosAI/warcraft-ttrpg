@@ -1,6 +1,6 @@
 /**
  * Phase 5 batch: the tools around the sheet. The browser's filters and search
- * as uses; the side-based tracker with its budget spends; Ward derived from
+ * as uses; the group-based tracker (D-2529) with its budget spends; Ward derived from
  * what is worn and taken off a spell's damage.
  */
 
@@ -8,8 +8,23 @@ import { cleanup, settle, untilHook, firstFromPack, made, makeCharacter, makeNpc
 import { AzerothCompendiumBrowser } from "../applications/compendium-browser.mjs";
 // A spell adds its Casting Test SL to its damage (07 §9, D-2219).
 import { castSlOf } from "../rules/spell-sl.mjs";
+import { AZEROTH } from "../config.mjs";
 
 const click = el => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+
+/**
+ * The tracker as drawn (D-2529): each turn-group header with the combatant ids of
+ * the rows under it, read in document order - the headers and rows are siblings in
+ * one list, so a row belongs to the last header above it.
+ */
+function trackerSections(el) {
+  const out = [];
+  for (const li of el.querySelectorAll(".azeroth-tracker > .azeroth-turn-group, .azeroth-tracker > .azeroth-combatant")) {
+    if (li.classList.contains("azeroth-turn-group")) out.push([li.dataset.turnGroup, []]);
+    else out.at(-1)?.[1].push(li.dataset.combatantId);
+  }
+  return out;
+}
 
 /** Open the browser on a category and wait for its data. */
 async function openBrowser(category, filters = {}) {
@@ -285,12 +300,12 @@ export function toolsBatch(context) {
     });
 
     // ---- the tracker -----------------------------------------------------------------
-    it("the tracker groups the sides with the leader first, and a spend takes a pip", async function () {
+    it("the tracker draws the Party before the Enemies, with no Boss or Elite header, and a spend takes a pip", async function () {
       this.timeout(60000);
       const hero = await makeCharacter({ name: "ZZ Tools Hero", classes: [["Warrior", 5]], abilities: { dex: 18 } });
       const ghoul = await makeNpc("Plagued Ghoul");
-      // The block's own initiative outranks a Dex 18 hero; pin it low so the
-      // party leads and the assertion is about the tracker, not the bestiary.
+      // Pinned low so the order cannot be read off Initiative at all: a Standard
+      // enemy acts after the players whatever it holds (D-2529).
       await ghoul.update({ "system.initiative": 5 });
       const combat = await Combat.create({});
       made.push(combat);
@@ -308,15 +323,15 @@ export function toolsBatch(context) {
         const who = `hero ${a.derivedInitiative} (${a.side}) vs ghoul ${b.derivedInitiative} (${b.side}); stored ${a.initiative}/${b.initiative}`;
         assert.equal(a.derivedInitiative, 14, `Dex 18 is initiative 14: ${who}`);
         assert.equal(b.derivedInitiative, 5, `the ghoul was pinned to 5: ${who}`);
-        assert.equal(combat.leadingSide, "friendly", `14 leads 5: ${who}`);
+        assert.equal(a.group, "players", `the hero is a player: ${who}`);
+        assert.equal(b.group, "others", `a hostile Standard is another enemy: ${who}`);
+        assert.deepEqual(combat.turns.map(c => c.id), [a.id, b.id], `the Party acts before the Enemies: ${who}`);
         await ui.combat.render({ force: true });
         await settle();
         const el = ui.combat.element;
         assert.ok(el.querySelector(".azeroth-tracker"), "the system's tracker template is not in use (CONFIG.ui.combat)");
-        const sides = [...el.querySelectorAll(".azeroth-side")].map(s => s.className.match(/azeroth-side-(\w+)/)[1]);
-        assert.deepEqual(sides, [combat.leadingSide, sides[1]], "the leading side is not first");
-        assert.equal(sides[0], "friendly", "Dex 18 against initiative 5 should lead");
-        assert.equal(sides.length, 2);
+        assert.deepEqual(trackerSections(el), [["players", [a.id]], ["others", [b.id]]],
+          "no Boss or Elite in the fight: Party then Enemies, and nothing else");
 
         const row = el.querySelector(`[data-combatant-id="${a.id}"]`);
         assert.ok(row, "the hero's row is missing");
@@ -330,6 +345,61 @@ export function toolsBatch(context) {
         assert.equal(a.budget.halfActions, 1, "the spend did not take a Half-Action");
         await settle();
         assert.equal(ui.combat.element.querySelector(`[data-combatant-id="${a.id}"]`).querySelectorAll(".azeroth-pip.is-spent").length, 1, "the pip did not show the spend");
+      } finally {
+        await combat.delete().catch(() => {});
+      }
+    });
+
+    it("a Boss, an Elite, a player and a Standard act in that order whatever their Initiative, and the empty groups' headers go (D-2529)", async function () {
+      this.timeout(90000);
+      // The lead, 2026-12-17: *"a boss always goes first, then elites then players, then
+      // other enemies"* and *"If there are no bosses or elites their sections of the
+      // tracker should not be shown"*. Initiative is set AGAINST the groups, so an order
+      // read off it would come out exactly backwards.
+      const hero = await makeCharacter({ name: "ZZ Tools Groups Hero", classes: [["Warrior", 5]], abilities: { dex: 18 } });
+      const boss = await makeNpc("Aku'mai");
+      const elite = await makeNpc("Abomination");
+      const standard = await makeNpc("Plagued Ghoul");
+      await boss.update({ "system.initiative": 3 });
+      await elite.update({ "system.initiative": 6 });
+      await standard.update({ "system.initiative": 25 });
+      assert.equal(boss.system.weightClass, "boss", "Aku'mai is not a Boss in the pack");
+      assert.equal(elite.system.weightClass, "elite", "the Abomination is not an Elite in the pack");
+      assert.equal(standard.system.weightClass, "standard", "the Plagued Ghoul is not a Standard in the pack");
+      const combat = await Combat.create({});
+      made.push(combat);
+      await combat.activate();
+      try {
+        await combat.createEmbeddedDocuments("Combatant",
+          [standard, hero, elite, boss].map(actor => ({ actorId: actor.id })));
+        const of = actor => combat.combatants.find(c => c.actorId === actor.id);
+        await of(hero).setSide("friendly");
+        for (const foe of [boss, elite, standard]) await of(foe).setSide("hostile");
+        await combat.startCombat();
+        await settle();
+        const ids = [boss, elite, hero, standard].map(actor => of(actor).id);
+        const who = combat.turns.map(c => `${c.name} ${c.derivedInitiative} ${c.group}`).join(", ");
+        assert.deepEqual(combat.turns.map(c => c.id), ids, `Boss, Elite, player, Standard: ${who}`);
+        assert.deepEqual(combat.turnSlots.map(s => s.group), ["boss", "elite", "players", "others"], `each slot carries its group: ${who}`);
+        assert.equal(combat.turn, 0, "the fight opens on the Boss's turn");
+
+        await ui.combat.render({ force: true });
+        await settle();
+        assert.deepEqual(trackerSections(ui.combat.element),
+          [["boss", [ids[0]]], ["elite", [ids[1]]], ["players", [ids[2]]], ["others", [ids[3]]]],
+          "four sections, Bosses, Elites, Party, Enemies, each holding its own");
+        const labels = [...ui.combat.element.querySelectorAll(".azeroth-turn-group-label")].map(l => l.textContent.trim());
+        assert.deepEqual(labels, ["boss", "elite", "players", "others"].map(k => game.i18n.localize(AZEROTH.turnGroups[k])),
+          "a section names its group in words, not by colour alone");
+
+        // The Boss and the Elite leave: their two headers go, Party and Enemies stay.
+        await combat.deleteEmbeddedDocuments("Combatant", [ids[0], ids[1]]);
+        await settle();
+        assert.deepEqual(combat.turns.map(c => c.id), [ids[2], ids[3]], "the player still acts before the Standard");
+        await ui.combat.render({ force: true });
+        await settle();
+        assert.deepEqual(trackerSections(ui.combat.element), [["players", [ids[2]]], ["others", [ids[3]]]],
+          "with no Boss or Elite left, only Party and Enemies are drawn");
       } finally {
         await combat.delete().catch(() => {});
       }

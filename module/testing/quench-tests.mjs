@@ -325,7 +325,7 @@ export function registerQuenchTests() {
       displayName: "AZEROTH: NPC sheet and browser"
     });
     quench.registerBatch("azeroth-rpg.combat", combatBatch, {
-      displayName: "AZEROTH: Side-based combat"
+      displayName: "AZEROTH: Group-based combat"
     });
     quench.registerBatch("azeroth-rpg.item-sheet", itemSheetBatch, {
       displayName: "AZEROTH: Item sheet"
@@ -2692,7 +2692,7 @@ function npcSheetBatch(context) {
 function combatBatch(context) {
   const { describe, it, assert, before, after } = context;
 
-  describe("Side-based combat", function () {
+  describe("Group-based combat (D-2529)", function () {
     let combat;
     const actors = [];
 
@@ -2942,10 +2942,11 @@ function combatBatch(context) {
       assert.equal(kaelen.side, "friendly", "the fixture was left mutated");
     });
 
-    it("orders side by side, not combatant by combatant", function () {
-      // Kaelen 14 and Mira 11 are friendly; the Ghoul at 13 is hostile.
-      // A per-combatant sort gives Kaelen, Ghoul, Mira. Side-based order keeps
-      // the whole party together and the ghoul last.
+    it("orders group by group, not combatant by combatant (D-2529)", function () {
+      // Kaelen 14 and Mira 11 are friendly; the Ghoul at 13 is hostile and holds
+      // no weight class (a character-type actor), so it is in the Enemies'
+      // group. A per-combatant sort gives Kaelen, Ghoul, Mira; the groups keep the
+      // whole party together and the ghoul last.
       // Assert the fixture before the behaviour: a mutated side makes this look
       // like a broken sort when it is a broken setup.
       const sides = Object.fromEntries(combat.combatants.map(c => [c.name, c.side]));
@@ -2959,18 +2960,27 @@ function combatBatch(context) {
       assert.equal(order[0], "Quench Kaelen");
       assert.equal(order[1], "Quench Mira", "a slower ALLY still acts before a faster enemy");
       assert.equal(order[2], "Quench Ghoul");
-      assert.equal(combat.leadingSide, "friendly");
+      assert.deepEqual(combat.turns.map(t => t.group), ["players", "players", "others"]);
+      assert.deepEqual(combat.turnSlots.map(s => s.group), ["players", "players", "others"], "each slot carries its group");
     });
 
-    it("hands the round to the enemy when they hold the highest", async function () {
+    it("never hands the Enemies the round, whatever Initiative they hold (D-2529)", async function () {
       const ghoul = combat.combatants.find(c => c.name.includes("Ghoul"));
       const kaelen = combat.combatants.find(c => c.name.includes("Kaelen"));
-      await kaelen.setSide("hostile");
-      combat.setupTurns();
-      assert.equal(combat.leadingSide, "hostile");
-      await kaelen.setSide("friendly");
-      combat.setupTurns();
+      try {
+        // Kaelen at 14 turns hostile: the highest Initiative in the fight, and still
+        // after Mira at 11, because a hostile with no weight class acts with the
+        // Enemies; inside that group Initiative orders him before the Ghoul.
+        await kaelen.setSide("hostile");
+        combat.setupTurns();
+        assert.equal(kaelen.group, "others");
+        assert.deepEqual(combat.turns.map(t => t.name), ["Quench Mira", "Quench Kaelen", "Quench Ghoul"]);
+      } finally {
+        await kaelen.setSide("friendly");
+        combat.setupTurns();
+      }
       assert.ok(ghoul);
+      assert.equal(kaelen.group, "players", "the fixture was left mutated");
     });
   });
 

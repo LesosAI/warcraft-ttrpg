@@ -1,8 +1,9 @@
 {{!--
-  Side-based tracker (D-256). Core's row markup, kept: `data-combatant-id`,
+  Group-based tracker (D-2529, D-256). Core's row markup, kept: `data-combatant-id`,
   `activateCombatant`, the hide/defeated/ping controls, the effects. Dropped:
   the initiative roll button - initiative is derived and never rolled. Added:
-  the side headers, the turn budget as pips with its spends, and Momentum.
+  one header a turn group in the order they act (Bosses and Elites only where
+  the fight holds one), the turn budget as pips with its spends, and Momentum.
 --}}
 <ol class="combat-tracker plain azeroth-tracker">
   {{#if noGM}}<li class="azeroth-tracker-notice">{{localize "AZEROTH.Combat.NoGM"}}</li>{{/if}}
@@ -10,12 +11,11 @@
   {{!-- The Party (2026-09-06): every marked character into the fight in one click. --}}
   <li class="azeroth-tracker-party"><button type="button" data-action="addParty">{{localize "AZEROTH.Combat.AddParty" n=partyToAdd}}</button></li>
   {{/if}}
-  {{#each sides as |side|}}
-  <li class="azeroth-side azeroth-side-{{side.key}}{{#if side.leading}} is-leading{{/if}}">
-    <span class="azeroth-side-label">{{localize side.label}}</span>
-    {{#if side.leading}}<span class="azeroth-side-leads">{{localize "AZEROTH.Combat.Leads"}}</span>{{/if}}
+  {{#each groups as |group|}}
+  <li class="azeroth-turn-group azeroth-turn-group-{{group.key}}" data-turn-group="{{group.key}}">
+    <span class="azeroth-turn-group-label">{{localize group.label}}</span>
   </li>
-  {{#each side.turns as |turn|}}
+  {{#each group.turns as |turn|}}
   <li class="combatant azeroth-combatant {{turn.css}}" data-combatant-id="{{turn.id}}" data-turn-slot="{{turn.turnSlot}}" data-turn-index="{{turn.turnIndex}}" data-action="activateCombatant">
     <img class="token-image" src="{{turn.img}}" alt="{{turn.name}}" loading="lazy">
     <div class="token-name">

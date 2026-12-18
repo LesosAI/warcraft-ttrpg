@@ -6578,9 +6578,12 @@
       "DeathStepsOut": "{name} has taken the third Death Step.",
       "Stabilize": "Stabilized (Medicine DC 12)",
       "Stabilized": "{name} is stabilized: the track holds.",
-      "Friendly": "The party",
-      "Hostile": "Against them",
-      "Leads": "acts first",
+      "Group": {
+        "Boss": "Bosses",
+        "Elite": "Elites",
+        "Players": "Party",
+        "Others": "Enemies"
+      },
       "HalfActions": "Half-Actions this turn",
       "Reaction": "Reaction this round",
       "SpendHalf": "Spend a Half-Action",

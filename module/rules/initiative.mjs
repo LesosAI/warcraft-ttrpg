@@ -1,11 +1,18 @@
 /**
  * Initiative and the turn budget. Pure functions, no Foundry imports.
  *
- * **INITIATIVE IS NEVER ROLLED** (D-256). It is `10 + Dex modifier + talents`,
- * compared once: the side holding the highest acts first, and **the sides then
- * alternate — everybody on one side, then everybody on the other**. That is not
- * a per-combatant order with a different sort, and building it as one is the
- * mistake this module exists to prevent.
+ * **INITIATIVE IS NEVER ROLLED** (D-256). It is `10 + Dex modifier + talents`.
+ *
+ * **A ROUND IS PLAYED IN FOUR TURN GROUPS** (D-2529, replacing D-256's
+ * alternating sides; the lead, 2026-12-17: *"Bosses > elites > players > other
+ * enemies. Initiative score still applies for order. But a boss always goes
+ * first, then elites then players, then other enemies."*): every hostile Boss,
+ * then every hostile Elite, then everybody on the friendly side, then every
+ * other hostile. The group is DERIVED from the side and the actor's weight class
+ * (`groupOf`), never stored. **Initiative orders the combatants inside a group
+ * and never decides between two**: a hostile Standard at 25 acts after a
+ * friendly at 5. A friendly Elite or Boss is in the Party group (the lead,
+ * O-926: *"with players"*).
  *
  * A turn is **two Half-Actions plus one Reaction** (D-012, completed by D-255),
  * and **you may Attack once for each Half-Action you spend on it** (05 §10,
@@ -46,7 +53,8 @@ import { ancientDreadAction } from "./ancient-dread.mjs";
 // 02 §7's Master of Hours: *Only Master of Hours raises a creature above 6 Half-Actions in a turn* (stage 2b; O-273, D-900).
 import { HALF_ACTION_CAP } from "./chronomancer.mjs";
 
-/** Two sides. Neutral acts with the side it is not hostile to; the GM decides. */
+/** Two sides. Neutral acts with the side it is not hostile to; the GM decides. The
+ * side decides friend or foe and so the turn group (`groupOf`, D-2529). */
 export const SIDES = Object.freeze(["friendly", "hostile"]);
 
 export const HALF_ACTIONS_PER_TURN = AZEROTH.HALF_ACTIONS_PER_TURN;
@@ -202,38 +210,81 @@ export function initiativeFor({ dexMod = 0, bonus = 0 } = {}) {
 }
 
 /**
- * Which side acts first: the one holding the single highest Initiative.
- *
- * A tie between the two sides' best is broken in the players' favour, which is
- * a choice rather than a rule — 06 does not say, and giving it to the GM's side
- * would make the tie feel like a ruling every time it happened.
+ * **THE FOUR TURN GROUPS, IN THE ORDER THEY ACT** (D-2529): `AZEROTH.turnGroups`'
+ * keys, frozen. `boss` and `elite` are hostile creatures of that weight class,
+ * `players` is the whole friendly side, `others` every other hostile.
  */
-export function leadingSide(combatants = []) {
-  const best = side =>
-    combatants.filter(c => c.side === side).reduce((m, c) => Math.max(m, c.initiative ?? 0), -Infinity);
-  const friendly = best("friendly");
-  const hostile = best("hostile");
-  if (friendly === -Infinity && hostile === -Infinity) return null;
-  return hostile > friendly ? "hostile" : "friendly";
+export const TURN_GROUPS = Object.freeze(Object.keys(AZEROTH.turnGroups));
+
+/**
+ * **WHICH TURN GROUP A COMBATANT ACTS IN** (D-2529). The side decides friend or
+ * foe (`AzerothCombatant#side`: the token's disposition, the Party, a bond, the
+ * GM's override); the weight class sorts the foes. Everybody friendly is in
+ * `players`, a friendly Elite or Boss included (the lead, O-926). A hostile
+ * with no weight class (a character-type actor) is in `others`.
+ *
+ * @param {{side?: string, weightClass?: string|null}} [row]
+ * @returns {"boss"|"elite"|"players"|"others"}
+ */
+export function groupOf({ side = "hostile", weightClass = null } = {}) {
+  if (side === "friendly") return "players";
+  if (weightClass === "boss") return "boss";
+  if (weightClass === "elite") return "elite";
+  return "others";
 }
 
 /**
- * The round's turn order: **every combatant on the leading side, then every
- * combatant on the other**.
+ * The round's turn order (D-2529): **the four groups in `TURN_GROUPS`' order**,
+ * and inside a group descending Initiative, then name, so the tracker has a
+ * stable default rather than a random one. Initiative never moves a combatant
+ * out of its group. Each row comes back with its `group`; an empty group is
+ * simply absent.
  *
- * Within a side the order is the players' to choose; ties and everything else
- * sort by descending Initiative so the tracker has a stable default rather than
- * a random one.
+ * @param {Array<{side?: string, weightClass?: string|null, initiative?: number, name?: string}>} combatants
+ * @returns {Array<object>}  the rows, each with `group` added
  */
 export function turnOrder(combatants = []) {
-  const lead = leadingSide(combatants);
-  if (!lead) return [];
-  const other = lead === "friendly" ? "hostile" : "friendly";
-  const bySide = side =>
-    combatants
-      .filter(c => c.side === side)
-      .sort((a, b) => (b.initiative ?? 0) - (a.initiative ?? 0) || String(a.name).localeCompare(b.name));
-  return [...bySide(lead), ...bySide(other)];
+  const rank = row => TURN_GROUPS.indexOf(row.group);
+  return combatants
+    .map(c => ({ ...c, group: groupOf(c) }))
+    .sort((a, b) => rank(a) - rank(b)
+      || (b.initiative ?? 0) - (a.initiative ?? 0)
+      || String(a.name).localeCompare(b.name));
+}
+
+/**
+ * **THE SECTIONS THE TRACKER DRAWS** (D-2529; the lead: *"If there are no bosses
+ * or elites their sections of the tracker should not be shown"*). Handed the
+ * rows the tracker shows, in turn order, each carrying its slot's `group`, it
+ * returns one section a group in `TURN_GROUPS`' order, `{key, label, turns}`.
+ * `boss` and `elite` are left out where they hold no row; `players` and `others`
+ * are always drawn (the lead, O-928: *"Yes"*; the request named only those two to hide).
+ *
+ * **A ROW IS NEVER DRAWN OUT OF ITS TURN** (MY READING, O-928; the lead has not ruled): a slot the
+ * round put out of its group's place - a creature Mind Control places straight
+ * after its caster (`rules/mind-control-turns.mjs`) - is drawn in the section of
+ * the row before it, so the sections read top to bottom in the order the turns
+ * are taken. An Elemental Mastery turn already carries its owner's group.
+ *
+ * @param {Array<{group?: string}>} rows  in turn order
+ * @returns {Array<{key: string, label: string, turns: object[]}>}
+ */
+export function turnGroupSections(rows = []) {
+  const shown = new Map(TURN_GROUPS.map(key => [key, []]));
+  let reached = -1;
+  for (const row of rows) {
+    const own = TURN_GROUPS.indexOf(row?.group);
+    // A group the order has already passed sits with the row before it. A row with
+    // no group it knows (none reaches here from the tracker) is never dropped: it
+    // sits with the row before it too, or opens the Party section.
+    const at = own < 0 ? (reached >= 0 ? reached : TURN_GROUPS.indexOf("players")) : Math.max(own, reached);
+    reached = at;
+    shown.get(TURN_GROUPS[at]).push(row);
+  }
+  const HIDDEN_WHEN_EMPTY = ["boss", "elite"];
+  return TURN_GROUPS
+    .filter(key => shown.get(key).length || !HIDDEN_WHEN_EMPTY.includes(key))
+    .map(key => ({ key, label: AZEROTH.turnGroups[key], turns: shown.get(key) }));
 }
 
 /** A free Move the turn holds (02 §7's Sprint, D-712); a budget without one has none. */
@@ -746,7 +797,8 @@ export { momentumAfter } from "./momentum.mjs";
 
 /**
  * A surprised combatant takes no turn in round one and holds no Reaction until
- * their side's first turn has ended (06).
+ * their group's turns in that round have ended (06; groups since D-2529).
+ * Nothing in the system declares a creature surprised yet.
  */
 export function isActingThisRound({ surprised = false, round = 1 } = {}) {
   return !(surprised && round === 1);

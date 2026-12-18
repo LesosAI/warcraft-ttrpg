@@ -294,18 +294,19 @@ export function turnStampBatch(context) {
         assert.equal(combat.combatant?.id, c.third.id);
         watch.seen.length = 0;
 
-        // Second to the other side: the hostile side (30 and 10) still leads,
-        // so the order is First, Third, Second and Third moves up to index 1.
-        await c.second.setSide("friendly");
-        await until(() => combat.turns.map(t => t.id).join() === [c.first.id, c.third.id, c.second.id].join(), "the fight to reorder");
+        // Third, whose turn it is, to the other side: the Party group acts
+        // before every other enemy whatever the Initiative (D-2529), so the order
+        // is Third, First, Second and Third moves up from index 2 to index 0.
+        await c.third.setSide("friendly");
+        await until(() => combat.turns.map(t => t.id).join() === [c.third.id, c.first.id, c.second.id].join(), "the fight to reorder");
         await settle();
         assert.equal(combat.combatant?.id, c.third.id, `the reorder handed the turn to ${combat.combatant?.name}`);
-        assert.equal(combat.turn, 1);
+        assert.equal(combat.turn, 0);
         // And why: the side write kept core's stamp, at Third's new place.
-        const side = watch.seen.find(r => r.ids.includes(c.second.id) && r.updates.some(u => "side" in (u.flags?.["azeroth-rpg"] ?? {})));
+        const side = watch.seen.find(r => r.ids.includes(c.third.id) && r.updates.some(u => "side" in (u.flags?.["azeroth-rpg"] ?? {})));
         assert.ok(side, "the side write was never seen leaving");
         assert.isTrue(side.stamped, "a side write went out without core's turn stamp");
-        assert.equal(side.stamp, 1, "core's stamp is not Third's place in the new order");
+        assert.equal(side.stamp, 0, "core's stamp is not Third's place in the new order");
 
         // An initiative write keeps its stamp as core made it.
         watch.seen.length = 0;
