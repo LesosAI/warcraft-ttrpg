@@ -139,6 +139,8 @@ import { restBatch } from "./quench-rests.mjs";
 import { restClockBatch } from "./quench-rest-clock.mjs";
 // A corrupted player character says a line from its track's table, and after a rest (D-2541).
 import { corruptionVoicesBatch } from "./quench-corruption-voices.mjs";
+// 0.19.4's weapon training (D-2543 to D-2545): the sheet's mark, the dialog's Bane, the migration.
+import { weaponTrainingBatch } from "./quench-weapon-training.mjs";
 // WoW's character pane: core's frame, the band and the hanging tabs (D-734).
 import { frameBatch } from "./quench-frame.mjs";
 import { bagsBatch } from "./quench-bags.mjs";
@@ -706,6 +708,9 @@ export function registerQuenchTests() {
     });
     quench.registerBatch("azeroth-rpg.corruption-voices", corruptionVoicesBatch, {
       displayName: "AZEROTH: A corrupted character speaks (D-2541)"
+    });
+    quench.registerBatch("azeroth-rpg.weapon-training", weaponTrainingBatch, {
+      displayName: "AZEROTH: Weapon training, 0.19.4 (D-2543 to D-2545)"
     });
     quench.registerBatch("azeroth-rpg.frame", frameBatch, {
       displayName: "AZEROTH: The character sheet's frame and tabs"

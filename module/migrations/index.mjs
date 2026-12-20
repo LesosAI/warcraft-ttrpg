@@ -127,6 +127,7 @@ import * as v0189r from "./0.18.9-bestiary-rebalance.mjs";
 import * as v01810g from "./0.18.10-bestiary-gaps.mjs";
 import * as v01814 from "./0.18.14-npc-wards.mjs";
 import * as v0190t from "./0.19.0-three-classes.mjs";
+import * as v0194w from "./0.19.4-weapon-training.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -401,7 +402,11 @@ const CHAIN = [
   // three-classes plan, D-2250 to D-2261) - a held race opens the classes 02 §3's matrix gives it, and the rules
   // chapters are brought up to the book whose 02 §7 counts nineteen. The Mana chart and the three pools store
   // nothing. Defers on a stale races pack.
-  { version: "0.19.0", module: v0190t }
+  { version: "0.19.0", module: v0190t },
+  // 0.19.4: eleven classes gain weapon training from their lore (D-2543 to D-2545) - a held class item still
+  // storing the Weapons row its class shipped with takes the pack copy's new row; a GM's own row is kept and
+  // logged. Defers on a stale classes pack.
+  { version: "0.19.4", module: v0194w }
 ];
 
 /**

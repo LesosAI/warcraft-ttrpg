@@ -5,6 +5,7 @@
 import { armorAccessFor } from "./class-talents.mjs";
 import { strikeFor, weaponFacts } from "./strikes.mjs";
 import { gripOf } from "./worn.mjs";
+import { sectionParts } from "./weight.mjs";
 import { meldsGear } from "./shapes.mjs";
 import { isUnarmed } from "./unarmed.mjs";
 import { AZEROTH } from "../config.mjs";
@@ -39,11 +40,23 @@ export function actorTraining(actor) {
   return { ...profile, known: actor?.type === "character" && profile.known };
 }
 
+// **"blowguns"** is 02's Rogue row (D-2544; 08 §7: the blowgun is *carried by Ravenholdt's
+// assassins*): the Blowgun by its launcher, and its darts through their `fits`.
 function launcherAccess(launcher, access) {
   return access.includes("any") || (launcher === "bow" && access.includes("bows"))
     || (["crossbow", "heavyCrossbow", "handCrossbow"].includes(launcher) && access.includes("crossbows"))
-    || (launcher === "firearm" && access.includes("firearms"));
+    || (launcher === "firearm" && access.includes("firearms"))
+    || (launcher === "blowgun" && access.includes("blowguns"));
 }
+
+/**
+ * **08 §7's Light implements, by name, lowercased** (D-2545): the base a Classic find is converted onto
+ * names one of these where the find is a held implement. `equipment-training.test.mjs` holds the list to
+ * the weapons pack's Implement table both ways, so a new Light implement fails it until it is named here.
+ */
+export const LIGHT_IMPLEMENT_BASES = Object.freeze([
+  "antler fetish", "censer", "moonwell stone", "orb", "rod", "sceptre", "sealed casket", "skull-set wand", "wand"
+]);
 
 /** Use the existing base/Classic classifier so a named dagger stays a dagger. */
 export function weaponTraining(item, access = []) {
@@ -67,14 +80,29 @@ export function weaponTraining(item, access = []) {
   const hammer = type === "hammer" || ["hammer", "warhammer", "maul"].includes(form);
   const axe = type === "axe" || ["axe", "greataxe", "thrown-axe"].includes(form);
   const polearm = type === "polearm" || classic === "polearm" || ["halberd", "scythe"].includes(form);
-  // **"sickles"** and **"scythes"** are 02's Necromancer row (*Daggers, staves, wands, sickles,
+  // **"sickles"** and **"scythes"** are 02's Necromancer row (*Daggers, maces, staves, wands, sickles,
   // scythes*; the lead: *"Add sickles and scythes"*): the Sickle's form or a name holding
   // *sickle*, and the `scythe` form or a name holding *scythe* - the Scythe, the Amani war-scythe
   // and a Classic find named for one - and no other axe or polearm. A word the reader lacks gives
   // every such weapon the untrained Bane, which is how the Chronomancer's *swords* went live.
   const sickle = form === "sickle" || /\bsickles?\b/.test(words);
   const scythe = form === "scythe" || /scythe/.test(words);
-  const wand = classic === "wand" || /\bwand\b/.test(words);
+  const light = /\bLight\b/i.test((sys.traits ?? []).join(" "));
+  // **An implement held in one hand is a wand** (D-2545). 08 §7's Implements: *02-CHARACTER-OPTIONS
+  // gives the Priest, the Mage and the Warlock proficiency in staves and wands, and these are the items
+  // it means.* The Censer, the Orb, the Rod, the Antler fetish, the Sealed casket and the Moonwell stone
+  // carry no weapon type and no *wand* in their names, so no class was trained in them. An item filed
+  // under the Implement table with the Light trait counts under `wands`; the staff-shaped implements are
+  // Versatile and already count under `staves`. MY READING: 08 gives an implement's grip by its table and
+  // its trait; `gripOf` answers *hand-and-a-half* for the six Versatile implements and *one-handed* for the
+  // rest by the table, so the grip cannot tell a wand from a staff and the Light trait is the test.
+  // **A Classic find converted onto a Light implement counts too** (the code review): its section is
+  // `Classic · <Zone>`, so the table test misses it, and its conversion base (`weaponFacts(doc).base`,
+  // `Orb, one-handed`) is what names the implement. The Orb of the Forgotten Seer, Sapphiron's Left
+  // Eye and the Royal Scepter of Vek'lor are the Priest's, the Mage's and the Warlock's as the Orb is.
+  const implement = sectionParts(sys.source?.section).at(-1) === "Implement";
+  const onLightImplement = LIGHT_IMPLEMENT_BASES.includes(String(facts.base ?? "").split(",")[0].trim().toLowerCase());
+  const wand = classic === "wand" || /\bwand\b/.test(words) || (implement && light) || onLightImplement;
   const claw = type === "fist" || classic === "fist weapon" || /\bclaws?\b/.test(words);
   // **"glaives"** and **"fist weapons"** are 02's Demon Hunter row (*Glaives, blades, daggers, fist
   // weapons, scythes*; the lead, R10 and C1): 08's Glaive type or a name holding *glaive* (the
@@ -87,18 +115,48 @@ export function weaponTraining(item, access = []) {
   const spear = type === "spear" || form === "spear" || /\bspears?\b/.test(words);
   const thrown = classic === "thrown" || (sys.traits ?? []).some(t => /^Thrown\b/i.test(t));
   const grip = gripOf(doc);
-  const shortBlade = dagger || (sword && (form === "shortsword" || /\bLight\b/i.test((sys.traits ?? []).join(" "))));
+  const shortBlade = dagger || (sword && (form === "shortsword" || light));
+  // **"light clubs"** is 02's Rogue row (D-2544; the lead: *"Light clubs"*): 08's Club type with the
+  // Light trait, the `short blades` test, so the Club and the Blackjack and never the Greatclub, the
+  // Ogre club or the Gordunni stone-club. **"whips"** is the Warlock's (D-2544): 08's Whip type.
+  const lightClub = type === "club" && light;
+  const whip = type === "whip";
   const oneHanded = ["light", "one-handed", "hand-and-a-half"].includes(grip);
   // **"swords"** is 02's Chronomancer row (*Daggers, swords, staves, wands*): every sword, short
   // or long, and no dagger, which is its own word on the same row (the live fix: the word was in
   // no branch, so every sword a Chronomancer drew carried the untrained Bane).
-  return access.some(a => (a === "daggers" && dagger) || (a === "swords" && sword) || (a === "blades" && (dagger || sword || type === "glaive"))
-    || (a === "short blades" && shortBlade) || (a === "staves" && staff) || (a === "maces" && mace)
-    || (a === "hammers" && hammer) || (a === "axes" && axe) || (a === "polearms" && polearm)
-    || (a === "wands" && wand) || (a === "claws" && claw) || (a === "thrown" && thrown)
-    || (a === "sickles" && sickle) || (a === "scythes" && scythe)
-    || (a === "glaives" && glaive) || (a === "fist weapons" && fist) || (a === "spears" && spear)
-    || (a === "one-handed melee" && oneHanded));
+  // **The `one-handed` prefix** (D-2544; the lead: *"One-handed only"* for the Mage's and the Warlock's
+  // swords and the Demon Hunter's axes): `one-handed <word>` matches what `<word>` matches, and only in
+  // one hand - light, one-handed or hand-and-a-half, so a Versatile Longsword or Battleaxe counts and a
+  // Greatsword or Greataxe does not. `one-handed melee` keeps its own meaning: *melee* is no word here.
+  // A launcher is judged before this list, so the prefix reads melee words only (O-836 stays open).
+  const wordMatches = word => {
+    if (word !== "one-handed melee" && word.startsWith("one-handed ")) return oneHanded && wordMatches(word.slice("one-handed ".length));
+    switch (word) {
+      case "daggers": return dagger;
+      case "swords": return sword;
+      case "blades": return dagger || sword || type === "glaive";
+      case "short blades": return shortBlade;
+      case "staves": return staff;
+      case "maces": return mace;
+      case "hammers": return hammer;
+      case "axes": return axe;
+      case "polearms": return polearm;
+      case "wands": return wand;
+      case "claws": return claw;
+      case "thrown": return thrown;
+      case "sickles": return sickle;
+      case "scythes": return scythe;
+      case "glaives": return glaive;
+      case "fist weapons": return fist;
+      case "spears": return spear;
+      case "light clubs": return lightClub;
+      case "whips": return whip;
+      case "one-handed melee": return oneHanded;
+      default: return false;
+    }
+  };
+  return access.some(wordMatches);
 }
 
 /** Null means no training warning. Gear and NPCs have no class-training penalty. */
