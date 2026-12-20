@@ -2,10 +2,10 @@
   "id": "azeroth-rpg",
   "title": "Azeroth RPG",
   "description": "Private homebrew d20 system — D&D 5e chassis with WFRP 4e-style complexity, set in the Warcraft III / classic WoW era. Not for distribution.",
-  "version": "0.19.2",
+  "version": "0.19.3",
   "url": "https://github.com/LesosAI/warcraft-ttrpg",
   "manifest": "https://github.com/LesosAI/warcraft-ttrpg/releases/latest/download/system.json",
-  "download": "https://github.com/LesosAI/warcraft-ttrpg/releases/download/v0.19.2/system.zip",
+  "download": "https://github.com/LesosAI/warcraft-ttrpg/releases/download/v0.19.3/system.zip",
   "authors": [
     {
       "name": "Brad McCorkle"
@@ -305,6 +305,22 @@
       "name": "criticals",
       "label": "Critical Injuries",
       "path": "packs/criticals",
+      "type": "RollTable",
+      "system": "azeroth-rpg",
+      "ownership": {
+        "PLAYER": "NONE",
+        "ASSISTANT": "OWNER"
+      },
+      "flags": {
+        "azeroth-rpg": {
+          "types": []
+        }
+      }
+    },
+    {
+      "name": "corruption-voices",
+      "label": "Corruption Voices",
+      "path": "packs/corruption-voices",
       "type": "RollTable",
       "system": "azeroth-rpg",
       "ownership": {

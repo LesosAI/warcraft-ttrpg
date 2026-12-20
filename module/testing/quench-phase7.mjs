@@ -299,6 +299,83 @@ export function automationBatch(context) {
         "a second Sunder at 1 Rage was allowed");
     });
 
+    it("CHARGE PRESSED BEFORE THE BLOW from the Combat tab's own button: the use struck, a free Move and no Half-Action spent, the next Sunder free through the real maneuver control, and an attack still to make (02 §7, D-2540)", async function () {
+      this.timeout(180000);
+      // The lead: *"When a warrior charges, it spends their half action but doesn't allow an
+      // attack as part of it after their movement."* The run-in is the turn's free Move now.
+      const actor = await makeCharacter({ name: "ZZ Charge Runner", classes: [["Warrior", 3]] });
+      const ghoul = await makeNpc("Plagued Ghoul");
+      await until(() => featureNamed(actor, "Charge"));
+      const combat = await Combat.create({});
+      made.push(combat);
+      await combat.activate();
+      await combat.createEmbeddedDocuments("Combatant", [{ actorId: actor.id }, { actorId: ghoul.id }]);
+      // The recipe the Feral Charge case uses (quench-riders-ticks): the fight started and
+      // every combatant's own budget landed, then the turn given.
+      const started = untilHook("combatTurnChange", 60000, c => c.id === combat.id);
+      await combat.startCombat();
+      await started;
+      await until(() => combat.combatants.every(c => c.getFlag("azeroth-rpg", "budget") !== undefined), 30000);
+      const mine = await giveTurn(combat, actor);
+      await until(() => mine.isCurrentTurn && mine.budget?.halfActions === 2, 30000);
+      await until(() => featureNamed(actor, "Charge").system.uses.value === 1, 20000);
+      const rageOf = () => actor.poolSnapshot().find(p => p.kind === "momentum").value;
+      assert.equal(rageOf(), 0, "the fight did not start with the Rage at 0");
+      const freeBefore = mine.budget?.freeMove ?? 0;
+      const sheet = actor.sheet;
+      const selector = 'section[data-tab="combat"] [data-action="primeCharge"]';
+      try {
+        await sheet.render({ force: true });
+        await settle();
+        sheet.changeTab("combat", "primary");
+        // The REAL button, pressed (D-748): never the door called by hand.
+        const button = await until(() => sheet.element?.querySelector(selector), 20000);
+        const seen = () => JSON.stringify({ current: combat.combatant?.name ?? null, turns: combat.turns.map(t => t.name), isCurrent: mine.isCurrentTurn });
+        assert.isFalse(button.disabled, `Charge was greyed on the warrior's own turn: ${sheet.element.querySelector("[data-warrior-charge-why]")?.textContent ?? ""} ${seen()}`);
+        const before = game.messages.size;
+        click(button);
+        await until(() => featureNamed(actor, "Charge").system.uses.value === 0, 20000);
+        await until(() => (mine.budget?.freeMove ?? 0) === freeBefore + 1, 20000);
+        await until(() => game.messages.size === before + 1, 20000);
+        made.push(game.messages.contents.at(-1));
+        assert.include(game.messages.contents.at(-1).content, game.i18n.format("AZEROTH.WarriorCharge.Card", { name: actor.name }), "no card says the warrior charges");
+        assert.equal(mine.budget.halfActions, 2, "Charge spent a Half-Action");
+        assert.isTrue(actor.chargePrimedLive(), "the Charge is not primed for this turn");
+        await until(() => sheet.element?.querySelector('section[data-tab="combat"] [data-warrior-charge]'), 20000);
+
+        // The next Sunder, through the tab's own maneuver control, costs no Rage and gives 1.
+        const sunderRow = () => [...sheet.element.querySelectorAll(".azeroth-maneuver")].find(r => r.dataset.expandId === "maneuver-sunder");
+        await until(() => sunderRow()?.querySelector(".azeroth-maneuver-cost")?.textContent.trim() === "0", 20000);
+        const use = sunderRow().querySelector('[data-action="useManeuver"]');
+        assert.isFalse(use.disabled, "the primed Sunder cannot be used at 0 Rage");
+        const beforeSunder = game.messages.size;
+        click(use);
+        await until(() => game.messages.size === beforeSunder + 1, 20000);
+        made.push(game.messages.contents.at(-1));
+        await until(() => rageOf() === 1, 20000);
+        assert.include(game.messages.contents.at(-1).content, game.i18n.localize("AZEROTH.Maneuver.ChargeFree"), "the card does not say the Sunder was free");
+        await until(() => !actor.chargePrimedLive(), 20000);
+        assert.equal(featureNamed(actor, "Charge").system.uses.value, 0, "the free Sunder struck a second use");
+        assert.equal(mine.budget.halfActions, 2, "the Sunder spent a Half-Action");
+
+        // And the warrior can still attack this turn.
+        const card = await game.system.azeroth.workflows.rollTest({ actor, kind: "attack", dc: 12, modifiers: [{ label: "AZEROTH.Sheet.Proficiency", value: 2 }], damage: { rating: 4, kind: "physical" }, title: "Quench charge" });
+        assert.ok(card, "the attack after the Charge was refused");
+        made.push(card);
+        await until(() => mine.budget.halfActions === 1, 20000);
+
+        // A second Charge this turn is greyed, with its reason in words.
+        await sheet.render({ force: true });
+        await settle();
+        sheet.changeTab("combat", "primary");
+        await until(() => sheet.element?.querySelector(selector)?.disabled === true, 20000);
+        assert.include(sheet.element.querySelector("[data-warrior-charge-why]")?.textContent ?? "",
+          game.i18n.format("AZEROTH.WarriorCharge.Refuse.OnceATurn", { feature: "Charge", name: actor.name }), "the greyed Charge does not say why");
+      } finally {
+        await sheet.close();
+      }
+    });
+
     it("Apply Sundered puts a final-phase AP -1 on the target that its Short Rest clears, and Overbear's card carries the Body Test and Apply Prone", async function () {
       this.timeout(90000);
       const actor = await makeCharacter({ name: "ZZ Maneuver Sunderer", classes: [["Warrior", 3]] });

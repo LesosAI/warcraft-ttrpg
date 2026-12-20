@@ -44,8 +44,8 @@
  *   carries a laid Mana tick, and recovers 2 Mana at the start of each of its turns, to its
  *   maximum (`rules/ticks.mjs#manaTickGain`, O-784; the lead: *"I agree with all other
  *   directions, let's get them built and fixed"*).
- * - **Searing** attacks off its own block's attack row, and **Healing Stream**'s
- *   heal is its block's own Use (D-612, D-707).
+ * - **Searing** attacks off its own block's attack row, and **Healing Stream** heals every
+ *   ally in reach at the start of each round (D-2539; `effects/restorative-totems.mjs`).
  * - **Grounding** records a reason (`TOTEM_REASONS`); the lead deferred it (O-784).
  *
  * The Region a planted totem draws (`documents/totems.mjs`) is still the
@@ -160,9 +160,10 @@ export function radiusOf(description = "") {
  *
  * - `aura`   the aura door, laid on the friendly creatures in reach (`totemAuraOf`)
  * - `attack` the totem's own attack row on its block (Searing)
- * - `use`    the totem's own Use on its block, which the card lands on a target (Healing Stream, D-612)
+ * - `round`  the round's start heals every ally in reach (Healing Stream, D-2539;
+ *            `effects/restorative-totems.mjs#healingStreamRound`)
  */
-export const TOTEM_DOORS = Object.freeze(["aura", "attack", "use"]);
+export const TOTEM_DOORS = Object.freeze(["aura", "attack", "round"]);
 
 /**
  * WHY A TOTEM'S EFFECT RIDES NO DOOR, by totem (the census `totems.test.mjs` holds under
@@ -190,7 +191,7 @@ export const TOTEM_REASON_CEILING = 1;
 export const TOTEM_EFFECTS = Object.freeze({
   "Stoneskin": Object.freeze({ door: "aura", payload: "armor" }),
   "Searing": Object.freeze({ door: "attack" }),
-  "Healing Stream": Object.freeze({ door: "use" }),
+  "Healing Stream": Object.freeze({ door: "round" }),
   "Windfury": Object.freeze({ door: "aura", payload: "attackTest" }),
   "Grounding": Object.freeze({ door: null, reason: TOTEM_REASONS["Grounding"] }),
   "Tremor": Object.freeze({ door: "aura", payload: "boon" }),
@@ -401,9 +402,9 @@ export function masteryHoldDrops(totems = []) {
 
 /**
  * **A TOTEM WHOSE EFFECT HAPPENS ON A TURN WORKS ONLY IN A FIGHT** (02 §7 after the class adjustment
- * pass). Healing Stream's charge is offered on a card posted at each new round
- * (`effects/restorative-totem-offers.mjs#postHealingStreamCards`, called from
- * `AzerothCombat#_onStartRound` alone) and Mana Tide's laid Mana lands at the start of an ally's
+ * pass). Healing Stream heals every ally in reach at the start of each round
+ * (`effects/restorative-totems.mjs#healingStreamRound`, called from
+ * `AzerothCombat#_onStartRound` alone; D-2539) and Mana Tide's laid Mana lands at the start of an ally's
  * turn (`effects/ticks.mjs#landTicks`, called from `AzerothCombat` alone): both doors are turns,
  * so out of a fight neither does anything, and the card that plants one says so in words
  * (`turnTotemGate`). Searing's attack is an attack the table makes and is not gated (MY READING).

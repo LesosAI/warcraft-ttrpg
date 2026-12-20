@@ -1269,11 +1269,13 @@ AZEROTH.biomes = {
 // What a tool's rarity adds to a Craft and a Gathering Test (D-1926). A tool is
 // 1s and a better one costs the Forge's multiple (`rules/professions.mjs`).
 AZEROTH.toolBonus = { common: 0, uncommon: 1, rare: 2, epic: 3 };
-// What one Craft Test stands for, by effective tier (D-1924).
+// What one Craft Test stands for (D-1924): one per rest at every tier (D-2531). `hour`, `day` and `week` are the
+// LEGACY keys a project stored before D-2531 holds in its frozen plan, read as the rest so its card agrees.
 AZEROTH.craftIntervals = {
-  hour: "AZEROTH.Profession.Interval.Hour",
-  day:  "AZEROTH.Profession.Interval.Day",
-  week: "AZEROTH.Profession.Interval.Week"
+  rest: "AZEROTH.Profession.Interval.Rest",
+  hour: "AZEROTH.Profession.Interval.Rest",
+  day:  "AZEROTH.Profession.Interval.Rest",
+  week: "AZEROTH.Profession.Interval.Rest"
 };
 // The three harvests on a defeated creature's banner (D-1915).
 AZEROTH.harvestKinds = {

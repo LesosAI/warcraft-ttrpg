@@ -32,6 +32,9 @@ import { poolLabel, riderReason } from "../helpers/rider-words.mjs";
 import { realmRefusalFor } from "../effects/spirit-realm.mjs";
 // R6's readied Attack (the class talent audit; D-1864).
 import { ATTACKS_PER_TURN, readiedAttackRefusal } from "../rules/initiative.mjs";
+// 02's Warrior Charge pressed before the blow (D-2540).
+import { CHARGE_FEATURE, CHARGE_PRIMED_FLAG, CHARGE_REFUSALS, CHARGE_TURN_MARK, chargeJudgement, chargeMoment } from "../rules/warrior-charge.mjs";
+import { turnMark } from "../rules/class-answers.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -514,6 +517,114 @@ export async function primeRider(actor, identifier) {
     flags: { "azeroth-rpg": { kind: "rider", rider: identifier, primed: true, spent } }
   });
   return { identifier, spent };
+}
+
+/**
+ * The facts 02's Charge is judged on (D-2540), read once for the Combat tab's
+ * control and its press: the feature, the fight, the combatant, the turn's free
+ * mark (`identifier@<turn>` on the round's record) and the judgement.
+ *
+ * @param {Actor} actor
+ */
+export function chargeFacts(actor) {
+  const charge = actor?.items?.find(i => i.type === "feature" && i.name === CHARGE_FEATURE) ?? null;
+  const combat = fightOf(actor);
+  const combatant = combat ? combatantOf(actor) : null;
+  const record = combatant?.getFlag("azeroth-rpg", "round") ?? {};
+  const used = combat && record.number === combat.round ? (record.once ?? []) : [];
+  const mark = combat && combatant ? turnMark(CHARGE_TURN_MARK, combat.turn, used) : null;
+  const primed = Boolean(charge) && actor.chargePrimedLive?.() === true;
+  const judged = chargeJudgement({
+    held: Boolean(charge),
+    usesLeft: charge?.system?.uses?.value ?? 0,
+    inFight: Boolean(combat && combatant),
+    onTurn: combatant?.isCurrentTurn === true,
+    owner: combatant?.isOwner === true,
+    primed,
+    turnMarkFree: Boolean(mark)
+  });
+  return { charge, combat, combatant, mark, primed, ...judged };
+}
+
+/** A Charge refusal in words. */
+function chargeReason(key, actor, charge) {
+  return key ? game.i18n.format(key, { name: actor?.name ?? "", feature: charge?.name ?? CHARGE_FEATURE }) : null;
+}
+
+/**
+ * The Combat tab's Charge control (D-2540), or null where it is not drawn: a
+ * character holding Charge, in a fight (D-711 phase 2's rule: a control that
+ * could never be pressed is not drawn). Greyed with its reason in words (D5),
+ * or the chip while a pressed Charge waits for its maneuver.
+ *
+ * @param {Actor} actor
+ * @returns {{label: string, tip: string, chip: string, primed: boolean, available: boolean, reason: string|null}|null}
+ */
+export function warriorChargeControl(actor) {
+  const facts = chargeFacts(actor);
+  if (!facts.charge || !facts.combatant) return null;
+  return {
+    label: game.i18n.localize("AZEROTH.WarriorCharge.Button"),
+    tip: game.i18n.localize("AZEROTH.WarriorCharge.Tip"),
+    chip: game.i18n.localize("AZEROTH.WarriorCharge.Chip"),
+    primed: facts.primed,
+    available: facts.ok,
+    reason: facts.ok || facts.primed ? null : chargeReason(facts.reason, actor, facts.charge)
+  };
+}
+
+/**
+ * **CHARGE, PRESSED BEFORE THE BLOW** (02 §7: *You may move up to your Speed in
+ * a straight line immediately before the attack it is spent on*; the lead: *"When
+ * a warrior charges, it spends their half action but doesn't allow an attack as
+ * part of it after their movement."*; D-2540). 04 Feral Charge's shape
+ * (`primeRider`), through the doors that already exist:
+ *
+ * D-768's order. The JUDGEMENT (`rules/warrior-charge.mjs#chargeJudgement`: a
+ * fight, the character's own turn, this client owns the combatant, a use left,
+ * none primed, none pressed this turn); then the turn's mark CLAIMED through the
+ * queued `markRoundOnce` (`identifier@<turn>`), so two presses in flight cannot
+ * both pass; then Charge's use struck; then the primed record on the actor
+ * (`chargePrimed {combatId, round, turn}`, read by `AzerothActor#chargePrimedLive`,
+ * which keeps the free Overbear or Sunder open for the rest of the turn and which
+ * `useManeuver` spends in place of a second use); then the turn's free Move
+ * through `grantFreeMove`; then a public card. No Half-Action is spent.
+ *
+ * MY READING (O-936): the use is struck at the press; the primed maneuver lasts
+ * the turn; one Charge a turn; the straight line and the timing are the table's
+ * call (D2 §12), said on the card.
+ *
+ * @param {Actor} actor
+ * @returns {Promise<{primed: true}|null>}
+ */
+export async function primeCharge(actor) {
+  if (realmBars(actor)) return null;
+  const facts = chargeFacts(actor);
+  if (!facts.ok) {
+    ui.notifications?.warn(chargeReason(facts.reason, actor, facts.charge));
+    return null;
+  }
+  const { charge, combat, combatant } = facts;
+  const claimed = await combatant.markRoundOnce(facts.mark);
+  if (claimed?.added !== true) {
+    ui.notifications?.warn(chargeReason(CHARGE_REFUSALS.once, actor, charge));
+    return null;
+  }
+  // A free Overbear or Sunder in flight may have struck the last use since the judgement.
+  const left = Number(charge.system?.uses?.value) || 0;
+  if (left <= 0) {
+    ui.notifications?.warn(chargeReason(CHARGE_REFUSALS.uses, actor, charge));
+    return null;
+  }
+  await charge.update({ "system.uses.value": left - 1 });
+  await actor.setFlag("azeroth-rpg", CHARGE_PRIMED_FLAG, chargeMoment(combat));
+  await combatant.grantFreeMove(1);
+  await ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ actor }),
+    content: `<p class="azeroth-drain">${game.i18n.format("AZEROTH.WarriorCharge.Card", { name: actor.name })}</p>`,
+    flags: { "azeroth-rpg": { kind: "warriorCharge", primed: true } }
+  });
+  return { primed: true };
 }
 
 /**

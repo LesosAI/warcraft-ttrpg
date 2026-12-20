@@ -137,6 +137,8 @@ import { animationBatch } from "./quench-animation.mjs";
 // 05 §16 and 08 §12's food and drink at a Short Rest (D-733).
 import { restBatch } from "./quench-rests.mjs";
 import { restClockBatch } from "./quench-rest-clock.mjs";
+// A corrupted player character says a line from its track's table, and after a rest (D-2541).
+import { corruptionVoicesBatch } from "./quench-corruption-voices.mjs";
 // WoW's character pane: core's frame, the band and the hanging tabs (D-734).
 import { frameBatch } from "./quench-frame.mjs";
 import { bagsBatch } from "./quench-bags.mjs";
@@ -701,6 +703,9 @@ export function registerQuenchTests() {
     });
     quench.registerBatch("azeroth-rpg.rest-clock", restClockBatch, {
       displayName: "AZEROTH: A rest takes its hour, and the GM moves the clock"
+    });
+    quench.registerBatch("azeroth-rpg.corruption-voices", corruptionVoicesBatch, {
+      displayName: "AZEROTH: A corrupted character speaks (D-2541)"
     });
     quench.registerBatch("azeroth-rpg.frame", frameBatch, {
       displayName: "AZEROTH: The character sheet's frame and tabs"

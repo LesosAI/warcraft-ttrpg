@@ -73,6 +73,8 @@ import { gadgetByKey, GADGET_UUID_PREFIX, isGadgetEntry } from "./gadgets.mjs";
 import { canGoOn, priceFor } from "./affixes.mjs";
 import { ZONES, zoneWings } from "./classic-tables.mjs";
 import { affixCost, bandFor, build, plan } from "./forge.mjs";
+// A Whispering find names a creature type drawn with the row (D-2533).
+import { resolveAffixTypes } from "./typed-traits.mjs";
 import { tierForLevel } from "./progression.mjs";
 // An unarmed strike is never a find (the San'layn and Sovereign plan, C15, B.12 finding 10; D-1162).
 import { isUnarmed } from "./unarmed.mjs";
@@ -836,7 +838,7 @@ export function rollRow({ tier = 1, table, pools, random, rarity = null, kind = 
   };
 
   const row = (fields) => ({
-    id: rowId(), rarity: want, kind: asked, prefix: null, suffix: null, greater: [],
+    id: rowId(), rarity: want, kind: asked, prefix: null, suffix: null, greater: [], types: {},
     fixedUuid: null, quantity: null, notes, accepted: true, locked: false, ...fields
   });
 
@@ -880,12 +882,15 @@ export function rollRow({ tier = 1, table, pools, random, rarity = null, kind = 
       choice = pick(pairs(pools, base, band.lo, hi, { greater: want === "epic" && t === 4 }), random);
     }
     if (!choice) continue;
-    const proposal = { base, rarity: want, prefixes: choice.prefix ? [choice.prefix] : [], suffix: choice.suffix, greater: choice.greater };
+    // **A TYPED PREFIX DRAWS ITS TYPE WITH THE ROW** (D-2533): Whispering senses one of 14 §1's eight,
+    // drawn here so the window's name, the item's trait and its record all agree.
+    const types = resolveAffixTypes(choice.prefix ? [choice.prefix] : [], {}, random);
+    const proposal = { base, rarity: want, prefixes: choice.prefix ? [choice.prefix] : [], suffix: choice.suffix, greater: choice.greater, types };
     const made = plan(proposal);
     if (!made.ok) continue;
     const rowNotes = want === "epic" ? [{ code: "unnamedEpic", params: { name: made.name } }] : [];
     return row({
-      base, prefix: choice.prefix, suffix: choice.suffix, greater: choice.greater,
+      base, prefix: choice.prefix, suffix: choice.suffix, greater: choice.greater, types,
       kind: want === "epic" ? from : asked,
       name: made.name, price: made.price, spent: made.spent, notes: rowNotes
     });
@@ -1047,7 +1052,7 @@ export function itemDataFor(row, base) {
   if (!row || !base) return null;
   const rarity = row.rarity ?? "common";
   const prefixes = row.prefix ? [row.prefix] : [];
-  const proposal = { base, rarity, prefixes, suffix: row.suffix ?? null, greater: [...(row.greater ?? [])] };
+  const proposal = { base, rarity, prefixes, suffix: row.suffix ?? null, greater: [...(row.greater ?? [])], types: { ...(row.types ?? {}) } };
   const checked = plan(proposal);
   if (!checked.ok) return null;
   const made = build(proposal);
@@ -1067,7 +1072,8 @@ export function itemDataFor(row, base) {
           suffix: row.suffix?.id ?? null,
           greater: [...(row.greater ?? [])],
           signatureKind: null,
-          rarity
+          rarity,
+          types: made.types ?? {}
         }
       }
     }

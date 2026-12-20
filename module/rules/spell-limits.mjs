@@ -26,14 +26,28 @@ export function spellKey(spell) {
     .trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
+/**
+ * **AN ENTRY'S OWN LIMIT** (07: *You may use Ice Block once between Short Rests*): every entry that
+ * names one, by identifier, and the rest that opens it. They bind a creature as well as a character
+ * (07 §4: *Explicit limits in an entry still apply to its casters*). Ice Block alone was read; D-2537
+ * added the other four the entries name (the lead, on Rimeblood: *"Check other effects like this"*).
+ * `spell-limits.test.mjs` reads 07 and fails on an entry naming a limit that is not here.
+ */
+export const ENTRY_LIMITS = Object.freeze({
+  // Its rank-2 talent changes early ending, not the number of uses.
+  "ice-block": "short",
+  rimeblood: "short",
+  earthguard: "short",
+  unmaking: "long",
+  "divine-shield": "long"
+});
+
 export function spellLimit({ type, spell, talents = [] } = {}) {
   const tier = Number(spell?.system?.tier ?? spell?.tier);
   const identifier = spellKey(spell);
   if (!identifier) return null;
-  // 07's Tier 2 Ice Block explicitly permits one use between Short Rests.
-  // Its rank-2 talent changes early ending, not the number of uses.
-  if (["character", "npc"].includes(type) && identifier === "ice-block")
-    return { key: identifier, max: 1, per: "short" };
+  if (["character", "npc"].includes(type) && Object.hasOwn(ENTRY_LIMITS, identifier))
+    return { key: identifier, max: 1, per: ENTRY_LIMITS[identifier] };
   if (type !== "character" || ![4, 5].includes(tier)) return null;
   const rank = identifier === "dispersion" ? Math.max(0, ...talents
     .filter(t => t?.identifier === "dispersion" && String(t.className).toLowerCase() === "priest")

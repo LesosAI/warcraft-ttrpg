@@ -68,6 +68,8 @@ import { registerWhirlwindInterruptions } from "./effects/syndicate-whirlwind-in
 import { registerWhirlwindLifecycle } from "./effects/syndicate-whirlwind-lifecycle.mjs";
 import { registerCrushridgeDeathHooks } from "./effects/crushridge-death-hooks.mjs";
 import { registerDeathWatch } from "./effects/death-watch.mjs";
+// A corrupted player character says a line now and then, and after a rest (D-2541).
+import { registerCorruptionVoices } from "./effects/corruption-voices.mjs";
 import { registerCrushridgeHelpHooks } from "./effects/crushridge-call-for-kin.mjs";
 import { registerMobileFlareVisibility } from "./effects/mobile-alert-visibility.mjs";
 // 07 §15's Hunter's Brand, Hunting Ground and Gaze of the Sightless: core's invisibility answered for the hunter (D-1544).
@@ -145,7 +147,6 @@ import { AzerothCharacterCreator } from "./applications/creator.mjs";
 import { registerCreatorButton } from "./applications/creator-button.mjs";
 import { registerQueries } from "./queries.mjs";
 import { registerSchoolExpansion } from "./effects/school-expansion.mjs";
-import { registerRestorativeTotemHooks } from "./effects/restorative-totem-offers.mjs";
 import { recoverStarfallOffers, registerStarfallRecoveryHooks } from "./effects/starfall-recovery.mjs";
 import * as bound from "./documents/bound.mjs";
 // A totem's minute and Totem Mastery's hold, and the Doomguard that broke its binding (the class adjustment pass).
@@ -273,6 +274,7 @@ Hooks.once("init", () => {
   // THE ONE DEATH OBSERVER (the Necromancer plan's door 1): the four creature listeners above
   // register on it, and it carries Essence and Soul Harvest.
   registerDeathWatch();
+  registerCorruptionVoices();
   // 02 §7's horde: the death watch's Necromancer listeners, the phylactery and Enslave the Dead.
   import("./effects/necromancer-horde.mjs").then(m => m.registerHordeHooks()).catch(err => console.warn("azeroth-rpg | horde hooks", err));
   // 07 §17's Necromancer spells (run 4c-S): Soul Cage and Mark of the Grave on the death watch, Corpse
@@ -414,7 +416,6 @@ Hooks.once("init", () => {
   // A player's bind runs on the GM's client through v14's User#query (D-643).
   registerQueries();
   registerSchoolExpansion();
-  registerRestorativeTotemHooks();
   registerStarfallRecoveryHooks();
 
   // A sheet row dragged onto the hotbar (the lead, 2026-09-13). Core's own

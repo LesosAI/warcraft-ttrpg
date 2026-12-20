@@ -1,9 +1,0 @@
-<p>{{description}}</p>
-<p>{{charges}}</p>
-<fieldset><legend>{{localize "AZEROTH.RestorativeTotem.Targets"}}</legend>
-{{#each targets}}
-  <label><input type="radio" name="target" value="{{id}}" {{#if disabled}}disabled{{/if}}> {{name}}{{#if reason}} — {{reason}}{{/if}}</label><br>
-{{else}}
-  <p>{{localize "AZEROTH.RestorativeTotem.NoneYours"}}</p>
-{{/each}}
-</fieldset>

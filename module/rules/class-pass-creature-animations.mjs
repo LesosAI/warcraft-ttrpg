@@ -281,6 +281,6 @@ export const CLASS_PASS_CREATURE_RECORDS = Object.freeze({
  * why in its row's reason"*). Keyed by the totem's name as 02 prints it.
  */
 export const CLASS_PASS_CREATURE_NO_ROW = Object.freeze({
-  "Healing Stream": "Out of a fight it does nothing and plays nothing: its charge is offered on a card posted at each new round, and there are no rounds outside a fight. Inside one, the round's card and the block's Healing Stream play the healing burst.",
+  "Healing Stream": "Out of a fight it does nothing and plays nothing: it heals at the start of each round, and there are no rounds outside a fight. Inside one, the round's heal posts a card and plays nothing (D-2539).",
   "Mana Tide": "Out of a fight it does nothing and plays nothing: its Mana lands at the start of an ally's turn, and there are no turns outside a fight. Its planting plays the Totem feature's own cue."
 });

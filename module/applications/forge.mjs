@@ -26,6 +26,8 @@ import { coins } from "../helpers/coins.mjs";
 import { bindPickers } from "./picker.mjs";
 import { sectionTail } from "../rules/icons.mjs";
 import { isScroll } from "../rules/scrolls.mjs";
+// A trait that names a creature type or a school, and its picker (D-2533).
+import { affixKindOf, affixTypesFromTraits, choicesFor, isChoice, randomValue, typedKindOf, typedTraitsIn, valueOf } from "../rules/typed-traits.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -210,7 +212,19 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
     // An Enchanter's Signature (08 §18, D-2167): its own kind, and its hand-reviewed descriptor kept
     // while the sentence is still the row's.
     const enchanted = enchanterForgeState(this.item.toObject());
+    // **WHAT EACH TYPED TRAIT NAMES** (D-2533): the record of the last forging, else what the item's own
+    // trait names say now. A typed prefix with neither is given one by `#fillTypes`.
+    const chosen = prefixes.map(id => (this.#affixes ?? []).find(a => a.id === id)).filter(Boolean);
+    const types = { ...affixTypesFromTraits(chosen, sys.traits ?? []), ...(generated.types ?? {}) };
+    const baseTypes = {};
+    for (const row of typedTraitsIn(this.base.system?.traits ?? [])) {
+      const now = (sys.traits ?? [])[row.index];
+      const value = typedKindOf(now) === row.kind ? valueOf(now, row.kind) : row.value;
+      if (value) baseTypes[row.index] = value;
+    }
     return {
+      types,
+      baseTypes,
       rarity: sys.rarity ?? "common",
       name: this.item.name,
       prefixes: [...prefixes],
@@ -246,6 +260,21 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
     };
   }
 
+  /**
+   * **A TYPED PREFIX ALWAYS SHOWS A VALUE** (D-2533): one the state does not name yet is drawn at random
+   * here, once, so the picker, the name in the summary and what Apply writes are the same value.
+   */
+  #fillTypes(state = this.#state) {
+    if (!state) return;
+    state.types ??= {};
+    state.baseTypes ??= {};
+    for (const id of state.prefixes ?? []) {
+      const affix = (this.#affixes ?? []).find(a => a.id === id);
+      const kind = affixKindOf(affix);
+      if (kind && !isChoice(kind, state.types[affix.name])) state.types[affix.name] = randomValue(kind);
+    }
+  }
+
   #tierOf(uuid) {
     return this.#spellIndex?.find(e => e.uuid === uuid)?.tier ?? 1;
   }
@@ -278,6 +307,9 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
       prefixes: state.prefixes.map(byId).filter(Boolean),
       suffix: byId(state.suffix),
       greater: [...state.greater],
+      // The value each typed trait names (D-2533).
+      types: { ...(state.types ?? {}) },
+      baseTypes: { ...(state.baseTypes ?? {}) },
       signature,
       spells: state.spells.map(s => ({ ...s })),
       name: state.name,
@@ -350,6 +382,7 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
     const context = await super._prepareContext(options);
     await this.#load();
     this.#state ??= this.#initialState();
+    this.#fillTypes();
     const s = this.#state;
     const base = this.base;
     const proposal = this.#proposal(s);
@@ -375,14 +408,27 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
     const prefixRows = [];
     for (let i = 0; i < rows; i++) {
       const affix = chosen[i] ?? null;
+      const kind = affixKindOf(affix);
       prefixRows.push({
         index: i,
         options: prefixPool.map(a => option(a, a.id === affix?.id)),
         affix,
         greaterAllowed: named && Boolean(affix?.enchantment),
-        greater: affix ? s.greater.includes(affix.name) : false
+        greater: affix ? s.greater.includes(affix.name) : false,
+        // The creature type a Whispering prefix senses, which the GM may change (D-2533).
+        typed: kind ? {
+          label: game.i18n.localize(`AZEROTH.Forge.TypedTrait.${kind}`),
+          options: this.#typedOptions(kind, s.types?.[affix.name])
+        } : null
       });
     }
+    // And a typed trait the item carries of its own (D-2533): Blindfold of the Illidari's Demon.
+    const baseTyped = typedTraitsIn(base.system?.traits ?? []).map(row => ({
+      index: row.index,
+      label: row.name.replace(/\s*\(.*$/, ""),
+      kindLabel: game.i18n.localize(`AZEROTH.Forge.TypedTrait.${row.kind}`),
+      options: this.#typedOptions(row.kind, s.baseTypes?.[row.index] ?? row.value)
+    }));
 
     const perOptions = sp => Object.entries(AZEROTH.usesPer ?? {}).map(([value, label]) => ({
       value, label: game.i18n.localize(label), selected: value === sp.per
@@ -398,6 +444,7 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
       legendary,
       name: named ? (s.name ?? "") : p.name,
       prefixRows,
+      baseTyped,
       suffixOptions: suffixPool.map(a => option(a, a.id === s.suffix)),
       signature: {
         allowed: SIGNED.has(s.rarity),
@@ -476,6 +523,12 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
       },
       editable: this.item.isOwner
     });
+  }
+
+  /** A typed trait's choices, labelled: 14 §1's creature types or the seven damage schools. */
+  #typedOptions(kind, value) {
+    const labels = kind === "school" ? AZEROTH.schools : AZEROTH.creatureTypes;
+    return choicesFor(kind).map(key => ({ value: key, label: game.i18n.localize(labels?.[key] ?? key), selected: key === value }));
   }
 
   /**
@@ -597,6 +650,15 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
     const greater = [];
     for (const box of form.querySelectorAll("input[name^=greater-]")) if (box.checked) greater.push(box.dataset.affixName);
     s.greater = greater;
+    // The value each typed trait names (D-2533). A blank on the item's own trait keeps it as printed.
+    s.types ??= {};
+    for (const select of form.querySelectorAll("select[name^=type-]")) if (select.value) s.types[select.dataset.affixName] = select.value;
+    s.baseTypes ??= {};
+    for (const select of form.querySelectorAll("select[name^=basetype-]")) {
+      const index = select.dataset.traitIndex;
+      if (select.value) s.baseTypes[index] = select.value;
+      else delete s.baseTypes[index];
+    }
     if (el("signatureKind")) s.signatureKind = el("signatureKind").value || null;
     if (el("signatureText")) s.signatureText = el("signatureText").value;
     if (el("signatureSearch")) s.signatureSearch = el("signatureSearch").value;
@@ -638,6 +700,7 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
     await this.#load();
     this.#state ??= this.#initialState();
     if (state) this.#state = { ...this.#state, ...foundry.utils.deepClone(state) };
+    this.#fillTypes();
     const proposal = this.#proposal();
     const p = plan(proposal);
     if (!p.ok) {
@@ -665,6 +728,8 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
         greater: [...s.greater],
         signatureKind: s.signatureKind,
         rarity: s.rarity,
+        // The value each typed prefix names (D-2533), so a later rebuild keeps it.
+        types: made.types ?? {},
         // Recorded so the window reopens on them; Reset writes the base back, which holds neither.
         wells: proposal.wells ?? null,
         restore: proposal.restore ?? null

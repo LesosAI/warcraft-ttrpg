@@ -29,6 +29,10 @@ export const MOVEMENT_LIMIT_SETTING = "movementLimit";
 export const GM_OUT_OF_TURN_SETTING = "gmOutOfTurn";
 /** Whether a rest moves the world's clock by its hour or its eight hours (D-2241). */
 export const REST_CLOCK_SETTING = "restAdvancesClock";
+/** How often a corrupted character says a line while the game runs (D-2541). */
+export const CORRUPTION_VOICES_SETTING = "corruptionVoices";
+/** Whether a corrupted character says a line when a rest is done (D-2541). */
+export const CORRUPTION_VOICES_REST_SETTING = "corruptionVoicesAtRest";
 /** The rest the clock was last moved for, so a party's rest is one rest (D-2241). */
 export const REST_WINDOW_SETTING = "restWindow";
 /** The find the players are being offered, one at a time or none (D-721). */
@@ -288,6 +292,30 @@ export function registerSettings() {
     type: Boolean,
     default: true
   });
+  // WORLD (D-2541): a corrupted player character says a line from its track's table now and then while
+  // the game is not paused (the lead: *"GM setting, default rare"*), and once when a rest is done.
+  game.settings.register("azeroth-rpg", CORRUPTION_VOICES_SETTING, {
+    name: "AZEROTH.Setting.CorruptionVoices.Name",
+    hint: "AZEROTH.Setting.CorruptionVoices.Hint",
+    scope: "world",
+    config: true,
+    type: String,
+    choices: {
+      off: "AZEROTH.Setting.CorruptionVoices.Off",
+      rare: "AZEROTH.Setting.CorruptionVoices.Rare",
+      occasional: "AZEROTH.Setting.CorruptionVoices.Occasional",
+      frequent: "AZEROTH.Setting.CorruptionVoices.Frequent"
+    },
+    default: "rare"
+  });
+  game.settings.register("azeroth-rpg", CORRUPTION_VOICES_REST_SETTING, {
+    name: "AZEROTH.Setting.CorruptionVoicesAtRest.Name",
+    hint: "AZEROTH.Setting.CorruptionVoicesAtRest.Hint",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true
+  });
   // The window of the last rest that moved the clock (`rules/world-time.mjs`): a record the GM's client
   // keeps, never shown.
   game.settings.register("azeroth-rpg", REST_WINDOW_SETTING, {
@@ -492,6 +520,24 @@ export function movementLimited() {
 export function restClockEnabled() {
   try {
     return game.settings.get("azeroth-rpg", REST_CLOCK_SETTING) !== false;
+  } catch {
+    return true;
+  }
+}
+
+/** The corruption voices' frequency (D-2541): "rare" where the setting is not registered yet. */
+export function corruptionVoicesFrequency() {
+  try {
+    return game.settings.get("azeroth-rpg", CORRUPTION_VOICES_SETTING) ?? "rare";
+  } catch {
+    return "rare";
+  }
+}
+
+/** Whether a rest is followed by a corruption voice (D-2541). On where the setting is not registered yet. */
+export function corruptionVoicesAtRest() {
+  try {
+    return game.settings.get("azeroth-rpg", CORRUPTION_VOICES_REST_SETTING) !== false;
   } catch {
     return true;
   }

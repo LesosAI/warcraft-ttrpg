@@ -829,7 +829,7 @@ async function deliverProject(actor, project) {
     const verdict = forgePlan(proposal);
     if (!verdict.ok) return { ok: false, words: verdict.reasons.map(text => refusalWords({ reason: "forge", text })).join(" ") };
     const made = forgeBuild(proposal);
-    crafted.generated = { base, prefixes: prefixes.map(a => a.id ?? null).filter(Boolean), prefix: prefixes[0]?.id ?? null, suffix: suffix?.id ?? null, greater: [], signatureKind: proposal.signature?.kind ?? null, rarity: project.rarity };
+    crafted.generated = { base, prefixes: prefixes.map(a => a.id ?? null).filter(Boolean), prefix: prefixes[0]?.id ?? null, suffix: suffix?.id ?? null, greater: [], signatureKind: proposal.signature?.kind ?? null, rarity: project.rarity, types: made.types ?? {} };
     data = { name: made.name, type: base.type, img: base.img, system: made.system, flags: { "azeroth-rpg": { grants: made.grants, generated: crafted.generated } } };
   }
   data.system = { ...data.system, equipped: false, container: null };

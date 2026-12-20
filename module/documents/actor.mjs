@@ -65,6 +65,8 @@ import { carrierChangesApplied, conditionEffectOf, conditionStatusesHeld, toggle
 import { companionSpendsFor, undyingRageFor } from "../rules/class-talents.mjs";
 import { DEVOURING_PLAGUE, DIVINE_AEGIS, UNDYING_RAGE, aegisChanges, momentumPayer, restoredToFull, undyingRageHold } from "../rules/class-answers.mjs";
 import { maneuverPoolOf, maneuverPurse } from "../rules/maneuver-pool.mjs";
+// 02's Charge pressed before the blow (D-2540): the primed record and the free maneuver.
+import { CHARGE_FEATURE, CHARGE_PRIMED_FLAG, chargeFree, chargeMoment, chargePrimedNow } from "../rules/warrior-charge.mjs";
 // The school 02's Scales of the Flight names where a tie leaves it open (stage 2B).
 import { FLIGHT_SCHOOL_FLAG } from "../rules/chromatic-features.mjs";
 // The Mage's and the Warlock's (D-775): Cauterize's catch at the damage door,
@@ -117,7 +119,7 @@ function livingActor(actor) {
 // The Legacy branches' B2: the tinker's constructs and gadgets, the gnome's two talents.
 import { constructsFor, isWrecked } from "../rules/constructs.mjs";
 // 08 §4's Identify Test comes back with a Long Rest (D-1435).
-import { IDENTIFY_SCOPE, TRIED_FLAG, UNIDENTIFIED_FLAG, isUnidentified, knownBatch, triedThisRest } from "../rules/identify.mjs";
+import { IDENTIFY_SCOPE, TRIED_FLAG, UNIDENTIFIED_FLAG, USED_FLAG, isUnidentified, knownBatch, triedThisRest } from "../rules/identify.mjs";
 import { cardName, shownName, unidentifiedSource } from "../helpers/identify-words.mjs";
 import { BLUEPRINT_FLAG, GADGETS_SPENT_FLAG, OVERCLOCK_ENDS, OVERCLOCK_FLAG, cleanBlueprint, gadgetByKey, gadgetFeature, gadgetSpentSwap, gadgetsKnownFor, knownGadgets } from "../rules/gadgets.mjs";
 import { GADGET_TWICE_FLAG, gadgetTwiceKey } from "../rules/gadgets.mjs";
@@ -2076,8 +2078,19 @@ export class AzerothActor extends Actor {
     const talents = this.items.filter(i => i.type === "talent" && (i.system?.taken ?? 0) > 0)
       .map(i => ({ name: i.name, taken: i.system.taken }));
     const grants = this.items.filter(i => i.system?.equipped === true).flatMap(i => grantsOn(i));
-    const charge = this.items.find(i => i.type === "feature" && i.name === "Charge");
-    return { features, talents, grants, chargeAvailable: Boolean(charge?.system?.uses?.per && charge.system.available) };
+    // Charge's free Overbear or Sunder is open on a use left, or on a Charge pressed from the
+    // Combat tab this turn (D-2540, `chargePrimedLive`).
+    const charge = this.items.find(i => i.type === "feature" && i.name === CHARGE_FEATURE);
+    return { features, talents, grants, chargeAvailable: chargeFree({ held: Boolean(charge), uses: charge?.system?.uses ?? null, primed: Boolean(charge) && this.chargePrimedLive() }) };
+  }
+  /**
+   * **A CHARGE PRESSED THIS TURN** (02 §7's Charge, D-2540): the primed record the
+   * Combat tab's Charge wrote names this fight, round and turn. The one reader, for
+   * the maneuver's price and for `useManeuver`, which spends it rather than a second
+   * use. A record from another turn or fight is stale and reads false.
+   */
+  chargePrimedLive() {
+    return chargePrimedNow(this.getFlag("azeroth-rpg", CHARGE_PRIMED_FLAG) ?? null, chargeMoment(this.activeFight?.() ?? null));
   }
   /**
    * Does this actor attack twice each time it Attacks (02 §6, 14 §1)?
@@ -2735,6 +2748,8 @@ export class AzerothActor extends Actor {
     // 04's Devouring Plague (D-779): *once per target* runs with its uses, a rest's.
     if (this.getFlag("azeroth-rpg", DEVOURING_PLAGUE.flag)) await this.unsetFlag("azeroth-rpg", DEVOURING_PLAGUE.flag);
     const restored = await this.resetUses("short");
+    // **THE IDENTIFY ATTEMPTS COME BACK** (08 §4; D-2530): a Short Rest gives the whole Arcana allowance back.
+    if (this.getFlag(IDENTIFY_SCOPE, USED_FLAG)) await this.unsetFlag(IDENTIFY_SCOPE, USED_FLAG);
     await finishSpecialRest(this,specialRest);
     await rechargeSpecialEquipment(this,"short");
     const cleared = await this.clearSundered();
@@ -2760,6 +2775,8 @@ export class AzerothActor extends Actor {
     if (restTime) r.gains.push(restTime);
     await restCard({ actor: this, kind: "short", gains: r.gains, restored, cleared, count, ate, drank, blood: bloodTaken });
     if (restTime) await passRestTime(this, "short");
+    // A corrupted character says a line once the rest is done (D-2541); never awaited, never fails the rest.
+    if (this.type === "character") import("../effects/corruption-voices.mjs").then(m => m.speakAfterRest(this)).catch(err => console.warn("azeroth-rpg | corruption voice", err));
     return this;
     });
   }
@@ -2905,9 +2922,11 @@ export class AzerothActor extends Actor {
       if (built?.gadget) await this.syncClassFeatures();
     }
     const restored = await this.resetUses("long");
-    // **THE IDENTIFY TESTS COME BACK** (08 §4: *once per Long Rest*; D-1435): the tried mark on
-    // every item this actor holds, in ONE write, deleted rather than written false, so a tried
-    // stack and its untried twin merge again (`rules/slots.mjs#stackKey` reads the flags).
+    // **THE IDENTIFY ATTEMPTS COME BACK** (08 §4; D-2530): a Long Rest gives the whole Arcana allowance
+    // back, and clears the LEGACY per-item tried mark (D-1435) a world may still hold, in ONE write,
+    // deleted rather than written false, so a tried stack and its untried twin merge again
+    // (`rules/slots.mjs#stackKey` reads the flags).
+    if (this.getFlag(IDENTIFY_SCOPE, USED_FLAG)) await this.unsetFlag(IDENTIFY_SCOPE, USED_FLAG);
     const tried = [...this.items].filter(i => triedThisRest(i))
       .map(i => ({ _id: i.id, [`flags.${IDENTIFY_SCOPE}.${TRIED_FLAG}`]: foundry.data.operators.ForcedDeletion.create() }));
     if (tried.length) await this.updateEmbeddedDocuments("Item", tried);
@@ -3052,6 +3071,9 @@ export class AzerothActor extends Actor {
     const bench = this.takenTalents?.().some(t => t.className === "Rogue" && t.identifier === "the-bench" && t.taken > 0);
     if (gadgeteer && bench) await game.system.azeroth.workflows.useFeature({ actor: this, item: gadgeteer, gadgetRest: true });
     if (restTime) await passRestTime(this, "long");
+    // A corrupted character says a line once the rest is done (D-2541). Not awaited: a voice never holds
+    // or fails a rest, and it reads the tracks after this rest's exposures and cures.
+    if (this.type === "character") import("../effects/corruption-voices.mjs").then(m => m.speakAfterRest(this)).catch(err => console.warn("azeroth-rpg | corruption voice", err));
     return this;
     });
   }

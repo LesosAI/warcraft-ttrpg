@@ -193,6 +193,17 @@
     </div>
     {{/each}}
 
+    {{#if talentPresses.length}}
+    {{!-- 04's Ancestral Knowledge on a casting feature's failed Test (D-2536): the
+          spell card's own press, judged again at the press and struck from the
+          talent's uses. --}}
+    <div class="azeroth-card-actions azeroth-card-talent-presses">
+      {{#each talentPresses}}
+      <button type="button" data-action="talentPress" data-press="{{this.press}}">{{this.label}}</button>
+      {{/each}}
+    </div>
+    {{/if}}
+
     {{#if lightwell}}
     {{!-- 04's Lightwell (the lead, 2026-10-03, on O-184: "Other players spend a
           half-action to expend a charge."; D-779): open to every player, and the

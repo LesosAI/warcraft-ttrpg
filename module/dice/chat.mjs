@@ -74,7 +74,8 @@ import { layBane } from "../effects/banes.mjs";
 import { conditionValues } from "../effects/conditions.mjs";
 // The once-a-round mark an extra attack off a card spends (04's Flurry and
 // Wide Swing, D-772).
-import { classDiscountFor } from "../rules/class-talents.mjs";
+import { VEINS_FLAG, classDiscountFor } from "../rules/class-talents.mjs";
+import { spellCostStateFor } from "../rules/spell-cost-states.mjs";
 import { PARALYTIC_FLAG, evadeFor, isPoisonTickBy, namesTarget, nextRoundMark, poisonFailFor, poisonTestBanesFor, snareEscapeFor } from "../rules/class-talents.mjs";
 import { irradiatedMemory } from "../rules/irradiated-memory.mjs";
 // A card that heals counts its presses (D-774), and a heal's reach is measured.
@@ -982,9 +983,12 @@ export const CARD_ACTIONS = {
   takeOffer: button => takeOfferFromCard(button),
   cuttingGear: button => cuttingGearFromCard(button),
   seductionRoute: async (_button, message) => (await import("../effects/seduction-route.mjs")).chooseSeductionRoute(message),
-  restoreTotem: async (_button, message) => (await import("../applications/restorative-totems.mjs")).chooseRestorativeTotem(message),
+  // **A RETIRED HEALING STREAM CARD** (D-2539): a world's chat may still hold a round card posted
+  // before the heal became the round's own pulse, and its buttons say so in words rather than
+  // reaching an unhandled action.
+  restoreTotem: () => retiredHealingStreamCard(),
   chooseStarfall: async (_button, message) => (await import("../applications/starfall.mjs")).chooseStarfall(message),
-  reviewTotem: async (_button, message) => (await import("../applications/restorative-totems.mjs")).reviewRestorativeTotem(message),
+  reviewTotem: () => retiredHealingStreamCard(),
   seductionEndHarm: async (_button, message) => (await import("../effects/seduction-end.mjs")).chooseEndSeductionForHarm(message),
   devourMagic: async (_button, message) => (await import("../effects/devour-magic-use.mjs")).chooseDevourMagic(message)
 };
@@ -1249,6 +1253,12 @@ function withChosenWard(areaTick, chosenWard) {
   const base = hasAreaTick(areaTick) ? foundry.utils.deepClone(areaTick) : { ...emptyAreaTick(), who: "creature" };
   base.remains = [...(base.remains ?? []), foundry.utils.deepClone(chosenWard)];
   return base;
+}
+
+/** A retired Healing Stream round card's button (D-2539): words, and nothing written. */
+function retiredHealingStreamCard() {
+  ui.notifications?.info(game.i18n.localize("AZEROTH.HealingStream.Retired"));
+  return null;
 }
 
 async function onCardAction(event, message) {
@@ -4492,11 +4502,18 @@ async function applyHealingToTargets(button, message) {
     if(!result.ok)ui.notifications?.warn(game.i18n.localize('AZEROTH.Signature.UseUnavailable'));
     return result;
   }
-  // **02's HEALING STREAM, ONE DOOR** (O-799): a Use of a Healing Stream Totem's own ability
-  // presses the round's card through the same chooser, claim and GM write as the card's button,
-  // so its Apply never heals here and the round never restores more creatures than its charges.
-  if (message.flags?.["azeroth-rpg"]?.kind === "ability"
-    && await (await import("../applications/restorative-totems.mjs")).healingStreamUse(message)) return;
+  // **02's HEALING STREAM HEALS AT THE ROUND'S START, AND ONLY THERE** (D-2539): the block's own
+  // ability is passive now, so only a totem bound before the change still posts a Use card. Its
+  // Apply refuses in words and heals nobody, or the round would heal twice.
+  if (message.flags?.["azeroth-rpg"]?.kind === "ability") {
+    const speaker = ChatMessage.getSpeakerActor(message.speaker);
+    const { isHealingStreamUse } = await import("../rules/restorative-totems.mjs");
+    const { bondOf } = await import("../documents/bound.mjs");
+    if (speaker && isHealingStreamUse(message.flags["azeroth-rpg"], bondOf(speaker))) {
+      ui.notifications?.warn(game.i18n.localize("AZEROTH.HealingStream.NoUse"));
+      return;
+    }
+  }
   const amount = Number(button.dataset.heal) || 0;
   if (amount <= 0) return;
   const flags = message.flags?.["azeroth-rpg"] ?? {};
@@ -5215,6 +5232,12 @@ async function applySpellEffectFromCard(button, message) {
       ? spellRetaliationCarrier(flags,message.uuid,actor.uuid) : null;
     // 04's Deep Wards on Shared Ward (agent SB-B): *The Ward that ... Shared Ward give rises by 1 per rank*, off the caster.
     const deepMore = flags.identifier === "shared-ward" ? sbWardRaise(casterOf(message), "Shared Ward") : 0;
+    // **WHAT THE CASTER'S OTHER SPELLS COST WHILE IT STANDS** (07's Rimeblood, Winterborn, Celestial
+    // Alignment and Tree of Life; D-2534; the lead: *"Rimeblood spell did not discount Blizzard as it should
+    // have"*): the state Icy Veins lays, on the caster's own effect alone, read at the cast's payment, the
+    // dialog's price and the Casting Test's Boon line (`rules/spell-cost-states.mjs`).
+    const casterUuid = casterOf(message)?.uuid ?? null;
+    const costState = casterUuid && actor.uuid === casterUuid ? spellCostStateFor(flags.identifier ?? null, flags.spellName ?? "") : null;
     const [laid] = await actor.createEmbeddedDocuments("ActiveEffect", [{
       name: namedSchool ? game.i18n.format("AZEROTH.NamedSchool.EffectName", { spell: flags.spellName ?? "", school: game.i18n.localize(AZEROTH.schools[namedSchool]) })
         : (flags.spellName ?? message.flavor ?? "Spell"),
@@ -5235,6 +5258,7 @@ async function applySpellEffectFromCard(button, message) {
         identifier: flags.identifier ?? null, cast: flags.cast ?? null, messageId: message.id,
         ...(namedSchool ? { [NAMED_SCHOOL_FLAG]: namedSchool } : {}),
         ...(namedWall ? { [SHIELD_WALL_FLAG]: namedWall } : {}),
+        ...(costState ? { [VEINS_FLAG]: costState } : {}),
         ...(flags.sustained === true ? { sustained: true } : {}),
         // A held cast's conditions laid by the Apply hold the creature too (O-303): its Sustain
         // ends once nobody carries one (`rules/held-sustains.mjs`); never an area's.

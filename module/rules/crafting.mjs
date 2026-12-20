@@ -30,8 +30,13 @@ export const TARGET_SL = Object.freeze({ common: 2, uncommon: 4, rare: 5, epic: 
 /** A running total at or below this collapses the project (D-1924). */
 export const COLLAPSE_AT = -3;
 
-/** What one test stands for, by effective tier (D-1924). Keys of `AZEROTH.craftIntervals`. */
-export const INTERVAL = Object.freeze({ 1: "hour", 2: "hour", 3: "day", 4: "week" });
+/**
+ * What one test stands for, by effective tier (D-1924). **Every tier is one Test per rest** (D-2531; the lead:
+ * *"one test per rest"*, over the hour, day and week this table held). A project stored before D-2531 carries
+ * `hour`, `day` or `week` in its frozen plan, and `AZEROTH.craftIntervals` reads all four as the rest.
+ * Keys of `AZEROTH.craftIntervals`.
+ */
+export const INTERVAL = Object.freeze({ 1: "rest", 2: "rest", 3: "rest", 4: "rest" });
 
 /**
  * A Craft Test's DC by effective tier: 05 §3's Easy column (D-1935). A

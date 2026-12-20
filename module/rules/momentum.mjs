@@ -136,16 +136,21 @@ export function hitGain(sl = 0) {
  * READING, for the lead - 06 §2's off hand builds none), and into a pool only
  * where that pool builds at all (Ferocity in a form).
  *
+ * **`hitBase: false` LEAVES OUT 05 §11's OWN GAIN** (D-2538; the lead: *"Fast should
+ * trigger on an extra attacks hit"*). Extra Attack's second roll builds no Momentum
+ * (06 §1), but 08 §5's Fast point still lands on its hit, once a round: the door
+ * hands the point as `extra` with `hitBase: false`, so only the Fast point is given.
+ *
  * @returns {{itemId: string|null, kind: "momentum", name: string, value: number, gained: number}[]}
  */
-export function gainOnHit({ pools = [], sl = 0, offHand = false, againstMark = false, inForm = false, builds = true, extra = 0, always = 0, poolExtra = {} } = {}) {
+export function gainOnHit({ pools = [], sl = 0, offHand = false, againstMark = false, inForm = false, builds = true, extra = 0, always = 0, poolExtra = {}, hitBase = true } = {}) {
   if (!builds) return [];
   const whatever = Math.max(0, Math.trunc(Number(always)) || 0);
   // 06 SS2: an off-hand attack builds none, except what a rule grants FOR
   // being off-hand.
   const gain = offHand
     ? whatever
-    : hitGain(sl) + Math.max(0, Math.trunc(Number(extra)) || 0) + whatever;
+    : (hitBase ? hitGain(sl) : 0) + Math.max(0, Math.trunc(Number(extra)) || 0) + whatever;
   const further = name => (offHand ? 0 : Math.max(0, Math.trunc(Number(poolExtra?.[name])) || 0));
   const out = [];
   for (const p of pools) {

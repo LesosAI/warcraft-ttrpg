@@ -991,12 +991,12 @@ export function totemBatch(context) {
       await until(() => manaOf(mage).value === pool.max, "the Mana Tide to stop at the Mage's maximum", 20000);
       await settle();
       assert.equal(manaOf(mage).value, pool.max, "the Mana Tide gave past the maximum");
-      // One door owns it (O-797): Healing Stream's round card (O-799) is never posted for a Mana Tide, so its Mana is never given twice.
-      // Scoped to this Mana Tide's token: the earlier tests' Healing Stream totems still stand on the scene and are
-      // given their own cards, which say nothing about this totem.
-      const offers = game.messages.filter(m => m.flags?.["azeroth-rpg"]?.restorativeTotemOffer?.combatId === fight.id
-        && m.flags["azeroth-rpg"].restorativeTotemOffer.sourceUuid === tokenOf(scene, totem)?.uuid);
-      assert.deepEqual(offers.map(m => m.flags["azeroth-rpg"].restorativeTotemOffer.name), [], "a Healing Stream round card was posted for the Mana Tide");
+      // One door owns it (O-797): Healing Stream's round pulse (D-2539) never runs for a Mana Tide, so its Mana is never given twice.
+      // Scoped to this Mana Tide's token: the earlier tests' Healing Stream totems still stand on the scene and post
+      // their own cards, which say nothing about this totem.
+      const offers = game.messages.filter(m => m.flags?.["azeroth-rpg"]?.healingStreamRound?.combatId === fight.id
+        && m.flags["azeroth-rpg"].healingStreamRound.sourceUuid === tokenOf(scene, totem)?.uuid);
+      assert.deepEqual(offers.map(m => m.id), [], "a Healing Stream round card was posted for the Mana Tide");
       // A destroyed totem gives nothing: its token's own actor (an unlinked token) at 0 Health
       // centres nothing (`rules/auras.mjs#totemStands`), and the Mage's tick goes.
       await tokenOf(scene, totem).actor.update({ "system.health.value": 0 });
@@ -1004,127 +1004,130 @@ export function totemBatch(context) {
       await until(() => !manaTideFrom(mage, shaman), "Mana Tide's tick to leave the Mage once the totem is destroyed", 20000);
     });
 
-    /* ===== O-799: Healing Stream prints a card each new round (the lead: "It should print a card each new round so everyone can use it without finding it in the chat") ===== */
+    /* ===== D-2539: Healing Stream heals every ally in reach at the start of each round (the lead: "Healing stream totem should heal every friendly target in the radius for 1 at the start of each round, instead of just 1 friendly target") ===== */
 
     /**
-     * This fight's Healing Stream round cards for ONE totem's token, by round. A round posts a card
-     * for every standing Healing Stream Totem on the fight's scenes (`postHealingStreamCards`), and
-     * the earlier tests leave theirs standing on this scene, so a card found by the fight alone was
-     * another totem's, far off, and every press on it was refused as out of reach (the Quench repair
-     * pass, 2026-12).
+     * This fight's Healing Stream result cards for ONE totem's token. The round's pulse runs over
+     * every standing Healing Stream Totem on the fight's scenes, and the earlier tests leave theirs
+     * standing on this scene, so a card is found by the totem's token, never by the fight alone.
      */
     const streamCards = (fight, totem) => game.messages.filter(m => {
-      const offer = m.flags?.["azeroth-rpg"]?.restorativeTotemOffer;
-      return offer?.combatId === fight.id && offer.sourceUuid === tokenOf(scene, totem)?.uuid;
+      const card = m.flags?.["azeroth-rpg"]?.healingStreamRound;
+      return card?.combatId === fight.id && card.sourceUuid === tokenOf(scene, totem)?.uuid;
     });
-    const streamCard = (fight, round, totem) => streamCards(fight, totem).find(m => m.flags["azeroth-rpg"].restorativeTotemOffer.round === round) ?? null;
+    const streamCard = (fight, round, totem) => streamCards(fight, totem).find(m => m.flags["azeroth-rpg"].healingStreamRound.round === round) ?? null;
 
     /**
-     * A level 7 shaman (Healing Stream at rank 0: 1 Health, one creature a round) with a Healing Stream
-     * Totem planted out of a fight, a hurt Warrior ten feet off and a hurt Warrior sixty feet off, all
-     * friendly, then a fight started with the three: the round card stands for round 1. The corner
-     * (1900-3300, 400-1000) is clear of every other test's totem by more than thirty feet.
+     * A level 7 shaman (Healing Stream at rank 0: 1 Health) with a Healing Stream Totem planted out of
+     * a fight; a hurt ally ten feet off, a hurt ally sixty-five feet off and a hurt HOSTILE creature
+     * ten feet off; the shaman hurt too. `beforeFight` runs before the fight starts, so the round-1
+     * pulse sees what it lays. The corner (1900-3300, 400-1000) is clear of every other test's totem
+     * by more than thirty feet.
      */
-    async function streamInAFight(name) {
+    async function streamInAFight(name, beforeFight = async () => {}) {
       const { boundOf } = await B();
       const shaman = await shamanOnTheScene(`ZZ ${name} Shaman`, 7, { x: 2000, y: 700 });
-      const place = async (who, x) => {
+      const place = async (who, x, y, disposition) => {
         const actor = await makeCharacter({ name: `ZZ ${name} ${who}`, classes: [["Warrior", 3]] });
         await actor.update({ "prototypeToken.actorLink": true });
-        await scene.createEmbeddedDocuments("Token", [await tokenData(actor, { x, y: 700, disposition: CONST.TOKEN_DISPOSITIONS.FRIENDLY })]);
+        await scene.createEmbeddedDocuments("Token", [await tokenData(actor, { x, y, disposition })]);
         await until(() => tokenOf(scene, actor), `${who}'s token`);
         await actor.update({ "system.health.value": Math.max(1, actor.system.health.max - 5) });
         return actor;
       };
-      const near = await place("Near", 2200);
-      const far = await place("Far", 2000 + 1300);
+      const near = await place("Near", 2200, 700, CONST.TOKEN_DISPOSITIONS.FRIENDLY);
+      const far = await place("Far", 2000 + 1300, 700, CONST.TOKEN_DISPOSITIONS.FRIENDLY);
+      const foe = await place("Foe", 2200, 800, CONST.TOKEN_DISPOSITIONS.HOSTILE);
       const card = await plant(shaman, "Healing Stream");
       assert.ok(card, "Use on Totem posted no card for Healing Stream");
       const totem = await until(() => boundOf(shaman, "totem").find(b => b.name.startsWith("Healing Stream")) ?? null, "the Healing Stream Totem");
       made.push(totem);
       assert.equal(totem.getFlag("azeroth-rpg", "bond")?.entryName, "Healing Stream Totem", "the bind no longer records the entry's own name");
       await until(() => tokenOf(scene, totem), "the Healing Stream Totem's token");
+      await shaman.update({ "system.health.value": Math.max(1, shaman.system.health.max - 5) });
+      await beforeFight({ shaman, near, far, foe, totem });
+      const before = Object.fromEntries([shaman, near, far, foe].map(a => [a.id, a.system.health.value]));
       const fight = await Combat.create({ scene: scene.id });
       made.push(fight);
       await fight.activate();
-      await fight.createEmbeddedDocuments("Combatant", [
-        { tokenId: tokenOf(scene, shaman).id, sceneId: scene.id, actorId: shaman.id },
-        { tokenId: tokenOf(scene, near).id, sceneId: scene.id, actorId: near.id },
-        { tokenId: tokenOf(scene, far).id, sceneId: scene.id, actorId: far.id }
-      ]);
+      await fight.createEmbeddedDocuments("Combatant", [shaman, near, far, foe].map(a =>
+        ({ tokenId: tokenOf(scene, a).id, sceneId: scene.id, actorId: a.id })));
       await fight.startCombat();
       await until(() => fight.started && fight.combatant, "the fight to start", 20000);
-      // The round's start runs on the active GM's client and is not awaited by the click (D-627): poll.
-      const first = await until(() => streamCard(fight, 1, totem), "Healing Stream's round 1 card", 20000);
-      made.push(first);
-      return { shaman, near, far, totem, fight, first };
+      return { shaman, near, far, foe, totem, fight, before };
     }
 
-    it("posts a public round card, restores one creature on a press, then reads spent; the next round's card expires it (O-799)", async function () {
+    it("heals every ally in reach at the round's start, the shaman too, and no enemy and nobody out of reach (D-2539)", async function () {
       this.timeout(300000);
-      const { pressHealingStream } = await import("../effects/restorative-totems.mjs");
-      const { near, far, fight, first, totem, shaman } = await streamInAFight("Stream Round");
-      assert.deepEqual(first.whisper ?? [], [], "the round card is whispered");
-      const offer = first.flags["azeroth-rpg"].restorativeTotemOffer;
-      assert.include(offer, { name: "Healing Stream", amount: 1, targets: 1, range: 30, expired: false }, "the card's offer is not rank 0's");
-      assert.ok(first.content.includes('data-open-to="all"') && first.content.includes('data-action="restoreTotem"'), "the fresh card carries no button for everyone");
-      // Out of reach: refused in words, nothing claimed.
-      const refused = await pressHealingStream(first, tokenOf(scene, far).uuid);
-      assert.equal(refused.reason, "AZEROTH.RestorativeTotem.Refuse.Range", "a creature sixty feet off was not refused for reach");
-      assert.deepEqual(first.flags["azeroth-rpg"].streamTaken, [], "a refused press took a charge");
-      const before = near.system.health.value;
-      const pressed = await pressHealingStream(first, tokenOf(scene, near).uuid);
-      assert.isTrue(pressed.ok, `the press was refused: ${pressed.reason}; ${layoutOf(scene, [totem, shaman, near, far])}`);
-      await until(() => near.system.health.value === before + 1, "the Near Warrior to recover 1 Health", 20000);
-      await until(() => !game.messages.get(first.id).content.includes('data-action="restoreTotem"'), "the spent card to drop its button", 20000);
-      assert.deepEqual(first.flags["azeroth-rpg"].streamTaken, [near.uuid], "the charge is not recorded on the card");
-      const again = await pressHealingStream(first, tokenOf(scene, near).uuid);
-      assert.equal(again.reason, "AZEROTH.RestorativeTotem.Spent", "a spent card took another press");
-      // The next round: a fresh card, and the old one written over as expired with no button.
+      const { shaman, near, far, foe, totem, fight, before } = await streamInAFight("Stream Round");
+      // The round's start runs on the active GM's client and is not awaited by the click (D-627): poll.
+      const first = await until(() => streamCard(fight, 1, totem), "Healing Stream's round 1 card", 20000)
+        .catch(e => { throw new Error(`${e.message}; ${layoutOf(scene, [totem, shaman, near, far, foe])}`); });
+      made.push(first);
+      await until(() => near.system.health.value === before[near.id] + 1, "the Near ally to recover 1 Health", 20000);
+      await until(() => shaman.system.health.value === before[shaman.id] + 1, "the shaman, their own ally, to recover 1 Health", 20000);
+      await settle();
+      assert.equal(far.system.health.value, before[far.id], "an ally sixty-five feet off recovered");
+      assert.equal(foe.system.health.value, before[foe.id], "a hostile creature in reach recovered");
+      assert.deepEqual(first.whisper ?? [], [], "the round's card is whispered");
+      assert.notInclude(first.content, "data-action", "the round's card carries a button");
+      const record = first.flags["azeroth-rpg"].healingStreamRound;
+      assert.sameMembers(record.healed.map(h => h.actorUuid), [near.uuid, shaman.uuid], "the card names somebody else");
+      // Once a round: the pulse asked again in the same round (a second round start, a reload) heals nobody.
+      const { healingStreamRound } = await import("../effects/restorative-totems.mjs");
+      const again = await healingStreamRound(fight, fight.round);
+      assert.notInclude(again.map(r => r.sourceUuid), tokenOf(scene, totem).uuid, "the totem was pulsed twice in one round");
+      await settle();
+      assert.equal(near.system.health.value, before[near.id] + 1, "the Near ally recovered twice in one round");
+      assert.equal(streamCards(fight, totem).length, 1, "a round posted a second card for the one totem");
+      // The next round heals again.
       await fight.nextRound();
-      const second = await until(() => streamCard(fight, 2, totem), "Healing Stream's round 2 card", 20000);
+      // The reason first (CLAUDE.md 14): where the fight stood and what the pulse recorded when the card did not come.
+      const second = await until(() => streamCard(fight, 2, totem), "Healing Stream's round 2 card", 45000)
+        .catch(e => { throw new Error(`${e.message}; fight ${fight.id} in world ${game.combats.has(fight.id)}, started ${fight.started}, round ${fight.round}, turn ${fight.turn}; records ${JSON.stringify(fight.getFlag("azeroth-rpg", "restorativeTotemUses"))}; Near ${near.system.health.value} (was ${before[near.id]}), shaman ${shaman.system.health.value} (was ${before[shaman.id]}); cards ${JSON.stringify(game.messages.filter(m => m.flags?.["azeroth-rpg"]?.healingStreamRound?.combatId === fight.id).map(m => [m.flags["azeroth-rpg"].healingStreamRound.round, m.flags["azeroth-rpg"].healingStreamRound.sourceUuid, m.flags["azeroth-rpg"].healingStreamRound.healed.length]))}; the totem ${tokenOf(scene, totem)?.uuid}`); });
       made.push(second);
-      await until(() => game.messages.get(first.id).flags["azeroth-rpg"].restorativeTotemOffer.expired === true, "round 1's card to expire", 20000);
-      assert.notInclude(game.messages.get(first.id).content, 'data-action="restoreTotem"', "the expired card kept its button");
-      const late = await pressHealingStream(first, tokenOf(scene, near).uuid);
-      assert.equal(late.reason, "AZEROTH.RestorativeTotem.Expired", "an expired card took a press");
-      assert.equal(streamCards(fight, totem).length, 2, "a round posted more than one card for the one totem");
+      await until(() => near.system.health.value === before[near.id] + 2, "the Near ally to recover again in round 2", 20000);
+      assert.equal(foe.system.health.value, before[foe.id], "the hostile creature recovered in round 2");
+      assert.equal(far.system.health.value, before[far.id], "the far ally recovered in round 2");
     });
 
-    it("refuses a creature inside Ice Block on the round card and claims nothing, so the charge stays for another (O-799)", async function () {
+    it("passes over a creature inside Ice Block and heals the others (D-2539)", async function () {
       this.timeout(300000);
-      const { pressHealingStream } = await import("../effects/restorative-totems.mjs");
       const { iceBlockEffect } = await import("../rules/ice-block.mjs");
       const { untilEndOfNextTurnOrRound } = await import("../effects/durations.mjs");
-      const { near, shaman, first } = await streamInAFight("Stream Ice");
-      // core's `origin` is a DocumentUUIDField, so the spell's uuid must carry a real id: "Item.fixture"
-      // was refused at validation, no Ice Block was laid, and the press then read as out of reach.
-      await near.createEmbeddedDocuments("ActiveEffect", [iceBlockEffect({ ownerUuid: near.uuid, spellUuid: `Item.${foundry.utils.randomID()}`,
-        messageUuid: "ChatMessage.fixture", cast: "stream-fixture", timing: untilEndOfNextTurnOrRound(near) })]);
-      const refused = await pressHealingStream(first, tokenOf(scene, near).uuid);
-      assert.equal(refused.reason, "AZEROTH.RestorativeTotem.Refuse.IceBlock", "Ice Block was not refused in words");
-      assert.deepEqual(first.flags["azeroth-rpg"].streamTaken, [], "the Ice Block refusal took a charge");
-      await shaman.update({ "system.health.value": Math.max(1, shaman.system.health.max - 3) });
-      const before = shaman.system.health.value;
-      const pressed = await pressHealingStream(first, tokenOf(scene, shaman).uuid);
-      assert.isTrue(pressed.ok, `the shaman's press was refused: ${pressed.reason}`);
-      await until(() => shaman.system.health.value === before + 1, "the shaman to recover 1 Health", 20000);
+      const { shaman, near, totem, fight, before } = await streamInAFight("Stream Ice", async ({ near }) => {
+        // core's `origin` is a DocumentUUIDField, so the spell's uuid must carry a real id.
+        await near.createEmbeddedDocuments("ActiveEffect", [iceBlockEffect({ ownerUuid: near.uuid, spellUuid: `Item.${foundry.utils.randomID()}`,
+          messageUuid: "ChatMessage.fixture", cast: "stream-fixture", timing: untilEndOfNextTurnOrRound(near) })]);
+      });
+      const first = await until(() => streamCard(fight, 1, totem), "Healing Stream's round 1 card", 20000);
+      made.push(first);
+      await until(() => shaman.system.health.value === before[shaman.id] + 1, "the shaman to recover 1 Health", 20000);
+      await settle();
+      assert.equal(near.system.health.value, before[near.id], "a creature inside Ice Block recovered");
+      assert.notInclude(first.flags["azeroth-rpg"].healingStreamRound.healed.map(h => h.actorUuid), near.uuid, "the card names the creature in Ice Block");
     });
 
-    it("sends a Use of the block's own Healing Stream through the round card, so it shares the round's charge (O-799)", async function () {
+    it("refuses a Use of an old totem's Healing Stream in words, and a retired round card's button, healing nobody (D-2539)", async function () {
       this.timeout(300000);
-      const { pressHealingStream } = await import("../effects/restorative-totems.mjs");
-      const { near, totem, first } = await streamInAFight("Stream Use");
-      assert.isTrue((await pressHealingStream(first, tokenOf(scene, near).uuid)).ok, "the round card's press was refused");
-      const after = await until(() => near.system.health.value, "the Near Warrior's Health");
-      // The ability card a Use posts (`useAbility`'s flags: kind, title, heal), spoken by the totem's token.
+      const { near, totem, fight, before } = await streamInAFight("Stream Use");
+      await until(() => near.system.health.value === before[near.id] + 1, "the round's heal", 20000);
+      const after = near.system.health.value;
+      // The pack's own row is passive now: nothing to press.
+      const own = tokenOf(scene, totem).actor.system.creatureAbilities.find(a => a.name === "Healing Stream");
+      assert.equal(own?.automation?.kind, "passive", "the block's Healing Stream still draws a Use");
+      // The ability card a Use posted on a totem bound before D-2539, spoken by the totem's token.
       const use = await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ token: tokenOf(scene, totem) }),
         content: '<div class="azeroth azeroth-card"></div>', flags: { "azeroth-rpg": { kind: "ability", title: "Healing Stream", heal: 1, targets: [] } } });
       made.push(use);
       const { warned } = await warningsDuring(() => CARD_ACTIONS.applyHealing({ dataset: { heal: "1" } }, use));
-      assert.include(warned.join(" | "), game.i18n.localize("AZEROTH.RestorativeTotem.Spent"), "the Use's Apply did not refuse the spent round");
+      assert.include(warned.join(" | "), game.i18n.localize("AZEROTH.HealingStream.NoUse"), "the old Use's Apply did not refuse in words");
+      // A round card posted before D-2539: its buttons say it is retired.
+      assert.isNull(await CARD_ACTIONS.restoreTotem({ dataset: {} }, use), "a retired round card's button did something");
+      assert.isNull(await CARD_ACTIONS.reviewTotem({ dataset: {} }, use), "a retired round card's review did something");
       await settle();
-      assert.equal(near.system.health.value, after, "the Use's Apply healed past the round's charge");
+      assert.equal(near.system.health.value, after, "the old Use's Apply healed past the round");
+      assert.equal(fight.round, 1, "the round moved under the test");
     });
   });
 }

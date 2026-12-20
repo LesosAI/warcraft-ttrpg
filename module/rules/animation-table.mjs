@@ -125,6 +125,8 @@
  */
 
 import { EXPANDED_SPELL_ANIMATIONS } from "./spell-animation-expansion.mjs";
+// An instant area spell resolved from its card with no area placed (D-2532).
+import { withInstantAreaCasts } from "./instant-area-animations.mjs";
 import { THEMATIC_SPELL_ANIMATIONS } from "./thematic-spell-animations.mjs";
 import { utilitySpell } from "./thematic-utility.mjs";
 import { SUPPORTED_THEMATIC_OBJECT_CASTS } from "./thematic-objects.mjs";
@@ -1653,7 +1655,7 @@ const READY_THEMATIC_ANIMATIONS = Object.fromEntries(Object.entries(THEMATIC_SPE
     // Custody spells have explicit committed-state runtimes. These audiovisual
     // cues announce casting only; the animation never performs custody changes.
     || ["pilgrims-burden", "prayer-of-mending", "gentle-verdict", "dream-theatre", "spell-relay", "mindstatic", "pact-escrow", "phoenix-courier"].includes(identifier)));
-export const ALL_SPELL_ANIMATIONS = Object.freeze({ ...EXPANDED_SPELL_ANIMATIONS, ...READY_THEMATIC_ANIMATIONS, ...SPELL_ANIMATIONS, ...TAUGHT_SPELL_ANIMATIONS, ...NPC_SPELL_ANIMATIONS });
+export const ALL_SPELL_ANIMATIONS = Object.freeze(withInstantAreaCasts({ ...EXPANDED_SPELL_ANIMATIONS, ...READY_THEMATIC_ANIMATIONS, ...SPELL_ANIMATIONS, ...TAUGHT_SPELL_ANIMATIONS, ...NPC_SPELL_ANIMATIONS }));
 
 /* ------------------------------------------------------------------ */
 /*  Features (the Legacy branches' door 2)                             */

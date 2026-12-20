@@ -267,6 +267,19 @@
     {{#if c.reason}}<span class="azeroth-state-why">{{c.reason}}</span>{{/if}}
     {{/if}}
     {{/each}}
+    {{!-- 02 SS7's Warrior Charge pressed BEFORE the blow (D-2540): the run-in is
+          the turn's free Move and the next Overbear or Sunder this turn is free.
+          Drawn in a fight alone, for a character holding Charge. Pressed, it is a
+          chip in words until a maneuver spends it; refused, the button is greyed
+          with its reason beside it (D5). --}}
+    {{#if combat.warriorCharge}}
+    {{#if combat.warriorCharge.primed}}
+    <span class="azeroth-state-chip" data-warrior-charge>{{combat.warriorCharge.chip}}</span>
+    {{else}}
+    <button type="button" data-action="primeCharge" data-tooltip="{{combat.warriorCharge.tip}}"{{#unless combat.warriorCharge.available}} disabled{{/unless}}>{{combat.warriorCharge.label}}</button>
+    {{#if combat.warriorCharge.reason}}<span class="azeroth-state-why" data-warrior-charge-why>{{combat.warriorCharge.reason}}</span>{{/if}}
+    {{/if}}
+    {{/if}}
   </div>
 
   {{#if combat.sovereign}}

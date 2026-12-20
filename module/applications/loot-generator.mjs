@@ -35,6 +35,7 @@ import { LOOT_FOLDER_SETTING, lootOffer } from "../settings.mjs";
 import { presentLoot } from "../documents/loot-offer.mjs";
 import { pickLootPlayers } from "./loot-offer.mjs";
 import { rarityClass } from "../helpers/rarity.mjs";
+import { withValue } from "../rules/typed-traits.mjs";
 import {
   RARITIES, SCENARIOS, TIERS, UNPLACED_FAULTS,
   bossesIn, catalogueItemData, catalogueRow, ceilingAt, dungeonRoster, gadgetBlueprintOf, itemDataFor, poolsFrom, purseFor, reviewRows, rollLoot, rollRow, tableFor, tierForPartyLevel, zoneTiers
@@ -497,7 +498,7 @@ export class AzerothLootGenerator extends HandlebarsApplicationMixin(Application
   #grantsOf(row) {
     const out = [];
     for (const affix of [row.prefix, row.suffix].filter(Boolean)) {
-      if (affix.enchantment) out.push(`${affix.name} (${(row.greater ?? []).includes(affix.name) ? "Greater" : "Lesser"})`);
+      if (affix.enchantment) out.push(withValue(`${affix.name} (${(row.greater ?? []).includes(affix.name) ? "Greater" : "Lesser"})`, row.types?.[affix.name]));
       else if (affix.grants) out.push(affix.grants);
     }
     // A named thing out of the pack says what it does in its own Signature.

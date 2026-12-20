@@ -24,6 +24,8 @@ import {
   emptySignature, gatesWithNothingBehind, pressedSentences, seedSignature, signatureEffectOf
 } from "./signatures.mjs";
 import { htmlFromProse } from "./prose.mjs";
+// A trait that names a creature type or a school (D-2533): Whispering (Type), Runed (School).
+import { affixKindOf, isChoice, resolveAffixTypes, typedKindOf, typedPrefixName, withValue } from "./typed-traits.mjs";
 // An unarmed strike is never forged (the San'layn and Sovereign plan, C15; D-1162).
 import { isUnarmed } from "./unarmed.mjs";
 // The bag-slot override (D-2184) and the restoration override (D-2177), the Forge's two free fields.
@@ -152,9 +154,15 @@ export const FOUND_RARE_CEILING = 5;
  *                                   and `canGoOn` is asked with `{forge: true}`. The
  *                                   crafting bench and the loot generator never pass it,
  *                                   so a provision still takes nothing there (D-2185).
+ * @param {Record<string,string>} [p.types]  The value each typed prefix names, keyed by the
+ *                                   affix's name (D-2533): `{Whispering: "undead"}`. A value the
+ *                                   kind does not take is refused; a typed prefix with none named
+ *                                   is named without it here, and `build` draws one at random.
+ * @param {Record<number,string>} [p.baseTypes]  A new value for a typed trait the BASE carries,
+ *                                   keyed by the trait's index in `base.system.traits` (D-2533).
  * @returns {{ok: boolean, reasons: string[], notes: string[], spent: number, band: {lo: number, hi: number}|null, price: number|null, name: string|null}}
  */
-export function plan({ base, rarity = "common", prefixes = [], suffix = null, greater = [], signature = null, spells = [], name = null, found = false, grants = [], classes = [], floor = true, wells = undefined, restore = undefined, forge = false } = {}) {
+export function plan({ base, rarity = "common", prefixes = [], suffix = null, greater = [], signature = null, spells = [], name = null, found = false, grants = [], classes = [], floor = true, wells = undefined, restore = undefined, forge = false, types = {}, baseTypes = {} } = {}) {
   const reasons = [];
   const notes = [];
   if (!base) return { ok: false, reasons: ["no base item"], notes, spent: 0, band: null, price: null, name: null };
@@ -211,6 +219,19 @@ export function plan({ base, rarity = "common", prefixes = [], suffix = null, gr
       if (!affix.enchantment) reasons.push(`${affix.name} has no Greater grade`);
       else if (!named) reasons.push("a Greater grade appears only on Epic and Legendary items (08 §6)");
     }
+  }
+  // **A TYPED PREFIX NAMES A VALUE ITS KIND TAKES** (D-2533): Whispering a creature type of 14 §1's eight.
+  for (const affix of list) {
+    const kind = affixKindOf(affix);
+    const given = types?.[affix.name];
+    if (kind && given !== undefined && given !== null && !isChoice(kind, given)) reasons.push(`${affix.name} names no ${kind} called ${given}`);
+  }
+  // And a typed trait the base carries, where the GM sets its value at the bench.
+  for (const [index, value] of Object.entries(baseTypes ?? {})) {
+    const trait = (base.system?.traits ?? [])[Number(index)];
+    const kind = typedKindOf(trait);
+    if (!kind) reasons.push(`${base.name} carries no trait that names a type at ${index}`);
+    else if (!isChoice(kind, value)) reasons.push(`${trait} names no ${kind} called ${value}`);
   }
   if (suffix) {
     if (suffix.kind !== "suffix") reasons.push(`${suffix.name} is a ${suffix.kind}, not a suffix`);
@@ -298,8 +319,10 @@ export function plan({ base, rarity = "common", prefixes = [], suffix = null, gr
   if (floor && !provision && band && spent < band.lo) reasons.push(`a spend of ${spent} is under ${rarity}'s budget of ${band.lo}`);
 
   const price = legendary ? null : priceFor({ base, rarity });
-  // Prefix, base, suffix below Epic (08 §4); a proper noun above it (08 §20).
-  const grammar = nameFor({ base, prefix: list[0] ?? null, suffix });
+  // Prefix, base, suffix below Epic (08 §4); a proper noun above it (08 §20). A typed prefix prints its
+  // value inside the name, 08 §6's *Whispering (Undead) Longsword* (D-2533).
+  const first = list[0] ? { ...list[0], name: typedPrefixName(list[0], types) } : null;
+  const grammar = nameFor({ base, prefix: first, suffix });
   const finalName = named && name ? name : grammar;
 
   return { ok: reasons.length === 0, reasons, notes, spent, band, price, name: finalName };
@@ -325,20 +348,28 @@ export function plan({ base, rarity = "common", prefixes = [], suffix = null, gr
  * `classes` is the roster a class gate may name (there is none in
  * `config.mjs`), handed in by the caller that has the pack open.
  *
- * @returns {{name: string, system: object, grants: string[]}}
+ * **A TYPED PREFIX ALWAYS CARRIES A VALUE** (D-2533): `types` names one, else `random` draws one, so
+ * a Whispering find senses a creature type the moment it exists. `types` on the answer is what was
+ * used, for the caller to record on `flags.azeroth-rpg.generated.types`.
+ *
+ * @returns {{name: string, system: object, grants: string[], types: Record<string,string>}}
  */
-export function build({ base, rarity = "common", prefixes = [], suffix = null, greater = [], signature = null, spells = [], name = null, classes = [], floor = true, wells = undefined, restore = undefined, forge = false } = {}) {
-  const proposal = plan({ base, rarity, prefixes, suffix, greater, signature, spells, name, classes, floor, wells, restore, forge });
+export function build({ base, rarity = "common", prefixes = [], suffix = null, greater = [], signature = null, spells = [], name = null, classes = [], floor = true, wells = undefined, restore = undefined, forge = false, types = {}, baseTypes = {}, random = Math.random } = {}) {
+  const resolved = resolveAffixTypes(prefixes, types, random);
+  const proposal = plan({ base, rarity, prefixes, suffix, greater, signature, spells, name, classes, floor, wells, restore, forge, types: resolved, baseTypes });
   const legendary = rarity === "legendary";
   const greaterSet = new Set(greater);
   const system = clone(base.system ?? {});
   const grants = [];
-  const traits = [...(system.traits ?? [])];
+  const traits = (system.traits ?? []).map((trait, index) => {
+    const value = baseTypes?.[index];
+    return value === undefined || value === null ? trait : withValue(trait, value);
+  });
 
   for (const affix of prefixes.filter(Boolean)) {
     if (affix.enchantment) {
       const grade = greaterSet.has(affix.name) ? "Greater" : "Lesser";
-      traits.push(`${affix.name} (${grade})`);
+      traits.push(withValue(`${affix.name} (${grade})`, resolved[affix.name]));
       // A Greater School enchantment costs the blade 1 Damage Rating; a
       // Legendary pays no Rating for one (08 §5).
       if (grade === "Greater" && affix.family === "school" && !legendary && typeof system.rating === "number") {
@@ -407,7 +438,7 @@ export function build({ base, rarity = "common", prefixes = [], suffix = null, g
     system.restore = { health: null, mana: null, ...cleanRestore({ health: restore?.health ?? null, mana: restore?.mana ?? null }) };
   }
 
-  return { name: proposal.name, system, grants };
+  return { name: proposal.name, system, grants, types: resolved };
 }
 
 /* -------------------------------------------- */

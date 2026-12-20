@@ -516,6 +516,12 @@ function planSpell(record, facts, spells) {
   // aim at; otherwise the cast trigger already played it on the targets.
   const targets = Array.isArray(record.targets) ? record.targets : [];
   if (trigger === "effect" && targets.length) return skipped("recorded-targets");
+  // **AN INSTANT AREA PLAYS ONCE** (D-2532, `instant-area-animations.mjs`): on the creatures the
+  // cast recorded, at cast, and at its placed area only where the cast recorded none.
+  if (row.regionUnlessTargets === true) {
+    if (trigger === "region" && targets.length) return skipped("recorded-targets");
+    if (trigger === "cast" && !targets.length) return skipped("not-this-trigger");
+  }
 
   return cueSteps(record, facts, cues, trigger);
 }

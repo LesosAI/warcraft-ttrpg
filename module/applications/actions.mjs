@@ -68,6 +68,8 @@ import { OVERCHANNEL_MAX_POINTS, castingDC, grantingClass, isHealingSpell, spell
 // the ability scope (door 16), a throw a rider makes possible (door 15), and no
 // Reaction against the unanswered (door 14).
 import { castCanPay, castingManaPool, spellPayment } from "../rules/casting.mjs";
+// A casting feature's DC reads the tier it is gained at (D-2542).
+import { featureCastingTierOf } from "../rules/casting.mjs";
 // The Sovereign's own spell price, shown as `castSpell` charges it (D-1231; pure).
 import { flourishCurrent, sovereignCastPrice } from "../rules/sovereign-talents.mjs";
 import { bonusSchool } from "../rules/schools.mjs";
@@ -1852,6 +1854,8 @@ export async function castWithDialog(actor, spell, event = null, { targets = nul
   const discount = spellDiscountFor(talentsNow, {
     // And the spell's name, for a row that names it (04's Chain Lightning at rank 2; D-2226).
     school: discountSchool, name: spell.name, mana: sys.mana ?? 0, states: veinsStates(flaggedEffects(actor, VEINS_FLAG).map(r => r.flag)),
+    // 07's Tree of Life reaches a healing spell (D-2534), as `castSpell` reads it.
+    healing: isHealingSpell(sys),
     pool: spellPayment(spellPoolFor(talentsNow, { name: spell.name, school: sys.school ?? null }), actor.classItems ?? [], { school: sys.school ?? null, classes: sys.classes ?? null })?.pool ?? null
   });
   const manaFull = spellManaCost({ mana: sys.mana ?? 0, name: spell.name, school: discountSchool }, actor.system?.signatureEffects, { next: take.amount, less: discount.amount });
@@ -2073,6 +2077,11 @@ export async function castItemSpell(actor, item, index, event = null) {
     return null;
   }
   if (actor?.refuseForcedShape?.("cast")) return null;
+  // **A SIGNATURE'S FREE SPELL IS ITS GATE'S AND ITS BEARER'S** (08 §20: *A Priest holding it may cast
+  // **Renew** once per Short Rest without spending Mana*; D-2535). The Spells tab's *From items* row and
+  // the item sheet reached this door with no gate, so any character carrying Benediction, worn or not,
+  // cast Renew free. The one judgement the Signature's own button asks (`refuseSignaturePress`).
+  if (signatureEffectOf(item)?.kind === "spell" && game.system.azeroth.workflows.refuseSignaturePress({ actor, item })) return null;
   if ((entry.uses?.max ?? 0) > 0 && (entry.uses?.value ?? 0) <= 0) {
     ui.notifications?.warn(game.i18n.format("AZEROTH.Cast.NoUses", { name: entry.name, item: shownName(item) }));
     return null;
@@ -2206,7 +2215,8 @@ export async function useFeatureWithDialog(actor, item, event = null, { targets 
       // A healing feature's own action (04's Nature's Swiftness, D-779).
       healing: Boolean(sys.heal) || sys.tick?.kind === "heal", action: sys.action ?? null
     }) ?? [],
-    fallbackDC: sys.dc ?? castingDC({ tier: actor.system.tier ?? 1 }),
+    // The tier the feature is gained at, never the caster's (D-2542; `useFeature` reads the same).
+    fallbackDC: sys.dc ?? castingDC({ tier: actor.type === "character" ? featureCastingTierOf(item, actor.items) : (actor.system.tier ?? 1) }),
     fallbackSource: "feature",
     run
   }, event);

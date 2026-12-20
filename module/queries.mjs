@@ -268,7 +268,6 @@ import { DEATH_HOLD_QUERY, deathHoldQueryHandler } from "./effects/death-holds.m
 import { INJURY_QUERY, SACRIFICE_QUERY, injuryQueryHandler, sacrificeConsentHandler } from "./effects/injury-application.mjs";
 import { SPELL_LIMIT_QUERY, spellLimitQueryHandler } from "./effects/spell-limits.mjs";
 import { REACTION_BAR_QUERY, reactionBarQueryHandler } from "./effects/reaction-bar.mjs";
-import { RESTORATIVE_TOTEM_QUERY, restorativeTotemQueryHandler } from "./effects/restorative-totems.mjs";
 import { STARFALL_QUERY, deliverStarfall } from "./effects/starfall-use.mjs";
 import { OFFER_QUERY, offerQueryHandler } from "./effects/spirit-realm.mjs";
 import { STABILIZER_QUERY, stabilizerQueryHandler } from "./effects/gadget-reactions.mjs";
@@ -305,6 +304,8 @@ import { DRAIN_HEAL_QUERY, drainHealQueryHandler } from "./effects/warlock-drain
 import { HIBERNATE_QUERY, hibernateQueryHandler } from "./effects/hibernate.mjs";
 // A character's rest moves the world's clock by its hour or its eight hours, on the GM's client (D-2241).
 import { REST_CLOCK_QUERY, restClockHandler } from "./effects/world-clock.mjs";
+// A player's rest asks the active GM to say its corruption voice, since the pack is GM-only (D-2541).
+import { VOICE_QUERY, voiceQueryHandler } from "./effects/corruption-voices.mjs";
 
 /** Register at init. */
 export function registerQueries() {
@@ -315,6 +316,7 @@ export function registerQueries() {
     .catch(error => console.warn("azeroth-rpg | private spell key menu unavailable", error));
   CONFIG.queries[HARVEST_QUERY] = harvestQueryHandler;
   CONFIG.queries[REST_CLOCK_QUERY] = restClockHandler;
+  CONFIG.queries[VOICE_QUERY] = voiceQueryHandler;
   CONFIG.queries[SHADOW_QUERY] = shadowQueryHandler;
   CONFIG.queries[SHADOW_CONSENT] = shadowConsentHandler;
   registerShadowCardHooks();
@@ -738,7 +740,6 @@ export function registerQueries() {
   CONFIG.queries[SACRIFICE_QUERY] = sacrificeConsentHandler;
   CONFIG.queries[SPELL_LIMIT_QUERY] = spellLimitQueryHandler;
   CONFIG.queries[REACTION_BAR_QUERY] = reactionBarQueryHandler;
-  CONFIG.queries[RESTORATIVE_TOTEM_QUERY] = restorativeTotemQueryHandler;
   CONFIG.queries[SEARING_USE_QUERY] = searingUseHandler;
   CONFIG.queries[SECOND_STRIKE_QUERY] = secondStrikeQueryHandler;
   CONFIG.queries[STARFALL_QUERY] = deliverStarfall;

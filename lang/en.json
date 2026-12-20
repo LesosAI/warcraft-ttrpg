@@ -63,13 +63,14 @@
       "Title": "Identify the {item}",
       "Card": "Identify",
       "Passed": "{name} identifies the {item}: it is {identified}.",
-      "Failed": "{name} does not identify the {item}. It can be tried again after a Long Rest.",
+      "Failed": "{name} does not identify the {item}. It can be tried again while attempts remain.",
+      "AttemptsLeft": "Identify attempts left until your next rest: {left} of {allowance}.",
       "ComponentSpent": "One {component} is used up.",
       "Gone": "The item to identify is no longer carried.",
       "Refuse": {
         "known": "That item is already identified.",
         "notOwner": "You are unable to Identify the {item}. Only its owner can.",
-        "triedThisRest": "You are unable to Identify the {item} until after a Long Rest.",
+        "noAttempts": "You are unable to Identify the {item}. You have made all {allowance} of your Identify attempts and regain them at your next Short or Long Rest.",
         "noComponent": "You are unable to Identify the {item} without {component}."
       },
       "Disguise": "{kind} (unidentified)",
@@ -1007,42 +1008,12 @@
       "Unavailable": "Elemental Blademaster or the selected readied attack is no longer available. Nothing was spent.",
       "Row": "Elemental Blademaster — Attack Test"
     },
-    "RestorativeTotem": {
-      "RoundOffer": "{ownerName}'s {totemName}: one creature within {range} feet of the totem recovers {amount} Health. Up to {targets} creatures may recover this round, each once.",
-      "ChargesLeft": "Charges left this round: {left} of {targets}.",
-      "NobodyHurt": "Nobody within {range} feet of the totem is hurt.",
-      "RecoveredBy": "{name} recovered {amount} Health.",
-      "Expired": "This round has ended. Its Healing Stream recovery can no longer be used.",
-      "Spent": "Every charge of this round's Healing Stream recovery has been used.",
-      "Again": "{name} has already recovered from this round's Healing Stream.",
-      "NoRoundCard": "Healing Stream is used from its round card, which is posted at the start of each round of a started fight. There is no current card for this totem.",
-      "NoneYours": "You own no creature within reach of this totem.",
-      "Refuse": {
-        "Range": "{name} is not within {range} feet of the totem.",
-        "Level": "{name} is not on the totem's level.",
-        "IceBlock": "{name} is inside Ice Block and cannot recover.",
-        "Unhurt": "{name} is not hurt.",
-        "Down": "The totem is down.",
-        "NotYours": "You may choose only a creature you own."
-      },
-      "Choose": "Choose recovery",
-      "Restore": "Restore",
-      "Cancel": "Cancel",
-      "Targets": "Choose the creature that recovers",
-      "TargetNumber": "Target {n}",
-      "Unavailable": "This recovery is no longer available. Check the round, the totem, the creature and the range.",
-      "Already": "This recovery has already been applied.",
-      "Uncertain": "This recovery has an unconfirmed application. The GM must review it before making any further adjustment.",
-      "Review": "Review interrupted recovery",
-      "MarkReviewed": "Mark resolved",
-      "ReviewInstructions": "Check each target's current resources using the links below. Make any needed adjustments on their sheets, then mark this recovery resolved. This control will not restore resources or repeat the recovery.",
-      "Acknowledge": "I have checked these targets and made any needed adjustments.",
-      "Reviewed": "Recovery resolved by the GM.",
-      "ReviewChanged": "The recovery record changed or could not be confirmed. Reopen the review before making further adjustments.",
-      "Confirmed": "Confirmed recovery",
-      "NotStarted": "Not started",
-      "Unconfirmed": "Application unconfirmed",
-      "OfferFailed": "A Healing Stream round card could not be posted. Check the totem and the fight."
+    "HealingStream": {
+      "Round": "Round {round}: {ownerName}'s {totemName} heals every ally within {range} feet of it.",
+      "Recovered": "{name} recovers {amount} Health.",
+      "Failed": "Healing Stream could not heal at the start of this round. Check the totem and the fight.",
+      "NoUse": "Healing Stream heals every ally within reach at the start of each round. It has no Use to apply.",
+      "Retired": "This Healing Stream card is retired. The totem now heals every ally within reach at the start of each round."
     },
     "ElementalMastery": {
       "ExtraTurn": "Elemental Mastery — extra turn"
@@ -1652,9 +1623,7 @@
         "Essence": "Essence"
       },
       "Interval": {
-        "Hour": "hour",
-        "Day": "day",
-        "Week": "week"
+        "Rest": "rest"
       },
       "Harvest": {
         "Skin": "Skin",
@@ -1735,7 +1704,7 @@
         "Card": {
           "Started": "Project started: {name}",
           "Spent": "Materials spent: {spent}.",
-          "Plan": "Target SL {target} ({rarity}). One Test each {interval} at DC {dc}. The running total stays on your sheet until the item is made.",
+          "Plan": "Target SL {target} ({rarity}). One Test per {interval} at DC {dc}. The running total stays on your sheet until the item is made.",
           "Test": "Craft Test: {name}",
           "Running": "Running SL",
           "RunningText": "{run} of {target}",
@@ -1886,7 +1855,7 @@
           "Summary": "Projects in progress ({n})",
           "SummaryLine": "{profession} · SL {run} of {target} · {tests} tests",
           "Open": "Open Crafting",
-          "Plan": "{rarity} · DC {dc} · one test each {interval}",
+          "Plan": "{rarity} · DC {dc} · one test per {interval}",
           "Running": "Running SL {run} of {target} · tests so far: {tests} · collapses at −3",
           "Log": "Step log",
           "NoTests": "No test rolled yet.",
@@ -1954,7 +1923,7 @@
           "Pick": "Open a group and pick a recipe.",
           "Kind": "{group} · Recipe tier {tier}",
           "Extended": "Extended Test",
-          "ExtendedValue": "DC {dc} · one test each {interval}",
+          "ExtendedValue": "DC {dc} · one test per {interval}",
           "Target": "Target",
           "TargetValue": "SL {target}",
           "TargetRow": "{rarity} {sl}",
@@ -1963,7 +1932,7 @@
           "CraftTestValue": "{bonus} ({parts})",
           "CraftTestFed": "{bonus} ({parts}) and +1 SL (Well Fed)",
           "Takes": "Takes",
-          "TakesValue": "about {tests} tests, one each {interval}",
+          "TakesValue": "about {tests} tests, one per {interval}",
           "Never": "never, on these numbers",
           "Collapse": "Collapse risk",
           "CollapseValue": "{pct}% (a running SL of −3)",
@@ -5527,7 +5496,7 @@
         "WildBond": "The touch restores Health equal to your tier to your companion.",
         "LifeTap": "Spend any Health; gain twice that much Mana.",
         "Polymorph": "Some targets are immune to Polymorph, and which ones is the GM's call. A creature that fails becomes a Rabbit until it takes damage: its Speed is 10 feet and it cannot attack, cast, use a feature or take a Reaction (Hex's limits, the tool's reading); whether it can speak is the table's call.",
-        "Charge": "Your first Overbear or Sunder this encounter costs no Rage and grants 1.",
+        "Charge": "Your first Overbear or Sunder this encounter costs no Rage and grants 1. To move first, press Charge on the Combat tab on your turn: one Move costs no Half-Action, and that turn's next Overbear or Sunder is the free one.",
         "Finisher": "Tick it on an attack's roll dialog: on a hit, every Combo Point is spent and each adds 1 damage. A miss keeps them.",
         "Sprint": "Your first Move of a fight costs no Half-Action.",
         "Scales": "In Mail or Plate, the suit's Encumbering costs you no Speed and puts no Bane on Stealth.",
@@ -5586,7 +5555,7 @@
       "Reminder": {
         "Scales": "Scales: in Mail or Plate, your suit's Encumbering puts no Bane on a Stealth Test.",
         "TimelessMind": "Timeless Mind: your Proficiency Bonus counts twice on this Spirit Test, as its own row.",
-        "Charge": "Your first Overbear or Sunder this encounter costs no Rage and grants 1; you may move your Speed in a straight line first.",
+        "Charge": "Your first Overbear or Sunder this encounter costs no Rage and grants 1. To move your Speed in a straight line first, press Charge on the Combat tab: that Move costs no Half-Action.",
         "ExtraAttack": "Two attacks each time you Attack.",
         "ExtraAttackForm": "Two attacks each time you Attack, while in a Shapeshift form.",
         "Deathwish": "Below half Health: a hit adds 2 to its Damage Rating, and the first hit each round gives 2 more Rage. The roll applies both.",
@@ -5863,6 +5832,21 @@
       "Inflict": {
         "NoGM": "No GM is connected to lay the condition on a creature you do not own.",
         "Unknown": "{condition} is not a condition."
+      }
+    },
+    "WarriorCharge": {
+      "Button": "Charge: move first",
+      "Tip": "Spend Charge's use now. One Move this turn costs no Half-Action: move up to your Speed in a straight line. Your next Overbear or Sunder this turn costs no Rage and gives 1 Rage. The straight line and the timing are the table's call.",
+      "Chip": "Charge: the next Overbear or Sunder this turn is free",
+      "Card": "{name} charges. One Move this turn costs no Half-Action: up to their Speed, in a straight line. The next Overbear or Sunder this turn costs no Rage and gives 1 Rage. The straight line and the timing are the table's call.",
+      "Refuse": {
+        "NotHeld": "{name} does not hold {feature}.",
+        "NeedsFight": "{feature} is pressed in a fight. Out of one, the first Overbear or Sunder is free without it.",
+        "Primed": "{feature} is already pressed this turn: the next Overbear or Sunder is free.",
+        "NotYourTurn": "{feature} is pressed on your own turn.",
+        "NotYours": "{name} is not yours to charge with.",
+        "NoUses": "{feature} has no use left this encounter.",
+        "OnceATurn": "{feature} was already pressed this turn."
       }
     },
     "SovereignAsk": {
@@ -6377,6 +6361,18 @@
       "RestClock": {
         "Name": "Rests move the world's clock",
         "Hint": "A Short Rest takes 1 hour and a Long Rest 8 hours (05). When a character rests, the world's clock moves by that much, so every spell, totem, poison and effect that lasts a set time ends when its time is up instead of waiting for you to remove it. A party resting together moves the clock once, and a character who rests twice moves it twice. Turn it off to move the clock only with the time macro."
+      },
+      "CorruptionVoices": {
+        "Name": "Corruption voices",
+        "Hint": "While the game is not paused, a player character who has crossed a corruption threshold now and then says a line from that track's table, in character, from their token on the active scene. This sets how often someone in the party speaks. The tables are in the Corruption Voices compendium and can be edited there.",
+        "Off": "Off",
+        "Rare": "Rare (about every 10 minutes)",
+        "Occasional": "Occasional (about every 5 minutes)",
+        "Frequent": "Frequent (about every 2 minutes)"
+      },
+      "CorruptionVoicesAtRest": {
+        "Name": "Corruption voices after a rest",
+        "Hint": "When a Short or Long Rest is done, a player character who has crossed a corruption threshold says one line from that track's table. This works whatever the setting above says, and while the game is paused."
       },
       "CraftingDowntime": {
         "Name": "Crafting only in downtime",
@@ -7327,6 +7323,10 @@
       "Affixes": "Affixes",
       "AffixNote": "One prefix and one suffix; a Legendary may carry more than one prefix. Ward, Spellpower and Skill do not appear below Rare.",
       "Greater": "Greater grade",
+      "TypedTrait": {
+        "type": "Creature type",
+        "school": "School"
+      },
       "SignatureKind": {
         "Label": "Kind",
         "None": "— none —",

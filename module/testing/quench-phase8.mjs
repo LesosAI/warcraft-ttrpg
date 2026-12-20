@@ -219,6 +219,59 @@ export function forgeBatch(context) {
       }
     });
 
+    // ---- a trait that names a type (D-2533) --------------------------------
+
+    it("a Whispering prefix draws a creature type, the GM changes it in the Forge, and the sword senses that type (D-2533)", async function () {
+      this.timeout(90000);
+      const { AzerothForge } = await import("../applications/forge.mjs");
+      const { whisperingOf } = await import("../rules/type-boons.mjs");
+      const actor = await makeCharacter({ name: "ZZ Forge Whispering", classes: [["Warrior", 5]], weapons: ["Longsword"] });
+      const sword = actor.items.find(i => i.name === "Longsword");
+      const whispering = await affix("Whispering");
+      const forge = new AzerothForge({ item: sword });
+      await forge.render({ force: true });
+      await settle();
+      try {
+        const select = name => forge.element.querySelector(`select[name="${name}"]`);
+        select("rarity").value = "uncommon";
+        change(select("rarity"));
+        await until(() => forge.state?.rarity === "uncommon");
+        await settle();
+        assert.isNull(select("type-0"), "a type picker stands with no typed prefix chosen");
+        select("prefix-0").value = whispering.id;
+        change(select("prefix-0"));
+        await until(() => forge.state?.prefixes?.[0] === whispering.id);
+        await settle();
+        // The type is drawn the moment the prefix is chosen, and the picker shows it.
+        const drawn = forge.state.types?.Whispering;
+        assert.include(Object.keys(CONFIG.AZEROTH.creatureTypes), drawn, "no creature type was drawn");
+        assert.ok(select("type-0"), "the Forge draws no Creature type picker beside Whispering");
+        assert.equal(select("type-0").value, drawn, "the picker does not show the drawn type");
+        select("type-0").value = "beast";
+        change(select("type-0"));
+        await until(() => forge.state?.types?.Whispering === "beast");
+        await settle();
+        assert.include(forge.element.querySelector(".azeroth-forge-summary").textContent, "Whispering (Beast) Longsword");
+        assert.deepEqual(checkText(forge.element.querySelector(".window-content")), []);
+        click(forge.element.querySelector('button[type="submit"]'));
+        await until(() => sword.name === "Whispering (Beast) Longsword", 15000);
+        assert.include(sword.system.traits, "Whispering (Beast) (Lesser)");
+        assert.deepEqual(whisperingOf(sword.system.traits), [{ type: "beast", grade: "lesser" }]);
+        assert.deepEqual(sword.getFlag("azeroth-rpg", "generated")?.types, { Whispering: "beast" });
+      } finally {
+        await forge.close();
+      }
+      // Reopened, the window keeps the type the item carries.
+      const again = new AzerothForge({ item: sword });
+      await again.render({ force: true });
+      await settle();
+      try {
+        assert.equal(again.element.querySelector('select[name="type-0"]')?.value, "beast", "the reopened Forge forgot the type");
+      } finally {
+        await again.close();
+      }
+    });
+
     // ---- the two free overrides (D-2184, D-2177) ----------------------------
 
     /**

@@ -40,6 +40,8 @@ const GADGET_USE = `flags.azeroth-rpg.${GADGET_ENTRY_FLAG}.use`;
 export const NOT_BROWSABLE = Object.freeze({
   criticals:
     "RollTable, not embeddable content — drawn by the roll pipeline and read in the Tables sidebar",
+  "corruption-voices":
+    "RollTable, not embeddable content - rolled by the corruption voices clock and after a rest (D-2541), and read in the Tables sidebar",
   rules: "JournalEntry, not embeddable content — it is read in the Journals sidebar and is what @UUID links point at"
 });
 

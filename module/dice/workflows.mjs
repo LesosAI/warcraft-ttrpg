@@ -148,6 +148,8 @@ import { formsFrom, shapeBlocks, takeShape } from "../documents/shapes.mjs";
 import { secondaryLevel, tierForLevel } from "../rules/progression.mjs";
 import { skillFromKnown, skillUuid } from "../rules/creation.mjs";
 import { maneuverCost, sizeNote, sunderAmount } from "../rules/maneuvers.mjs";
+// 02's Charge pressed before the blow (D-2540): a primed Charge is spent before a use is struck.
+import { CHARGE_FEATURE, CHARGE_PRIMED_FLAG } from "../rules/warrior-charge.mjs";
 import { HAMMER_OF_JUSTICE_SPELL, appliesHammerOfJustice, furtherGains, gainOnHit, hitMarksIdleRound, momentumAfter, refundOnSpend } from "../rules/momentum.mjs";
 import { applyCondition, spellTiming, untilEncounterEnd, untilEndOfNextTurn, untilNextTurn } from "../effects/durations.mjs";
 // 06 SS6 (D-693): a Bane laid on ANOTHER creature - Pummel's two, Gorehowl's one.
@@ -403,6 +405,8 @@ import {
 import { OVERCHANNEL_MAX_POINTS, clearcastingLays, halfManaRestore, overchannelPrice, takeForFeature, spellPayment, spellCostLabel } from "../rules/casting.mjs";
 // R7's floor on a next spell's discount (the class talent audit; D-1865).
 import { SWIFT_REFUSALS, nextDiscountTaken } from "../rules/casting.mjs";
+// A casting feature's DC reads the tier it is gained at, never the caster's (D-2542).
+import { featureCastingTierOf } from "../rules/casting.mjs";
 // R8's Bleeding by source (D-1866).
 import { bleedSourceMark } from "../rules/bleeding.mjs";
 // A worn item as the class feature patches' second source (08 §20's class items, D-2156).
@@ -3247,6 +3251,29 @@ export async function rollTest({
     // Attack's second roll mark the round's last hit for the idle drain (Combo Points, Tempo); only the gain is withheld.
     const struckBy = fight.getCombatantsByActor(actor)?.[0] ?? null;
     if (struckBy?.isOwner) await struckBy.setFlag("azeroth-rpg", "lastHitRound", fight.round);
+    // **08 §5's FAST POINT ON EXTRA ATTACK'S SECOND ROLL** (D-2538; the lead: *"Fast should trigger on an
+    // extra attacks hit"*). The second roll builds no Momentum of its own (06 §1), but its hit with a Fast
+    // weapon gives Fast's point where the round's Fast is still unused: the point alone, through `gainOnHit`'s
+    // `hitBase: false`, marked on the round and given back with a withdrawn hit, as the first roll's is.
+    const fastPoint = weaponEffects?.fastMomentum ?? 0;
+    if (secondRoll === true && outcome.success && !momentumOffHand && fastPoint > 0 && struckBy?.isOwner) {
+      const round = struckBy.getFlag("azeroth-rpg", "round") ?? {};
+      const sameRound = round.number === fight.round;
+      if (!(sameRound && round.fast)) {
+        const mark = actor.getFlag?.("azeroth-rpg", "mark") ?? null;
+        const againstMark = Boolean(mark && first && ((first.tokenId && mark.tokenId === first.tokenId) || (first.actorId && mark.actorId === first.actorId)));
+        const fastGained = gainOnHit({ pools: actor.poolSnapshot?.() ?? [], sl: outcome.sl, againstMark, inForm: actor.inShapeshiftForm === true, extra: fastPoint, hitBase: false });
+        if (fastGained.length) {
+          await actor.updatePool(fastGained.map(g => ({ itemId: g.itemId, kind: g.kind, value: g.value })));
+          recordBuilt(actor, fastGained);
+          momentumGained = fastGained;
+          roll.options.provenance.push({ label: "AZEROTH.Card.FastMomentum", value: null, formula: `+${fastPoint}` });
+          await struckBy.setFlag("azeroth-rpg", "round", { ...(sameRound ? round : {}), number: fight.round, struck: true, fast: true });
+          fastMarkedOnHit = true;
+          onceOnMiss = { combatantUuid: struckBy.uuid, round: fight.round, once: [...onceMarkedOnHit].sort(), fast: true };
+        }
+      }
+    }
   }
   // **02's VALOR** (the Soulwarden; agent SW-A: *1 for a hit with an Attack Test against it and 1 for winning an Opposed
   // Test against it, with 1 more for either at SL 2 or higher*): 05 §11's own trigger, read against the Worthy Foe alone,
@@ -4708,7 +4735,7 @@ export async function castSpell({
   const castAsSchool = bonusSchool({ school, damageSchool: sys.damage?.school ?? null });
   // 04's Celestial Focus's rung (the class talent audit, D-1892): whether this cast takes Eclipse's bonus.
   const eclipseNow = !viaItem && eclipseDue(actor.getFlag?.("azeroth-rpg", ALTERNATE_FLAG) ?? null, school, alternateFor(talentsNow));
-  const discountRead = viaItem || free ? { amount: 0, by: [] } : spellDiscountFor(talentsNow, { school: discountSchool, name: spell.name, mana: sys.mana ?? 0, states: veinsStates(flaggedEffects(actor, VEINS_FLAG).map(r => r.flag)), pool: talentPool?.pool ?? null });
+  const discountRead = viaItem || free ? { amount: 0, by: [] } : spellDiscountFor(talentsNow, { school: discountSchool, name: spell.name, mana: sys.mana ?? 0, states: veinsStates(flaggedEffects(actor, VEINS_FLAG).map(r => r.flag)), pool: talentPool?.pool ?? null, healing: isHealingSpell(sys) });
   // **04's FLESH OFFERING** (*The spell costs 1 less Mana per rank, to a minimum of 1*), asked on the
   // dialog and folded into the talents' discount here, so the one price below carries it; the line
   // is offered at the price before it (`manaListed`) and judged with the rest below.
@@ -13116,7 +13143,10 @@ export async function useFeature({
     // the reader `useFeatureWithDialog` lists it with, so a Use with no dialog counts it too.
     const augmentRow = augmentModifierFor(actor);
     if (augmentRow) modifiers.push(augmentRow);
-    resolvedDC = dc ?? sys.dc ?? castingDC({ tier: actor.system.tier ?? 1, targetDefense: first?.defense ?? null });
+    // 07 §2's 10 + 2 a tier at the tier the feature is GAINED at (D-2542; the lead: *"Tier gained
+    // at"*); a creature's feature keeps the creature's tier (MY READING, O-938).
+    const featureTier = actor.type === "character" ? featureCastingTierOf(item, actor.items) : (actor.system.tier ?? 1);
+    resolvedDC = dc ?? sys.dc ?? castingDC({ tier: featureTier, targetDefense: first?.defense ?? null });
     roll = AzerothRoll.build({ dc: resolvedDC, modifiers, boons, banes: banes + spellLock.banes, kind: "casting", rollData: actor.getRollData(), roller: actor, chosen: featureLines });
     spellLock.settled = true; // the Test's now; nothing gives it back (O-788)
     roll.options.spellLock = { castId: spellLock.castId, banes: spellLock.banes };
@@ -13716,10 +13746,20 @@ export async function useFeature({
   const paidPool = paidFrom === ANY_MOMENTUM || paidFrom === ANY_POOL ? (pool?.name ?? paidFrom) : paidFrom;
   // One rune is *Rune* (`rules/runes.mjs#poolLabelKey`; the F2 review's note).
   const costLabel = paidPool ? game.i18n.localize(poolLabelKey(paidPool, sys.cost?.all ? 2 : spent + successPaid, AZEROTH.costPoolTypes)) : null;
+  // **04's ANCESTRAL KNOWLEDGE ON A CASTING FEATURE** (*A Casting Test of yours that fails costs no
+  // Mana*; D-2536): a casting feature's failed Test that paid Mana offers it back through the spell
+  // card's own press (`chat.mjs#talentPressFromCard`, keyed on the card's `refund`), which strikes the
+  // talent's use. `castSpell` offered it on a spell's card alone, and a Shaman's Forked Lightning that
+  // failed kept its Mana.
+  const featureRefundRow = sys.casting && roll && !tested && sys.cost?.pool === "mana" && spent > 0
+    ? refundFor(actor.takenTalents(), { success: false, paid: spent }) : null;
+  const featureRefund = featureRefundRow
+    ? { identifier: featureRefundRow.identifier, name: featureRefundRow.name, mana: spent, itemId: pool?.itemId ?? null } : null;
   const content = await renderTemplate(TEMPLATE.feature, {
     config: AZEROTH,
     title: item.name,
     subtitle: sys.className,
+    talentPresses: featureRefund ? [{ press: "refund", label: game.i18n.format("AZEROTH.AncestralKnowledge.Button", { name: featureRefund.name, n: featureRefund.mana }) }] : [],
     // The rung this Use was taken at (04's Ethereal Form's Reaction at rank 2; the B6 review).
     action: rungNow ?? sys.action,
     // A price paid on the success is what the success paid (D-775; the B8a2 pass).
@@ -13821,6 +13861,7 @@ export async function useFeature({
     // The Casting Tests a Dispel's gates made (04's Everlasting Affliction, D-778) ride beside the Use's own.
     rolls: [...(roll ? [roll] : []), ...extraRolls],
     flags: { "azeroth-rpg": { kind: "feature", itemId: item.id, targets: list, damageByTarget, heal: healsBound ? null : healAmount, sl, area,
+      ...(featureRefund ? { refund: featureRefund } : {}),
       // 04's Lifebinder's Flame on a Fire Breath (D-845): the heal the split owes, landed once the card stands.
       ...(lifebinderRecord ? { lifebinder: lifebinderRecord } : {}),
       ...(bellowResults.length ? { bellowDelivery: { version: 1, sourceUuid: actor.uuid, journalKey: bellowJournal?.key, recipients: bellowResults } } : {}),
@@ -18506,7 +18547,8 @@ export async function useManeuver({ actor, key, targets = null } = {}) {
       return null;
     }
   }
-  // Pay, or strike Charge and take its Rage.
+  // Pay, or strike Charge and take its Rage. A Charge pressed from the Combat tab this turn
+  // (D-2540) already struck its use: its primed record is what this spends, never a second use.
   let value = pool.value;
   if (priced.cost > 0) {
     value -= priced.cost;
@@ -18516,9 +18558,10 @@ export async function useManeuver({ actor, key, targets = null } = {}) {
   }
   let charged = false;
   if (priced.gain > 0) {
-    const charge = actor.items.find(i => i.type === "feature" && i.name === "Charge");
+    const charge = actor.items.find(i => i.type === "feature" && i.name === CHARGE_FEATURE);
     if (charge) {
-      await charge.update({ "system.uses.value": Math.max(0, (charge.system.uses?.value ?? 1) - 1) });
+      if (actor.chargePrimedLive?.()) await actor.unsetFlag("azeroth-rpg", CHARGE_PRIMED_FLAG);
+      else await charge.update({ "system.uses.value": Math.max(0, (charge.system.uses?.value ?? 1) - 1) });
       value = Math.min(pool.max, value + priced.gain);
       await actor.updatePool({ itemId: pool.itemId, kind: "momentum", value });
       charged = true;

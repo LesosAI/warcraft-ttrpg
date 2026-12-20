@@ -467,7 +467,7 @@ function snapshotOf(actor, { kind, skill, targets, resilience = null, ability = 
     ...(kind === "attack" && !parry ? attackTalentLines(actor, targets[0] ?? null, range, facts) : {}),
     // **A BOON A TALENT GIVES A CASTING TEST** (04's Twisted Faith: *Casting Tests
     // against a target dealt Shadow damage by you gain a Boon*; D-774).
-    ...(kind === "casting" ? castingTalentLines(actor, targets[0] ?? null, kind, targets) : {}),
+    ...(kind === "casting" ? castingTalentLines(actor, targets[0] ?? null, kind, targets, facts.castSchool ?? null) : {}),
     // And 04's Insolence Repaid at rank 2 on a skill Test at the creature that missed (*your next Test of any kind
     // against that creature*), the one Boon named.
     // And 02's Lull Sign's calm out of a fight (*you have a Boon on **Persuasion** and **Deception** Tests against it*;
@@ -634,7 +634,7 @@ function shadowDamagedBy(actor, target) {
  * @param {Actor} actor
  * @param {object|null} target
  */
-function castingTalentLines(actor, target, kind, targets = [target]) {
+function castingTalentLines(actor, target, kind, targets = [target], school = null) {
   const talents = actor?.takenTalents?.() ?? [];
   // And 04's Shatter (*Your spells gain a Boon against a target that is Entangled
   // or Slowed, or whose Speed is otherwise reduced*; D-775) on the same line.
@@ -649,7 +649,9 @@ function castingTalentLines(actor, target, kind, targets = [target]) {
   const every = castingBoonsFor(talents, {
     // 04's Master of the Weave (the class talent audit, D-1890: *While you Sustain three or more effects*).
     facts: { boundDemon: boundOf(actor, "demon").length > 0, sustainingThree: (actor?.getFlag?.("azeroth-rpg", "sustaining") ?? []).length >= 3 },
-    states: veinsStates(flaggedEffects(actor, VEINS_FLAG).map(r => r.flag))
+    states: veinsStates(flaggedEffects(actor, VEINS_FLAG).map(r => r.flag)),
+    // The spell's own school, for a state whose Boon names schools (07's Celestial Alignment; D-2534).
+    school
   });
   const archmage = archmageBoons({
     standing: (actor?.effects ?? []).some(e => e.active !== false && e.getFlag?.("azeroth-rpg", "identifier") === ARCHMAGE.identifier),
@@ -730,6 +732,8 @@ export function prepareRoll(actor, given) {
     // as the target (Master Duellist), Pack Tactics' flanking, whether the roller
     // is hidden now (Cheap Shot's Opening), and a talent's Banes on this Test.
     facts: {
+      // The school of the spell a Casting Test is for, where the door names a spell (D-2534).
+      castSchool: test.kind === "casting" ? (spec.spell?.system?.school ?? null) : null,
       lesserInvisible: lesserInvisibilityActive(actor.effects, actor.uuid, game.time?.worldTime) && isHiddenFor(actor, source),
       engagedOne: test.engagedOne === true,
       // 06 §7's Riposte (04's Combat Reflexes' Boon at rank 2; the class talent audit, D-1882).

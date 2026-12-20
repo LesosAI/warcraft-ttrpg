@@ -35,7 +35,8 @@
  * Windfury, Tremor and Mana Tide reach the friendly creatures round the planted
  * token through the one aura door (`effects/auras.mjs`, `rules/totems.mjs
  * #totemAuraOf`), measured footprint to footprint from the token this places;
- * Searing attacks and Healing Stream heals off the totem's own block, and
+ * Searing attacks off the totem's own block, Healing Stream heals at each round's start
+ * (`effects/restorative-totems.mjs#healingStreamRound`, D-2539), and
  * Grounding records why nothing lands (`TOTEM_REASONS`).
  */
 

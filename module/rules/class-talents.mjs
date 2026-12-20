@@ -78,6 +78,7 @@ import { MARK_KINDS } from "./marks.mjs";
 // binding at the rank; the Legacy branches' B2, door 26).
 import { boundFeatureEscape } from "./escapes.mjs";
 import { SL_CAP } from "./resolution.mjs";
+import { stateBoonReaches, stateDiscount } from "./spell-cost-states.mjs";
 
 /** A taken talent's rank, a whole number from 1. */
 const rankOf = talent => Math.max(1, Math.trunc(Number(talent?.taken) || 0));
@@ -3476,11 +3477,17 @@ export function spellHealthFor(talents = [], spell = {}, rowOf = talentEffect) {
  * @returns {Array<{boons: number, schools: string[], less: number, source: string}>}
  */
 export function veinsStates(flags = []) {
+  // **AND A SELF SPELL'S STANDING STATE** (07's Rimeblood, Winterborn, Celestial Alignment and
+  // Tree of Life; D-2534): the same flag, with the floor (`min`), Tree of Life's healing spells at
+  // half (`healing`, `half`) and Celestial Alignment's Boon on two schools alone (`boonSchools`).
+  // `rules/spell-cost-states.mjs` is their table; a state Icy Veins lays carries none of the four.
   return (flags ?? [])
     .filter(f => f && typeof f === "object")
     .map(f => ({
       boons: Math.max(0, Math.trunc(Number(f.boons)) || 0), schools: Array.isArray(f.schools) ? [...f.schools] : [],
-      less: Math.max(0, Math.trunc(Number(f.less)) || 0), source: String(f.source ?? "")
+      less: Math.max(0, Math.trunc(Number(f.less)) || 0), source: String(f.source ?? ""),
+      min: Math.max(0, Math.trunc(Number(f.min)) || 0), healing: f.healing === true, half: f.half === true,
+      boonSchools: Array.isArray(f.boonSchools) ? [...f.boonSchools] : null
     }));
 }
 
@@ -3498,10 +3505,10 @@ export function veinsStates(flags = []) {
  *   `states` a Use's standing discounts (Icy Veins), off the caster's effects
  * @returns {{amount: number, by: Array<{name: string, amount: number}>}}
  */
-export function spellDiscountFor(talents = [], { school = null, mana = 0, states = [], pool = null, name = null } = {}, rowOf = talentEffect) {
+export function spellDiscountFor(talents = [], { school = null, mana = 0, states = [], pool = null, name = null, healing = false } = {}, rowOf = talentEffect) {
   const by = [];
   let left = Math.max(0, Math.trunc(Number(mana)) || 0);
-  if ((!school && !name) || left <= 0) return { amount: 0, by };
+  if ((!school && !name && !healing) || left <= 0) return { amount: 0, by };
   for (const { talent, row, rank } of rowsOfKind(talents, "spellCost", rowOf)) {
     // **BY THE SPELL'S NAME** (04's Chain Lightning: *At rank 2 it costs 1 less Mana*; the class adjustment
     // pass, D-2226): a row naming `spells` reaches those spells alone, whatever their school.
@@ -3520,8 +3527,9 @@ export function spellDiscountFor(talents = [], { school = null, mana = 0, states
     by.push({ name: talent.name, amount: n });
   }
   for (const s of states ?? []) {
-    if (!(s?.schools ?? []).includes(school)) continue;
-    const n = Math.min(Math.max(0, Math.trunc(Number(s.less)) || 0), left);
+    // The one reading of a standing state (`spell-cost-states.mjs#stateDiscount`, D-2534): by the
+    // spell's school or, for Tree of Life, by its being a healing spell, never below the state's floor.
+    const n = stateDiscount(s, { school, healing, left });
     if (n <= 0) continue;
     left -= n;
     by.push({ name: String(s.source ?? ""), amount: n });
@@ -3540,7 +3548,7 @@ export function spellDiscountFor(talents = [], { school = null, mana = 0, states
  * @param {{facts?: Record<string, boolean>, states?: Array<{boons: number, source?: string}>}} o
  * @returns {{boons: number, by: string[]}}
  */
-export function castingBoonsFor(talents = [], { facts = {}, states = [] } = {}, rowOf = talentEffect) {
+export function castingBoonsFor(talents = [], { facts = {}, states = [], school = null } = {}, rowOf = talentEffect) {
   let boons = 0;
   const by = [];
   for (const { talent, row, rank } of rowsOfKind(talents, "castingBoon", rowOf)) {
@@ -3553,7 +3561,8 @@ export function castingBoonsFor(talents = [], { facts = {}, states = [] } = {}, 
   }
   for (const s of states ?? []) {
     const n = Math.max(0, Math.trunc(Number(s?.boons)) || 0);
-    if (n <= 0) continue;
+    // Celestial Alignment's *your Casting Tests for both* (D-2534): a state naming schools reaches those alone.
+    if (n <= 0 || !stateBoonReaches(s, school)) continue;
     boons += n;
     by.push(String(s.source ?? ""));
   }

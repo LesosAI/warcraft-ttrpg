@@ -83,5 +83,6 @@ export const PACK_COUNTS = Object.freeze({
     why: "08 §15's Hired transport (10) and §16's Lodging (7), Upkeep (5), Hire (9) and Services (10), one gear document a row; never carried, so the gear pack skips them"
   },
   rules: { count: 18, why: "one JournalEntry per chapter in docs/book" },
-  criticals: { count: 3, why: "06 §8: Body, Head and Limb, d20 over seven bands each" }
+  criticals: { count: 3, why: "06 §8: Body, Head and Limb, d20 over seven bands each" },
+  "corruption-voices": { count: 9, why: "docs/design/CORRUPTION-VOICES.md: 5, 10 and 15 on each of Fel, Void and Undeath, a d100 of lines each (D-2541)" }
 });

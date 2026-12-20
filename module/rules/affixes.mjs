@@ -11,6 +11,8 @@
  */
 
 import { AZEROTH } from "../config.mjs";
+// Whispering names a creature type (D-2533).
+import { resolveAffixTypes, typedPrefixName, withValue } from "./typed-traits.mjs";
 
 /** 08 §2's rarity ladder and what each budget buys. */
 export const RARITY_BUDGET = AZEROTH.RARITY_BUDGET;
@@ -285,8 +287,12 @@ export function priceFor({ base, rarity }) {
 /**
  * Build the instance. Returns the item data a GM would get, or null with a
  * reason when the combination is not legal.
+ *
+ * A typed prefix (Whispering) takes the value `types` names for it, else one
+ * drawn with `random` (D-2533), and the name prints it: *Whispering (Undead)
+ * Longsword*. `types` on the answer is the value used.
  */
-export function generate({ base, prefix = null, suffix = null } = {}) {
+export function generate({ base, prefix = null, suffix = null, types = {}, random = Math.random } = {}) {
   const check = validate({ base, prefix, suffix });
   if (!check.ok) return { ok: false, reason: check.reason, item: null };
 
@@ -297,7 +303,8 @@ export function generate({ base, prefix = null, suffix = null } = {}) {
 
   // A prefix that is an enchantment adds its trait at Lesser grade; the
   // smith's three add a number instead.
-  if (prefix) applyPrefix(system, prefix);
+  const resolved = resolveAffixTypes([prefix], types, random);
+  if (prefix) applyPrefix(system, prefix, resolved[prefix.name]);
   // The RARITY the spend bought is what an attribute suffix delivers (D-701).
   // Below Epic the sentence is §6's own and this is the identity; a spend of 4
   // or 5 buys an Epic, and an Epic grants +3 to +5 for the same points.
@@ -306,13 +313,14 @@ export function generate({ base, prefix = null, suffix = null } = {}) {
   return {
     ok: true,
     reason: null,
-    item: { name: nameFor({ base, prefix, suffix }), type: base.type, system }
+    item: { name: nameFor({ base, prefix: prefix ? { ...prefix, name: typedPrefixName(prefix, resolved) } : null, suffix }), type: base.type, system },
+    types: resolved
   };
 }
 
-function applyPrefix(system, prefix) {
+function applyPrefix(system, prefix, value = null) {
   if (prefix.enchantment) {
-    system.traits = [...(system.traits ?? []), `${prefix.name} (Lesser)`];
+    system.traits = [...(system.traits ?? []), withValue(`${prefix.name} (Lesser)`, value)];
     return;
   }
   // Sturdy +1 Fortitude, Honed +1 Damage Rating, Reinforced +1 Armor Point.

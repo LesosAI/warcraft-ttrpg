@@ -30,6 +30,8 @@ import { manaPool } from "./pools.mjs";
 import { classLearnsSpell } from "./spell-access.mjs";
 // 05 §1 and §2: one roll read against each target's own number (O-301).
 import { SL_CAP, computeSL, resolveTest, succeeded } from "./resolution.mjs";
+// A casting feature's DC reads the tier of the level it is gained at (D-2542).
+import { tierForLevel } from "./progression.mjs";
 
 /** 07 §2: two numbers cover every spell. */
 export function castingDC({ tier = 1, targetDefense = null } = {}) {
@@ -60,6 +62,41 @@ export function castingDC({ tier = 1, targetDefense = null } = {}) {
 export function spellCastingDC({ tier = 1, area = false, ally = false, targetDefense = null } = {}) {
   if (area === true || ally === true) return castingDC({ tier });
   return castingDC({ tier, targetDefense });
+}
+
+/**
+ * **A CASTING FEATURE'S DC READS THE TIER IT IS GAINED AT** (D-2542; the lead, 2026-12-19: *"I'd
+ * like the difficulty to be tied to the tier of the spell, not the characters tier. So a
+ * higherlevel character would have an easier time to cast a tier 1 spell because the DC is lower
+ * than their assumed attributes/bonuses"*, and on a class feature: *"Tier gained at"*). A spell
+ * already gives 10 + 2 per tier of the SPELL (07 §2); a class feature that calls for a Casting
+ * Test read the CASTER's tier, so a level 1 feature grew harder at every tier. Now it reads the
+ * tier of the level 02's feature table gives it: a level 1 feature is DC 12 for life, a level 13
+ * feature DC 16 and a level 16 feature DC 18 (the question put to the lead said a level 13 feature
+ * was DC 18; level 13 is tier 3). Aimed at one creature it is still that creature's Defense.
+ *
+ * MY READING for the two kinds with no table level (O-938): a TALENT's feature reads the level its
+ * branch tier first opens at, 04's 0 / 4 / 8 / 12 / 16 points with one point a level, so branch
+ * tiers 1 to 5 open at levels 1, 5, 9, 13 and 17 (tiers 1, 2, 2, 3 and 4); a race trait is level 1.
+ *
+ * @param {{level?: number|null, talentTier?: number|null}} o  `level` the feature's own gained
+ *   level (`system.level`); `talentTier` the branch tier of the talent that grants it, or null
+ */
+export function featureCastingTier({ level = null, talentTier = null } = {}) {
+  const t = Math.trunc(Number(talentTier));
+  if (t >= 1) return tierForLevel(4 * (Math.min(t, 5) - 1) + 1);
+  return tierForLevel(Math.trunc(Number(level)) || 1);
+}
+
+/**
+ * `featureCastingTier` read off a feature item and the items of the actor holding it: a feature a
+ * talent grants names the talent in `flags.azeroth-rpg.feature.talentId`. Pure: `items` is
+ * anything with a `get(id)`.
+ */
+export function featureCastingTierOf(item, items) {
+  const talentId = item?.flags?.["azeroth-rpg"]?.feature?.talentId ?? null;
+  const talent = talentId ? items?.get?.(talentId) ?? null : null;
+  return featureCastingTier({ level: item?.system?.level ?? null, talentTier: talent?.system?.tier ?? null });
 }
 
 /**

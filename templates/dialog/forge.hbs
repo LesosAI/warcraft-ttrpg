@@ -74,12 +74,25 @@
       <label class="azeroth-forge-check"><input type="checkbox" name="greater-{{row.index}}" data-affix-name="{{row.affix.name}}" data-forge="greater" {{#if row.greater}}checked{{/if}}> {{localize "AZEROTH.Forge.Greater"}}</label>
       {{/if}}
     </span>
+    {{#if row.typed}}
+    <label for="azeroth-forge-type-{{row.index}}">{{row.typed.label}}</label>
+    <select id="azeroth-forge-type-{{row.index}}" name="type-{{row.index}}" data-affix-name="{{row.affix.name}}" data-forge="type">
+      {{#each row.typed.options}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+    </select>
+    {{/if}}
     {{/each}}
     <label for="azeroth-forge-suffix">{{localize "AZEROTH.Affix.Suffix"}}</label>
     <select id="azeroth-forge-suffix" name="suffix" data-forge="suffix">
       <option value="">&mdash;</option>
       {{#each suffixOptions}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
     </select>
+    {{#each baseTyped as |bt|}}
+    <label for="azeroth-forge-basetype-{{bt.index}}">{{bt.label}}</label>
+    <select id="azeroth-forge-basetype-{{bt.index}}" name="basetype-{{bt.index}}" data-trait-index="{{bt.index}}" data-forge="baseType" aria-label="{{bt.label}}: {{bt.kindLabel}}">
+      <option value="">{{bt.kindLabel}} &mdash;</option>
+      {{#each bt.options}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+    </select>
+    {{/each}}
   </div>
   <p class="azeroth-dialog-note">{{localize "AZEROTH.Forge.AffixNote"}}</p>
 

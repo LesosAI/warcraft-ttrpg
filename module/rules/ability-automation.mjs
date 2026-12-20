@@ -419,6 +419,11 @@ const OWN_DOOR = Object.freeze({
   // and had made Devour Magic a Use button laying Silenced by hand beside its own door.
   "Fel-shod": Object.freeze({ kind: "passive" }),
   "Devour Magic": Object.freeze({ kind: "passive" }),
+  // **02's HEALING STREAM** (D-2539): the round's start heals every ally in reach
+  // (`effects/restorative-totems.mjs#healingStreamRound`, read off the bond as
+  // `rules/restorative-totems.mjs` names "Healing Stream"), never pressed. Read flat, *recovers 1
+  // Health* seeded a Use that would heal a second time.
+  "Healing Stream": Object.freeze({ kind: "passive" }),
   [CUTTING_GEAR.name]: Object.freeze({ kind: "utility" }),
   "Ejector Seat": Object.freeze({ kind: "none", reason: "tableCall" })
 });
@@ -514,8 +519,8 @@ const AURA = /\b(?:every|each|a|an|any|one|up to \d+)\s+(?:other\s+)?[\w'’ -]{
  * Wrath of Ragnaros and Onyxia's Deep Breath were among them.
  *
  * A HEAL IS NOT READ THIS WAY either: `applyHealing` from a card lands on the
- * card's targets first (D-612), so the Healing Stream Totem's *One target
- * within 30 feet may recover 1 Health* is a button that works.
+ * card's targets first (D-612). (The Healing Stream Totem's heal was the example
+ * here; since D-2539 it is the round's own pulse and an own door below.)
  */
 const BOON_TESTS = /\b(?:gains?|takes?|has|have|with)\s+(?:a\s+|an\s+)?(?:Boon|Bane)\s+on\b[^.;]*?\bTests?\b/gi;
 

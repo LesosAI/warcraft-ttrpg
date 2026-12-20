@@ -2094,9 +2094,9 @@ export const TALENT_EFFECTS = Object.freeze({
     // *You know Healing Wave. Each rank adds 1 to the Health it restores, to no more
     // than your tier* (D-774; R1, D-1886).
     "healing-wave": { spell: { names: ["Healing Wave"], learn: true, heal: 1, cap: "tier" } },
-    // *Your Healing Stream totem restores 1 more Health per rank ...*
+    // *Your Healing Stream totem restores 1 more Health per rank.* (D-2539: it reaches every ally.)
     "healing-stream-totem": { restorativeTotem: "Healing Stream",
-      reason: "rules/restorative-totems.mjs adds Health and target count by rank; the owner's turn offers the GM-coordinated recovery" },
+      reason: "rules/restorative-totems.mjs adds 1 Health a rank to the heal the round's start gives every ally in reach (D-2539)" },
     // *A Casting Test of yours that fails costs no Mana. You may use this a number
     // of times equal to your rank per Short Rest* (D-774): a button on the failed
     // card, the Mana back and a use struck.

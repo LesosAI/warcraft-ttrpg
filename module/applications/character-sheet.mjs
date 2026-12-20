@@ -47,7 +47,7 @@ import { targetSnapshots } from "./roll-dialog.mjs";
 // A Short Rest asks what is eaten and drunk before it rests (05 §16, D-733).
 import { longRestWithDialog, shortRestWithDialog } from "./rest-dialog.mjs";
 import { reviewChainLightningCast } from "./chain-lightning-review.mjs";
-import { clearHidden, clearMark, clearReady, disengage, guard, hide, leaveShapeControl, markQuarry, primeRider, ready } from "./combat-actions.mjs";
+import { clearHidden, clearMark, clearReady, disengage, guard, hide, leaveShapeControl, markQuarry, primeCharge, primeRider, ready, warriorChargeControl } from "./combat-actions.mjs";
 // A rider paid before the blow, the Combat tab's control (D-770).
 import { chargeLines } from "../rules/riders.mjs";
 import { raceLine } from "../rules/guise.mjs";
@@ -506,6 +506,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       leaveShape: AzerothCharacterSheet.#onLeaveShape,
       // A rider paid before the blow (D-770; the lead: *"Either order"*).
       primeRider: AzerothCharacterSheet.#onPrimeRider,
+      // 02's Warrior Charge pressed before the blow (D-2540).
+      primeCharge: AzerothCharacterSheet.#onPrimeCharge,
       toggleFavorite: AzerothCharacterSheet.#onToggleFavorite,
       // The Afflictions panel on the Corruption tab (D12, Phase 7).
       toggleAffliction: AzerothCharacterSheet.#onToggleAffliction,
@@ -915,7 +917,10 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       freeMove: this.#freeMove(),
       // A rider whose spend buys a move, paid before the blow (04's Feral
       // Charge; the lead, 2026-10-03: *"Either order"*).
-      charges: this.#charges()
+      charges: this.#charges(),
+      // 02 §7's Warrior Charge pressed before the blow (D-2540): drawn in a fight, for a
+      // character holding Charge, greyed with its reason or a chip while it waits.
+      warriorCharge: warriorChargeControl(this.actor)
     };
     context.talents = await this.#talents();
     context.racial = await this.#racial();
@@ -4621,6 +4626,15 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     const identifier = target?.dataset?.rider ?? "";
     if (!identifier) return null;
     const done = await primeRider(this.actor, identifier);
+    if (done) this.render();
+    return done;
+  }
+  /**
+   * Press 02's Charge before the blow (D-2540): the free Move and the round's mark
+   * are the COMBATANT's, which renders no actor sheet, so the tab is drawn again.
+   */
+  static async #onPrimeCharge() {
+    const done = await primeCharge(this.actor);
     if (done) this.render();
     return done;
   }

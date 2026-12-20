@@ -6,8 +6,11 @@
  * owner knows its kind and its quality and nothing more. It works when worn or
  * wielded (the lead: *"Works, hidden"*), but a Use or a spell it carries cannot
  * be called on until it is identified. Identifying it is an Arcana Test at the
- * quality's DC, once per item per Long Rest, and a Rare, Epic or Legendary attempt
- * uses up one 08 §17 stone whether the Test succeeds or fails.
+ * quality's DC, and a Rare, Epic or Legendary attempt uses up one 08 §17 stone whether
+ * the Test succeeds or fails. **A character makes as many attempts as their Arcana Rank
+ * between rests** (the lead, 2026-12-18; `identifyAllowance`): a Short Rest or a Long Rest
+ * gives the whole allowance back, and a failed item may be tried again at the price of another
+ * attempt. This replaced the item's own once-per-Long-Rest mark.
  *
  * **The state is a FLAG, never a schema field.** `flags.azeroth-rpg.unidentified
  * === true` is hidden and an absent flag is known, so every world item, pack
@@ -35,11 +38,18 @@ export const IDENTIFY_SCOPE = "azeroth-rpg";
 export const UNIDENTIFIED_FLAG = "unidentified";
 
 /**
- * `flags.azeroth-rpg.identifyTried`: this item has had its Test since the last
- * Long Rest. It lives on the ITEM so it travels with it, and the owner's Long
- * Rest clears it (a Short Rest bumps `restGeneration`, so that cannot be used).
+ * `flags.azeroth-rpg.identifyTried`: LEGACY. Before the attempts allowance an item carried
+ * this mark from its Test until the owner's next Long Rest. Nothing writes it now and
+ * `identifyRefusal` no longer reads it; the Long Rest still clears any a world holds, so a
+ * tried stack and its untried twin merge again (`rules/slots.mjs#stackKey` reads the flags).
  */
 export const TRIED_FLAG = "identifyTried";
+
+/**
+ * `flags.azeroth-rpg.identifyUsed` on the ACTOR: how many Identify attempts this character has
+ * made since their last Short or Long Rest. Deleted by both rests; absent is 0.
+ */
+export const USED_FLAG = "identifyUsed";
 
 /**
  * The create OPTION that says *this arrives known*: `{azerothIdentify: "known"}`.
@@ -86,7 +96,7 @@ export const IDENTIFIABLE_TYPES = Object.freeze(["weapon", "armor", "gear"]);
 export const SUIT_CATEGORIES = Object.freeze(["cloth", "leather", "studded", "mail", "plate", "none"]);
 
 /** Every refusal `identifyRefusal` can answer, in the order it judges them. */
-export const IDENTIFY_REFUSALS = Object.freeze(["known", "notOwner", "triedThisRest", "noComponent"]);
+export const IDENTIFY_REFUSALS = Object.freeze(["known", "notOwner", "noAttempts", "noComponent"]);
 
 /* -------------------------------------------- */
 
@@ -121,9 +131,28 @@ export function isUnidentified(item) {
   return ownFlags(item)[UNIDENTIFIED_FLAG] === true && identifiable(item?.system?.rarity);
 }
 
-/** Whether the item has had its Test since the last Long Rest. */
+/** Whether the item carries the LEGACY tried mark (see `TRIED_FLAG`). */
 export function triedThisRest(item) {
   return ownFlags(item)[TRIED_FLAG] === true;
+}
+
+/**
+ * How many Identify attempts a character may make between rests: their Arcana Rank, and never
+ * fewer than 1, so a character with no Rank can still try once a rest as every character could
+ * before the allowance (MY READING: the lead said *a number of times equal to their arcana
+ * skill* and did not say what Rank 0 gets).
+ *
+ * @param {number} rank  the character's Arcana Rank
+ */
+export function identifyAllowance(rank) {
+  const n = Math.floor(Number(rank));
+  return Number.isFinite(n) && n > 1 ? n : 1;
+}
+
+/** The attempts an actor has made since their last rest: the actor's own flag, 0 where absent. */
+export function identifyUsed(actor) {
+  const n = Math.floor(Number(actor?.flags?.[IDENTIFY_SCOPE]?.[USED_FLAG]));
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 /**
@@ -342,15 +371,16 @@ function isComponent(thing, identifier) {
  *
  * @param {object} args
  * @param {object} args.item  the item to identify
- * @param {boolean} [args.tried]  tried since the last Long Rest; read off the item where omitted
+ * @param {number} [args.used]  attempts made since the last rest
+ * @param {number} [args.allowance]  attempts allowed between rests (`identifyAllowance`)
  * @param {Array<object|string>} [args.carried]  the actor's items (or their identifiers)
  * @param {boolean} [args.isOwner]  whether the asking user owns the character holding it
- * @returns {null|{reason: "known"}|{reason: "notOwner"}|{reason: "triedThisRest"}|{reason: "noComponent", component: string}}
+ * @returns {null|{reason: "known"}|{reason: "notOwner"}|{reason: "noAttempts", allowance: number}|{reason: "noComponent", component: string}}
  */
-export function identifyRefusal({ item, tried, carried = [], isOwner = true } = {}) {
+export function identifyRefusal({ item, used = 0, allowance = 1, carried = [], isOwner = true } = {}) {
   if (!isUnidentified(item)) return { reason: "known" };
   if (!isOwner) return { reason: "notOwner" };
-  if (tried ?? triedThisRest(item)) return { reason: "triedThisRest" };
+  if (Number(used) >= Number(allowance)) return { reason: "noAttempts", allowance: Number(allowance) };
   const component = identifyComponent(item.system.rarity);
   if (component && !(carried ?? []).some(thing => isComponent(thing, component))) {
     return { reason: "noComponent", component };

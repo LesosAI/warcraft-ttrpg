@@ -9,6 +9,7 @@
  */
 
 import { generate } from "../rules/affixes.mjs";
+import { affixTypesFromTraits } from "../rules/typed-traits.mjs";
 // A scroll takes no affix (08 §14; the Phase 3 review, S4): it is written, never enchanted.
 import { isScroll } from "../rules/scrolls.mjs";
 
@@ -58,7 +59,10 @@ export async function applyAffixInPlace(item, affix) {
   const base = generated.base ?? { name: item.name, type: item.type, system: item.system.toObject() };
   const prefix = affix.kind === "prefix" ? affix : await affixById(generated.prefix);
   const suffix = affix.kind === "suffix" ? affix : await affixById(generated.suffix);
-  const result = generate({ base, prefix, suffix });
+  // A typed prefix the item already carries keeps the value it was made with (D-2533): the record,
+  // else the value its trait's name holds, else one drawn at random.
+  const types = { ...affixTypesFromTraits([prefix], item.system?.traits ?? []), ...(generated.types ?? {}) };
+  const result = generate({ base, prefix, suffix, types });
   if (!result.ok) {
     ui.notifications?.warn(game.i18n.format("AZEROTH.Affix.Refused", { reason: result.reason }));
     return null;
@@ -68,7 +72,7 @@ export async function applyAffixInPlace(item, affix) {
     name: result.item.name,
     system,
     "flags.azeroth-rpg.grants": grants,
-    "flags.azeroth-rpg.generated": { base, prefix: prefix?.id ?? null, suffix: suffix?.id ?? null }
+    "flags.azeroth-rpg.generated": { base, prefix: prefix?.id ?? null, suffix: suffix?.id ?? null, types: result.types ?? {} }
   });
   return item;
 }
@@ -135,7 +139,7 @@ export async function generateAffixedItem({ actor = null } = {}) {
     // **THE WHOLE BASE, as `applyAffixInPlace` stashes it** (the architect's review, must-fix
     // 8d): an id here left a later in-place affix regenerating from a string, and left 08 §4's
     // disguise (`rules/identify.mjs#kindWord`) with no base name to read.
-    flags: { "azeroth-rpg": { grants, generated: { base: { name: base.name, type: base.type, system: base.system.toObject() }, prefix: prefix?.id ?? null, suffix: suffix?.id ?? null } } }
+    flags: { "azeroth-rpg": { grants, generated: { base: { name: base.name, type: base.type, system: base.system.toObject() }, prefix: prefix?.id ?? null, suffix: suffix?.id ?? null, types: result.types ?? {} } } }
   };
   const [item] = actor
     ? await actor.createEmbeddedDocuments("Item", [data])

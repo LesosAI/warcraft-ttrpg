@@ -3,8 +3,8 @@
  * D-1436; the plan's Verification). Two batches, each run alone:
  *
  * - `azeroth-rpg.identify`: the stamp on arrival and its opt-outs, the item menu's Identify with
- *   the die pinned (a failure marks the item tried, a second press is refused in words, the Long
- *   Rest clears the mark, a success writes it known), an Epic's stone, the locked Use and spells
+ *   the die pinned (a failure counts an attempt, a second press is refused in words, the Long
+ *   Rest gives it back, a success writes it known), an Epic's stone, the locked Use and spells
  *   beside a passive that still works, and the GM's Identified box written through the form.
  * - `azeroth-rpg.scrolls`: a GM's spell dropped on a blank scroll's sheet with the writer's total
  *   answered in the dialog, the refusals, a non-caster reading one of a stack of two from the
@@ -25,7 +25,7 @@ import { CARD_ACTIONS } from "../dice/chat.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 import { sourceOf } from "../applications/roll-dialog.mjs";
 import { disguisedNameOf } from "../helpers/identify-words.mjs";
-import { isUnidentified, triedThisRest } from "../rules/identify.mjs";
+import { identifyUsed, isUnidentified } from "../rules/identify.mjs";
 import { isInscribed } from "../rules/scrolls.mjs";
 import { stackKey } from "../rules/slots.mjs";
 import { lootOffer } from "../settings.mjs";
@@ -162,7 +162,7 @@ export function identifyBatch(context) {
   });
 
   describe("08 §4: the Identify menu entry, with the die pinned", function () {
-    it("a failure marks it tried, a second press is refused in words, the Long Rest clears it, and a success writes it known", async function () {
+    it("a failure uses the one attempt a Rank 0 character has, a second press is refused in words, the Long Rest gives it back, and a success writes it known", async function () {
       this.timeout(120000);
       const rare = await weaponOf("rare");
       const actor = await makeCharacter({ name: "ZZ Identify door", abilities: { int: 10 } });
@@ -178,7 +178,7 @@ export function identifyBatch(context) {
         try {
           await pressMenu(sheet, item.id, "AZEROTH.Identify.Menu");
           await rollTheDialog(actor);
-          await until(() => triedThisRest(actor.items.get(item.id)), "the tried mark");
+          await until(() => identifyUsed(actor) === 1, "the attempt counted");
         } finally { unpin(); }
         assert.ok(isUnidentified(actor.items.get(item.id)), "a failed Test identified the item");
         const card = await until(() => lastMessage(m => m.flags?.[SCOPE]?.kind === "identify" && m.flags[SCOPE].itemId === item.id), "the Identify card");
@@ -190,11 +190,12 @@ export function identifyBatch(context) {
           await new Promise(r => setTimeout(r, 400));
         });
         assert.ok(said.length > 0, "the second press was not refused in words");
+        assert.strictEqual(identifyUsed(actor), 1, "a refused press counted as an attempt");
         assert.notOk(await dialogFor(actor, 600), "a second try opened the dialog");
 
-        // The Long Rest gives the Test back.
+        // The Long Rest gives the attempt back.
         await actor.longRest();
-        await until(() => !triedThisRest(actor.items.get(item.id)), "the Long Rest clearing the mark");
+        await until(() => identifyUsed(actor) === 0, "the Long Rest clearing the count");
 
         // A success: the face is 20.
         unpin = pinDie(20);
@@ -204,7 +205,7 @@ export function identifyBatch(context) {
           await until(() => flag(actor.items.get(item.id), "unidentified") === false, "the item written known");
         } finally { unpin(); }
         assert.notOk(isUnidentified(actor.items.get(item.id)));
-        assert.strictEqual(flag(actor.items.get(item.id), "identifyTried"), undefined, "the tried mark outlived the success");
+        assert.strictEqual(flag(actor.items.get(item.id), "identifyTried"), undefined, "a legacy tried mark was written");
         // Both essences are gone, the failure's and the success's (08 §4: *whether the Test succeeds or fails*).
         await until(() => !actor.items.get(stone.id), "both essences used up");
       } finally {
@@ -223,7 +224,7 @@ export function identifyBatch(context) {
       const said = await warnings(() => game.system.azeroth.workflows.identifyTest({ actor, item }));
       assert.ok(said.some(w => /Lesser magic essence/i.test(w)), `the refusal did not name the stone: ${said.join(" | ")}`);
       assert.notOk(await dialogFor(actor, 600), "a refused attempt opened the dialog");
-      assert.notOk(triedThisRest(actor.items.get(item.id)), "a refused attempt marked the item");
+      assert.strictEqual(identifyUsed(actor), 0, "a refused attempt was counted");
       assert.strictEqual(actor.items.get(greater.id)?.system?.quantity ?? 1, 1, "a refused attempt spent a stone");
     });
 
@@ -234,7 +235,7 @@ export function identifyBatch(context) {
       const [item] = await actor.createEmbeddedDocuments("Item", [epic.toObject()]);
       const said = await warnings(() => game.system.azeroth.workflows.identifyTest({ actor, item }));
       assert.ok(said.length, "an Epic with no stone was not refused in words");
-      assert.notOk(triedThisRest(actor.items.get(item.id)), "a refused attempt marked the item");
+      assert.strictEqual(identifyUsed(actor), 0, "a refused attempt was counted");
 
       const stone = await give(actor, "Greater magic essence");
       await stone.update({ "system.quantity": 2 });
@@ -245,7 +246,7 @@ export function identifyBatch(context) {
         await pending;
       } finally { unpin(); }
       await until(() => actor.items.get(stone.id)?.system?.quantity === 1, "one essence used up");
-      assert.ok(triedThisRest(actor.items.get(item.id)));
+      assert.strictEqual(identifyUsed(actor), 1);
     });
   });
 

@@ -1,24 +1,21 @@
 /**
- * **02's HEALING STREAM, ONE DOOR** (O-799; the lead: *"Yeah I agree on 799. It should print a card
- * each new round so everyone can use it without finding it in the chat"*). No Foundry dependencies.
+ * **02's HEALING STREAM HEALS EVERY ALLY IN REACH AT THE START OF EACH ROUND** (D-2539; the lead:
+ * *"Healing stream totem should heal every friendly target in the radius for 1 at the start of each
+ * round, instead of just 1 friendly target"*). No Foundry dependencies.
  *
- * 02: *One target within 30 feet of the totem may recover 1 Health on your turn*; 04's Healing
- * Stream Totem talent: *restores 1 more Health per rank, and reaches a number of targets equal to
- * your rank*. Each new round of a started fight posts one public card for every standing Healing
- * Stream Totem (`effects/restorative-totem-offers.mjs#postHealingStreamCards`, from
- * `AzerothCombat#_onStartRound`), and the card's button and a Use of the totem block's own Healing
- * Stream ability are two faces of ONE press (`effects/restorative-totems.mjs#pressHealingStream`):
- * the same law, the same charges, claimed on the round's card before the heal.
+ * 02: *At the start of each round, every ally within 30 feet of the totem recovers 1 Health*; 04's
+ * Healing Stream Totem talent: *restores 1 more Health per rank*. The pulse is
+ * `effects/restorative-totems.mjs#healingStreamRound`, called from `AzerothCombat#_onStartRound` on
+ * the active GM's client: no button, no chooser, no charges and no claim. This is its law:
  *
- * - **The charges** are `max(1, rank)` distinct creatures a round, first come first served, each
- *   at most once a round (`restorativeTotemSelection`, and the card's own record through
- *   `rules/gm-writes.mjs#pressClaim`'s `stream` kind).
- * - **The amount** is `1 + rank`, the rank capped at 2.
- * - **Who may press**: the GM, an owner of the shaman, and an owner of a creature within reach
- *   (`mayPressStream`). **MY READING**: a player picks among the creatures THEY own; the shaman's
- *   owner and the GM pick any creature in reach (`streamPickRefusal`).
- * - **When**: at any time in the round (MY READING: *everyone can use it* cannot mean the shaman's
- *   turn alone, where 02 says *on your turn*), and only on the round's own card (`streamCardState`).
+ * - **The amount** is `1 + rank`, the rank capped at 2 (`HEALING_STREAM_MAX_RANK`).
+ * - **Who** is every ally of the SHAMAN (`rules/distance.mjs#countsAsAlly`, the shaman counting as
+ *   their own ally, D-755) standing within reach of the totem on its scene and level, hurt, not in
+ *   Ice Block, not a spirit, not refused by the undead healing rule, and not a totem
+ *   (`healingStreamRefusal`). A linked actor with several tokens is healed once
+ *   (`healingStreamTargets`).
+ * - **Once a round a totem**: the round's key (`restorativeTotemRoundKey`) is recorded on the fight
+ *   before anything is healed, so a second round start or a reload heals nobody twice.
  *
  * **MANA TIDE IS NOT HERE** (O-797): its Mana is the aura door's laid tick (`rules/totems.mjs`
  * `#totemAuraFor`), so nothing here can give it a second time.
@@ -37,12 +34,20 @@ const DEFINITIONS = Object.freeze({
 /** The highest rank 04's Healing Stream Totem talent counts. */
 export const HEALING_STREAM_MAX_RANK = 2;
 
+/** The fight's flag a round's heals are recorded under, one row a totem a round (D-2539). */
+export const RESTORATIVE_TOTEM_FLAG = "restorativeTotemUses";
+
+/** The flag a round's result card carries its record under (`flags.azeroth-rpg.healingStreamRound`). */
+export const HEALING_STREAM_CARD = "healingStreamRound";
+
 /**
  * What a bound Healing Stream Totem restores, read off the bond and the shaman's taken talents,
  * or null for any other bond. Read the bound entry, not its editable actor display name.
  *
  * @param {{kind: string, entryName: string, ownerUuid: string}} bond
  * @param {Array<object>} [talents]  the shaman's `takenTalents()`
+ * @returns {{name: string, identifier: string, ownerUuid: string, resource: string, rank: number,
+ *   amount: number, range: number}|null}
  */
 export function restorativeTotem(bond, talents = []) {
   if (bond?.kind !== "totem" || !bond.ownerUuid) return null;
@@ -56,52 +61,87 @@ export function restorativeTotem(bond, talents = []) {
     name: key, identifier: definition.identifier, ownerUuid: bond.ownerUuid,
     resource: "health", rank,
     amount: definition.amount + rank,
-    range: definition.range,
-    targets: Math.max(1, rank)
+    range: definition.range
   };
 }
 
 /**
- * A round's card for one totem token: the durable identity a reload or a second hook cannot post
- * twice, and the key every press of that round claims under. Null where any part is missing.
+ * One totem token's round: the durable identity a reload or a second round start cannot heal
+ * twice under. Null where any part is missing.
  */
 export function restorativeTotemRoundKey({combatId, round, sourceUuid} = {}) {
   if (!combatId || !sourceUuid || !Number.isInteger(round) || round < 1) return null;
   return JSON.stringify([combatId, round, sourceUuid]);
 }
 
-/** One press's receipt: the round's key and the creature that recovers. */
-export function restorativeTotemPressKey(roundKey, actorUuid) {
-  if (typeof roundKey !== "string" || !roundKey || typeof actorUuid !== "string" || !actorUuid) return null;
-  return JSON.stringify([roundKey, actorUuid]);
+/**
+ * The fight's records worth keeping at this round: this round's rows alone, so the flag never grows
+ * past the totems standing. A row from an older round, or of the retired card's shape (its `round`
+ * was a key string), is dropped.
+ *
+ * @param {Array<{key: string, round: number}>|*} records  the fight's `RESTORATIVE_TOTEM_FLAG`
+ * @param {number} round
+ */
+export function roundRecords(records, round) {
+  return (Array.isArray(records) ? records : [])
+    .filter(row => row && typeof row.key === "string" && Number.isInteger(row.round) && row.round === round)
+    .map(row => ({key: row.key, round: row.round}));
 }
 
 /**
- * Source-scene facts supplied by the adapter; no assumption about the viewed scene. Any time in the
- * round (MY READING, O-799): no refusal keys on whose turn it is.
+ * Why this creature recovers nothing from this totem this round, or null where it does. Every fact
+ * is the adapter's, read off the totem's own scene.
+ *
+ * @param {{restoration: object|null, source: {sceneId: string, health: number, defeated?: boolean},
+ *   target: {sceneId: string, sameLevel?: boolean, ally?: boolean, totem?: boolean, spirit?: boolean,
+ *   iceBlock?: boolean, hurt?: boolean, undead?: string|null}, distance: number}} facts
+ * @returns {string|null}  `missing`, `sourceInactive`, `totem`, `spirit`, `enemy`, `scene`, `level`,
+ *   `range`, `iceBlock`, `unhurt` or `undead`
  */
-export function restorativeTotemRefusal({restoration, source, target, distance} = {}) {
+export function healingStreamRefusal({restoration, source, target, distance} = {}) {
   if (!restoration || !source?.sceneId || !target?.sceneId) return "missing";
   if (source.defeated || !Number.isFinite(source.health) || source.health <= 0) return "sourceInactive";
+  // A totem is none of a totem's targets (02: *You count as an ally; a totem does not*).
+  if (target.totem === true) return "totem";
+  // A spirit is outside the scene's physical restoration.
+  if (target.spirit === true) return "spirit";
+  if (target.ally !== true) return "enemy";
   if (source.sceneId !== target.sceneId) return "scene";
+  if (target.sameLevel === false) return "level";
   if (!Number.isFinite(distance) || distance < 0 || distance > restoration.range) return "range";
-  // A creature at its Health maximum takes no charge (MY READING, O-799): the charges are shared by
-  // everyone in reach, so one spent on nothing is one another creature loses. Only a stated `false`
-  // refuses; a caller that names no `hurt` is not judged on it.
+  if (target.iceBlock === true) return "iceBlock";
+  // A creature at its Health maximum is passed over: there is nothing to restore.
   if (target.hurt === false) return "unhurt";
+  if (target.undead) return "undead";
   return null;
 }
 
 /**
- * The flag a round's card carries its offer under (`flags.azeroth-rpg.restorativeTotemOffer`): the
- * combat, the round and the totem's token it was posted for, the round's key, the totem and its
- * owner by name and uuid, the amount, the reach, the charges and whether it has expired.
+ * **EVERY ALLY IN REACH, EACH ONCE** (D-2539). `rows` is one row a token on the totem's scene, each
+ * carrying `actorUuid`, `name` and `refusal` (`healingStreamRefusal`'s answer). A linked actor with
+ * several tokens is one Health pool, so it is healed once where ANY of its tokens is in reach. The
+ * answer is sorted by name, then uuid, so the card reads the same on every run.
+ *
+ * @param {object|null} restoration  `restorativeTotem`'s answer
+ * @param {Array<{actorUuid: string, name?: string, refusal: string|null}>} rows
+ * @returns {Array<object>}  the first in-reach row of each actor healed
  */
-export const HEALING_STREAM_CARD = "restorativeTotemOffer";
+export function healingStreamTargets(restoration, rows = []) {
+  if (!restoration || !(restoration.amount > 0)) return [];
+  const chosen = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row?.actorUuid || row.refusal || chosen.has(row.actorUuid)) continue;
+    chosen.set(row.actorUuid, row);
+  }
+  return [...chosen.values()].sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""))
+    || String(a.actorUuid).localeCompare(String(b.actorUuid)));
+}
 
 /**
- * Whether an ability card is a Use of a Healing Stream Totem's own Healing Stream ability, which
- * presses through the round's card and never heals through the card's own Apply (O-799).
+ * Whether an ability card is a Use of a Healing Stream Totem's own Healing Stream ability. Since
+ * D-2539 the ability is passive (`rules/ability-automation.mjs`'s own door), so only a totem bound
+ * before the change still draws a Use; its Apply refuses in words (`dice/chat.mjs`), because the
+ * round's start is what heals.
  *
  * @param {{kind?: string, title?: string}} flags  the ability card's `flags["azeroth-rpg"]`
  * @param {object|null} bond                      the speaker's bond (`documents/bound.mjs#bondOf`)
@@ -109,54 +149,4 @@ export const HEALING_STREAM_CARD = "restorativeTotemOffer";
 export function isHealingStreamUse(flags = {}, bond = null) {
   const restoration = restorativeTotem(bond);
   return flags?.kind === "ability" && restoration !== null && bareName(String(flags.title ?? "")) === restoration.name;
-}
-
-/**
- * All-or-nothing validation before any target is restored. Repeated ids cannot spend the
- * allowance twice or multiply the recovery on one actor, and the creatures this round's card
- * already gave a charge (`taken`, actor uuids) count against it.
- */
-export function restorativeTotemSelection(restoration, offered = [], selected = [], {taken = []} = {}) {
-  if (!restoration || !Array.isArray(selected) || selected.length === 0) return {ok: false, reason: "empty", targets: []};
-  if (new Set(selected).size !== selected.length) return {ok: false, reason: "duplicate", targets: []};
-  const used = Array.isArray(taken) ? taken : [];
-  if (selected.length > Math.max(0, restoration.targets - used.length)) return {ok: false, reason: "tooMany", targets: []};
-  const rows = selected.map(id => offered.find(row => row.id === id));
-  if (rows.some(row => !row || row.refusal)) return {ok: false, reason: "unavailable", targets: []};
-  if (rows.some(row => used.includes(row.actorUuid ?? row.actor?.uuid))) return {ok: false, reason: "again", targets: []};
-  return {ok: true, reason: null, targets: rows};
-}
-
-/**
- * Who may press a round's card at all: the GM, an owner of the shaman, or an owner of a creature
- * within reach of the totem (the lead: *"so everyone can use it"*). The door judges it at the
- * press; the card shows its button to every player (`data-open-to="all"`, D-779).
- */
-export function mayPressStream({isGM = false, ownsShaman = false, ownsInReach = false} = {}) {
-  return isGM === true || ownsShaman === true || ownsInReach === true;
-}
-
-/**
- * Whether this presser may pick this creature, or why not (MY READING, O-799): the GM and an owner
- * of the shaman pick any creature in reach, a player picks among the creatures they own.
- *
- * @returns {string|null}  `notYours`, or null
- */
-export function streamPickRefusal({isGM = false, ownsShaman = false, ownsTarget = false} = {}) {
-  return isGM === true || ownsShaman === true || ownsTarget === true ? null : "notYours";
-}
-
-/**
- * A round's card's standing: `expired` once its round is over (or its fight has ended), `spent`
- * once its charges are taken, else `live`. Judged at every press, never by the markup alone.
- */
-export function streamCardState({cardRound, combatRound, started = true, expired = false, charges = 1, taken = []} = {}) {
-  if (expired === true || started !== true || !Number.isInteger(cardRound) || cardRound !== combatRound) return "expired";
-  const used = Array.isArray(taken) ? taken.length : 0;
-  return used >= Math.max(0, Math.trunc(Number(charges)) || 0) ? "spent" : "live";
-}
-
-/** The charges a card has left. */
-export function streamChargesLeft({charges = 1, taken = []} = {}) {
-  return Math.max(0, (Math.trunc(Number(charges)) || 0) - (Array.isArray(taken) ? taken.length : 0));
 }
