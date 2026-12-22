@@ -169,8 +169,10 @@ import { registerLootButton } from "./applications/loot-generator-button.mjs";
 import { registerIdentifyDirectory } from "./applications/identify-directory.mjs";
 import { registerWorldMapButton } from "./applications/world-map-button.mjs";
 import { registerRulesJournalsButton } from "./applications/rules-journals-button.mjs";
+import { openHandbook } from "./applications/handbook.mjs";
+import { registerHandbook, refreshHandbook } from "./applications/handbook-hooks.mjs";
 import * as bestiary from "./rules/bestiary.mjs";
-import { runMigrations } from "./migrations/index.mjs";
+import { runMigrations, pending, SETTING_KEY } from "./migrations/index.mjs";
 import { registerSettings } from "./settings.mjs";
 // A player's request answered on this client is never the GM's own action (O-787).
 import { playerWatchStanding, watchPlayerRequests } from "./helpers/player-requests.mjs";
@@ -349,6 +351,7 @@ Hooks.once("init", () => {
 
   // A small public surface for macros, the sheets and the Quench batches.
   game.system.azeroth = {
+    openHandbook,
     workflows, affixes, AzerothRoll, config: AZEROTH,
     browser: AzerothCompendiumBrowser, CATEGORIES,
     // The character creator (D-636) and the NPC generator (D-637), for the
@@ -535,6 +538,7 @@ Hooks.once("init", () => {
   // The book into the Journals tab: 18 chapters that had only ever lived in
   // a compendium, which the Journals tab does not list.
   registerRulesJournalsButton();
+  registerHandbook();
   // Swaps core's spinning icon for the system's own Game Paused animation.
   registerPauseVideo();
 
@@ -609,6 +613,9 @@ Hooks.once("ready", async () => {
   // class's grant landed, embedded Blademaster's twelve a second time (B8b).
   try {
     await runMigrations();
+    if (game.user.isActiveGM && !pending(game.settings.get("azeroth-rpg", SETTING_KEY)).length) {
+      await refreshHandbook();
+    }
     // Every character's features are brought back into step with the table
     // (D-621): a descriptor that moved under a granted feature reaches the
     // world here, with no migration to write for it. Idempotent and quiet.

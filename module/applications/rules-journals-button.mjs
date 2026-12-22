@@ -1,14 +1,13 @@
 /**
- * The book's door into the Journals tab (the lead, 2026-09-08): a *Import the
- * book* button in the Journal directory's footer, the compendium browser's own
- * pattern. GM only — it writes 18 documents into the world.
+ * GM refresh in the Journal directory footer. The separate reading button
+ * is available to every player, including when no GM is online.
  *
  * NO `data-action` HERE. An unrecognised action falls through ApplicationV2's
  * `#onClickAction` to a no-op, so the listener is attached directly, and the
  * footer's own buttons come from the render context so this appends.
  */
 
-import { importRulesJournalsAndReport } from "./rules-journals.mjs";
+import { refreshHandbook } from "./handbook-hooks.mjs";
 import { MAP_BUTTON_CLASS } from "./world-map-button.mjs";
 
 /** Marks our button so a re-render does not stack a second one. */
@@ -24,8 +23,8 @@ export function rulesJournalsButton() {
   button.classList.add(JOURNALS_BUTTON_CLASS);
   button.innerHTML =
     `<i class="fa-solid fa-book" inert></i>`
-    + `<span>${game.i18n.localize("AZEROTH.Journals.Import")}</span>`;
-  button.addEventListener("click", () => importRulesJournalsAndReport());
+    + `<span>${game.i18n.localize("AZEROTH.Handbook.Refresh")}</span>`;
+  button.addEventListener("click", () => refreshHandbook(true));
   return button;
 }
 

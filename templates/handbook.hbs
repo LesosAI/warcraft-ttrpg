@@ -1,0 +1,75 @@
+<section class="ph-root {{#if dark}}ph-dark{{/if}}" style="--ph-size: {{size}}px">
+  <div class="ph-tools">
+    <button type="button" data-action="handbookMenu" aria-label="{{localize "AZEROTH.Handbook.Contents"}}" data-tooltip="AZEROTH.Handbook.Contents"><i class="fa-solid fa-bars"></i></button>
+    <button type="button" data-action="handbookBack" aria-label="{{localize "AZEROTH.Handbook.Back"}}" {{#unless back}}disabled{{/unless}}><i class="fa-solid fa-arrow-left"></i></button>
+    <button type="button" data-action="handbookForward" aria-label="{{localize "AZEROTH.Handbook.Forward"}}" {{#unless forward}}disabled{{/unless}}><i class="fa-solid fa-arrow-right"></i></button>
+    <button type="button" data-action="handbookHome" aria-label="{{localize "AZEROTH.Handbook.Home"}}" data-tooltip="AZEROTH.Handbook.Home"><i class="fa-solid fa-house"></i></button>
+    <input type="search" class="ph-query" aria-label="{{localize "AZEROTH.Handbook.Search"}}" placeholder="{{localize "AZEROTH.Handbook.Search"}}">
+    <select class="ph-category" aria-label="{{localize "AZEROTH.Handbook.Category"}}">
+      <option value="">{{localize "AZEROTH.Handbook.Category"}}</option>
+      {{#each categories}}<option value="{{key}}">{{label}}</option>{{/each}}
+    </select>
+    <select class="ph-filter" aria-label="{{localize "AZEROTH.Handbook.Chapters"}}">
+      <option value="">{{localize "AZEROTH.Handbook.Chapters"}}</option>
+      {{#each chapters}}<option value="{{chapter}}">{{code}} · {{title}}</option>{{/each}}
+    </select>
+    <button type="button" data-action="handbookClear" aria-label="{{localize "AZEROTH.Handbook.Clear"}}" data-tooltip="AZEROTH.Handbook.Clear"><i class="fa-solid fa-xmark"></i></button>
+    <button type="button" data-action="handbookSize" data-step="-1" aria-label="{{localize "AZEROTH.Handbook.Smaller"}}">A−</button>
+    <button type="button" data-action="handbookSize" data-step="1" aria-label="{{localize "AZEROTH.Handbook.Larger"}}">A+</button>
+    <button type="button" data-action="handbookTheme" aria-label="{{localize "AZEROTH.Handbook.Theme"}}" data-tooltip="AZEROTH.Handbook.Theme" aria-pressed="{{dark}}"><i class="fa-solid {{#if dark}}fa-sun{{else}}fa-moon{{/if}}"></i></button>
+  </div>
+  <div class="ph-layout">
+    <nav class="ph-nav" aria-label="{{localize "AZEROTH.Handbook.Contents"}}">
+      <details {{#if saved.length}}open{{/if}}><summary><i class="fa-solid fa-star"></i>{{localize "AZEROTH.Handbook.Saved"}}</summary>
+        {{#each saved}}<button type="button" data-action="handbookGo" data-id="{{id}}">{{title}}</button>{{else}}<p>{{localize "AZEROTH.Handbook.NoSaved"}}</p>{{/each}}
+      </details>
+      <details><summary><i class="fa-solid fa-clock-rotate-left"></i>{{localize "AZEROTH.Handbook.Recent"}}</summary>
+        {{#each recent}}<button type="button" data-action="handbookGo" data-id="{{id}}">{{title}}</button>{{/each}}
+      </details>
+      <h3>{{localize "AZEROTH.Handbook.Contents"}}</h3>
+      {{#each chapters}}
+      <details><summary><span>{{code}}</span>{{title}}</summary>
+        {{#each pages}}<button type="button" class="ph-section" data-action="handbookGo" data-id="{{id}}">{{title}}</button>{{/each}}
+      </details>
+      {{/each}}
+    </nav>
+    <section class="ph-results" hidden></section>
+    <div class="ph-reader">
+      {{#if entry}}
+      <div class="ph-heading">
+        <button type="button" class="ph-parent" data-action="handbookGo" data-id="{{parent.id}}"><i class="fa-solid fa-level-up-alt"></i><span>{{entry.breadcrumb}}</span></button>
+        <button type="button" data-action="handbookSave" aria-label="{{localize "AZEROTH.Handbook.Save"}}" data-tooltip="AZEROTH.Handbook.Save" aria-pressed="{{bookmarked}}"><i class="{{#if bookmarked}}fa-solid{{else}}fa-regular{{/if}} fa-star"></i></button>
+        <button type="button" data-action="handbookCopy" aria-label="{{localize "AZEROTH.Handbook.Copy"}}" data-tooltip="AZEROTH.Handbook.Copy"><i class="fa-solid fa-link"></i></button>
+        {{#if canPost}}<button type="button" class="ph-post" data-action="handbookPost"><i class="fa-solid fa-comment"></i>{{localize "AZEROTH.Handbook.Post"}}</button>{{/if}}
+      </div>
+      <article class="ph-article" tabindex="0">
+        <h1><img src="{{#if documents.0.img}}{{documents.0.img}}{{else}}{{entry.icon}}{{/if}}" alt="">{{entry.title}}</h1>
+        {{#if portrait}}<img class="ph-portrait" src="{{portrait}}" alt="{{entry.title}}">{{/if}}
+        {{#if documents.length}}<div class="ph-documents">
+          {{#each documents}}<button type="button" data-action="handbookDocument" data-uuid="{{uuid}}" title="{{localize "AZEROTH.Handbook.Open"}}">
+            {{#if img}}<img src="{{img}}" loading="lazy" alt="">{{/if}}{{name}} <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          </button>{{/each}}
+        </div>{{/if}}
+        <div class="ph-prose">{{{html}}}</div>
+        {{#if contents.length}}<div class="ph-contents">
+          {{#each contents}}<button type="button" data-action="handbookGo" data-id="{{id}}" data-term="{{label}}" title="{{context}}">{{label}}</button>{{/each}}
+        </div>{{/if}}
+        <aside class="ph-related" hidden><h3>{{localize "AZEROTH.Handbook.Related"}}</h3></aside>
+      </article>
+      <footer class="ph-turn">
+        {{#if previous}}<button type="button" data-action="handbookGo" data-id="{{previous.id}}"><i class="fa-solid fa-angle-left"></i>{{previous.title}}</button>{{/if}}
+        {{#if next}}<button type="button" data-action="handbookGo" data-id="{{next.id}}">{{next.title}}<i class="fa-solid fa-angle-right"></i></button>{{/if}}
+      </footer>
+      {{else}}
+      <section class="ph-home">
+        <header><img src="systems/azeroth-rpg/assets/art/map/kalimdor.jpg" alt=""><h1>{{localize "AZEROTH.Handbook.Title"}}</h1></header>
+        {{#if chapters.length}}<p>{{localize "AZEROTH.Handbook.Hint"}}</p>
+        <div class="ph-chapters">{{#each chapters}}
+          <button type="button" data-action="handbookGo" data-id="{{id}}"><img src="{{icon}}" alt=""><span>{{code}}</span>{{title}}</button>
+        {{/each}}</div>
+        {{else}}<p>{{localize "AZEROTH.Handbook.Waiting"}}</p>{{/if}}
+      </section>
+      {{/if}}
+    </div>
+  </div>
+</section>

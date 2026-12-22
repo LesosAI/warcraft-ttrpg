@@ -2,10 +2,10 @@
   "id": "azeroth-rpg",
   "title": "Azeroth RPG",
   "description": "Private homebrew d20 system — D&D 5e chassis with WFRP 4e-style complexity, set in the Warcraft III / classic WoW era. Not for distribution.",
-  "version": "0.19.5",
+  "version": "0.19.6",
   "url": "https://github.com/LesosAI/warcraft-ttrpg",
   "manifest": "https://github.com/LesosAI/warcraft-ttrpg/releases/latest/download/system.json",
-  "download": "https://github.com/LesosAI/warcraft-ttrpg/releases/download/v0.19.5/system.zip",
+  "download": "https://github.com/LesosAI/warcraft-ttrpg/releases/download/v0.19.6/system.zip",
   "authors": [
     {
       "name": "Brad McCorkle"
@@ -291,9 +291,13 @@
     },
     {
       "name": "rules",
-      "label": "Rules",
+      "label": "Players Handbook",
       "path": "packs/rules",
       "type": "JournalEntry",
+      "ownership": {
+        "PLAYER": "NONE",
+        "ASSISTANT": "OWNER"
+      },
       "system": "azeroth-rpg",
       "flags": {
         "azeroth-rpg": {

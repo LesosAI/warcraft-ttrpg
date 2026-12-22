@@ -1,15 +1,15 @@
 /**
  * The book, in the Journals tab (the lead, 2026-09-08).
  *
- * `packs-src/rules/` renders every chapter to a JournalEntry — **18 entries
- * and 231 pages**, one page a section — and they have only ever lived in a
+ * `packs-src/rules/` renders every chapter to a JournalEntry with a page
+ * per section. Originally they lived only in a
  * compendium. A compendium shows in the *Compendium Packs* sidebar tab and
  * nowhere else: the Journals tab lists the WORLD's journals, so the whole
  * book was unreachable from the place a reader looks for it, and a `@UUID`
  * link into it opened a document nothing else could surface.
  *
- * This copies them into the world once, into a folder, and is safe to run
- * again: a chapter already imported is left exactly as it is, edits and all.
+ * The importer adds missing chapters. handbook-publish.mjs reconciles the
+ * imported edition after legacy migrations, archiving previous versions.
  *
  * **Ownership follows the packs.** 13-GM-GUIDE and 14-BESTIARY are the GM's
  * (CLAUDE.md §9 — a player may not browse the bestiary), and everything else
@@ -21,7 +21,7 @@
 export const RULES_PACK = "azeroth-rpg.rules";
 
 /** The world folder the chapters are imported into. */
-export const RULES_FOLDER = "Rules";
+export const RULES_FOLDER = "Players Handbook";
 
 /** Chapters a player may not open. The rest are the book they are playing. */
 const GM_ONLY = ["13-GM-GUIDE", "14-BESTIARY"];
@@ -81,8 +81,8 @@ function ownershipFor(name) {
  * **A page that carries its own ownership is reset to INHERIT**, or it reads
  * straight past the closed entry above it.
  */
-function closureFor(journal) {
-  if (!isGmOnly(journal?.name)) return null;
+function closureFor(journal, name) {
+  if (!isGmOnly(name)) return null;
   const none = CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE;
   const inherit = CONST.DOCUMENT_OWNERSHIP_LEVELS.INHERIT;
   const update = {};
@@ -100,11 +100,11 @@ function closureFor(journal) {
  *
  * @returns {Promise<{added: string[], already: string[], closed: string[], folder: Folder|null}>}
  */
-export async function importRulesJournals() {
+export async function importRulesJournals(source = null) {
   const pack = game.packs.get(RULES_PACK);
   if (!pack) throw new Error(`The ${RULES_PACK} compendium is not present`);
 
-  const documents = await pack.getDocuments();
+  const documents = source ?? await pack.getDocuments();
   const folder = await rulesFolder();
 
   const added = [];
@@ -115,7 +115,7 @@ export async function importRulesJournals() {
     const held = worldChapter(doc.id);
     if (held) {
       already.push(doc.name);
-      const closure = closureFor(held);
+      const closure = closureFor(held, doc.name);
       if (closure) {
         await held.update(closure);
         closed.push(doc.name);
@@ -127,7 +127,7 @@ export async function importRulesJournals() {
     data.folder = folder?.id ?? null;
     data.ownership = ownershipFor(doc.name);
     // Every page inherits the entry's ownership rather than carrying its own,
-    // so changing a chapter's ownership later changes all 231 pages with it.
+    // so changing a chapter's ownership later changes its pages with it.
     for (const page of data.pages ?? []) page.ownership = { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.INHERIT };
     foundry.utils.setProperty(data, `flags.azeroth-rpg.${FLAG}`, RULES_PACK);
     foundry.utils.setProperty(data, "flags.azeroth-rpg.sourceId", doc.id);
@@ -135,7 +135,7 @@ export async function importRulesJournals() {
     added.push(doc.name);
   }
 
-  if (payload.length) await JournalEntry.createDocuments(payload, { keepId: false });
+  for (const chapter of payload) await JournalEntry.create(chapter, { keepEmbeddedIds: true });
   return { added, already, closed, folder };
 }
 

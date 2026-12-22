@@ -38,7 +38,7 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 import { AZEROTH } from "../config.mjs";
 import { mapState, setMapState } from "../settings.mjs";
-import { worldChapterNamed } from "./rules-journals.mjs";
+import { openHandbook } from "./handbook.mjs";
 import shapes from "../rules/region-shapes.json" with { type: "json" };
 import { areaShares, ownerAtPoint } from "../rules/map-geometry.mjs";
 import {
@@ -1236,19 +1236,7 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
     const region = regionOf(target.dataset.region);
     if (!region) return;
 
-    // THE WORLD'S COPY FIRST. Once the book has been imported into the
-    // Journals tab, opening the compendium copy instead would hand the reader
-    // a second, read-only document that none of their notes are on.
-    let journal = worldChapterNamed(region.chapter);
-    if (!journal) {
-      const pack = game.packs.get("azeroth-rpg.rules");
-      const entry = pack?.index.find(e => e.name?.toUpperCase().includes(region.chapter));
-      if (entry) journal = await pack.getDocument(entry._id);
-    }
-    if (!journal) return;
-
-    const page = journal.pages?.find(p => p.name?.replace(/^\d+\.\s*/, "") === region.name);
-    journal.sheet.render({ force: true, ...(page ? { pageId: page.id } : {}) });
+    return openHandbook({ chapter: region.chapter, query: region.name });
   }
 
   static async #onToggleWide() {

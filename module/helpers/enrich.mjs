@@ -16,7 +16,20 @@
  */
 export async function enrich(html, { relativeTo = null, secrets = false } = {}) {
   if (html === null || html === undefined || html === "") return "";
-  return foundry.applications.ux.TextEditor.implementation.enrichHTML(String(html), { relativeTo, secrets });
+  let content = String(html);
+  // The mixed source pack is private. A player's links go directly to their
+  // readable world edition, never to a pack that also contains the GM book.
+  if (content.includes("Compendium.azeroth-rpg.rules.") && globalThis.game?.user && !game.user.isGM) {
+    const { worldChapter } = await import("../applications/rules-journals.mjs");
+    content = content.replace(/@UUID\[Compendium\.azeroth-rpg\.rules\.JournalEntry\.(\w+)(?:\.JournalEntryPage\.(\w+))?\]\{([^}]+)\}/g,
+      (_, id, pageId, label) => {
+        const journal = worldChapter(id);
+        const dest = pageId ? journal?.pages.get(pageId) : journal;
+        if (!journal?.testUserPermission(game.user, "OBSERVER") || !dest?.testUserPermission(game.user, "OBSERVER")) return label;
+        return "@UUID[" + dest.uuid + "]{" + label + "}";
+      });
+  }
+  return foundry.applications.ux.TextEditor.implementation.enrichHTML(content, { relativeTo, secrets });
 }
 
 /** Enrich every string in a list of `{description}` rows into `html`, keeping the rest. */
