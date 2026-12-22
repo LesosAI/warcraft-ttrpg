@@ -33,13 +33,16 @@ const nowOf = () => game.time?.worldTime ?? 0;
  * (a creature's venom); `by` is the hand that laid it. Says what came of it.
  * @returns {Promise<object>} `afflict`'s answer, or `{refused, reason: "notCarried"}`
  */
-export async function afflictPoison({ victim, name, key = null, dc = null, resilience = "body", carried, by = null } = {}) {
+export async function afflictPoison({ victim, name, key = null, dc = null, resilience = "body", carried, by = null, tier = null } = {}) {
   if (!victim) return { refused: true, reason: "gone" };
+  // **THE POISON'S TIER** (D-2553): the one the caller knows (a coating's recipe tier), else the
+  // creature's own where a creature lays it. A character's tier is never its poison's.
+  const known = Number.isInteger(tier) && tier > 0 ? tier : by?.type === "npc" && Number.isInteger(by.system?.tier) ? by.system.tier : null;
   const aff = makePoison({
     name, key: key ?? undefined, dc, resilience,
     carried: typeof carried === "number" ? bareVenom(carried) : carried,
     source: by ? { uuid: by.uuid, name: by.name } : null,
-    now: nowOf(), inFight: Boolean(victim.activeFight?.())
+    now: nowOf(), inFight: Boolean(victim.activeFight?.()), tier: known
   });
   if (!aff) return { refused: true, reason: "notCarried" };
   const done = await afflict(victim, { aff, by });
@@ -223,17 +226,19 @@ export async function afflictionCatalogue() {
   const out = [];
   const gear = game.packs?.get("azeroth-rpg.gear");
   if (gear) {
-    const index = await gear.getIndex({ fields: ["system.use.kind", "system.use.carried", "system.use.resist"] });
+    const index = await gear.getIndex({ fields: ["system.use.kind", "system.use.carried", "system.use.resist", "system.craft.tier"] });
     for (const e of index) {
       const use = e.system?.use;
       if (use?.kind !== "poison" || !use.carried?.carried) continue;
       out.push({ kind: "poison", key: e.name.toLowerCase().replace(/[^a-z]/g, ""), name: e.name,
-        dc: use.resist?.dc ?? null, resilience: use.resist?.resilience ?? "body", carried: use.carried });
+        dc: use.resist?.dc ?? null, resilience: use.resist?.resilience ?? "body", carried: use.carried,
+        // The recipe tier is the poison's tier (D-2553), read by 08 §12's Strong antivenom.
+        ...(Number.isInteger(e.system?.craft?.tier) ? { tier: e.system.craft.tier } : {}) });
     }
   }
   const bestiary = game.packs?.get("azeroth-rpg.bestiary");
   if (bestiary) {
-    const index = await bestiary.getIndex({ fields: ["system.creatureAbilities"] });
+    const index = await bestiary.getIndex({ fields: ["system.creatureAbilities", "system.tier"] });
     const seen = new Set();
     for (const e of index) {
       for (const a of e.system?.creatureAbilities ?? []) {
@@ -241,7 +246,8 @@ export async function afflictionCatalogue() {
         if (f?.kind !== "poison" || !f.key || seen.has(f.key)) continue;
         seen.add(f.key);
         out.push({ kind: "poison", key: f.key, name: f.name ?? a.name, dc: f.dc ?? null,
-          resilience: f.resilience ?? "body", carried: bareVenom(f.value ?? 1), value: f.value ?? 1 });
+          resilience: f.resilience ?? "body", carried: bareVenom(f.value ?? 1), value: f.value ?? 1,
+          ...(Number.isInteger(e.system?.tier) ? { tier: e.system.tier } : {}) });
       }
     }
   }
@@ -282,7 +288,7 @@ async function entryFor(kind, key) {
 async function layEntry(actor, entry, by = null) {
   return entry.kind === "disease"
     ? afflictDisease({ victim: actor, key: entry.key, by })
-    : afflictPoison({ victim: actor, name: entry.name, key: entry.key, dc: entry.dc, resilience: entry.resilience, carried: entry.carried, by });
+    : afflictPoison({ victim: actor, name: entry.name, key: entry.key, dc: entry.dc, resilience: entry.resilience, carried: entry.carried, by, tier: entry.tier ?? null });
 }
 
 /** A GM lays an affliction with no Test. */

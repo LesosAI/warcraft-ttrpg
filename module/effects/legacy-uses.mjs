@@ -224,7 +224,7 @@ export function curableConditionsOn(target, cure = {}) {
 }
 
 /** End one condition here, as A1 §2 ends one. Answers whether anything carried it. */
-async function cureHere(target, id) {
+export async function cureHere(target, id) {
   const carriers = (target.effects ?? []).filter(e => e.statuses?.has?.(id));
   if (!carriers.length) return false;
   const alone = carriers.filter(e => (e.statuses?.size ?? 0) <= 1).map(e => e.id);

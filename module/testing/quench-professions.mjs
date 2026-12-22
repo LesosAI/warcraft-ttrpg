@@ -29,9 +29,10 @@ import { recipesFor } from "../rules/recipes.mjs";
 import { PROFESSIONS } from "../rules/professions.mjs";
 import { professionRankCost } from "../rules/xp.mjs";
 import { plan as forgePlan } from "../rules/forge.mjs";
-import { TARGET_SL } from "../rules/crafting.mjs";
+import { TARGET_SL, PROVISION_EPIC_TARGET, craftDC } from "../rules/crafting.mjs";
+import { RARITY_CEILING } from "../rules/recipes.mjs";
 import { isWellFed } from "../rules/well-fed.mjs";
-import { foodQualityOf, restoresOf } from "../rules/provisions.mjs";
+import { commonPrice, foodQualityOf, restoresFor, restoresOf } from "../rules/provisions.mjs";
 import { SL_CAP } from "../rules/resolution.mjs";
 import { AzerothRoll } from "../dice/azeroth-roll.mjs";
 import { CRAFT_PROJECT_FLAG, CRAFTED_FLAG, HARVESTED_FLAG, professionAffixPool } from "../dice/profession-workflows.mjs";
@@ -353,13 +354,13 @@ export function professionsBatch(context) {
 
     /* ---- crafting -------------------------------------------------------- */
 
-    it("crafts Hunting arrows end to end: a stored project of target 2, the roll dialog with a Boon, into the bags", async function () {
+    it("crafts Hunting arrows end to end: a stored project of target 1, the roll dialog with a Boon, into the bags", async function () {
       this.timeout(120000);
       const actor = await makeCharacter({ name: "ZZ Prof Arrows", classes: [["Warrior", 1]], profession: "Blacksmithing", bags: ["Backpack"] });
       await give(actor, "Smith's tools");
       const { base } = await baseOf("Hunting arrows", PACK_FOR.weapon);
       const snap = await W().craftSnapshot(actor, { base });
-      assert.equal(snap.plan.target, TARGET_SL.common, "a Common craft's target is not 2");
+      assert.equal(snap.plan.target, TARGET_SL.common, "a Common craft's target is not 1 (D-2549)");
       await stockFor(actor, snap);
       await skip();
       const sheet = await openSheet(actor);
@@ -373,7 +374,7 @@ export function professionsBatch(context) {
         click(start);
         await until(() => (actor.getFlag("azeroth-rpg", CRAFT_PROJECT_FLAG) ?? []).some(p => p.status === "stored"), "the project stored");
         const project = actor.getFlag("azeroth-rpg", CRAFT_PROJECT_FLAG).find(p => p.status === "stored");
-        assert.equal(project.target, 2, "the stored project's target is not 2");
+        assert.equal(project.target, TARGET_SL.common, "the stored project's target is not 1 (D-2549)");
         for (const line of snap.reagents) assert.equal(held(actor, line.identifier), 0, `${line.identifier} was not spent at Start`);
 
         await always();
@@ -717,7 +718,7 @@ export function professionsBatch(context) {
 
     /* ---- Well Fed -------------------------------------------------------- */
 
-    it("a Wilderness Survival dish crafted at Uncommon carries Uncommon, its x1 quality, and the price's own Health (08 §18; D-2178)", async function () {
+    it("a Wilderness Survival dish crafted at Uncommon carries Uncommon, its x1 quality, and the Health one row down (08 §12, §18; D-2178, D-2546)", async function () {
       this.timeout(150000);
       const actor = await makeCharacter({ name: "ZZ Prof Uncommon Dish", classes: [["Warrior", 5]], profession: "Wilderness Survival", bags: ["Backpack"] });
       await give(actor, "Survivalist's kit");
@@ -744,7 +745,119 @@ export function professionsBatch(context) {
       assert.ok(dish, "the Uncommon dish was not made");
       assert.equal(dish.system.rarity, "uncommon");
       assert.equal(foodQualityOf(dish), 1, "an Uncommon dish does not multiply the Constitution modifier by 1");
-      assert.equal(restoresOf(dish).health, common, "the dish's quality counted twice through its price");
+      // The bench prices it at 08 section 4's consumable multiplier, x2 at Uncommon (D-2550), never arms' x5.
+      assert.equal(dish.system.cost, doc.system.cost * 2, "the Uncommon dish is not priced at twice its Common price");
+      // One row down the table for Uncommon (D-2546), read off the COMMON price, so the quality is
+      // counted once: through the row, never again through the x2 price.
+      const want = restoresFor(commonPrice(doc.system.cost, doc.system.rarity ?? "common"), "food", "uncommon").health;
+      assert.isAbove(want, common, "an Uncommon row is not one down from the Common row");
+      assert.equal(restoresOf(dish).health, want, "the dish's quality was not read once, one row down");
+    });
+
+    /* ---- quality for food and drink (0.19.5; D-2546 to D-2549) -------------- */
+
+    // The reasons a snapshot gives, less the shortfall the stocking below would settle.
+    const refusedFor = snap => (snap.refusals ?? []).map(r => r.reason).filter(r => r !== "short");
+
+    it("a tier 3 Wilderness Survival crafter makes an Epic drink, an Epic dish and an Epic quality dish at tier 3 to SL 6 (D-2547, D-2549)", async function () {
+      this.timeout(150000);
+      const actor = await makeCharacter({ name: "ZZ Prof Epic Provisions", classes: [["Warrior", 11]], profession: "Wilderness Survival", bags: ["Backpack"] });
+      await give(actor, "Survivalist's kit");
+      assert.equal(actor.professionTier, 3, "a level 11 character is not tier 3");
+      // 11 *The project*: the book prints Epic 7 and an Epic food or drink Wilderness Survival makes 6;
+      // 05 section 3's Easy column at tier 3 is 16.
+      assert.equal(PROVISION_EPIC_TARGET, 6, "the Epic provision target is not the book's 6");
+      assert.equal(craftDC(3), 16, "the tier 3 Easy DC is not the book's 16");
+      for (const name of ["Moonwell Dew", "Hearthfire Haunch"]) {
+        const { base } = await baseOf(name, PACK_FOR.equipment);
+        assert.equal(base.system.rarity, "epic", `${name} is not Epic in the gear pack`);
+        const snap = await W().craftSnapshot(actor, { base, rarity: "epic" });
+        assert.deepEqual(refusedFor(snap), [], `${name} was refused at tier 3: ${snap.words.join(" | ")}`);
+        assert.equal(snap.rarity, "epic", `${name} is not made Epic`);
+        assert.equal(snap.plan.tier, 3, `${name} is not a tier 3 recipe`);
+        assert.equal(snap.plan.target, PROVISION_EPIC_TARGET, `${name}'s target is ${snap.plan.target}, not the provision's 6`);
+        assert.notEqual(snap.plan.target, TARGET_SL.epic, `${name} took the general Epic target`);
+        assert.equal(snap.plan.dc, craftDC(3), `${name}'s DC is not tier 3's Easy DC`);
+      }
+      // The generic quality choice: a Common dish asked at Epic is also tier 3, SL 6 (R2, R5).
+      const { base: bread } = await baseOf("Bread and cheese", PACK_FOR.equipment);
+      const epicBread = await W().craftSnapshot(actor, { base: bread, rarity: "epic" });
+      assert.deepEqual(refusedFor(epicBread), [], `an Epic Bread and cheese was refused at tier 3: ${epicBread.words.join(" | ")}`);
+      assert.equal(epicBread.rarity, "epic");
+      assert.equal(epicBread.plan.tier, 3, "a Common dish made Epic is not tier 3");
+      assert.equal(epicBread.plan.target, PROVISION_EPIC_TARGET, "a Common dish made Epic does not run to SL 6");
+
+      // The door itself stores the project at those numbers.
+      const { base: haunch } = await baseOf("Hearthfire Haunch", PACK_FOR.equipment);
+      const snap = await W().craftSnapshot(actor, { base: haunch, rarity: "epic" });
+      await stockFor(actor, snap);
+      await skip();
+      const project = await W().craft(actor, { baseUuid: haunch.uuid, rarity: "epic" });
+      assert.ok(project, "the Epic dish's project was not started");
+      const stored = (actor.getFlag("azeroth-rpg", CRAFT_PROJECT_FLAG) ?? []).find(p => p.id === project.id);
+      assert.ok(stored, "no Epic dish project stored");
+      assert.equal(stored.target, PROVISION_EPIC_TARGET, "the stored Epic dish project does not run to SL 6");
+      assert.equal(stored.dc, craftDC(3), "the stored Epic dish project is not at tier 3's DC");
+    });
+
+    it("a tier 2 crafter is refused an Epic dish and drink at the rarity ceiling, and makes a named Uncommon dish at tier 2 to SL 3 (D-2547)", async function () {
+      this.timeout(120000);
+      const actor = await makeCharacter({ name: "ZZ Prof Tier Two Provisions", classes: [["Warrior", 5]], profession: "Wilderness Survival", bags: ["Backpack"] });
+      await give(actor, "Survivalist's kit");
+      assert.equal(actor.professionTier, 2, "a level 5 character is not tier 2");
+      for (const [name, rarity] of [["Moonwell Dew", "epic"], ["Hearthfire Haunch", "epic"], ["Bread and cheese", "epic"]]) {
+        const { base } = await baseOf(name, PACK_FOR.equipment);
+        const snap = await W().craftSnapshot(actor, { base, rarity });
+        const ceiling = (snap.refusals ?? []).find(r => r.reason === "rarityCeiling");
+        assert.ok(ceiling, `${name} at Epic was not refused at the ceiling: ${(snap.refusals ?? []).map(r => r.reason).join(", ")}`);
+        assert.equal(ceiling.ceiling, "uncommon", `${name}'s ceiling at tier 2 is not Uncommon`);
+        assert.equal(ceiling.ceiling, RARITY_CEILING[2]);
+        assert.isFalse(snap.ok, `${name} at Epic passes at tier 2`);
+        assert.isTrue(snap.words.length > 0, "the refusal is not in words");
+      }
+      const { base } = await baseOf("Smoked Stag Haunch", PACK_FOR.equipment);
+      assert.equal(base.system.rarity, "uncommon", "Smoked Stag Haunch is not Uncommon in the gear pack");
+      const snap = await W().craftSnapshot(actor, { base });
+      assert.deepEqual(refusedFor(snap), [], `the named Uncommon dish was refused at tier 2: ${snap.words.join(" | ")}`);
+      assert.equal(snap.rarity, "uncommon");
+      assert.equal(snap.plan.tier, 2, "the named Uncommon dish is not a tier 2 recipe");
+      assert.equal(snap.plan.target, 3, "the named Uncommon dish does not run to the book's SL 3");
+      assert.equal(snap.plan.target, TARGET_SL.uncommon);
+    });
+
+    it("a non-provision Epic stays tier 4 at SL 7, and a Common craft is SL 1 (D-2549)", async function () {
+      this.timeout(120000);
+      // 11 *The project*: Common 1, Uncommon 3, Rare 4, Epic 7.
+      assert.deepEqual({ ...TARGET_SL }, { common: 1, uncommon: 3, rare: 4, epic: 7 }, "the target table is not 11's");
+      const actor = await makeCharacter({ name: "ZZ Prof Epic Elixir", classes: [["Mage", 17]], profession: "Alchemy", bags: ["Backpack"] });
+      await give(actor, "Alchemist's kit");
+      assert.equal(actor.professionTier, 4, "a level 17 character is not tier 4");
+      const { base } = await baseOf("Elixir of the Mongoose", PACK_FOR.equipment);
+      assert.equal(base.system.rarity, "epic", "the Elixir of the Mongoose is not Epic in the gear pack");
+      const snap = await W().craftSnapshot(actor, { base });
+      assert.deepEqual(refusedFor(snap), [], `the Epic elixir was refused at tier 4: ${snap.words.join(" | ")}`);
+      assert.equal(snap.rarity, "epic");
+      assert.equal(snap.plan.tier, 4, "an Epic elixir is not tier 4");
+      assert.equal(snap.plan.target, 7, "an Epic elixir does not run to SL 7");
+      assert.equal(snap.plan.dc, craftDC(4));
+      const { base: minor } = await baseOf("Minor healing draught", PACK_FOR.equipment);
+      const common = await W().craftSnapshot(actor, { base: minor });
+      assert.equal(common.rarity, "common");
+      assert.equal(common.plan.target, 1, "a Common craft does not run to SL 1");
+    });
+
+    it("a named Rare provision is tier 3 at SL 4 (D-2547, D-2549)", async function () {
+      this.timeout(120000);
+      const actor = await makeCharacter({ name: "ZZ Prof Rare Provision", classes: [["Warrior", 11]], profession: "Wilderness Survival", bags: ["Backpack"] });
+      await give(actor, "Survivalist's kit");
+      const { base } = await baseOf("Roast Stag with Wild Berries", PACK_FOR.equipment);
+      assert.equal(base.system.rarity, "rare", "Roast Stag with Wild Berries is not Rare in the gear pack");
+      const snap = await W().craftSnapshot(actor, { base });
+      assert.deepEqual(refusedFor(snap), [], `the Rare dish was refused at tier 3: ${snap.words.join(" | ")}`);
+      assert.equal(snap.rarity, "rare");
+      assert.equal(snap.plan.tier, 3, "a Rare dish is not tier 3");
+      assert.equal(snap.plan.target, 4, "a Rare dish does not run to SL 4");
+      assert.equal(snap.plan.target, TARGET_SL.rare);
     });
 
     it("a cooked food lays Well Fed, and a Short Rest ends it", async function () {

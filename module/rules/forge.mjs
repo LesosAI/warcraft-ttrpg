@@ -483,8 +483,9 @@ export function lawPriceFor(wells) {
  * §12 (`system.provision`), never a Blood vial. `health` says the override's Health is read (a food
  * off the table; a hot meal gives the tier again in place of its own), `mana` that its Mana is (a
  * drink), `food` that its rarity multiplies the Constitution term, and `derived` is what it
- * restores with no override, off its price. `multiplier` is the rarity's, for a food only: a drink's
- * quality changes no Mana (08 §12).
+ * restores with no override, off its Common price AT THE RARITY BEING SET: the rarity moves the row,
+ * a drink's Mana included (08 §12's Quality table; D-2546). `multiplier` is the rarity's, for a food
+ * only: a drink takes no Constitution term (08 §12).
  *
  * @param {{type?: string, system?: object}} base
  * @param {string} [rarity]  the rarity the Forge is setting; the base's own where absent
@@ -502,7 +503,7 @@ export function provisionOf(base, rarity = undefined) {
     health: TABLE_HEALTH_KINDS.includes(kind),
     mana: drink,
     food,
-    derived: derivedRestores({ ...base.system, restore: null }),
+    derived: derivedRestores({ ...base.system, restore: null }, at),
     multiplier: food ? qualityMultiplier(at) : null
   };
 }

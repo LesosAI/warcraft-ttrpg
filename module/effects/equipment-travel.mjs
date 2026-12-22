@@ -1,10 +1,14 @@
 /** Shared 07 Invisibility / D-813 potion lifecycle, with source-specific deletes. */
 import {equipmentState} from '../rules/special-equipment.mjs';
-import {invisibilityEnds,spellInvisible} from '../rules/equipment-travel.mjs';
+import {INVISIBILITY_POTION,invisibilityEnds,potionInvisibility,spellInvisible} from '../rules/equipment-travel.mjs';
 import {registerFallingDamage} from '../applications/falling-damage.mjs';
 const NS='azeroth-rpg',queues=new Map();
 const values=c=>[...(c?.values?.()??c??[])];
-const potion=e=>equipmentState(e)?.key==='invisibility-potion';
+const potion=e=>potionInvisibility(equipmentState(e));
+// 08 §12: *Using another consumable ends the invisibility* is the full potion's own sentence. The
+// Lesser Invisibility Potion is *as the spell, until you attack or cast* (D-2553), so a consumable
+// leaves it standing and an attack, a cast or damage ends it as they end the spell.
+const fullPotion=e=>equipmentState(e)?.key===INVISIBILITY_POTION;
 const writer=()=>globalThis.game?.user?.isGM===true&&game.users?.activeGM?.id===game.user.id;
 const pending=work=>void work.catch(error=>console.warn('azeroth-rpg | Invisibility cleanup requires review',error));
 async function serial(actor,work){
@@ -17,7 +21,7 @@ export async function endEquipmentInvisibility(actor,{event,damage=0,except=null
   return serial(actor,async()=>{
     // Other consumables break the potion alone. An attack/cast/damage also
     // ends the real spell, as 07 says; a GM's unrelated status stays intact.
-    const effects=values(actor.effects).filter(e=>e.id!==except&&(potion(e)||(event!=='consumable'&&spellInvisible(e))));
+    const effects=values(actor.effects).filter(e=>e.id!==except&&(fullPotion(e)||(event!=='consumable'&&(potion(e)||spellInvisible(e)))));
     if(!effects.length)return false;
     await actor.deleteEmbeddedDocuments('ActiveEffect',effects.map(e=>e.id));
     return true;

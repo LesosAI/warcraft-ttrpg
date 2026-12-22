@@ -11,7 +11,16 @@ export const CONTEXT_DEVICES=Object.freeze({
   "climbing-kit":{skill:"athletics",label:"Climbing",name:"Climbing kit",tool:true},
   "magnifying-glass":{skill:"investigation",label:"Magnifying",name:"Magnifying glass",tool:true},
   "disguise-kit":{skill:"deception",label:"Disguise",name:"Disguise kit",tool:true},
-  "splint-and-sling":{skill:"medicine",label:"Splint",name:"Splint and sling",section:"12 · Consumables · Bandages and dressings"}
+  "splint-and-sling":{skill:"medicine",label:"Splint",name:"Splint and sling",section:"12 · Consumables · Bandages and dressings"},
+  // 08 section 13's devices and section 14's maps whose Boon names one skill and a purpose the table
+  // judges (D2 section 12; D-2552): an unticked line on that skill's Test while the thing is carried.
+  "ornate-spyglass":{skill:"perception",label:"Spyglass",name:"Ornate Spyglass"},
+  "voice-amplification-modulator":{skill:"leadership",label:"Modulator",name:"Voice Amplification Modulator"},
+  "gnomish-alarm-o-bot":{skill:"perception",label:"AlarmBot",name:"Gnomish Alarm-O-Bot"},
+  "city-plan":{skill:"investigation",label:"CityPlan",name:"City plan",section:"14 · Written things · Maps, letters and seals"},
+  "regional-map":{skill:"survival",label:"RegionalMap",name:"Regional map",section:"14 · Written things · Maps, letters and seals"},
+  "sea-chart":{skill:"seafaring",label:"SeaChart",name:"Sea chart",section:"14 · Written things · Maps, letters and seals"},
+  "surveyed-map-of-a-ruin":{skill:"investigation",label:"RuinMap",name:"Surveyed map of a ruin",section:"14 · Written things · Maps, letters and seals"}
 });
 export function contextDevice(item){
   if(item?.type!=="gear"||item.system?.source?.document!=="08-EQUIPMENT"

@@ -13,8 +13,9 @@
  * holds, so `provisionFor` reads it there and `GearData.provision` stores the
  * answer exactly as `slot` stores §11's Slot column.
  *
- * **A food gives Health and a drink gives Mana by its price** (08 §12, *What a provision
- * restores*; D-2177), and a food's quality multiplies the Constitution modifier (D-2178):
+ * **A food gives Health and a drink gives Mana by its price and its quality** (08 §12, *What a
+ * provision restores*; D-2177, D-2546: the rarity moves the row, a drink's Mana included), and a
+ * food's quality multiplies the Constitution modifier (D-2178):
  * `restoresOf` and `foodQualityOf` read them, and `restPicks` hands them to `rest.mjs#shortRest`.
  * The food's own recipe tier (O-702, D-2004, `foodTier`) is retired.
  *
@@ -71,7 +72,7 @@ export function tierAgain(kind) {
   return kind === "hotMeal";
 }
 
-/** The trade that cooks: 03's Wilderness Survival (D-1919). Its food may be made above Common (D-2178). */
+/** The trade that cooks: 03's Wilderness Survival (D-1919). Its food and drink may be made above Common (D-2178, D-2546). */
 export const FOOD_TRADE = "wilderness-survival";
 
 /* -------------------------------------------- */
@@ -79,33 +80,66 @@ export const FOOD_TRADE = "wilderness-survival";
 /* -------------------------------------------- */
 
 /**
- * **08 §12's *What a provision restores***, as rows: a food's Health and a drink's Mana by the
- * item's COMMON price, in copper, *up to* each row's price (`upTo: null` is *More*). The Vitest
- * reads the table off the chapter. **This retired a food's own recipe tier as a Health source**
- * (O-702, D-2004, `foodTier`): the price carries what the tier used to, and a bought food gets it
- * too.
+ * **08 §12's *What a provision restores***, as rows 0 to 8: a food's Health and a drink's Mana by the
+ * item's COMMON price, in copper, *up to* each row's price (`upTo: null` is *More*), then moved down
+ * the rows its quality gives (`QUALITY_ROWS`; D-2546). Rows 6 to 8 are `qualityOnly`: 08 prints
+ * *Quality only* in their price cell, and **a price alone never reaches them**, so a Common provision
+ * stays on rows 0 to 5. The Vitest reads the table off the chapter. **This retired a food's own
+ * recipe tier as a Health source** (O-702, D-2004, `foodTier`): the price carries what the tier used
+ * to, and a bought food gets it too.
  */
 export const PROVISION_RESTORES = Object.freeze([
-  Object.freeze({ upTo: 5, health: 1, mana: 1 }),
-  Object.freeze({ upTo: 15, health: 2, mana: 2 }),
-  Object.freeze({ upTo: 40, health: 3, mana: 3 }),
-  Object.freeze({ upTo: 80, health: 5, mana: 4 }),
-  Object.freeze({ upTo: 150, health: 7, mana: 5 }),
-  Object.freeze({ upTo: null, health: 9, mana: 6 })
+  Object.freeze({ upTo: 5, health: 1, mana: 1, qualityOnly: false }),
+  Object.freeze({ upTo: 15, health: 2, mana: 2, qualityOnly: false }),
+  Object.freeze({ upTo: 40, health: 3, mana: 3, qualityOnly: false }),
+  Object.freeze({ upTo: 80, health: 5, mana: 4, qualityOnly: false }),
+  Object.freeze({ upTo: 150, health: 7, mana: 5, qualityOnly: false }),
+  Object.freeze({ upTo: null, health: 9, mana: 6, qualityOnly: false }),
+  Object.freeze({ upTo: null, health: 11, mana: 7, qualityOnly: true }),
+  Object.freeze({ upTo: null, health: 13, mana: 8, qualityOnly: true }),
+  Object.freeze({ upTo: null, health: 15, mana: 9, qualityOnly: true })
 ]);
+
+/**
+ * **EACH ROW PAST THE TABLE'S LAST** (08 §12: *each row past 8 adds 2 Health or 1 Mana*; MY READING
+ * R1 of the plan, recorded in D-2546): without it a 5s item already sits on the last priced row and
+ * its quality would do nothing for it.
+ */
+export const PAST_TABLE = Object.freeze({ health: 2, mana: 1 });
+
+/**
+ * **08 §12's Quality table** (D-2546; the lead: *"Uncommon is 1 row down the price table, Rare 3
+ * rows, Epic stops raising the number and carries a rider"*): how many rows a provision's rarity
+ * moves it down the restoration table. The Vitest reads it off the chapter. Epic's rider is the
+ * named entry's own and is never read here.
+ */
+export const QUALITY_ROWS = Object.freeze({ common: 0, uncommon: 1, rare: 3, epic: 3 });
+
+/**
+ * The rows a rarity moves a provision down. **A Legendary keeps Epic's 3** (MY READING: 08 §12's
+ * table stops at Epic, and *Epic stops raising the number*; a Legendary provision exists only by the
+ * GM's Forge, D-2188). Anything unknown is Common's 0.
+ *
+ * @param {string} [rarity]
+ * @returns {number}
+ */
+export function qualityRows(rarity = "common") {
+  if (rarity === "legendary") return QUALITY_ROWS.epic;
+  return QUALITY_ROWS[rarity] ?? QUALITY_ROWS.common;
+}
 
 /** The kinds that read the table's Health: a food, and a dish that counts as both. **Never a hot meal**:
  * 08 §12 gives a hot meal or a feast *your tier again in place of its Health from this table*. */
 export const TABLE_HEALTH_KINDS = Object.freeze(["food", "foodAndDrink"]);
 
 /**
- * **08 §12's quality table** (D-2178; the lead: *".5, x1, x1.5 etc"*): what a food's rarity
+ * **08 §12's Constitution table** (D-2178; the lead: *".5, x1, x1.5 etc"*): what a food's rarity
  * multiplies the Constitution modifier by on the Short Rest it feeds. Read off the chapter by
- * the Vitest. A drink takes none (*Quality changes no Mana*).
+ * the Vitest. A drink takes no Constitution term; its quality moves its row (`QUALITY_ROWS`, D-2546).
  */
 export const QUALITY_MULTIPLIER = Object.freeze({ common: 0.5, uncommon: 1, rare: 1.5, epic: 2, legendary: 2.5 });
 
-/** The multiplier a rarity gives a food; anything unknown is Common's (08 §12: *Everything sold on this shelf is Common*). */
+/** The multiplier a rarity gives a food; anything unknown is Common's. */
 export function qualityMultiplier(rarity) {
   return QUALITY_MULTIPLIER[rarity] ?? QUALITY_MULTIPLIER.common;
 }
@@ -128,18 +162,19 @@ export function conTerm(conMod, multiplier = null) {
 }
 
 /**
- * **THE PRICE THE TABLE READS IS THE COMMON PRICE** (the plan's B): a dish made Rare costs 25
- * times its row (the config's rarity price multiplier, 08 §4), and reading that price would count
- * its quality twice - once in the band and again in the multiplier. A Legendary is not priced
- * (08 §4), so its price is past every row (`Infinity`, the *More* row); any other missing price
- * is null and reads nothing.
+ * **THE PRICE THE TABLE READS IS THE COMMON PRICE** (the plan's B): a dish made Rare costs 4
+ * times its Common price (08 §4's multiplier for a consumable or food, D-2550:
+ * config's `CONSUMABLE_PRICE_MULTIPLIER`, x2, x4, x8, never arms' x5, x25, x100), and reading that
+ * price would count its quality twice - once in the band and again in the multiplier. So the
+ * consumable multiplier is stripped, exactly once. A Legendary is not priced (08 §4), so its price is
+ * past every row (`Infinity`, the *More* row); any other missing price is null and reads nothing.
  *
  * @param {number|null} cost      the stored price, in copper
  * @param {string} [rarity]
- * @param {Record<string, number|null>} [multipliers]  the config's rarity price multiplier
+ * @param {Record<string, number|null>} [multipliers]  08 §4's consumable multiplier
  * @returns {number|null}
  */
-export function commonPrice(cost, rarity = "common", multipliers = AZEROTH.RARITY_PRICE_MULTIPLIER) {
+export function commonPrice(cost, rarity = "common", multipliers = AZEROTH.CONSUMABLE_PRICE_MULTIPLIER) {
   if (rarity === "legendary") return Infinity;
   const n = Number(cost);
   if (cost === null || cost === undefined || cost === "" || !Number.isFinite(n) || n < 0) return null;
@@ -147,24 +182,52 @@ export function commonPrice(cost, rarity = "common", multipliers = AZEROTH.RARIT
   return n / m;
 }
 
-/** The table's row for a Common price, or null where there is no price to read. */
-export function restoreRow(price) {
-  if (price === null || price === undefined || Number.isNaN(Number(price))) return null;
+/**
+ * The row index a Common price reads, 0 to 5, or null where there is no price to read. **Never a
+ * `qualityOnly` row**: a price alone stops at *More*.
+ */
+export function restoreRowIndex(price) {
+  if (price === null || price === undefined || price === "" || Number.isNaN(Number(price))) return null;
   const n = Number(price);
-  return PROVISION_RESTORES.find(r => r.upTo === null || n <= r.upTo) ?? null;
+  const at = PROVISION_RESTORES.findIndex(r => !r.qualityOnly && (r.upTo === null || n <= r.upTo));
+  return at === -1 ? null : at;
 }
 
 /**
- * **WHAT A FOOD OR A DRINK RESTORES, BY ITS COMMON PRICE** (08 §12, *What a provision restores*;
- * D-2177): `{health, mana}`. A food gives the row's Health, a drink its Mana, a dish that counts
- * as both gives both, and a hot meal, a Blood vial and anything that is not a provision give 0.
+ * The row at an index, past the table's last by `PAST_TABLE` a step (D-2546, R1); null for none.
  *
- * @param {number|null} costCopper  the item's COMMON price (`commonPrice`)
+ * @param {number|null} index
+ * @returns {{health: number, mana: number}|null}
+ */
+export function rowAt(index) {
+  if (index === null || index === undefined || !Number.isInteger(index) || index < 0) return null;
+  const last = PROVISION_RESTORES.length - 1;
+  if (index <= last) return PROVISION_RESTORES[index];
+  const past = index - last;
+  const end = PROVISION_RESTORES[last];
+  return { upTo: null, health: end.health + PAST_TABLE.health * past, mana: end.mana + PAST_TABLE.mana * past, qualityOnly: true };
+}
+
+/** The table's row for a Common price at a quality, or null where there is no price to read. */
+export function restoreRow(price, rarity = "common") {
+  const at = restoreRowIndex(price);
+  return at === null ? null : rowAt(at + qualityRows(rarity));
+}
+
+/**
+ * **WHAT A FOOD OR A DRINK RESTORES, BY ITS COMMON PRICE AND ITS QUALITY** (08 §12, *What a
+ * provision restores*; D-2177, D-2546): `{health, mana}`. The price reads a row, the rarity moves it
+ * down the rows the Quality table gives, and a drink's Mana moves with it (R3). A food gives the
+ * row's Health, a drink its Mana, a dish that counts as both gives both, and a hot meal, a Blood
+ * vial and anything that is not a provision give 0. **A Common provision never leaves rows 0 to 5.**
+ *
+ * @param {number|null} costCopper  the item's COMMON price (`commonPrice`), never the price at its rarity
  * @param {string|null} kind        `system.provision`
+ * @param {string} [rarity]         the item's rarity, its quality; Common where absent
  * @returns {{health: number, mana: number}}
  */
-export function restoresFor(costCopper, kind) {
-  const row = restoreRow(costCopper);
+export function restoresFor(costCopper, kind, rarity = "common") {
+  const row = restoreRow(costCopper, rarity);
   if (!row) return { health: 0, mana: 0 };
   return {
     health: TABLE_HEALTH_KINDS.includes(kind) ? row.health : 0,
@@ -199,14 +262,21 @@ export const RESTORE_MAX = 99;
 
 /**
  * **WHAT THIS ITEM RESTORES, DERIVED** (CLAUDE.md §4): the override's own number where the Forge set
- * one, else 08 §12's table over the Common price. `GearData#prepareDerivedData` stamps it on
- * `system.restores`; nothing stores it.
+ * one, else 08 §12's table over the Common price, moved down the rows its rarity gives (D-2546).
+ * `GearData#prepareDerivedData` stamps it on `system.restores`; nothing stores it. **The GM's
+ * override still wins**, field by field (D-2187).
+ *
+ * `quality` is the rarity the rows are read at, the item's own where absent: the Forge asks what a
+ * base WOULD restore at the rarity it is setting (`forge.mjs#provisionOf`), while the Common price is
+ * always stripped at the rarity the stored cost was priced at, so a quality is never counted twice.
  *
  * @param {{provision?: string|null, cost?: number|null, rarity?: string, restore?: {health?: number|null, mana?: number|null}|null}} system
+ * @param {string} [quality]
  * @returns {{health: number, mana: number}}
  */
-export function derivedRestores(system = {}) {
-  const law = restoresFor(commonPrice(system?.cost, system?.rarity ?? "common"), system?.provision ?? null);
+export function derivedRestores(system = {}, quality = undefined) {
+  const priced = system?.rarity ?? "common";
+  const law = restoresFor(commonPrice(system?.cost, priced), system?.provision ?? null, quality ?? priced);
   const own = system?.restore ?? null;
   const pick = (v, fallback) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? fallback : Math.max(0, Math.trunc(Number(v))));
   return { health: pick(own?.health, law.health), mana: pick(own?.mana, law.mana) };
@@ -239,19 +309,35 @@ export function foodQualityOf(item) {
   return qualityMultiplier(item.system?.rarity ?? "common");
 }
 
+/** Whether this kind is a food or a drink, the two 08 §18 lets Wilderness Survival make above Common. Never blood. */
+export function isFoodOrDrink(kind) {
+  return isFood(kind) || isDrink(kind);
+}
+
 /**
- * **WHETHER A FOOD TAKES A QUALITY AT THE BENCH** (08 §18; D-2178): a food Wilderness Survival makes
- * may be made Uncommon, Rare or Epic. A drink stays Common (MY READING, D-2178: *Quality changes no
- * Mana*). Read by `recipes.mjs#forgeable`; it is no affix and no budget.
+ * **WHETHER A PROVISION TAKES A QUALITY AT THE BENCH** (08 §18: *A food or a drink Wilderness
+ * Survival makes may be made Uncommon, Rare or Epic*; D-2178, D-2546): a food, a hot meal, a dish
+ * that counts as both or a drink whose craft stamp (or one of its `alt` stamps) is Wilderness
+ * Survival's. **A drink takes one too** (MY READING R3, reversing D-2178's *Quality changes no
+ * Mana*): its quality moves its row. Read by `recipes.mjs#forgeable` and `#takesAffixes`; it is no
+ * affix and no budget. A Blood vial is never one.
  *
  * @param {{type?: string, system?: object}} item
  */
-export function qualityFood(item) {
-  if (!item || item.type !== "gear" || !FOOD_KINDS.includes(item.system?.provision ?? null)) return false;
+export function qualityProvision(item) {
+  if (!item || item.type !== "gear" || !isFoodOrDrink(item.system?.provision ?? null)) return false;
   const craft = item.system?.craft;
   const stamps = craft && typeof craft === "object" ? [craft, ...(Array.isArray(craft.alt) ? craft.alt : [])] : [];
   return stamps.some(s => s && s.trade === FOOD_TRADE);
 }
+
+/**
+ * The old name, kept as an alias until nothing reads it (the plan's D). It answers
+ * `qualityProvision`, so a drink takes a quality through it too.
+ *
+ * @deprecated use `qualityProvision`
+ */
+export const qualityFood = qualityProvision;
 
 /**
  * The shelf 08 §12 files food and drink on, as `folder.at(-1)` gives it.

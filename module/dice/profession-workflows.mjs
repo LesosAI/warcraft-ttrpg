@@ -45,6 +45,7 @@ import {
 } from "../rules/gathering.mjs";
 import { nodeOf } from "../rules/biomes.mjs";
 import { downtimeRefusal } from "../rules/downtime.mjs";
+import { SKILL_XP_FLAG } from "../rules/manuals.mjs";
 import { gatherInputs, materialCounts, materialsFrom, pickPlan, rankRaisePlan, reagentSpend, rowsAfterSpend, spendWrites } from "../rules/profession-door.mjs";
 import { gmAbsentFor } from "../rules/gm-writes.mjs";
 import { admit } from "../rules/slots.mjs";
@@ -496,7 +497,8 @@ export async function craftSnapshot(actor, { base, rarity = "common", affixes = 
   const reagents = reagentsFor({ base, rarity: made, affixes: picked, signature: sig, materials, trade });
   const have = materialCounts(actor?.items ?? []);
   const spend = reagentSpend(actor?.items ?? [], reagents);
-  const plan = craftPlan({ tier: recipeTier(base, made, trade), rarity: made });
+  // The recipe and the trade, so an Epic food or drink runs at tier 3 to SL 6 (D-2547, D-2549).
+  const plan = craftPlan({ tier: recipeTier(base, made, trade), rarity: made, base, trade });
   const parts = craftParts(actor, prof);
   const bonus = parts.reduce((n, p) => n + p.value, 0);
   const result = canForge && RARITY_TIER[made] ? forgePlan({
@@ -625,6 +627,8 @@ export async function craft(actor, { baseUuid, rarity = "common", prefixes = [],
       trade: snap.profession,
       tier: snap.plan.tier,
       rarity: snap.plan.rarity,
+      // Read only so an Epic food or drink freezes tier 3 and SL 6, as the snapshot's plan did (D-2549).
+      base,
       spent: lines,
       quality: {
         prefixes: affixes.filter(a => a.kind === "prefix").map(a => a.id ?? a.name),
@@ -1333,7 +1337,7 @@ export async function raiseProfessionRank(actor) {
   return professionWrite(actor, async () => {
     const item = actor.professionItem;
     if (!item) return warnProfession({ reason: "noProfession" });
-    const plan = rankRaisePlan({ rank: item.system?.rank, xp: actor.system?.xp ?? {} });
+    const plan = rankRaisePlan({ rank: item.system?.rank, xp: actor.system?.xp ?? {}, earmarks: actor.getFlag("azeroth-rpg", SKILL_XP_FLAG) ?? {} });
     if (plan.refusal) return warnProfession(plan.refusal);
     await item.update({ "system.rank": plan.rank });
     const ledger = foundry.utils.deepClone(actor.getFlag("azeroth-rpg", "xpLedger") ?? []);

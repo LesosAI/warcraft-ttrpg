@@ -357,8 +357,9 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
    * **THE PROVISION FIELDSET** (the lead: *"Food and drink items should allow these values to be
    * configurable through the forge menu as well"*, *".5, x1, x1.5 etc"*; D-2177, D-2178): base
    * Health and Mana restored, each blank for *read off the price* with the price's own number as
-   * its placeholder, and a food's quality multiplier in words beside the rarity select. A drink's
-   * quality changes no Mana, and it says so. Null where the item is not food or drink.
+   * its placeholder (read at the rarity being set, D-2546), and a food's quality multiplier in words
+   * beside the rarity select. A drink takes no Constitution term, and it says so. Null where the item
+   * is not food or drink.
    */
   #provisionContext(base, state) {
     const p = provisionOf(base, state.rarity);

@@ -486,15 +486,22 @@ export function nextDiscountTaken({ cost = 0, next = 0 } = {}) {
  *
  * @param {Array<{source?: string, name?: string, amount: number, cast?: string, forcedSl?: number, damage?: number,
  *   turn?: {combat: string, round: number, combatant: string}|{clock: number}|null}>} entries
- * @param {{now?: {combat: string, round: number, combatant: string}|null, time?: number|null}} [o]  the fight's
- *   turn as it stands, or null; and the world's time
+ * **AND *WITHIN THE HOUR*** (08 section 12's Sunwell Cordial: *Your next spell within the hour costs
+ * 1 less Mana, never below 1*; D-2552): an entry may carry `until: {clock}`, the world's time it
+ * lapses at, and `carrier`, the id of the effect that holds it. It lapses once the clock reaches
+ * `until.clock` (or where the caller names no time), and once its carrier is no longer among the
+ * effects the caller says are `held` (a special food eaten after it empties the one slot, 08 section
+ * 12). A caller that names no `held` judges no carrier.
+ *
+ * @param {{now?: {combat: string, round: number, combatant: string}|null, time?: number|null, held?: Set<string>|null}} [o]
+ *   the fight's turn as it stands, or null; the world's time; the ids of the effects the caster holds
  * @returns {{amount: number, live: object[], lapsed: object[]}}
  */
-export function pendingNextSpell(entries = [], { now = null, time = null } = {}) {
+export function pendingNextSpell(entries = [], { now = null, time = null, held = null } = {}) {
   const live = [];
   const lapsed = [];
   for (const e of Array.isArray(entries) ? entries : []) {
-    if (!e || !promisesAnything(e)) {
+    if (!e || !promisesAnything(e) || !spanStands(e, { time, held })) {
       lapsed.push(e);
       continue;
     }
@@ -525,6 +532,20 @@ export function pendingNextSpell(entries = [], { now = null, time = null } = {})
     live.push(e);
   }
   return { amount: live.reduce((sum, e) => sum + Math.max(0, Math.trunc(Number(e.amount)) || 0), 0), live, lapsed };
+}
+
+/**
+ * Whether an entry's own span still stands (D-2552): `until.clock` not yet reached, and its
+ * `carrier` still held where the caller names what is held. An entry with neither stands.
+ */
+function spanStands(e, { time = null, held = null } = {}) {
+  const until = e?.until && typeof e.until === "object" ? Number(e.until.clock) : NaN;
+  if (e?.until !== undefined && e?.until !== null) {
+    const at = time === null || time === undefined ? NaN : Number(time);
+    if (!Number.isFinite(until) || !Number.isFinite(at) || at >= until) return false;
+  }
+  if (typeof e?.carrier === "string" && e.carrier && held && typeof held.has === "function" && !held.has(e.carrier)) return false;
+  return true;
 }
 
 /**

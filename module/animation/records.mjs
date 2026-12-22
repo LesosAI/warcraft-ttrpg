@@ -65,6 +65,7 @@ import { voidcallerCardCue } from "../rules/voidcaller-feature-animations.mjs";
 // The Soulwarden's own cards and its Worthy Foe's mark (slice SW-D).
 import { WORTHY_FOE_MARK_KIND, soulwardenCardCue, worthyFoeCastOf } from "../rules/soulwarden-feature-animations.mjs";
 import { SW_FEATURES, WORTHY_FOE_FLAG } from "../rules/soulwarden-features.mjs";
+import { itemCardCue } from "../rules/item-use-animations.mjs";
 
 /**
  * The spells whose row loops on a recorded Resilience Test, which is the only
@@ -509,6 +510,20 @@ export function cardRecord(message) {
     const source = tokenOfUuid(sw.sourceUuid) ?? speakerToken(message);
     const named = [tokenOfUuid(sw.targetUuid)].filter(Boolean);
     return featureRecord({ trigger: sw.trigger, contentVisible, sceneId: source?.sceneId ?? named[0]?.sceneId ?? null, identifier: sw.key, source, targets: named });
+  }
+  // **AN ITEM'S OR A CONSUMABLE'S OWN CARD** (the Epic riders and items plan, Phase 13): a `useGear` card's
+  // `itemUse`, a remedy's or a Healer's Kit's, a special thing's, and each Device mode's tick card
+  // (`rules/item-use-animations.mjs#itemCardCue`). The tokens are the ones the door wrote; an actor's uuid is
+  // read to its token; the speaker's token is the last word. A Device's area plays on the card as a Region
+  // would, from the shape the door copied before it took the Region away.
+  const item = itemCardCue(flags, { id: message?.id ?? null });
+  if (item) {
+    const source = tokenRef(item.source) ?? tokenOfUuid(item.sourceUuid) ?? speakerToken(message) ?? tokenOfUuid(flags.actorUuid ?? null);
+    const written = (item.targets ?? []).map(tokenRef).filter(Boolean);
+    const named = written.length ? written : (item.targetUuids ?? []).map(tokenOfUuid).filter(Boolean);
+    return featureRecord({ trigger: item.trigger, contentVisible, sceneId: source?.sceneId ?? named[0]?.sceneId ?? item.region?.sceneId ?? null,
+      identifier: item.key, source, targets: named, states: item.states ?? [],
+      ...(item.region ? { region: item.region } : {}) });
   }
   return null;
 }

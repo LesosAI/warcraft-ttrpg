@@ -16,6 +16,9 @@
     <div><dt>{{localize "AZEROTH.Sheet.Earned"}}</dt><dd>{{xp.earned}}</dd></div>
     <div><dt>{{localize "AZEROTH.Sheet.Spent"}}</dt><dd>{{xp.spent}}{{#if xp.mismatch}} <span class="azeroth-ledger-mismatch" data-tooltip="{{localize "AZEROTH.Sheet.LedgerMismatch"}}">({{xp.ledgerTotal}})</span>{{/if}}</dd></div>
     <div><dt>{{localize "AZEROTH.Sheet.UnspentXP"}}</dt><dd>{{xp.unspent}}</dd></div>
+    {{#each xp.earmarked as |mark|}}
+    <div data-earmark="{{mark.key}}"><dt>{{mark.label}}</dt><dd>{{mark.amount}}</dd></div>
+    {{/each}}
   </dl>
   {{#if isGM}}
   {{!-- D-508: XP is granted. The GM's one control for it. --}}

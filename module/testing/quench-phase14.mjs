@@ -436,14 +436,20 @@ export function consumableBatch(context) {
         "Envenom added damage to a poison that deals none");
     });
 
-    it("makes DEFT HANDS apply a poison for no action at all (04, the lead's 27)", async function () {
+    // STALE SINCE D-773 (9fd6f5c8c, 2026-10-03): 04's Deft Hands now reads *A poison you apply uses your
+    // Spell DC in place of its own when yours is higher*, and the free coating is Coated Blades' (*You may
+    // apply a poison you carry without spending an action*), which `useGear` reads through
+    // `coatingTalentsFor`. The case pressed a Rogue's Deft Hands and was refused off its turn; it presses a
+    // Ranger's Coated Blades.
+    it("makes COATED BLADES apply a poison for no action at all (04; the lead's 27, moved by D-773)", async function () {
       this.timeout(180000);
       const plain = await makeCharacter({ name: "ZZ Slow Hands", classes: [["Rogue", 3]], weapons: ["Dagger"] });
-      const deft = await makeCharacter({ name: "ZZ Deft Hands", classes: [["Rogue", 3]], weapons: ["Dagger"] });
-      const talent = deft.items.find(i => i.type === "talent" && i.system?.identifier === "deft-hands");
-      assert.ok(talent, "the Rogue's talents did not arrive");
+      // Coated Blades is the Ranger's (04, Survival).
+      const deft = await makeCharacter({ name: "ZZ Coated Blades", classes: [["Ranger", 3]], weapons: ["Dagger"] });
+      const talent = deft.items.find(i => i.type === "talent" && i.system?.identifier === "coated-blades");
+      assert.ok(talent, "the Ranger's talents did not arrive");
       await talent.update({ "system.taken": 1 });
-      await until(() => deft.items.get(talent.id).system.taken === 1, "Deft Hands taken");
+      await until(() => deft.items.get(talent.id).system.taken === 1, "Coated Blades taken");
 
       const combat = await Combat.create({});
       made.push(combat);
@@ -465,9 +471,9 @@ export function consumableBatch(context) {
       await use(deft, await give(deft, "Spider's kiss"));
       await settle();
       assert.ok(deft.items.find(i => i.name === "Dagger").getFlag("azeroth-rpg", "coating"),
-        "Deft Hands' poison never landed");
+        "Coated Blades' poison never landed");
       assert.equal(combat.getCombatantsByActor(deft)[0].budget.halfActions, 2,
-        "Deft Hands still paid half a turn for the coating");
+        "Coated Blades still paid half a turn for the coating");
     });
 
     it("the Gear tab carries a Use where the chapter gives one and nowhere else, at the floor", async function () {

@@ -16,5 +16,33 @@ export const EXPLOSIVES=Object.freeze({
   "powerful-seaforium-charge":Object.freeze({placed:true,radius:15}),
   "the-big-one":Object.freeze({placed:true,radius:20})
 });
-export function explosiveRule(item){return item?.type==="gear"?EXPLOSIVES[item.system?.identifier]??null:null;}
+/**
+ * **A WOUND-UP SHEEP RUNS AND GOES OFF** (08 §13's Explosive Sheep: *A wound-up sheep that runs 30 feet and
+ * goes off: 3 damage in 10 feet*; D-2553). The parser stamps `use.runs`, and the sheep takes the Blasting
+ * charge's placed door with no fuse: the user picks the point it runs to, no farther than its run, and it
+ * goes off there at once. MY READING (D-2553): the run is measured in a straight line from the user's
+ * token, and a point the user has no token to measure from is refused.
+ */
+export function runnerRule(item){
+  const use=item?.type==="gear"?item.system?.use:null;
+  if(use?.kind!=="explosive"||!Number.isInteger(use.runs)||use.runs<=0)return null;
+  const radius=Number(/^(\d+) ft radius$/.exec(String(use.area??""))?.[1])||null;
+  return radius?Object.freeze({placed:true,radius,runs:use.runs,fuse:0}):null;
+}
+/**
+ * A runner's rule as a card records it (`equipmentExplosive.rule`, D-2553), made valid, or null. The GM's
+ * authorization and the blast card it places carry it, because a sheep's rule is read off its Use and
+ * `EXPLOSIVES` has no row for it.
+ */
+export function runnerFromRecord(raw){
+  if(!raw||typeof raw!=="object"||raw.placed!==true||raw.fuse!==0)return null;
+  const radius=Number(raw.radius),runs=Number(raw.runs);
+  return Number.isInteger(radius)&&radius>0&&Number.isInteger(runs)&&runs>0?Object.freeze({placed:true,radius,runs,fuse:0}):null;
+}
+/** Why a run to a point is refused, as a lang key, or null: too far, or not measured at all. */
+export function runRefusal(feet,runs){
+  if(!Number.isFinite(feet))return "AZEROTH.Explosives.RunUnmeasured";
+  return feet>runs+1e-6?"AZEROTH.Explosives.RunTooFar":null;
+}
+export function explosiveRule(item){return item?.type==="gear"?EXPLOSIVES[item.system?.identifier]??runnerRule(item):null;}
 export function explosiveAction(item,use){return explosiveRule(item)?.action??use?.action??null;}

@@ -6,9 +6,13 @@
  * test counts towards the total until completed. So multiple tests will be
  * required over time and 'stored' until the item is completed."* So:
  *
- *  - the item's RARITY sets the target SL: Common 2, Uncommon 4, Rare 5,
- *    Epic 8 (D-1935, the lead's craft pacing; it was 6/10/20/30);
- *  - the recipe's effective tier (`recipes.mjs#recipeTier`) sets the DC (05
+ *  - the item's RARITY sets the target SL: Common 1, Uncommon 3, Rare 4,
+ *    Epic 7 (D-2549, the lead: *"lower all other profession crafting SL
+ *    requirements by 1"*; D-1935 set 2/4/5/8, and it was 6/10/20/30 before),
+ *    and an Epic food or drink Wilderness Survival makes is SL 6
+ *    (`PROVISION_EPIC_TARGET`, 11 §10);
+ *  - the recipe's effective tier (`recipes.mjs#recipeTier`; an Epic food or
+ *    drink is tier 3, D-2547) sets the DC (05
  *    §3's EASY column, 8/12/16/20, D-1935) and the interval one test stands
  *    for (an hour, an hour, a day, a week);
  *  - Start spends the materials and stores a project; each test adds its SL
@@ -19,13 +23,35 @@
 
 import { AZEROTH } from "../config.mjs";
 import { resolveAdjusted } from "./resolution.mjs";
-import { RARITY_TIER } from "./recipes.mjs";
+import { isProvisionCraft, rarityTier } from "./recipes.mjs";
 import { clampTier } from "./professions.mjs";
 import { applyWellFed } from "./well-fed.mjs";
 import { downtimeRefusal } from "./downtime.mjs";
 
-/** The running SL to reach, by the item's rarity (D-1924, rebalanced by D-1935). */
-export const TARGET_SL = Object.freeze({ common: 2, uncommon: 4, rare: 5, epic: 8 });
+/** The running SL to reach, by the item's rarity (D-1924, rebalanced by D-1935, lowered by 1 by D-2549). */
+export const TARGET_SL = Object.freeze({ common: 1, uncommon: 3, rare: 4, epic: 7 });
+
+/**
+ * **AN EPIC FOOD OR DRINK WILDERNESS SURVIVAL MAKES TAKES TARGET SL 6** (11 §10; D-2549; the lead's
+ * provision numbers, Uncommon 3, Rare 4, Epic 6, which match `TARGET_SL` except at Epic). Every other
+ * rarity of a provision takes the table. `targetFor` is the one reading.
+ */
+export const PROVISION_EPIC_TARGET = 6;
+
+/**
+ * The target SL a craft runs to: `TARGET_SL`'s for its rarity, or `PROVISION_EPIC_TARGET` for an Epic
+ * recipe that is a food or a drink Wilderness Survival makes (`recipes.mjs#isProvisionCraft`).
+ *
+ * @param {string} rarity
+ * @param {object|null} [base]   the recipe, where one is in hand
+ * @param {string|null} [trade]
+ * @returns {number}
+ */
+export function targetFor(rarity = "common", base = null, trade = null) {
+  const r = TARGET_SL[rarity] ? rarity : "common";
+  if (r === "epic" && isProvisionCraft(base, trade)) return PROVISION_EPIC_TARGET;
+  return TARGET_SL[r];
+}
 
 /** A running total at or below this collapses the project (D-1924). */
 export const COLLAPSE_AT = -3;
@@ -50,11 +76,18 @@ export function craftDC(tier) {
 /**
  * The numbers a craft runs on: the rarity, the effective tier (the higher of
  * the recipe's and the rarity's), the DC, the interval and the target.
+ *
+ * **THE RECIPE AND THE TRADE ARE READ ONLY FOR AN EPIC FOOD OR DRINK** (D-2547, D-2549): with the
+ * base and trade a craft door holds, an Epic Wilderness Survival provision floors at tier 3
+ * (`recipes.mjs#rarityTier`) and runs to SL 6 (`targetFor`). A caller that hands neither keeps the
+ * table's numbers exactly as before, so an enchantment project (no base) is unchanged.
+ *
+ * @param {{tier?: number, rarity?: string, base?: object|null, trade?: string|null}} [o]
  */
-export function craftPlan({ tier = 1, rarity = "common" } = {}) {
+export function craftPlan({ tier = 1, rarity = "common", base = null, trade = null } = {}) {
   const r = TARGET_SL[rarity] ? rarity : "common";
-  const t = Math.max(clampTier(tier), RARITY_TIER[r] ?? 1);
-  return { rarity: r, tier: t, dc: craftDC(t), interval: INTERVAL[t], target: TARGET_SL[r] };
+  const t = Math.max(clampTier(tier), rarityTier(r, base, trade) ?? 1);
+  return { rarity: r, tier: t, dc: craftDC(t), interval: INTERVAL[t], target: targetFor(r, base, trade) };
 }
 
 /**
@@ -63,8 +96,9 @@ export function craftPlan({ tier = 1, rarity = "common" } = {}) {
  * numbers are frozen into the project at the start, so a level gained later
  * never moves a DC under it.
  */
-export function newProject({ id, recipe, name = "", trade = null, tier = 1, rarity = "common", spent = [], quality = null } = {}) {
-  const p = craftPlan({ tier, rarity });
+export function newProject({ id, recipe, name = "", trade = null, tier = 1, rarity = "common", spent = [], quality = null, base = null } = {}) {
+  // `base` is the recipe, read only so an Epic food or drink freezes tier 3 and SL 6 (D-2547, D-2549).
+  const p = craftPlan({ tier, rarity, base, trade });
   return {
     id: String(id ?? ""),
     recipe: recipe ?? null,

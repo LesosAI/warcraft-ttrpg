@@ -77,7 +77,9 @@ export async function triggerEquipmentMine({region,document,path,enterType}={}){
     if(!liveMine(message,region,state.mine)||!tokenInWorld(document)||JSON.stringify(message.flags[NS].equipmentExplosive.mine)!==JSON.stringify(claim))throw Error("Mine trigger unconfirmed");
     await region.setFlag(NS,"equipmentMine",{...mine,stage:"triggered"});requireWriter();
     const flags={kind:"gear",itemId:message.flags[NS].itemId,title:message.flags[NS].title,targets,
-      damageByTarget:targets.map(()=>({damage:amount})),notAttack:true};
+      damageByTarget:targets.map(()=>({damage:amount})),notAttack:true,
+      // The mine's blast meets the Body's Armor Points at the Apply where its card recorded one (D-2553).
+      ...(message.flags[NS].blast&&typeof message.flags[NS].blast==="object"?{blast:{ignoresArmor:message.flags[NS].blast.ignoresArmor===true}}:{})};
     const fingerprint=JSON.stringify({itemId:flags.itemId,targets:flags.targets,title:flags.title,damage:flags.damageByTarget});
     flags.equipmentExplosive={version:1,key:"goblin-land-mine",receipt:state.receipt,actorUuid:caster?.uuid??null,
       fingerprint,targets:{},mineDetonation:{sourceMessageUuid:message.uuid,regionUuid:region.uuid}};

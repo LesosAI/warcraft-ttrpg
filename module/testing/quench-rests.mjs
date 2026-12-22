@@ -24,8 +24,11 @@
 
 import { cleanup, give, made, makeCharacter, makeNpc, openSheet, restDialogFor, settle, useAction, KNOWN } from "./fixtures.mjs";
 import { checkText } from "./geometry.mjs";
-import { conTerm, foodQualityOf, provisionOptions, restoresOf } from "../rules/provisions.mjs";
-import { ROLL_DIALOG_SETTING } from "../settings.mjs";
+import { conTerm, foodQualityOf, provisionOptions, restoresOf, restoresFor, commonPrice, QUALITY_MULTIPLIER } from "../rules/provisions.mjs";
+import { REST_CLOCK_SETTING, REST_WINDOW_SETTING, ROLL_DIALOG_SETTING } from "../settings.mjs";
+import { RIDER_FLAG } from "../rules/provision-riders.mjs";
+import { SPECIAL_EQUIPMENT_FLAG } from "../rules/special-equipment.mjs";
+import { utilityCapability } from "../rules/utility-draughts.mjs";
 
 /** Wait for a condition, the way every other batch does. */
 const until = async (fn, what, ms = 10000) => {
@@ -363,18 +366,27 @@ export function restBatch(context) {
 
     it("an Epic dish doubles the Constitution term, and the window and the card both say so (D-2178)", async function () {
       this.timeout(120000);
-      // The lead: *".5, x1, x1.5 etc"*. The tier, Constitution +2 at Epic's x2 (4), and Roast Raptor's 5.
+      // The lead: *".5, x1, x1.5 etc"*. The tier, Constitution +2 at Epic's x2 (4), and Roast Raptor's Health at
+      // Epic: its 75c reads row 3 (5) and Epic moves it three rows down to row 6, which 08 section 12 prints
+      // as 11 (D-2546; before 0.19.5 a quality moved no row and this read 5).
       const { AzerothForge } = await import("../applications/forge.mjs");
-      const actor = await makeCharacter({ name: "ZZ Rest Epic Dish", classes: [["Warrior", 3]], abilities: { con: 14 } });
+      const actor = await makeCharacter({ name: "ZZ Rest Epic Dish", classes: [["Warrior", 5]], abilities: { con: 14 } });
       const raptor = await give(actor, "Roast Raptor");
+      // The pack's Common price, read before the Forge prices the dish at Epic.
+      const commonCost = raptor.system.cost;
       const forged = await new AzerothForge({ item: raptor }).apply({ rarity: "epic" });
       assert.isTrue(forged.ok, forged.reasons.join("; "));
       await until(() => raptor.system.rarity === "epic", "the dish at Epic");
       assert.equal(foodQualityOf(raptor), 2, "an Epic dish does not multiply by 2");
-      assert.equal(restoresOf(raptor).health, 5, "an Epic dish's Health counted its quality twice through the price");
+      const epicHealth = restoresFor(commonCost, "food", "epic").health;
+      assert.equal(epicHealth, 11, "Roast Raptor at Epic is not row 6's 11 Health");
+      // The Forge prices it at 08 section 4's consumable multiplier, x8 at Epic (D-2550), never arms' x100.
+      assert.equal(raptor.system.cost, commonCost * 8, "the Forge did not price the Epic dish at eight times its Common price");
+      // Counted twice (the x8 price read as well) it would be row 8's 15.
+      assert.equal(restoresOf(raptor).health, epicHealth, "an Epic dish's Health is not its row three down, read once");
       await actor.update({ "system.health.value": 1 });
       const tier = actor.system.tier;
-      const whole = tier + 4 + 5;
+      const whole = tier + 4 + epicHealth;
       assert.isAtLeast(actor.system.health.max, 1 + whole, "the fixture cannot hold the Health this case counts");
 
       const { sheet, app } = await openRestWindow(actor, assert);
@@ -394,7 +406,7 @@ export function restBatch(context) {
       const card = lastCard();
       assert.match(card.text, new RegExp(`Tier\\s*\\+${tier}(?!\\d)`), "the tier is not on the card");
       assert.match(card.text, /Constitution ×2\s*\+4/, "the Epic Constitution term is not on the card");
-      assert.match(card.text, /Food\s*\+5/, "the dish's own Health is not on the card");
+      assert.match(card.text, new RegExp(`Food\\s*\\+${epicHealth}(?!\\d)`), "the dish's own Health is not on the card");
     });
 
     it("a dear drink's own Mana lands on top of the half, and the window's line follows the drink picked (D-2177)", async function () {
@@ -426,6 +438,257 @@ export function restBatch(context) {
       assert.ok(await actor.shortRest({ drink: dew }), "the rest on the dew was refused");
       assert.equal(poolNamed(actor, "mana").value, want, "the drink's own Mana did not land on top of the half");
       assert.match(lastCard().text, new RegExp(`Mana\\s*\\+${want}`), "the card's Mana line is not the whole drink");
+    });
+
+    /* ---- quality for food and drink (0.19.5; D-2546) ------------------------ */
+
+    // What 08 section 12's two tables give an item at its own rarity, read off the stored Common price.
+    const bookRestores = item => restoresFor(commonPrice(item.system.cost, item.system.rarity ?? "common"), item.system.provision, item.system.rarity ?? "common");
+
+    // 08 section 12 prints Smoked Stag Haunch at 5 Health and Hearthfire Haunch at 11; the others are read
+    // off the table. Boiled Clams (10c, the 15c row) is Common and gives 2.
+    for (const [name, rarity, printed] of [
+      ["Boiled Clams", "common", 2],
+      ["Smoked Stag Haunch", "uncommon", 5],
+      ["Roast Stag with Wild Berries", "rare", null],
+      ["Hearthfire Haunch", "epic", 11]
+    ]) {
+      it(`a ${rarity} food, ${name}, restores its row's Health and the Constitution term at its quality, and the card names it (D-2546)`, async function () {
+        this.timeout(90000);
+        const actor = await makeCharacter({ name: `ZZ Rest Quality ${name}`, classes: [["Warrior", 9]], abilities: { con: 14 } });
+        const food = await give(actor, name);
+        assert.equal(food.system.rarity, rarity, `${name} is not ${rarity} in the gear pack`);
+        const own = restoresOf(food).health;
+        assert.equal(own, bookRestores(food).health, `${name}'s Health is not its row at its quality`);
+        if (printed !== null) assert.equal(own, printed, `${name} does not restore the ${printed} Health 08 section 12 prints`);
+        if (rarity === "rare") assert.equal(own, 9, "a 40c base three rows down is not row 5's 9 Health");
+        assert.equal(foodQualityOf(food), QUALITY_MULTIPLIER[rarity], `${name}'s Constitution multiplier is not its rarity's`);
+        const conMod = actor.system.abilities.con.mod;
+        assert.equal(conMod, 2, "the fixture's Constitution modifier is not +2");
+        const tier = actor.system.tier;
+        const gain = tier + conTerm(conMod, QUALITY_MULTIPLIER[rarity]) + own;
+        assert.equal(gain, foodGain(actor, food), "the case's sum disagrees with the batch's own");
+        await actor.update({ "system.health.value": 1 });
+        assert.isAtLeast(actor.system.health.max, 1 + gain, "the fixture cannot hold the Health this case counts");
+
+        assert.ok(await actor.shortRest({ food }), `the rest on ${name} was refused`);
+        assert.equal(actor.system.health.value, 1 + gain, `${name} restored the wrong Health`);
+        const card = lastCard();
+        assert.include(card.text, "Ate", "the card does not say it was eaten");
+        assert.include(card.text, name, "the card does not name the food");
+        assert.match(card.text, new RegExp(`Food\\s*\\+${own}(?!\\d)`), "the food's own Health is not on its line");
+      });
+    }
+
+    // 08 section 12 prints Spiritwell Water (Rare) at 5 Mana and Moonwell Dew (Epic) at 6.
+    for (const [name, rarity, printed] of [["Spiritwell Water", "rare", 5], ["Moonwell Dew", "epic", 6]]) {
+      it(`a ${rarity} drink, ${name}, restores the Mana the book gives on top of the half and adds no Constitution term (D-2546)`, async function () {
+        this.timeout(90000);
+        const actor = await makeCharacter({ name: `ZZ Rest Quality ${name}`, classes: [["Mage", 9]], abilities: { con: 14 } });
+        await actor.update({ "system.health.value": 1 });
+        const mana = await emptyPool(actor, "mana");
+        const drink = await give(actor, name);
+        assert.equal(drink.system.rarity, rarity, `${name} is not ${rarity} in the gear pack`);
+        const own = restoresOf(drink).mana;
+        assert.equal(own, printed, `${name} does not restore the ${printed} Mana 08 section 12 prints`);
+        assert.equal(own, bookRestores(drink).mana, `${name}'s Mana is not its row at its quality`);
+        assert.equal(restoresOf(drink).health, 0, `${name} gives Health`);
+        assert.isNull(foodQualityOf(drink), "a drink carries a Constitution multiplier");
+        const want = Math.floor(mana.max / 2) + own;
+        assert.isAtLeast(mana.max, want, "the fixture cannot hold the Mana this case counts");
+
+        assert.ok(await actor.shortRest({ drink }), `the rest on ${name} was refused`);
+        assert.equal(poolNamed(actor, "mana").value, want, `${name} restored the wrong Mana`);
+        assert.equal(actor.system.health.value, 1, "a rest on a drink alone restored Health");
+        const card = lastCard();
+        assert.include(card.text, "Drank");
+        assert.include(card.text, name, "the card does not name the drink");
+        assert.match(card.text, new RegExp(`Mana\\s*\\+${want}(?!\\d)`), "the card's Mana line is not the whole drink");
+        assert.notMatch(card.text, /Constitution/, "a drink's rest card carries a Constitution term");
+      });
+    }
+
+    /* ---- an Epic provision's rider (08 section 12; D-2551) -------------------- */
+
+    /** A carrier the rider laid on the actor, by its kind. */
+    const riderCarrier = (actor, kind) => actor.effects.find(e => e.flags?.["azeroth-rpg"]?.[RIDER_FLAG]?.kind === kind) ?? null;
+
+    /** The one chooser's window for an item, once rendered. */
+    const chooserFor = id => until(() => {
+      const a = foundry.applications.instances.get(`azeroth-choose-${id}`);
+      return a?.rendered ? a : null;
+    }, "the chooser");
+
+    /** Answer the chooser with the row whose words start with `name`. */
+    async function answerChooser(id, name) {
+      const app = await chooserFor(id);
+      const select = app.element.querySelector("select[name=choice]");
+      const option = [...select.options].find(o => o.textContent.trim().startsWith(name));
+      assert.ok(option, `no chooser row starts with ${name}`);
+      select.value = option.value;
+      app.element.querySelector('button[data-action="choose"]').click();
+    }
+
+    it("HEARTHFIRE HAUNCH: temporary Health equal to the tier, whole straight after the rest, gone with its effect (D-2551)", async function () {
+      this.timeout(120000);
+      // The rest moves the clock an hour here, so a rider laid at the rest's START would already be spent.
+      const clockWas = game.settings.get("azeroth-rpg", REST_CLOCK_SETTING);
+      try {
+        await game.settings.set("azeroth-rpg", REST_CLOCK_SETTING, true);
+        await game.settings.set("azeroth-rpg", REST_WINDOW_SETTING, {});
+        const actor = await makeCharacter({ name: "ZZ Rider Hearthfire", classes: [["Warrior", 9]], abilities: { con: 14 } });
+        const tier = actor.system.tier;
+        assert.isAtLeast(tier, 2, "the fixture's tier does not tell the tier from 1");
+        const food = await give(actor, "Hearthfire Haunch");
+        assert.equal(food.system.use.rider[0]?.kind, "tempHealth", "the pack's Hearthfire Haunch carries no rider");
+        const before = game.time.worldTime;
+        assert.ok(await actor.shortRest({ food }), "the rest on the Haunch was refused");
+        const carrier = await until(() => riderCarrier(actor, "tempHealth"), "the Haunch's carrier");
+        assert.equal(game.time.worldTime, before + 3600, "the rest did not move the clock its hour");
+        assert.equal(carrier.start.time, game.time.worldTime, "the rider did not start when the rest ended");
+        assert.equal(carrier.start.time + 3600 - game.time.worldTime, 3600, "the rider's hour is not whole straight after the rest");
+        assert.isNotTrue(carrier.duration.expired, "the rider has already expired");
+        await until(() => actor.system.health.temp === tier, `temporary Health ${tier}`);
+        assert.equal(actor.getFlag("azeroth-rpg", "temporaryHealth")?.effectId, carrier.id, "the temporary Health is not carried by the rider's effect");
+        assert.match(lastCard().text, new RegExp(`Hearthfire Haunch: temporary Health ${tier} for 1 h`), "the card does not say what the rider did");
+        await carrier.delete();
+        await until(() => (actor.system.health.temp ?? 0) === 0, "the temporary Health gone with its effect");
+      } finally {
+        await game.settings.set("azeroth-rpg", REST_WINDOW_SETTING, {});
+        await game.settings.set("azeroth-rpg", REST_CLOCK_SETTING, clockWas);
+      }
+    });
+
+    it("ELDER STAG BANQUET PLATE: removes 1 Fatigue as the rest ends, past the rest's own (D-2551)", async function () {
+      this.timeout(90000);
+      const actor = await makeCharacter({ name: "ZZ Rider Elder Stag", classes: [["Warrior", 5]], abilities: { con: 12 } });
+      await actor.update({ "system.fatigue": 2 });
+      await until(() => actor.system.fatigue === 2, "Fatigue 2");
+      assert.equal(actor.system.fatigueFloor ?? 0, 0, "the fixture holds a Fatigue floor");
+      const food = await give(actor, "Elder Stag Banquet Plate");
+      assert.ok(await actor.shortRest({ food }), "the rest on the Plate was refused");
+      await until(() => actor.system.fatigue === 1, "Fatigue 1 after the rest");
+      assert.match(lastCard().text, /Elder Stag Banquet Plate: 1 Fatigue removed as the rest ends/, "the card does not say what the rider did");
+      assert.isNull(riderCarrier(actor, "fatigue"), "an instant rider laid a carrier");
+    });
+
+    it("FROSTMANE MARROW STEW: Ward 1 against Frost on the prepared actor, and the cold carrier (D-2551)", async function () {
+      this.timeout(90000);
+      const actor = await makeCharacter({ name: "ZZ Rider Frostmane", classes: [["Warrior", 5]], abilities: { con: 12 } });
+      const wardWas = actor.system.ward?.frost ?? 0;
+      const food = await give(actor, "Frostmane Marrow Stew");
+      assert.ok(await actor.shortRest({ food }), "the rest on the Stew was refused");
+      await until(() => (actor.system.ward?.frost ?? 0) === Math.min(10, wardWas + 1), "Ward 1 against Frost");
+      const ward = riderCarrier(actor, "ward");
+      assert.ok(ward, "no Ward carrier");
+      // Core stores the change with its own defaults beside these four (priority and the like), so the
+      // change is found by its key and read field by field.
+      const change = ward.system.changes.find(c => c.key === "system.ward.frost");
+      assert.ok(change, "the Ward carrier holds no Frost Ward change");
+      assert.deepEqual([change.type, String(change.value), change.phase], ["add", "1", "final"]);
+      assert.equal(ward.duration.value, 1);
+      const cold = await until(() => riderCarrier(actor, "cold"), "the cold carrier");
+      assert.equal(cold.duration.value, 6, "ignoring cold does not last six hours");
+      assert.equal(cold.flags["azeroth-rpg"].utilityDraught?.kind, "environmentalCold");
+      assert.isTrue(utilityCapability(actor.effects, "environmentalCold", game.time.worldTime), "the cold capability is not read off the carrier");
+      assert.equal(actor.system.ward?.fire ?? 0, 0, "a school the Stew does not name took a Ward");
+    });
+
+    it("TWO RIDER SLOTS (O-954, D-2554): an Epic food and an Epic drink both stand; a second of each replaces only its own slot; the special-food benefit and the riders leave each other alone", async function () {
+      this.timeout(180000);
+      const clockWas = game.settings.get("azeroth-rpg", REST_CLOCK_SETTING);
+      const confirmWas = foundry.applications.api.DialogV2.confirm;
+      const slotOf = e => e.flags["azeroth-rpg"][RIDER_FLAG].slot;
+      const riders = actor => actor.effects.filter(e => e.flags?.["azeroth-rpg"]?.[RIDER_FLAG]);
+      const specialFood = actor => actor.effects.find(e => e.flags?.["azeroth-rpg"]?.[SPECIAL_EQUIPMENT_FLAG]?.food === true) ?? null;
+      try {
+        // The clock stays put: Runn Tum Tuber Surprise's benefit lasts an hour, and a rest that moved the
+        // clock its hour would end it by its own span (the live run of 2026-12-21 failed this case on that),
+        // which says nothing about the riders. The spans' start is HEARTHFIRE HAUNCH's case above.
+        await game.settings.set("azeroth-rpg", REST_CLOCK_SETTING, false);
+        await game.settings.set("azeroth-rpg", REST_WINDOW_SETTING, {});
+        const actor = await makeCharacter({ name: "ZZ Rider Two Slots", classes: [["Warrior", 9]], abilities: { con: 14 } });
+
+        // 1. Both at one rest: the Stew's two carriers hold the food slot, the Mead's Boon the drink slot.
+        const stew = await give(actor, "Frostmane Marrow Stew");
+        const mead = await give(actor, "Frostwolf Honey Mead");
+        assert.ok(await actor.shortRest({ food: stew, drink: mead }), "the rest on the Stew and the Mead was refused");
+        const ward = await until(() => riderCarrier(actor, "ward"), "the Stew's Ward");
+        const cold = await until(() => riderCarrier(actor, "cold"), "the Stew's cold carrier");
+        const boon = await until(() => riderCarrier(actor, "boon"), "the Mead's Boon");
+        assert.deepEqual([slotOf(ward), slotOf(cold), slotOf(boon)], ["food", "food", "drink"]);
+        assert.equal(actor.system.ward?.frost ?? 0, 1, "the food rider's Ward is not in force beside the drink's Boon");
+
+        // 2. A special food eaten after: it lays its benefit and touches neither rider.
+        foundry.applications.api.DialogV2.confirm = async () => true;
+        const tuber = await give(actor, "Runn Tum Tuber Surprise");
+        await game.system.azeroth.workflows.useGear({ actor, item: tuber });
+        const special = await until(() => specialFood(actor), "the special-food benefit");
+        foundry.applications.api.DialogV2.confirm = confirmWas;
+        for (const e of [ward, cold, boon]) assert.ok(actor.effects.get(e.id), `the special food ended the ${slotOf(e)} rider ${e.name}`);
+
+        // 3. A second Epic drink, alone: it replaces the drink rider and nothing else.
+        await game.settings.set("azeroth-rpg", REST_WINDOW_SETTING, {});
+        const mead2 = await give(actor, "Frostwolf Honey Mead");
+        assert.ok(await actor.shortRest({ drink: mead2 }), "the rest on the second Mead was refused");
+        await until(() => !actor.effects.get(boon.id), "the first Mead's Boon replaced");
+        const boon2 = await until(() => riderCarrier(actor, "boon"), "the second Mead's Boon");
+        assert.notEqual(boon2.id, boon.id);
+        assert.ok(actor.effects.get(ward.id) && actor.effects.get(cold.id), "a drink replaced the food rider");
+        assert.ok(actor.effects.get(special.id), "a drink rider ended the special-food benefit");
+        assert.match(lastCard().text, /replaces the drink rider/, "the card does not say which slot was replaced");
+
+        // 4. A second Epic food: it replaces the food rider and leaves the drink's.
+        await game.settings.set("azeroth-rpg", REST_WINDOW_SETTING, {});
+        const haunch = await give(actor, "Hearthfire Haunch");
+        assert.ok(await actor.shortRest({ food: haunch }), "the rest on the Haunch was refused");
+        await until(() => !actor.effects.get(ward.id) && !actor.effects.get(cold.id), "the Stew's carriers replaced");
+        const temp = await until(() => riderCarrier(actor, "tempHealth"), "the Haunch's carrier");
+        assert.equal(slotOf(temp), "food");
+        assert.ok(actor.effects.get(boon2.id), "a food replaced the drink rider");
+        assert.deepEqual(riders(actor).map(slotOf).sort(), ["drink", "food"], "the slots do not hold one rider each");
+        assert.match(lastCard().text, /replaces the food rider/, "the card does not say which slot was replaced");
+      } finally {
+        foundry.applications.api.DialogV2.confirm = confirmWas;
+        await game.settings.set("azeroth-rpg", REST_WINDOW_SETTING, {});
+        await game.settings.set("azeroth-rpg", REST_CLOCK_SETTING, clockWas);
+      }
+    });
+
+    it("ELDERSPRING WATER: the chooser's school takes +1 Spellpower on the prepared actor (D-2551)", async function () {
+      this.timeout(90000);
+      const actor = await makeCharacter({ name: "ZZ Rider Elderspring", classes: [["Mage", 5]], abilities: { con: 12 } });
+      const fireWas = actor.system.spellpower?.fire ?? 0;
+      const frostWas = actor.system.spellpower?.frost ?? 0;
+      const drink = await give(actor, "Elderspring Water");
+      const resting = actor.shortRest({ drink });
+      await answerChooser(drink.id, "Fire");
+      assert.ok(await resting, "the rest on the Water was refused");
+      await until(() => (actor.system.spellpower?.fire ?? 0) === fireWas + 1, "+1 Fire Spellpower");
+      assert.equal(actor.system.spellpower?.frost ?? 0, frostWas, "a school not chosen took Spellpower");
+      const carrier = riderCarrier(actor, "spellpower");
+      assert.equal(carrier?.flags["azeroth-rpg"][RIDER_FLAG].school, "fire");
+      assert.match(lastCard().text, /Elderspring Water: \+1 Spellpower \(Fire\) for 1 h/, "the card does not say what the rider did");
+    });
+
+    it("ELDERSPRING WATER: a dismissed chooser refuses the drink, and it is still in the pack (D-2551)", async function () {
+      this.timeout(90000);
+      const actor = await makeCharacter({ name: "ZZ Rider Elderspring Dismiss", classes: [["Mage", 5]], abilities: { con: 12 } });
+      const drink = await give(actor, "Elderspring Water");
+      const held = drink.system.quantity;
+      const cards = game.messages.size;
+      const { result, warned } = await warningsDuring(async () => {
+        const resting = actor.shortRest({ drink });
+        const app = await chooserFor(drink.id);
+        await app.close();
+        return resting;
+      });
+      assert.isNull(result, "a rest was taken with no school chosen");
+      assert.ok(warned.some(w => w.includes("No school was chosen")), `no refusal in words: ${warned.join(" | ")}`);
+      assert.equal(actor.items.get(drink.id)?.system.quantity, held, "the drink was spent");
+      assert.isNull(riderCarrier(actor, "spellpower"), "a rider was laid");
+      assert.equal(game.messages.size, cards, "a rest card was posted");
+      assert.isNotOk(actor.getFlag("azeroth-rpg", "shortRests"), "the rest was counted");
     });
 
     it("a shared Feast feeds each participant at the Feast's own quality (D-2178)", async function () {

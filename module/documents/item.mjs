@@ -75,6 +75,7 @@ const PHYSICAL = new Set(["weapon", "armor", "gear"]);
  * character with no flag yet (08 §4; D-1435). The judgement is `arrivalFlag`'s alone: a
  * weapon, a suit or gear of Uncommon or higher arrives `true` (found), or `false` (known)
  * where the operation says `azerothIdentify: "known"`, or untouched where it says `"asIs"`.
+ * A consumable, a food or a drink is never stamped (O-965).
  */
 function stampUnidentified(documents, operation) {
   const parent = operation?.parent ?? null;
@@ -82,7 +83,7 @@ function stampUnidentified(documents, operation) {
   if (parentType !== "character") return;
   for (const doc of documents) {
     const source = doc._source ?? {};
-    const flag = arrivalFlag({ type: doc.type, rarity: source.system?.rarity, flags: source.flags }, parentType, operation);
+    const flag = arrivalFlag({ type: doc.type, rarity: source.system?.rarity, flags: source.flags, system: source.system }, parentType, operation);
     if (flag === null) continue;
     doc.updateSource({ flags: { [IDENTIFY_SCOPE]: { [UNIDENTIFIED_FLAG]: flag } } });
   }

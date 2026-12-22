@@ -49,6 +49,7 @@ import { voidcallerRecords } from "../rules/voidcaller-feature-animations.mjs";
 import { soulwardenRecords } from "../rules/soulwarden-feature-animations.mjs";
 // A totem falling, read off its Token delete (the class adjustment pass, D-2226).
 import { doomguardReturnRecords, totemFallRecords } from "../rules/class-pass-creature-animations.mjs";
+import { deviceGuardFallRecords, itemCueRecords } from "../rules/item-use-animations.mjs";
 import { SequencerPlayer, warn } from "./player.mjs";
 import {
   cardPrivacyKey, cardRecord, cardRecords, effectRecord, effectRecords, effectUpdateRecords, factsFor, featureCardSeen,
@@ -646,6 +647,9 @@ export function registerAnimationHooks() {
   // **THE SOULWARDEN'S VALOR** (slice SW-D): `writePoolsNow` writes the Valor's cue on the update that moves it - a gain,
   // a spend, a rest or a Critical Injury emptying it (`rules/soulwarden-feature-animations.mjs#soulwardenRecords`).
   Hooks.on("updateActor", guarded("sw-cues", (actor, changed, options) => playCuesFor(soulwardenRecords(options))));
+  // **AN ITEM USE THAT POSTS NO CARD** (Phase 13): an ordinary drink's last receipt write and an Epic rider's
+  // Fatigue carry the cue on the update itself (`rules/item-use-animations.mjs#itemCueRecords`).
+  Hooks.on("updateActor", guarded("item-cues", (actor, changed, options) => playCuesFor(itemCueRecords(options))));
   // **A RAISED DEAD COLLAPSING** (the animation contract's section 3): the collapse door writes the
   // bodies on the Token delete that removes them, which reaches every client's hook.
   Hooks.on("deleteToken", guarded("horde-collapse", (token, options) => playCuesFor(collapseRecords(token, options))));
@@ -657,6 +661,9 @@ export function registerAnimationHooks() {
   // **A LOOSE DOOMGUARD BACK TO THE NETHER** (`effects/doomguard-binding.mjs#returnToNether`): its last place is
   // written on the Token delete, the fall's way, and every client plays the fel smoke there.
   Hooks.on("deleteToken", guarded("doomguard-return", (token, options) => playCuesFor(doomguardReturnRecords(token, options))));
+  // **A DRAGONLING TAKEN AWAY** (08 §13; Phase 13): `effects/gear-devices.mjs#collapseGuard` names the collapse on
+  // the token's delete, and every client plays the puff where it stood, unless the token was hidden from it.
+  Hooks.on("deleteToken", guarded("device-guard-fall", (token, options) => playCuesFor(deviceGuardFallRecords(token, options, { gm: game.user?.isGM === true }))));
   // **A FORCED MOVE** (02's Death Grip, D-1015; every push and pull, O-397): the one forced-movement
   // door writes the move on the token's own displacement, which reaches every client's hook, so each
   // plays the `arrive` cue for itself. Any other token update implies nothing.

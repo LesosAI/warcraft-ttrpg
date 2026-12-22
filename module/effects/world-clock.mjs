@@ -117,13 +117,14 @@ async function restHere(actor, kind) {
   const stored = game.settings.get(NS, REST_WINDOW_SETTING);
   if (restCovered(stored, { kind, actorId: actor.id, now })) {
     await game.settings.set(NS, REST_WINDOW_SETTING, joinRestWindow(stored, actor.id));
-    return { seconds: 0, covered: true };
+    return { seconds: 0, covered: true, after: game.time.worldTime };
   }
   // The clock first and the window after: a window written for a clock that never moved would cover
   // the next character's rest and lose the hour, where a window lost after the move costs a second hour.
   await game.time.advance(seconds);
   await game.settings.set(NS, REST_WINDOW_SETTING, openRestWindow({ kind, actorId: actor.id, now }));
-  return { seconds, covered: false };
+  // The time the rest ENDED at, for what starts then (an Epic provision's rider, D-2551).
+  return { seconds, covered: false, after: game.time.worldTime };
 }
 
 /**
@@ -146,7 +147,8 @@ export async function restClockHandler({ actorUuid, kind } = {}, { user = null }
  *
  * @param {Actor} actor
  * @param {"short"|"long"} kind
- * @returns {Promise<{seconds: number, covered?: boolean, noGM?: boolean, failed?: boolean}>}
+ * @returns {Promise<{seconds: number, covered?: boolean, after?: number|null, noGM?: boolean, failed?: boolean}>}
+ *   `after` is the world's time the rest ended at, where the clock was asked
  */
 export async function passRestTime(actor, kind) {
   try {
@@ -158,7 +160,10 @@ export async function passRestTime(actor, kind) {
       return { seconds: 0, noGM: true };
     }
     const done = await gm.query(REST_CLOCK_QUERY, { actorUuid: actor.uuid, kind }, { timeout: 15000 });
-    return { seconds: Number(done?.seconds) || 0, covered: done?.covered === true };
+    // `after` is the GM's clock once the rest ended, so a span laid on this client starts there even where the
+    // clock's own write has not reached it yet (D-2551).
+    const after = Number(done?.after);
+    return { seconds: Number(done?.seconds) || 0, covered: done?.covered === true, after: Number.isFinite(after) ? after : null };
   } catch (error) {
     console.warn("azeroth-rpg | the rest's time", error);
     ui.notifications?.warn(t("AZEROTH.Time.RestFailed", { reason: error?.message ?? "" }));

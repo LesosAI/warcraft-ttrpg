@@ -154,6 +154,7 @@ import { HAMMER_OF_JUSTICE_SPELL, appliesHammerOfJustice, furtherGains, gainOnHi
 import { applyCondition, spellTiming, untilEncounterEnd, untilEndOfNextTurn, untilNextTurn } from "../effects/durations.mjs";
 // 06 SS6 (D-693): a Bane laid on ANOTHER creature - Pummel's two, Gorehowl's one.
 import { endBane, layBane, layBoon, spendLaidBanes, spendLaidBoons } from "../effects/banes.mjs";
+import { dialogAsked, mergeSkippedChoice, skippedResilienceSpec } from "../rules/resilience-skip.mjs";
 import { bellowTargetRefusal, bellowDeliveryResult } from "../rules/bellow-targets.mjs";
 import { beginBellowJournal } from "../effects/bellow-journal.mjs";
 import { requestBellowUse, bellowCommitValid, payBellowUse } from "../effects/bellow-use.mjs";
@@ -161,11 +162,17 @@ import { UNANSWERED_FLAG, blockReduction, canReact, meleeInHand, parryHolds, shi
 import { SHIELD_MOVES, shieldAutomation, shieldDoorOf, shieldDoorRefusal, strikeIsFlexible } from "../rules/blocks.mjs";
 import { POISON_ROUNDS, coatingAction, coatingFired, consumableEnds, consumableImmunities, endsOnHit, flatten, goesOn, hasUse, poisonTick, runAfter, spendOne } from "../rules/consumables.mjs";
 import { coatingAfter, coatingName, coatingWith, coatingsOf, envenomFor, poisonDcFor } from "../rules/consumables.mjs";
+// 08 section 12's Boon on a named skill and its sense (D-2552): the carrier flags a drink lays.
+import { CONSUMABLE_BOON_FLAG, CONSUMABLE_SIGHT_FLAG, boonCarrierFlag } from "../rules/consumable-boons.mjs";
 import { guardPendingCustodyItem } from "../rules/item-custody-guard.mjs";
 import { wardingElixir, wardingElixirChange, supremePower, supremePowerChange, SUPREME_POWER_FLAG } from "../rules/consumable-schools.mjs";
 import { thistleTeaRefill, thistleTeaFatigue } from "../rules/thistle-tea.mjs";
 import { WISDOM_FLAG, isDistilledWisdom } from "../rules/distilled-wisdom.mjs";
-import { isAntivenom } from "../rules/antivenom.mjs";
+import { isCleanse } from "../rules/antivenom.mjs";
+import { isSkillManual, manualKey, manualRefusal, manualWrites, MANUAL_REFUSAL_KEY, MANUALS_READ_FLAG, SKILL_XP_FLAG } from "../rules/manuals.mjs";
+import { xpWrite } from "./profession-workflows.mjs";
+import { petrifiedRefusal } from "../rules/petrification.mjs";
+import { refusePetrified } from "../effects/petrification.mjs";
 import { isRemedy } from "../rules/cures.mjs";
 import { INVULNERABILITY_POTION_FLAG, isInvulnerabilityPotion } from "../rules/invulnerability-potion.mjs";
 import { useAntivenom } from "../effects/antivenom-use.mjs";
@@ -179,7 +186,7 @@ import { requestConsumableReceipt } from "../effects/consumable-receipt.mjs";
 import { consumableSourceCurrent, payConsumableDose } from "../effects/consumable-payment.mjs";
 import { sustainLimit } from "../rules/turn-effects.mjs";
 import { standardDC } from "../rules/modifiers.mjs";
-import { spendShot } from "../rules/ammunition.mjs";
+import { shotRiderDamage, shotRiderOf, spendShot } from "../rules/ammunition.mjs";
 import { weaponReloadState } from "../effects/reload-state.mjs";
 import { requestReloadShot } from "../effects/reload-shot-query.mjs";
 import { firedTraits, traitLandings } from "../rules/weapon-traits.mjs";
@@ -517,6 +524,8 @@ import { VC_STATE, compelledRefusal, stateOf } from "../rules/voidcaller-spell-s
 import { sbCostMayRise, sbSpellCast } from "../rules/spellbreaker-spells.mjs";
 // The keys a Spellbreaker hit's fired rows answer to (slice SB-D).
 import { firedKeysOf } from "../rules/spellbreaker-feature-animations.mjs";
+// What an item use plays (the Epic riders and items plan, Phase 13): the card's record and the carrier's look.
+import { ITEM_USE_FLAG, carrierItemUse, itemUseCardRecord } from "../rules/item-use-animations.mjs";
 // The Sovereign's own spell price (04's Swift Hunger, Crimson Flourish, the Blood Monarch form): pure, read in `castSpell`.
 import { flourishCurrent, sovereignCastPrice } from "../rules/sovereign-talents.mjs";
 
@@ -2580,6 +2589,13 @@ export async function rollTest({
     fired.push({ key: "talent", name: row.name, text: game.i18n.format(row.ignoresArmor ? "AZEROTH.SlDamage.CardIgnores" : "AZEROTH.SlDamage.Card", { n: row.amount, sl: row.sl }), extraDamage: row.amount });
   }
   const slIgnoresArmor = slDamage.some(r => r.ignoresArmor === true);
+  // **08 §20's DOOMSHOT** (*On a hit, add your Success Level to the damage a second time. A shot is one
+  // shot.*; D-2553): the bundle fired carries the rider the parser stamped (`flags.azeroth-rpg.shotRider`),
+  // read on a hit alone, never on a miss, a Parry or a Test that strikes nothing. It rides the blow's own
+  // Rating as every SL row does, and the one shot was marked off above as any shot is.
+  const shotAgain = kind === "attack" && !parry && damage && bundle
+    ? shotRiderDamage(shotRiderOf(bundle), { hit: outcome.success, parry, sl: outcome.sl }) : 0;
+  if (shotAgain > 0) fired.push({ key: "shot", name: fired0?.name ?? bundle.name, text: game.i18n.format("AZEROTH.ShotRider.SlAgain", { n: shotAgain }), extraDamage: shotAgain });
   // **AN ATTACK MADE WHILE HIDDEN** (D-773), hit or miss - *a target you
   // attack*: 04's Waylay takes the Reaction it holds, *until its next turn* being
   // 06 §6's own refresh; Subterfuge holds it under the Opening for its rounds,
@@ -2731,7 +2747,7 @@ export async function rollTest({
         for (const t of list) {
           const victim = targetActorOf(t);
           if (!victim) continue;
-          const done = await afflictPoison({ victim, name: a.name, key: a.key, dc: a.dc, resilience: a.resilience ?? "body", carried: a.carried, by: actor });
+          const done = await afflictPoison({ victim, name: a.name, key: a.key, dc: a.dc, resilience: a.resilience ?? "body", carried: a.carried, by: actor, tier: a.tier ?? null });
           words.push(game.i18n.format(done?.ok ? "AZEROTH.Afflictions.Card.Laid" : (done?.reason === "immune" ? "AZEROTH.Afflictions.Card.Immune" : "AZEROTH.Afflictions.Card.Already"), { name: t?.name ?? victim.name, affliction: a.name }));
         }
         if (words.length) f.text = [f.text, ...words].filter(Boolean).join(" ");
@@ -4204,6 +4220,9 @@ export function nextGateWindow(windows = []) {
  */
 export function turnBudgetRefusal(actor, action, spendOptions = {}) {
   if (iceBlockFor(actor)) return { reason: "AZEROTH.IceBlock.Protected", params: {} };
+  // **08 §12's POTION OF PETRIFICATION** (*cannot ... act*; D-2553): in a fight or out, before any budget.
+  const petrified = action ? petrifiedRefusal(actor?.effects ?? [], action === "reaction" ? "reaction" : "use", game.time?.worldTime ?? null) : null;
+  if (petrified) return { reason: petrified, params: { name: actor?.name ?? "" } };
   if (action === "reaction" && reactionBarred(actor)) return { reason: reactionBarReason(actor) ?? REACTION_BAR_REASON, params: { name: actor?.name ?? "" } };
   const projection = projectionRefusal(actor, "action");
   if (projection) return { reason: projection, params: {} };
@@ -4239,6 +4258,8 @@ export function turnBudgetRefusal(actor, action, spendOptions = {}) {
 }
 
 export async function spendTurnBudget(actor, action, spendOptions = {}) {
+  // **08 §12's POTION OF PETRIFICATION** (*cannot ... act*; D-2553), said in words before anything is spent.
+  if (action && refusePetrified(actor, action === "reaction" ? "reaction" : "use")) return false;
   if (action === "reaction" && reactionBarred(actor)) {
     ui.notifications?.warn(game.i18n.format(reactionBarReason(actor) ?? REACTION_BAR_REASON, { name: actor?.name ?? "" }));
     return false;
@@ -5830,6 +5851,14 @@ export async function castSpell({
     const payNow = poolsNow.find(p => p.itemId === payPool.itemId && p.kind === payPool.kind && p.name === payPool.name) ?? payPool;
     await actor.updatePool({ itemId: payPool.itemId, kind: payPool.kind, value: payFromNow(payNow.value, price.amount).value }, extra);
   } else if (Object.keys(extra).length) await actor.update(extra);
+  // **A DISCOUNT HELD BY A CARRIER ENDS WITH IT** (08 section 12's Sunwell Cordial: *Your next spell
+  // within the hour costs 1 less Mana*; D-2552): the effect that carried a taken entry holds the drink
+  // rider's slot (D-2554), and the spell that took the discount empties it.
+  const spentCarriers = take.taken.map(e => e?.carrier).filter(id => typeof id === "string" && actor.effects?.has?.(id));
+  if (spentCarriers.length) {
+    await actor.deleteEmbeddedDocuments("ActiveEffect", spentCarriers)
+      .catch(error => console.warn("azeroth-rpg | a next-spell carrier", error));
+  }
   // The free cast's use, marked on its talent item STRAIGHT AFTER THE PAYMENT (the
   // Chromatic Champion plan; the 1B review, item 5 - D-761's shape): judged before the
   // budget, so no other write may stand between the price waived and the use spent.
@@ -15210,12 +15239,17 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
   // Practiced Hands' door (wave 2b judges the talent's once a round and hands it in): no Half-Action is spent.
   if (item?.type === "gear" && (await import("../rules/slots.mjs")).isBrew(item))
     return (await import("../effects/witch-hunter-brews.mjs")).useBrew({ actor, item, targets: targets ?? [], free: free === true });
+  // **08 §13's ATTACK AND AREA DEVICES ARE THEIR OWN DOOR** (Phase 10): a ray, the Salt Shaker, the Mortar, the
+  // two cones and the Bomb Dispenser (`effects/gear-devices.mjs`), after the refusals every gear Use meets. The
+  // device judges its own reach: 08 prints a range for none but the Mortar.
+  if (item?.type === "gear" && (await import("../rules/gear-devices.mjs")).deviceOf(item))
+    return (await import("../effects/gear-devices.mjs")).useGearDevice({ actor, item, targets: targets ?? [] });
   // A consumable's reach, before anything is spent (O-288, D-893): after the two refusals that
   // must not inspect the item, before every door that pays.
   if (item && refuseOutOfRange(useRangeRefusal({ actor, name: shownName(item), text: useTextOf(item, actor), targets: targets ?? [] }))) return null;
   if(item?.type==="gear"&&item.system?.identifier==="repair-kit-mechanical")return useMechanicalRepairKit({actor,item});
   if(item?.type==="gear"&&item.system?.identifier==="rocket-boots")return useRocketBoots({actor,item});
-  if(item?.type==="gear"&&["target-dummy","spring-loaded-grapple"].includes(item.system?.identifier))return usePlacedDevice({actor,item});
+  if(item?.type==="gear"&&["target-dummy","advanced-target-dummy","masterwork-target-dummy","spring-loaded-grapple"].includes(item.system?.identifier))return usePlacedDevice({actor,item});
   if(ordinaryDrinkOf(item))return useOrdinaryDrink({actor,item});
   const {specialEquipmentOf}=await import("../rules/special-equipment.mjs");
   if(specialEquipmentOf(item)) {
@@ -15232,7 +15266,7 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
   if(priorUse&&!['complete','reviewed','cancelled'].includes(priorUse.stage)) {
     ui.notifications?.warn(game.i18n.localize('AZEROTH.Use.Receipt.Pending'));return null;
   }
-  if (isAntivenom(use)) return useAntivenom(actor, item);
+  if (isCleanse(use)) return useAntivenom(actor, item);
   // A gear REMEDY ends the one disease it names, on the user or a creature touched (D12 Phase 6).
   if (isRemedy(use)) return (await import("../effects/cures.mjs")).useRemedy(actor, item, { targets: targets ?? [] });
   const source = JSON.stringify({name:item.name,use});
@@ -15300,6 +15334,29 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
     }
     wardSchool = choice.key;
   }
+  // **A MANUAL ASKS WHICH SKILL, BEFORE ANYTHING IS SPENT** (14's Manuals, *N XP toward one skill*;
+  // D-2553): refused in words where the reader has read it before or keeps no XP
+  // (`rules/manuals.mjs#manualRefusal`), then the one chooser over 05's skills.
+  let manualSkill = null;
+  if (isSkillManual(use)) {
+    const key = manualKey(item);
+    const refusal = manualRefusal({ use, key, read: actor.getFlag("azeroth-rpg", MANUALS_READ_FLAG) ?? {}, character: actor.type === "character" });
+    if (refusal) {
+      ui.notifications?.warn(game.i18n.format(MANUAL_REFUSAL_KEY[refusal], { name: shown, actor: actor.name }));
+      return null;
+    }
+    const snapshot = JSON.stringify(use), name = item.name;
+    const choice = await chooseOption(item, Object.entries(AZEROTH.skills).map(([skill, label]) => ({ key: skill, name: game.i18n.localize(label), description: "" })), null,
+      { prompt: game.i18n.format("AZEROTH.Use.Manual.Choose", { name: shown, xp: use.xp }) });
+    if (!choice || !AZEROTH.skills[choice.key]) return null;
+    if (!actor.isOwner || actor.items.get(item.id) !== item || item.parent !== actor || item.name !== name
+      || item.system.quantity !== held || JSON.stringify(item.system.use) !== snapshot
+      || manualRefusal({ use, key, read: actor.getFlag("azeroth-rpg", MANUALS_READ_FLAG) ?? {}, character: actor.type === "character" })) {
+      ui.notifications?.warn(game.i18n.localize("AZEROTH.Use.Changed"));
+      return null;
+    }
+    manualSkill = choice.key;
+  }
   let onto = null;
   if (use.target === "item") {
     onto = await chooseCoatingTarget(actor, item, use);
@@ -15308,6 +15365,15 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
       ui.notifications?.warn(game.i18n.localize("AZEROTH.Item.CustodyPending"));
       return null;
     }
+  }
+
+  // 3b. **A SENSE IS WRITTEN ON THE TOKEN BY THE GM'S CLIENT** (08 section 12's Draught of clear
+  // sight, *see the invisible for a minute*; D-2552): `effects/clear-sight.mjs` writes the token's
+  // detection mode on the active GM's client, so with no GM online the drink is refused here, before
+  // anything is spent, rather than drunk to nothing.
+  if (use.sees && gmAbsentFor({ owned: [false], isGM: game.user?.isGM === true, gmActive: Boolean(game.users?.activeGM) })) {
+    ui.notifications?.warn(game.i18n.format("AZEROTH.ConsumableBoon.SightNoGM", { name: shown }));
+    return null;
   }
 
   // 4. The turn's budget, in a fight. **A poison costs nothing to apply where
@@ -15355,10 +15421,21 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
 
   // 6. What it did.
   const lines = [];
-  // 14's Manuals: **Grants.** N XP toward one skill. The XP lands on the
-  // reader's unspent pool and the card says which book gave it; WHICH skill
-  // it is spent on is the table's call, so nothing is spent here.
-  if (use.kind === "grant" && Number(use.xp) > 0 && actor.type === "character") {
+  // 14's Manuals: **Grants.** N XP toward one skill. A manual stamped `toward: "skill"` earmarks the
+  // XP for the skill picked in step 3 (D-2553); one with no `toward` (an older held copy the
+  // migration has not reached) lands on the unspent pool as before.
+  if (manualSkill) {
+    // The XP is earmarked for the skill picked and the read is recorded, in ONE write inside the
+    // XP queue the sheet's Rank buy uses (`profession-workflows.mjs#xpWrite`), so a Rank bought in
+    // the same round trip neither loses the grant nor spends it twice.
+    const key = manualKey(item);
+    await xpWrite(actor, () => actor.update(manualWrites({
+      use, key, skill: manualSkill,
+      earned: actor.system.xp?.earned ?? 0,
+      earmarks: actor.getFlag("azeroth-rpg", SKILL_XP_FLAG) ?? {}
+    })));
+    lines.push(game.i18n.format("AZEROTH.Use.Manual.Granted", { xp: use.xp, name: actor.name, skill: game.i18n.localize(AZEROTH.skills[manualSkill]) }));
+  } else if (use.kind === "grant" && Number(use.xp) > 0 && actor.type === "character") {
     const earned = (actor.system.xp?.earned ?? 0) + Number(use.xp);
     await actor.update({ "system.xp.earned": earned });
     lines.push(game.i18n.format("AZEROTH.Use.GrantedXp", { xp: use.xp, name: actor.name }));
@@ -15378,6 +15455,8 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
     const priorCoating = onto.getFlag("azeroth-rpg", "coating") ?? null;
     const laidCoating = {
       name: shown, kind: use.kind, trait: use.trait ?? null, rating: use.rating ?? null,
+      // The poison's recipe tier (08 §12's Crafting table; D-2553), carried to the carrier it lays.
+      ...(use.kind === "poison" && Number.isInteger(item.system?.craft?.tier) ? { tier: item.system.craft.tier } : {}),
       statuses: [...(use.statuses ?? [])],
       // 04's Deft Hands (*uses your Spell DC in place of its own when yours is higher*;
       // D-1880): the higher DC stamped as it is laid.
@@ -15429,7 +15508,8 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
       const data = {
         name: shown, img: item.img, origin: actor.uuid, disabled: false,
         ...timing,
-        flags: { 'azeroth-rpg': { [WISDOM_FLAG]: { version: 1, itemId: current.itemId ?? null, poolName: current.name ?? null } } }
+        flags: { 'azeroth-rpg': { [WISDOM_FLAG]: { version: 1, itemId: current.itemId ?? null, poolName: current.name ?? null },
+          [ITEM_USE_FLAG]: carrierItemUse(use, { look: 'buff' }) } }
       };
       const written = carrier ? await carrier.update(data)
         : (await actor.createEmbeddedDocuments('ActiveEffect', [data]))[0];
@@ -15502,7 +15582,8 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
     if (powerChange) {
       const data = {name:`${shown} (${game.i18n.localize(AZEROTH.schools[wardSchool])})`, img:item.img, origin:actor.uuid,
         ...timing, disabled:false, system:{changes:[powerChange]},
-        flags:{'azeroth-rpg':{consumable:item.system.identifier || item.name, [SUPREME_POWER_FLAG]:{version:1,school:wardSchool}}}};
+        flags:{'azeroth-rpg':{consumable:item.system.identifier || item.name, [SUPREME_POWER_FLAG]:{version:1,school:wardSchool},
+          [ITEM_USE_FLAG]: carrierItemUse(use, { look: 'power' })}}};
       const existing = [...actor.effects].filter(effect => effect.getFlag('azeroth-rpg', SUPREME_POWER_FLAG)?.version === 1);
       if (existing.length) {
         await writeConsumableEffect(actor, data, existing[0]);
@@ -15511,7 +15592,13 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
       lines.push(game.i18n.format('AZEROTH.Use.Lasts', {name:data.name}));
     }
     const useChanges = [...(use.changes ?? []), ...(wardChange ? [wardChange] : [])];
-    if (useChanges.length || immuneConditions.length || invulnerability) {
+    // **A BOON ON A NAMED SKILL, AND A SENSE** (08 section 12's Catseye Elixir, the Detect elixirs and
+    // the Draught of clear sight; D-2552): the same carrier, for the drink's span. The roll dialog
+    // reads the Boon (`consumable-boons.mjs#consumableBoonLines`), and the GM's client writes the
+    // sense on the token (`effects/clear-sight.mjs`).
+    const boonFlag = use.boon?.skill ? boonCarrierFlag(use.boon, { identifier: item.system.identifier || item.name, name: shown }) : null;
+    const sightFlag = use.sees ? { version: 1, identifier: item.system.identifier || item.name, name: shown, sees: use.sees } : null;
+    if (useChanges.length || immuneConditions.length || invulnerability || boonFlag || sightFlag) {
       await writeConsumableEffect(actor, {
         name: wardChange ? `${shown} (${game.i18n.localize(AZEROTH.schools[wardSchool])})` : shown,
         img: item.img,
@@ -15521,9 +15608,20 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
         ...timing,
         flags: { "azeroth-rpg": { consumable: item.system.identifier || item.name, ...restFlag,
           ...(invulnerability ? { [INVULNERABILITY_POTION_FLAG]: { version: 1 } } : {}),
-          ...(immuneConditions.length ? { [IMMUNE_FLAG]: { conditions: immuneConditions, source: item.name } } : {}) } }
+          ...(immuneConditions.length ? { [IMMUNE_FLAG]: { conditions: immuneConditions, source: item.name } } : {}),
+          ...(boonFlag ? { [CONSUMABLE_BOON_FLAG]: boonFlag } : {}),
+          ...(sightFlag ? { [CONSUMABLE_SIGHT_FLAG]: sightFlag } : {}),
+          // The look its loop stands in on the drinker (Phase 13).
+          [ITEM_USE_FLAG]: carrierItemUse(use, { ward: Boolean(wardChange), sight: Boolean(sightFlag),
+            immune: immuneConditions.length > 0 || Boolean(invulnerability), boon: Boolean(boonFlag) }) } }
       });
       lines.push(game.i18n.format("AZEROTH.Use.Lasts", { name: shown }));
+      if (immuneConditions.length) {
+        lines.push(game.i18n.format("AZEROTH.ConsumableBoon.Immune", {
+          conditions: immuneConditions.map(id => game.i18n.localize(AZEROTH.conditions[id] ?? id)).join(", ")
+        }));
+      }
+      if (sightFlag) lines.push(game.i18n.format("AZEROTH.ConsumableBoon.Sees", { name: actor.name }));
     }
     if (use.perRest === "short") await actor.setFlag("azeroth-rpg", "dressed", true);
     // **A RESTORE AT THE START OF EACH OF YOUR TURNS** (Troll's Blood, Mageblood; D-1945): one
@@ -15534,7 +15632,8 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
         description: veiled ? "" : await enrich(item.system.description, { relativeTo: item }),
         ...timing,
         flags: { "azeroth-rpg": { consumable: item.system.identifier || item.name, ...restFlag,
-          [REGEN_FLAG]: { health: use.regen.health ?? 0, mana: use.regen.mana ?? 0, source: item.name } } }
+          [REGEN_FLAG]: { health: use.regen.health ?? 0, mana: use.regen.mana ?? 0, source: item.name },
+          [ITEM_USE_FLAG]: carrierItemUse(use, { look: "regen" }) } }
       });
       lines.push(game.i18n.format("AZEROTH.Use.Regen", { name: shown, health: use.regen.health ?? 0, mana: use.regen.mana ?? 0 }));
     }
@@ -15567,7 +15666,7 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
         name: shown, img: item.img, origin: actor.uuid,
         description: veiled ? "" : await enrich(item.system.description, { relativeTo: item }),
         ...timing,
-        flags: { "azeroth-rpg": { consumable: item.system.identifier || item.name } }
+        flags: { "azeroth-rpg": { consumable: item.system.identifier || item.name, [ITEM_USE_FLAG]: carrierItemUse(use, { look: "temp" }) } }
       }) : null;
       const done = await actor.grantTemporaryHealth(flaskAmount, {
         source: item.name, span: carrier ? "effect" : (flaskTemp.span === "encounter" ? "encounter" : "longRest"), effectId: carrier?.id ?? null
@@ -15623,15 +15722,20 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
     provenance: []
   });
 
+  // What the card plays (Phase 13): the row and the states, from the user's token.
+  const itemCue = itemUseCardRecord({ use, provision: item.system?.provision ?? null });
   const consumableCard = await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
     content,
     flags: { "azeroth-rpg": {
       kind: "gear", itemId: item.id, title: shown, targets: lst,
+      ...(itemCue ? { itemUse: { ...itemCue, sourceUuid: actor.uuid } } : {}),
       ...(explosiveRule(item)?{explosiveDealerHalved}:{}),
       damageByTarget: lst.map(() => (damage ? { damage: damage.final } : null)),
       heal: null, sl: 0, area,
-      ...(use.kind==="explosive"?{notAttack:true}:{}),
+      ...(use.kind==="explosive"?{notAttack:true,
+        // Whether the blast meets the Body's Armor Points at the Apply (D-2553): the Arcane Bomb's does not.
+        blast:{ignoresArmor:use.ignoresArmor===true}}:{}),
       ...(explosiveRule(item)?{equipmentExplosivePending:true}:{}),
       ...(explosivePreparation?{explosivePreparation}:{})
     } }
@@ -17544,19 +17648,44 @@ export function resilienceModifiers(actor, resilience, { track = null } = {}) {
   return blessed;
 }
 
+/**
+ * **WHAT A SKIPPED DIALOG WOULD COUNT, FOR A TEST NO DIALOG ASKED** (O-955; D-2555). The one seam
+ * (`rules/resilience-skip.mjs` is the law): where the caller handed no `chosen` list, `defaultChoice`
+ * is asked for the roller, so the automatic lines (a laid Boon naming this Resilience, an aura's Boon,
+ * a brew's line, Fatigue's and Poisoned's Banes, what is worn, Well Fed) count as on a skipped dialog
+ * and every judgement line stays off. A caller that went through the dialog hands `chosen` and gets
+ * nothing here. A choice that cannot be read leaves the Test bare, said in the console, and the Test
+ * is still rolled: a forced Test is never lost to its lines.
+ *
+ * `load` is the roll dialog's module, injected for the slice test.
+ */
+async function skippedResilienceChoice(actor, resilience, rest, { load = () => import("../applications/roll-dialog.mjs") } = {}) {
+  if (dialogAsked(rest)) return { args: {}, modifier: null };
+  try {
+    const { defaultChoice } = await load();
+    return mergeSkippedChoice(rest, defaultChoice(actor, skippedResilienceSpec(resilience, rest)));
+  } catch (error) {
+    console.warn("azeroth-rpg | a Resilience Test's automatic lines could not be read; it is rolled bare", error);
+    return { args: {}, modifier: null };
+  }
+}
+
 /** A bare Resilience Test (05), through rollTest so the dialog's choice applies. */
 export async function rollResilience({ actor, resilience, modifiers = null, ...rest } = {}) {
   if (!resilienceAbility(resilience)) return null;
+  const skipped = await skippedResilienceChoice(actor, resilience, rest);
   // The rows are this workflow's to compute; a caller's list is taken only
   // when it carries something (the dialog's spec once passed an empty one,
   // and it spread over the real rows).
+  const rows = modifiers?.length ? modifiers : resilienceModifiers(actor, resilience);
   return rollTest({
     actor,
     kind: "resilience",
     title: game.i18n.localize(AZEROTH.resiliences[resilience]),
     ...rest,
+    ...skipped.args,
     resilience,
-    modifiers: modifiers?.length ? modifiers : resilienceModifiers(actor, resilience)
+    modifiers: skipped.modifier ? [...rows, skipped.modifier] : rows
   });
 }
 

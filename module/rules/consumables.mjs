@@ -30,6 +30,13 @@ import { readPoisonTick } from "./ticks.mjs";
 // An unarmed strike is never coated (the San'layn and Sovereign plan, C15; D-1162).
 import { isUnarmed } from "./unarmed.mjs";
 import { DISEASES, REMEDIES, diseaseByName, readCarried } from "./afflictions.mjs";
+import { cleanRider, readRider } from "./provision-riders.mjs";
+import { cleanCleanse, readCleanse } from "./cleanse.mjs";
+import { cleanBoon, cleanImmune, cleanSees, readBoon, readImmune, readSees } from "./consumable-boons.mjs";
+import { DEVICE_KIND, cleanDevice, readDevice } from "./gear-devices.mjs";
+
+/** The Resilience Tests a rider may name (05's three; `config.mjs#AZEROTH.resiliences`, held by a test). */
+const RESILIENCES = Object.freeze(["body", "reflex", "spirit"]);
 
 /**
  * The shelves 08 gives a Use to. A tool, a device and a written thing are
@@ -70,11 +77,71 @@ export const CONSUMABLE_KINDS = Object.freeze([
   // Approved special designs/provisions use their own authoritative workflow, not a draught.
   "special",
   // 08 §12's Cooked food (D-1919, D-1922): eaten, and its eater is Well Fed (`use.wellFed`).
-  "meal"
+  "meal",
+  // 08 §13's attack and area Devices (Phase 10): `use.device`, read by `rules/gear-devices.mjs`.
+  DEVICE_KIND
 ]);
 
 /** What a coating may be laid on, as 08 §13's *Goes on* column names it. */
 export const GOES_ON = Object.freeze(["weapon", "melee", "twoHanded", "ammunition", "shield", "armor"]);
+
+/**
+ * **WHAT A BLAST'S ARMOR POINTS TAKE OFF** (06 §4; D-2553, O-680): the Body's Armor Points, up to the
+ * damage, where the card records a blast that does not ignore them; nothing where the card records no
+ * blast (one written before the record) or the blast ignores them (08 §13's Arcane Bomb).
+ *
+ * @param {{ignoresArmor?: boolean}|null} blast  the card's `blast` record
+ * @param {number} ap      the target's Body Armor Points
+ * @param {number} damage  what the row would land
+ * @returns {number}
+ */
+export function blastArmorTaken(blast, ap, damage) {
+  if (!blast || typeof blast !== "object" || blast.ignoresArmor === true) return 0;
+  const points = Math.max(0, Math.trunc(Number(ap)) || 0);
+  return Math.min(points, Math.max(0, Math.trunc(Number(damage)) || 0));
+}
+
+/** The states a drink puts its drinker in (D-2553). */
+export const USE_STATES = Object.freeze(["invisible", "petrified"]);
+
+/**
+ * The state one Effect run names, or null. Read strictly: 08 §12's Lesser Invisibility Potion
+ * (*Invisible for two rounds, as the spell, until you attack or cast*) and Potion of
+ * Petrification (*You cannot be harmed, move or act for one minute*).
+ *
+ * @param {string} effect
+ * @returns {string|null}
+ */
+export function readUseState(effect) {
+  const text = String(effect ?? "").replace(/\*/g, "").trim();
+  if (/^Invisible for (?:\d+|a|one|two|three|four|five|six|ten) rounds?, as the spell, until you attack or cast\.?$/i.test(text)) return "invisible";
+  if (/^You cannot be harmed, move or act for (?:\d+|a|an|one|two|three|four|five|six|ten) (?:round|minute|hour)s?\.?$/i.test(text)) return "petrified";
+  return null;
+}
+
+/**
+ * The Test one eaten food asks at the Short Rest that eats it (D-2553), read off the item before
+ * the rest spends it, or null. The poison it lays is named for the food and carries its recipe tier.
+ */
+export function eatenTestOf(item) {
+  const e = item?.system?.use?.eaten;
+  if (!e || typeof e !== "object" || !RESILIENCES.includes(e.resilience) || typeof e.carried !== "string" || !e.carried) return null;
+  const tier = item.system?.craft?.tier;
+  return {
+    resilience: e.resilience, dc: Number.isInteger(e.dc) ? e.dc : null, carried: e.carried,
+    name: String(item.name ?? ""), key: String(item.system?.identifier || item.name || "").toLowerCase(),
+    tier: Number.isInteger(tier) && tier > 0 ? tier : null
+  };
+}
+
+/**
+ * A food's Test when it is eaten (08 §12's Scorpid Surprise: *Body Resilience DC 12 or **Poisoned
+ * 1***; D-2553), or null. What a failure lays is carried, as 08 §12 says a poison is.
+ */
+export function readEaten(effect) {
+  const m = /^(Body|Reflex|Spirit) Resilience DC (\d+) or \*\*([A-Za-z]+ \d+)\*\*\.?$/.exec(String(effect ?? "").trim());
+  return m ? { resilience: m[1].toLowerCase(), dc: Number(m[2]), carried: m[3] } : null;
+}
 
 /** The descriptor with nothing set. */
 export function emptyUse() {
@@ -107,6 +174,29 @@ export function emptyUse() {
     wellFed: false,
     regen: { health: null, mana: null },
     gain: { pool: null, amount: null },
+    // **AN EPIC PROVISION'S RIDER** (08 §12; D-2551): the special-food benefit its Effect run
+    // states beyond Well Fed, as parts in `rules/provision-riders.mjs`' vocabulary, laid by the
+    // Short Rest's one door. Empty on everything else.
+    rider: [],
+    // **A DRINK'S LASTING BOON, REFUSAL AND SIGHT** (08 §12; D-2552, `rules/consumable-boons.mjs`):
+    // *a Boon on Perception Tests to find demons within 120 feet*, *and take no more* after an *End
+    // **X***, and *see the invisible*. Empty on everything else.
+    immune: [],
+    sees: null,
+    boon: null,
+    // **THE LAST NAMED USES** (08 §12 and §13, 14's Manuals; D-2553): a state the drinker is put in
+    // (`invisible`, `petrified`), what a draught ends (`rules/cleanse.mjs`), a blast that ignores
+    // Armor Points, how far a wound-up sheep runs before it goes off, a food's Test when it is eaten
+    // at a Short Rest, and a manual's XP going toward one skill. Empty on everything else.
+    state: null,
+    cleanse: null,
+    ignoresArmor: false,
+    runs: null,
+    eaten: null,
+    toward: null,
+    // **08 §13's ATTACK AND AREA DEVICES** (Phase 10): what a ray, a cone, the Mortar, the Salt Shaker or
+    // the Bomb Dispenser does, in `rules/gear-devices.mjs`' vocabulary. Null on everything else.
+    device: null,
     note: ""
   };
 }
@@ -211,6 +301,27 @@ export function cleanUse(raw, { conditions = [], schools = [], resiliences = [],
   if (has("wellFed")) out.wellFed = raw.wellFed === true;
   if (has("regen")) out.regen = nested(raw.regen, { health: num, mana: num });
   if (has("gain")) out.gain = nested(raw.gain, { pool: v => (typeof v === "string" && v ? v : null), amount: num });
+  // A part with an unknown kind is dropped, and every part is cleaned only where its keys are (D-2551).
+  if (has("rider")) out.rider = cleanRider(raw.rider, { schools, resiliences });
+  // D-2552: each key only where present, and the Boon's own keys one by one (`cleanBoon`).
+  if (has("immune")) out.immune = cleanImmune(raw.immune, conditions);
+  if (has("sees")) out.sees = cleanSees(raw.sees);
+  if (has("boon")) out.boon = cleanBoon(raw.boon);
+  // D-2553: each key only where present, and the nested two key by key.
+  if (has("state")) out.state = oneOf(raw.state, USE_STATES);
+  if (has("cleanse")) out.cleanse = cleanCleanse(raw.cleanse);
+  if (has("ignoresArmor")) out.ignoresArmor = raw.ignoresArmor === true;
+  if (has("runs")) out.runs = num(raw.runs);
+  if (has("eaten")) {
+    const e = raw.eaten;
+    out.eaten = !e || typeof e !== "object" ? null : nested(e, {
+      resilience: v => oneOf(v, resiliences.length ? resiliences : RESILIENCES), dc: num,
+      carried: v => (typeof v === "string" && v ? v : null)
+    });
+  }
+  if (has("toward")) out.toward = oneOf(raw.toward, ["skill"]);
+  // Phase 10: the device's own keys, one by one at every depth (`gear-devices.mjs#cleanDevice`).
+  if (has("device")) out.device = cleanDevice(raw.device, { conditions });
   if (has("note")) out.note = typeof raw.note === "string" ? raw.note : "";
   return out;
 }
@@ -387,7 +498,9 @@ export function coatingFired(coating, { success = false } = {}) {
     extraDamage: envenom,
     ...(carried ? { afflict: {
       key: coating.key ?? null, name: coating.name ?? "", carried,
-      dc: coating.resist?.dc ?? null, resilience: coating.resist?.resilience ?? null
+      dc: coating.resist?.dc ?? null, resilience: coating.resist?.resilience ?? null,
+      // The coating's recipe tier, stamped as it was laid (D-2553), for 08 §12's Strong antivenom.
+      ...(Number.isInteger(coating.tier) && coating.tier > 0 ? { tier: coating.tier } : {})
     } } : {}),
     ...(tick ? { tick, resist: { resilience: coating.resist.resilience, dc: coating.resist.dc ?? null } } : {})
   };
@@ -634,6 +747,10 @@ export function consumableImmunities(use, known = []) {
   if (!(use.duration?.value > 0) || !use.duration?.units) return [];
   const potion = freeActionPotionConditions(use, known);
   if (potion.length) return potion;
+  // **THE STAMPED REFUSAL** (08 §12's Draught of courage, *End **Frightened**, and take no more for a
+  // minute*; D-2552): the parser's `immune`, read before the note, which that draught leaves empty.
+  const stamped = cleanImmune(use.immune, known);
+  if (stamped.length) return stamped;
   const note = String(use.note ?? "").trim();
   const match = /^Immune to (\*\*[^*]+\*\*) for (?:a|an|one|\d+) (?:minute|hour|round|turn|day)s?\.?$/i.exec(note);
   if (!match) return [];
@@ -709,7 +826,29 @@ export function seedUse({ name = "", section = "", description = "" } = {}, { co
     return {...use,kind:"special",action:"half",target:"creature",note:"Healer's kit"};
   // 08 §13: exactly this device is a spent repair, with no printed action time.
   if (/· Devices$/.test(shelf) && ["Repair kit, mechanical","Rocket boots","Target dummy","Spring-loaded grapple"].includes(name)) {
-    return {...use, kind:"special", action:null, target:"self", note:name};
+    // Phase 12: a Target Dummy carries its own round count (`draws`), which the placed-device door reads.
+    const draws = name === "Target dummy" ? readDevice(runAfter(flatten(description), "Effect") ?? "") : null;
+    return {...use, kind:"special", action:null, target:"self", ...(draws?.draws ? { device: draws } : {}), note:name};
+  }
+  // Phase 12: the Advanced and Masterwork Target Dummies take the same door as the Target dummy, with their rounds.
+  if (/· Devices$/.test(shelf) && ["Advanced Target Dummy","Masterwork Target Dummy"].includes(name)) {
+    const draws = readDevice(runAfter(flatten(description), "Effect") ?? "");
+    if (draws?.draws) return {...use, kind:"special", action:null, target:"self", device: draws, note:name};
+  }
+  // **08 §13's ATTACK AND AREA DEVICES** (Phase 10): a Device whose Effect run `readDevice` reads whole. The
+  // shelf is not on `USABLE_SHELVES` (a Device is priced as equipment, `price-bands.mjs`), so this reads
+  // before that gate. A Half-Action, as 08 prints none; the Mortar's set-up is the door's.
+  if (/· Devices$/.test(shelf)) {
+    const device = readDevice(runAfter(flatten(description), "Effect") ?? "");
+    if (device) {
+      // Phase 11: a Deflector, the Cloaking Device and the Gyrofreeze are the user's own; a Recombobulator reaches a
+      // creature. The Gyrofreeze answers a blow and has no Use of its own, so no action.
+      // Phase 12: a Dragonling guards its user, the Repair Bot works at a rest (no Use of its own, so no action) and
+      // the Remote names its door by a pick on the board.
+      const self = device.dispenses || device.ward || device.invisible || device.whenStruck || device.guards || device.mends || device.works;
+      const target = self ? "self" : device.area ? "area" : "creature";
+      return { ...use, kind: DEVICE_KIND, action: device.whenStruck || device.mends ? null : "half", target, device, note: name };
+    }
   }
   // **08 §12's COOKED FOOD MAKES ITS EATER WELL FED** (D-1919, D-1922; the plan's M9): a
   // Use of its own that lays Well Fed and nothing else - the Health a food restores is the
@@ -717,8 +856,15 @@ export function seedUse({ name = "", section = "", description = "" } = {}, { co
   // no Use. Read off the Effect run, never the name.
   if (/· Food and drink$/.test(shelf)) {
     const said = runAfter(flatten(description), "Effect") ?? "";
-    if (!/^Well Fed\b/.test(said)) return use;
-    return { ...use, kind: "meal", action: "half", target: "self", wellFed: true };
+    // **AN EPIC PROVISION'S RIDER** (D-2551): what the run says beyond Well Fed, read whole or not at
+    // all. A drink's rider rides a descriptor with no Use: it is taken at the Short Rest.
+    const read = readRider(said, { schools, resiliences: RESILIENCES });
+    const rider = read.unread === "" ? read.parts : [];
+    // **A FOOD WITH A TEST** (D-2553): no Use of its own; the Short Rest that eats it makes the Test.
+    const eaten = readEaten(said);
+    if (eaten) return { ...use, eaten };
+    if (!/^Well Fed\b/.test(said)) return rider.length ? { ...use, rider } : use;
+    return { ...use, kind: "meal", action: "half", target: "self", wellFed: true, rider };
   }
   // A shelf decides whether a thing has a Use at all.
   if (!usableShelf(shelf)) return use;
@@ -735,6 +881,8 @@ export function seedUse({ name = "", section = "", description = "" } = {}, { co
     use.action = null;
     use.target = "self";
     use.xp = Number(xp[1]);
+    // *toward one skill* (D-2553): the Use asks which, and the XP goes to that skill alone.
+    if (/\btoward one skill\b/i.test(grants)) use.toward = "skill";
     use.note = grants.trim();
     return use;
   }
@@ -823,6 +971,11 @@ export function seedUse({ name = "", section = "", description = "" } = {}, { co
     } else {
       use.statuses = conditionsIn(effect, conditions);
     }
+    // *and it ignores Armor Points* (the Arcane Bomb) and *runs 30 feet and goes off* (the Explosive
+    // Sheep; D-2553): read where the words are, and nowhere else.
+    use.ignoresArmor = /\bignores Armor Points\b/.test(effect);
+    const runs = /\bruns (\d+) feet and goes off\b/.exec(effect);
+    if (runs) use.runs = Number(runs[1]);
     if (!use.damage.amount && !use.statuses.length && !use.resist) use.note = effect;
     return use;
   }
@@ -875,6 +1028,11 @@ export function seedUse({ name = "", section = "", description = "" } = {}, { co
   if (spellpower) use.changes.push(change(`system.spellpower.${spellpower[2].toLowerCase()}`, spellpower[1]));
   if (ends) use.ends = conditionsIn(ends[1], conditions);
   use.duration = durationIn(effect);
+  // **A LASTING BOON, A REFUSAL, A SIGHT** (D-2552, `rules/consumable-boons.mjs`): read strictly,
+  // and laid by `workflows.useGear` for the span `durationIn` just read.
+  use.immune = readImmune(effect, use.ends);
+  use.sees = readSees(effect);
+  use.boon = readBoon(effect);
 
   // A Ward names a school the entry does not (08 §12: *brewed for one school
   // and named for it*), so the school is the table's to say.
@@ -892,6 +1050,9 @@ export function seedUse({ name = "", section = "", description = "" } = {}, { co
     if (!effect || effect === "—") return use;
     use.kind = "draught";
     use.action = "half";
+    // A state the drinker is put in, and what a draught ends (D-2553).
+    use.state = readUseState(effect);
+    use.cleanse = readCleanse(effect);
     use.note = effect;
     return use;
   }

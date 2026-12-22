@@ -1,6 +1,6 @@
 /** Approved equipment writes. One GM authority, durable claims before payment, no socket writes. */
 import {SPECIAL_EQUIPMENT_FLAG as FLAG,SPECIAL_LIMIT_FLAG as LIMIT,specialEquipmentOf,
-  equipmentState,activeEquipmentEffects,equipmentLimitAvailable,rechargeEquipmentUses,
+  equipmentState,activeEquipmentEffects,equipmentLimitAvailable,rechargeEquipmentUses,cleanerTakes,
   runeExchange,noggenfoggerResult} from "../rules/special-equipment.mjs";
 import {guardPendingCustodyItem} from "../rules/item-custody-guard.mjs";
 import {untilEndOfNextTurn,spellTiming} from "./durations.mjs";
@@ -11,6 +11,7 @@ import {grantPaidDrinkBenefit,drinkBenefitOf,registerProvisionBenefits} from "./
 import {registerDeviceContext} from "./device-context.mjs";
 import {registerProsthetics} from "./prosthetics.mjs";
 import {registerRocketBoots} from "./rocket-boots.mjs";
+import {registerGearDevices} from "./gear-devices.mjs";
 import {registerOrdinaryDrinks} from "./ordinary-drinks.mjs";
 import {registerSharedFeasts} from "./shared-feast.mjs";
 import {registerPlacedDevices} from "./placed-devices.mjs";
@@ -36,6 +37,7 @@ export const WOLFSHEAD_QUERY="azeroth-rpg.wolfsheadEntry";
 export const SOUP_QUERY="azeroth-rpg.specialRest";
 const NS="azeroth-rpg", RECEIPT="specialEquipmentReceipt", busy=new Set();
 const restQueues=new Map();
+const cleaning=new Set();
 export async function withSpecialEquipmentRest(actor,work){
   const key=ownerOf(actor).uuid,previous=restQueues.get(key)??Promise.resolve();
   const next=previous.catch(()=>{}).then(work);restQueues.set(key,next);
@@ -132,6 +134,8 @@ async function claim(actor,item,entry,requestId){
 async function timed(actor,item,entry,{result=null,seconds=entry.seconds,changes=[],extraFlags={}}={}){
   const old=[...actor.effects].filter(e=>{
     const s=equipmentState(e);
+    // One special-food benefit at a time (08 §12). An Epic provision's rider holds a slot of its own (D-2554, superseding
+    // D-2551's one shared slot), so a special food never replaces one.
     return s?.key===entry.key||(entry.food&&s?.food)||(entry.appearance&&result!=="featherfall"&&s?.appearance);
   }).map(e=>e.id);
   if(old.length)await actor.deleteEmbeddedDocuments("ActiveEffect",old);
@@ -142,7 +146,9 @@ async function timed(actor,item,entry,{result=null,seconds=entry.seconds,changes
   const data={name:shown,img:item.img,origin:item.uuid,disabled:false,transfer:false,
     description:veiled?"":item.system.description,system:{changes},
     ...(timing??spellTiming(actor,{value:seconds,units:"seconds"})),
-    flags:{[NS]:{[FLAG]:{version:1,key:entry.key,result,expiresAt:timing?null:clock()+seconds,food:entry.food===true,appearance:entry.appearance===true&&result!=="featherfall"},...extraFlags}}};
+    flags:{[NS]:{[FLAG]:{version:1,key:entry.key,result,expiresAt:timing?null:clock()+seconds,food:entry.food===true,appearance:entry.appearance===true&&result!=="featherfall",
+      // A stamped drink's state (D-2553): `invisible` or `petrified`, the carrier the lifecycle and the refusals read.
+      ...(entry.state?{state:entry.state}:{})},...extraFlags}}};
   const made=(await actor.createEmbeddedDocuments("ActiveEffect",[data]))[0];
   if(!made||made.parent!==actor||equipmentState(made)?.key!==entry.key)throw new Error("Equipment effect unconfirmed");
   return made;
@@ -265,7 +271,7 @@ export async function specialEquipmentQueryHandler(data={}, {user}={}){
     // The prose is enriched, never posted raw (CLAUDE.md §15), and an unidentified thing posts none.
     const prose=veiled?"":await enrich(item.system.description??"",{relativeTo:item});
     const message=await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),content:`<h3>${foundry.utils.escapeHTML(shown)}</h3>${prose}`,
-      flags:{[NS]:{kind:"specialEquipment",key:entry.key,result,requestId:data.requestId}}});
+      flags:{[NS]:{kind:"specialEquipment",key:entry.key,result,requestId:data.requestId,cueActor:actor.uuid}}});
     requireWriter();await owner.setFlag(NS,RECEIPT,{...owner.getFlag(NS,RECEIPT),stage:"complete",messageUuid:message.uuid});
     return {ok:true,messageUuid:message.uuid};
   }catch(error){
@@ -406,6 +412,7 @@ export function registerSpecialEquipment(){
   registerDeviceContext();
   registerProsthetics();
   registerRocketBoots();
+  registerGearDevices();
   registerPlacedDevices();
   registerEquipmentTravel();
   registerChiliEquipment();
@@ -416,8 +423,18 @@ export function registerSpecialEquipment(){
     if(!gm()||!actor)return;
     const dead=actor.type==="character" ? actor.system?.health?.value<=0
       &&actor.system?.deathSteps>=(actor.system?.deathStepLimit??3) : actor.system?.health?.value<=0;
-    const ids=[...actor.effects].filter(e=>equipmentState(e)&&(dead||(Number.isFinite(equipmentState(e).expiresAt)&&equipmentState(e).expiresAt<=clock()))).map(e=>e.id);
-    if(ids.length)await actor.deleteEmbeddedDocuments("ActiveEffect",ids);
+    // Never a second delete (Phase 10): an effect core's expiry is taking, or one this cleaner is already
+    // deleting, is skipped; the ids are read off the parent's own collection at the moment of the delete.
+    const registry=foundry.documents.ActiveEffect?.registry??CONFIG.ActiveEffect.documentClass.registry;
+    const now=clock();
+    const ids=[...actor.effects].filter(e=>cleanerTakes(e,{now,dead,coreTracks:e.isExpiryTrackable===true,
+      registered:registry?.has?.(e)===true,pending:cleaning.has(e.uuid)})).map(e=>e.id)
+      .filter(id=>actor.effects.has(id));
+    if(!ids.length)return;
+    const keys=ids.map(id=>actor.effects.get(id).uuid);
+    for(const key of keys)cleaning.add(key);
+    try{await actor.deleteEmbeddedDocuments("ActiveEffect",ids);}
+    finally{for(const key of keys)cleaning.delete(key);}
   };
   const allActors=()=>{
     const actors=[...game.actors];

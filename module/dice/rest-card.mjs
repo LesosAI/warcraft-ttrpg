@@ -53,6 +53,28 @@ function healthLines(g, flags) {
   return out;
 }
 
+/** The words for each line an Epic provision's rider puts on the card (`rules/provision-riders.mjs#riderLines`). */
+const RIDER_CARD = Object.freeze({
+  tempHealth: "AZEROTH.ProvisionRider.Card.TempHealth",
+  fatigue: "AZEROTH.ProvisionRider.Card.Fatigue",
+  fatigueNone: "AZEROTH.ProvisionRider.Card.FatigueNone",
+  ward: "AZEROTH.ProvisionRider.Card.Ward",
+  cold: "AZEROTH.ProvisionRider.Card.Cold",
+  spellpower: "AZEROTH.ProvisionRider.Card.Spellpower",
+  boonResilience: "AZEROTH.ProvisionRider.Card.BoonResilience",
+  boonCasting: "AZEROTH.ProvisionRider.Card.BoonCasting",
+  nextSpell: "AZEROTH.ProvisionRider.Card.NextSpell",
+  table: "AZEROTH.ProvisionRider.Card.Table"
+});
+
+function riderLine(g) {
+  const school = g.school && AZEROTH.schools[g.school] ? game.i18n.localize(AZEROTH.schools[g.school]) : "";
+  const resilience = g.resilience && AZEROTH.resiliences?.[g.resilience] ? game.i18n.localize(AZEROTH.resiliences[g.resilience]) : "";
+  return game.i18n.format(RIDER_CARD[g.code] ?? RIDER_CARD.table, {
+    name: g.name ?? "", n: g.n ?? 0, school, resilience, span: g.seconds ? spanWords(g.seconds) : "", text: g.text ?? ""
+  });
+}
+
 export async function restCard({
   actor, kind, gains = [], restored = [], cleared = 0, diseased = false, count = null,
   ate = null, drank = null, blood = null
@@ -122,6 +144,12 @@ export async function restCard({
     // The hour or the eight hours the rest took (05 §16; D-2241). A flag, so it never counts as a recovery
     // and *Nothing to recover* still says so.
     else if (g.kind === "restTime") flags.push(game.i18n.format("AZEROTH.Rest.TimePasses", { span: spanWords(g.seconds) }));
+    // An Epic provision's rider (08 §12; D-2551): what it does, in words, one line a part, and the rider an
+    // earlier pick of this rest gave up to a later one in the same slot (one food rider and one drink rider; D-2554).
+    else if (g.kind === "provisionRider") flags.push(riderLine(g));
+    else if (g.kind === "provisionRiderReplaced") flags.push(game.i18n.format("AZEROTH.ProvisionRider.Card.Replaced", {
+      name: g.name ?? "", by: g.by ?? "", slot: game.i18n.localize(g.slot === "drink" ? "AZEROTH.ProvisionRider.Slot.Drink" : "AZEROTH.ProvisionRider.Slot.Food")
+    }));
   }
   if (kind === "long" && actor.type === "character" && actor.system?.resolve != null) {
     lines.push({ label: game.i18n.localize("AZEROTH.Rest.Resolve"), value: String(actor.system.resolve) });

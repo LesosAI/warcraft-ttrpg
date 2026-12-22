@@ -21,7 +21,9 @@ import {
 } from "../common/fields.mjs";
 import { armorPoints, defenseFrom, speedModifier } from "../../rules/armor.mjs";
 import { pointsAwaitingSchool, schoolGrants } from "../../rules/grants.mjs";
-import { CONSUMABLE_KINDS, GOES_ON, cleanUse, compatibleGearUse } from "../../rules/consumables.mjs";
+import { CONSUMABLE_KINDS, GOES_ON, USE_STATES, cleanUse, compatibleGearUse } from "../../rules/consumables.mjs";
+import { RIDER_KINDS, RIDER_TESTS, RIDER_UNITS, RIDER_WHEN } from "../../rules/provision-riders.mjs";
+import { BOON_GATES, BOON_TESTS, SIGHTS } from "../../rules/consumable-boons.mjs";
 import {healerKitCharges} from "../../rules/healer-kit.mjs";
 import { SIGNATURE_KINDS_AUTOMATED, cleanSignature } from "../../rules/signatures.mjs";
 import { WELLS_MAX, WELLS_MIN, cleanCapacity, cleanCharges } from "../../rules/containers.mjs";
@@ -686,8 +688,144 @@ function useField() {
       pool: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
       amount: optionalNumberField({ min: 0 })
     }),
+    // **AN EPIC PROVISION'S RIDER** (08 §12; D-2551): the special-food benefit beyond Well Fed, as
+    // parts in `rules/provision-riders.mjs`' vocabulary. Stamped by the parser and laid by the Short
+    // Rest's door; an initial of none, so a document stored before it loads unchanged.
+    rider: new fields.ArrayField(new fields.SchemaField({
+      kind: new fields.StringField({ required: true, blank: false, initial: "fatigue", choices: RIDER_KINDS }),
+      amount: optionalNumberField({ min: 0 }),
+      scale: new fields.StringField({ required: false, nullable: true, blank: false, initial: null, choices: ["tier"] }),
+      school: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
+      choose: new fields.BooleanField({ required: false, initial: false }),
+      test: new fields.StringField({ required: false, nullable: true, blank: false, initial: null, choices: RIDER_TESTS }),
+      resilience: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
+      next: new fields.BooleanField({ required: false, initial: false }),
+      floor: optionalNumberField({ min: 0 }),
+      when: new fields.StringField({ required: false, nullable: true, blank: false, initial: null, choices: RIDER_WHEN }),
+      span: new fields.SchemaField({
+        value: optionalNumberField({ min: 0 }),
+        units: new fields.StringField({ required: false, nullable: true, blank: false, initial: null, choices: RIDER_UNITS })
+      })
+    }), { initial: [] }),
+    // **A DRINK'S LASTING BOON, REFUSAL AND SIGHT** (08 §12; D-2552, `rules/consumable-boons.mjs`):
+    // stamped by the parser and laid by `workflows.useGear`. Each has an initial of none, so a
+    // document stored before them loads unchanged; `cleanUse` guards the vocabulary.
+    immune: new fields.ArrayField(new fields.StringField({ blank: false }), { initial: [] }),
+    sees: new fields.StringField({ required: false, nullable: true, blank: false, initial: null, choices: SIGHTS }),
+    boon: new fields.SchemaField({
+      test: new fields.StringField({ required: false, nullable: true, blank: false, initial: null, choices: BOON_TESTS }),
+      skill: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
+      gate: new fields.StringField({ required: false, nullable: true, blank: false, initial: null, choices: BOON_GATES }),
+      within: optionalNumberField({ min: 0 })
+    }, { required: false, nullable: true, initial: null }),
+    // **THE LAST NAMED USES** (08 §12 and §13, 14's Manuals; D-2553): stamped by the parser
+    // (`rules/consumables.mjs#seedUse`), each with an initial of none so a stored document loads
+    // unchanged; `cleanUse` guards every vocabulary and cleans the nested two key by key.
+    state: new fields.StringField({ required: false, nullable: true, blank: false, initial: null, choices: USE_STATES }),
+    cleanse: new fields.SchemaField({
+      poison: new fields.BooleanField({ required: false, initial: false }),
+      disease: new fields.BooleanField({ required: false, initial: false }),
+      curse: new fields.BooleanField({ required: false, initial: false }),
+      tier: optionalNumberField({ min: 1 })
+    }, { required: false, nullable: true, initial: null }),
+    ignoresArmor: new fields.BooleanField({ required: false, initial: false }),
+    runs: optionalNumberField({ min: 0 }),
+    eaten: new fields.SchemaField({
+      resilience: choiceField(AZEROTH.resiliences),
+      dc: optionalNumberField({ min: 0 }),
+      carried: new fields.StringField({ required: false, nullable: true, blank: false, initial: null })
+    }, { required: false, nullable: true, initial: null }),
+    toward: new fields.StringField({ required: false, nullable: true, blank: false, initial: null, choices: ["skill"] }),
+    // **08 §13's ATTACK AND AREA DEVICES** (Phase 10): stamped by the parser (`rules/gear-devices.mjs#readDevice`),
+    // null on everything else so a stored document loads unchanged; `cleanUse` cleans it key by key at every
+    // depth (`cleanDevice`). Read by `effects/gear-devices.mjs#useGearDevice`.
+    device: deviceField(),
     note: new fields.StringField({ required: false, blank: true, initial: "" })
   });
+}
+
+/** `use.device`, in `rules/gear-devices.mjs#emptyDevice`'s key order. */
+function deviceField() {
+  const loose = () => new fields.StringField({ required: false, nullable: true, blank: false, initial: null });
+  return new fields.SchemaField({
+    gadgetAttack: new fields.SchemaField({
+      range: optionalNumberField({ min: 0 }),
+      damage: optionalNumberField({ min: 0 }),
+      damageType: loose()
+    }, { required: false, nullable: true, initial: null }),
+    inflicts: new fields.ArrayField(new fields.SchemaField({
+      condition: new fields.StringField({ required: true, blank: false, initial: "stunned" }),
+      until: loose(),
+      onFail: new fields.BooleanField({ required: false, initial: false }),
+      escape: new fields.SchemaField({
+        on: loose(),
+        resilience: loose(),
+        dc: optionalNumberField({ min: 0 })
+      }, { required: false, nullable: true, initial: null })
+    }), { initial: [] }),
+    resist: new fields.SchemaField({
+      resilience: loose(),
+      dc: optionalNumberField({ min: 0 })
+    }, { required: false, nullable: true, initial: null }),
+    selfDamage: optionalNumberField({ min: 0 }),
+    lowers: new fields.SchemaField({
+      ability: loose(),
+      amount: optionalNumberField({ min: 0 }),
+      minutes: optionalNumberField({ min: 0 })
+    }, { required: false, nullable: true, initial: null }),
+    area: new fields.StringField({ required: false, blank: true, initial: "" }),
+    damage: new fields.SchemaField({
+      amount: optionalNumberField({ min: 0 }),
+      type: loose()
+    }, { required: false, nullable: true, initial: null }),
+    half: new fields.BooleanField({ required: false, initial: false }),
+    aim: optionalNumberField({ min: 0 }),
+    setUp: new fields.BooleanField({ required: false, initial: false }),
+    dispenses: new fields.SchemaField({
+      name: loose(),
+      minutes: optionalNumberField({ min: 0 })
+    }, { required: false, nullable: true, initial: null }),
+    // Phase 11's self and utility Devices (the Deflectors, the Recombobulators, the Cloaking Device, the Gyrofreeze).
+    ward: new fields.SchemaField({
+      school: loose(),
+      amount: optionalNumberField({ min: 0 }),
+      hours: optionalNumberField({ min: 0 })
+    }, { required: false, nullable: true, initial: null }),
+    breaksOn: optionalNumberField({ min: 0 }),
+    cures: new fields.SchemaField({
+      count: optionalNumberField({ min: 0 }),
+      only: new fields.ArrayField(new fields.StringField({ blank: false }), { initial: [] })
+    }, { required: false, nullable: true, initial: null }),
+    reach: new fields.BooleanField({ required: false, initial: false }),
+    invisible: new fields.SchemaField({
+      minutes: optionalNumberField({ min: 0 })
+    }, { required: false, nullable: true, initial: null }),
+    whenStruck: new fields.SchemaField({
+      condition: loose(),
+      until: loose()
+    }, { required: false, nullable: true, initial: null }),
+    // *Once a Short Rest* (`rules/uses.mjs#usesStamp`): spent by the door at `system.use.device.uses.value` and
+    // refilled there by `AzerothActor#resetUses`.
+    uses: new fields.SchemaField({
+      value: optionalNumberField({ min: 0 }),
+      max: optionalNumberField({ min: 0 }),
+      per: loose()
+    }, { required: false, nullable: true, initial: null }),
+    // Phase 12's: a Target Dummy's rounds, a Dragonling's guard, the Repair Bot's mending, the Remote's reach.
+    draws: new fields.SchemaField({
+      rounds: optionalNumberField({ min: 0 })
+    }, { required: false, nullable: true, initial: null }),
+    guards: new fields.SchemaField({
+      health: optionalNumberField({ min: 0 }),
+      damage: optionalNumberField({ min: 0 }),
+      hours: optionalNumberField({ min: 0 })
+    }, { required: false, nullable: true, initial: null }),
+    mends: new fields.BooleanField({ required: false, initial: false }),
+    works: new fields.SchemaField({
+      feet: optionalNumberField({ min: 0 }),
+      things: new fields.ArrayField(new fields.StringField({ blank: false }), { initial: [] })
+    }, { required: false, nullable: true, initial: null })
+  }, { required: false, nullable: true, initial: null });
 }
 
 /**

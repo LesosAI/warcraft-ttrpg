@@ -695,6 +695,7 @@ export function animationBatch(context) {
         pressBoard({ x: 1300, y: 900 });
         const region = await placing;
         assert.ok(region, "Place area placed nothing");
+        let ended = null;
         try {
           await until(() => recorder.cuesFor("region", "blizzard").length === 1,
             `one cue for the placed storm (skips: ${recorder.skips.map(s => s.skip)})`);
@@ -715,9 +716,21 @@ export function animationBatch(context) {
           const played = recorder.loops.filter(l => l.loop?.cast === held0).at(-1).loop;
           for (const layer of played.layers) assert.isTrue(layer.below, "the director stood the sleet over the tokens");
         } finally {
-          await endSustain({ actor: caster, spellId: blizzard.id }).catch(() => {});
-          if (game.scenes.get(scene.id)?.regions.has(region.id)) await region.delete().catch(() => {});
+          // **THE SUSTAIN'S END TAKES ITS AREA WITH IT, AND THIS WAITS FOR THAT** (D-756). The caster's
+          // `sustaining` write queues `canvas/sustained-areas.mjs`'s sweep, which deletes the storm's Region
+          // on this (the GM's) client. This case used to delete the Region itself as well, straight after
+          // `endSustain`: its `regions.has` check read the Region still standing while the sweep's delete
+          // was in flight, so two deletes reached the server and core answered the second with *Region "..."
+          // does not exist!* - a page error that failed the run with every test passing (seen at HEAD
+          // cff3495e5 and on the working tree). `shots.spec.mjs`'s Rain of Fire met the same race and
+          // takes the same cure: wait for the sweep, then ask the WORLD.
+          ended = await endSustain({ actor: caster, spellId: blizzard.id }).catch(() => null);
+          await drainAreaWork().catch(() => {});
         }
+        // Outside the `finally`, so a failure above is never masked by the cleanup's own verdict.
+        assert.ok(ended, "Blizzard held no Sustain for endSustain to end");
+        await until(() => !game.scenes.get(scene.id)?.regions.has(region.id),
+          `Blizzard's Region ${region.id} to leave the world once its Sustain ended (D-756)`, 5000);
       });
 
       /**

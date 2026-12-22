@@ -69,3 +69,57 @@ export function unspent({ earned = 0, spent = 0 } = {}) {
 export function ledgerTotal(entries = []) {
   return entries.reduce((sum, e) => sum + (Math.trunc(e?.amount) || 0), 0);
 }
+
+/* -------------------------------------------- */
+/*  XP toward one skill (14's Manuals; D-2553)   */
+/* -------------------------------------------- */
+
+/**
+ * The XP a manual earmarked, keyed by skill (`flags.azeroth-rpg.skillXp`). A
+ * manual grants *N XP toward one skill*: the XP sits in the purse and only a
+ * Rank of that skill may spend it. Anything that is not a positive whole
+ * number reads as nothing.
+ */
+export function cleanEarmarks(raw) {
+  const out = {};
+  for (const [key, value] of Object.entries(raw && typeof raw === "object" ? raw : {})) {
+    const n = Math.trunc(Number(value));
+    if (Number.isFinite(n) && n > 0) out[key] = n;
+  }
+  return out;
+}
+
+/** Every earmarked XP together. */
+export function earmarkedTotal(raw) {
+  return Object.values(cleanEarmarks(raw)).reduce((sum, n) => sum + n, 0);
+}
+
+/**
+ * The XP any spend may take: the purse less what is earmarked for a skill,
+ * never below 0. A profession's Rank, a language or a second class reads this.
+ */
+export function freePurse(xp = {}, earmarks = {}) {
+  return Math.max(0, unspent(xp) - earmarkedTotal(earmarks));
+}
+
+/** The XP a Rank of `key` may take: the free purse and that skill's own earmark. */
+export function skillPurse(xp = {}, earmarks = {}, key = "") {
+  const own = cleanEarmarks(earmarks)[key] ?? 0;
+  return Math.min(unspent(xp), freePurse(xp, earmarks) + own);
+}
+
+/**
+ * A Rank of `key` bought for `cost`: the skill's earmark is spent first, then
+ * the free purse. Answers `{afford: false, purse}` where the two are short, or
+ * `{afford: true, fromEarmark, left}`, `left` being the skill's earmark after
+ * (written as a number, 0 included, so no key is ever deleted from the flag).
+ */
+export function skillSpend({ cost = 0, xp = {}, earmarks = {}, key = "" } = {}) {
+  const marks = cleanEarmarks(earmarks);
+  const purse = skillPurse(xp, marks, key);
+  const c = Math.max(0, Math.trunc(Number(cost)) || 0);
+  if (purse < c) return { afford: false, purse };
+  const own = marks[key] ?? 0;
+  const fromEarmark = Math.min(own, c);
+  return { afford: true, fromEarmark, left: own - fromEarmark };
+}

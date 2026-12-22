@@ -579,6 +579,8 @@ function strikeOverride(record, features = {}) {
   const from = record?.fromFeature?.success === false ? null : record?.fromFeature?.key;
   const keys = [
     from,
+    // A Device's ray (08 §13; Phase 13): its row, written on the strike by the attack door.
+    record?.strike?.device,
     ...(Array.isArray(record?.patchedBy) ? record.patchedBy : []),
     ...(Array.isArray(record?.ridden) ? record.ridden : [])
   ].filter(k => typeof k === "string" && k);

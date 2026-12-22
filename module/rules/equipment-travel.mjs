@@ -4,8 +4,15 @@ import {meteredFeet,stepFeet} from './movement.mjs';
 import {utilityCapability} from './utility-draughts.mjs';
 import {parachuteProtected} from './parachute.mjs';
 
+/** The Invisibility Potion's own key; another consumable ends it alone (08 §12). */
+export const INVISIBILITY_POTION='invisibility-potion';
+/** Whether one special-equipment state is a potion's invisibility: the full potion, or a drink
+ * whose stamped state is `invisible` (the Lesser Invisibility Potion, D-2553). */
+export function potionInvisibility(state){
+  return state?.key===INVISIBILITY_POTION||state?.state==='invisible';
+}
 export function equipmentInvisible(effects,now){
-  return activeEquipmentEffects(effects,now).some(e=>equipmentState(e).key==='invisibility-potion');
+  return activeEquipmentEffects(effects,now).some(e=>potionInvisibility(equipmentState(e)));
 }
 export function spellInvisible(effect){
   const f=effect?.flags?.['azeroth-rpg'];

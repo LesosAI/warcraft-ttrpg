@@ -263,6 +263,17 @@
       "RangedEye": "Lost eye: ranged Attack Bane remains",
       "left-leg": "Left leg", "right-leg": "Right leg", "left-hand": "Left hand", "right-hand": "Right hand", "left-eye": "Left eye", "right-eye": "Right eye"
     },
+    "ConsumableBoon": {
+      "Line": {
+        "hidden": "Boon to notice the hidden (the table judges)",
+        "demon": "Boon to find demons",
+        "undead": "Boon to find the undead",
+        "lesserInvisibility": "Boon against lesser invisibility"
+      },
+      "SightNoGM": "{name} needs a GM online to change what a token sees. Nothing was spent.",
+      "Sees": "{name} sees the invisible.",
+      "Immune": "Immune: {conditions}."
+    },
     "DeviceContext": {
       "Splint": "Splint and sling: Critical Injury treatment; required Healer's kit available",
       "Crowbar": "Crowbar: Athletics to force",
@@ -273,13 +284,32 @@
       "Compass": "Survival to navigate only",
       "Lockpick": "Tinkering against a lock only; breaks on a natural 1",
       "Cables": "Medicine to Stabilize only; cannot revive the dead; breaks on a natural 1",
+      "Spyglass": "Perception at long range only",
+      "Modulator": "Leadership to an assembled crowd only",
+      "AlarmBot": "Perception against an ambush while it keeps watch only",
+      "CityPlan": "Investigation to find an address in that city only",
+      "RegionalMap": "Survival to travel that region only",
+      "SeaChart": "Seafaring in those waters only",
+      "RuinMap": "Investigation inside that ruin only",
       "Repair": "Record completed device repair",
       "RepairInstruction": "Choose the broken device after the GM has adjudicated and completed its repair. This only records the completed repair; it supplies no free materials, time or Test."
+    },
+    "Petrified": {
+      "Harm": "{name} is petrified and cannot be harmed.",
+      "Heal": "{name} is petrified, and nothing reaches them until it ends.",
+      "Move": "{name} is petrified and cannot move.",
+      "Act": "{name} is petrified and cannot act."
+    },
+    "ShotRider": {
+      "SlAgain": "Success Level added a second time: +{n} damage"
     },
     "Explosives": {
       "ReviewPlacement": "Review explosive placement",
       "ReviewPlacementPrompt": "Inspect the paid source, declared fuse, region, any blast card and actual recipient damage. Resolve unfinished steps manually before confirming. This retires the placement and removes remaining regions without damage, refund or replay.",
       "FuseSeconds": "GM-declared fuse duration in seconds (no source duration is specified; enter 0 only for an explicitly immediate detonation)",
+      "ArmorTook": "{name}: Body Armor Points stopped {ap} of the blast, and {n} damage was dealt.",
+      "RunTooFar": "{name} runs {feet} feet. The point chosen is further than that from your token, and nothing was spent.",
+      "RunUnmeasured": "{name} runs from your token, and you have no token on this scene and level to measure from. Nothing was spent.",
       "ConfirmCharge": "GM: confirm this is a physically reachable placed charge, not a throw, in {scene}, level {level}, at ({x}, {y}) and elevation {elevation}. Its declared fuse lasts {seconds} seconds after placement. The charge stays here; actual creatures in its radius when it detonates are affected, including allies. Sapper's satchel spends the full turn to place.",
       "ConfirmSmoke": "GM: confirm the smoke centre in {scene}, level {level}, at ({x}, {y}) and elevation {elevation}. The visible 20-foot radius blocks ordinary sight both ways for one minute on this level; nonvisual senses retain their own rules. No unstated throw range is assumed.",
       "GroundElevation": "Ground elevation at the chosen square (scene units; GM confirmation required)",
@@ -2050,6 +2080,7 @@
       "ThreeClassesPackStale": "Migration 0.19.0 found a races compendium built before the Spellbreaker, the Soulwarden and the Voidcaller, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world.",
       "WeaponTrainingPackStale": "Migration 0.19.4 found a classes compendium built before the new weapon training, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to give the held classes their new Weapons rows.",
       "WeaponTrainingRulesStale": "Migration 0.19.4 found a rules compendium built before the new weapon training (02's Weapons rows or 08's Implements), so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to bring the held rules chapters up to the book.",
+      "ConsumableQualityPackStale": "Migration 0.19.5 found a gear compendium built before the new consumable rarities and named provisions, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to restamp the held consumables and lower the stored crafting targets.",
       "ProfessionsPackStale": "Migration 0.17.0 found compendium packs built before the professions, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to migrate the careers.",
       "BestiaryAudit": "Migration 0.16.1.1 brought {creatures} creature(s) up to the 2026-11 bestiary. {kept} field(s) a GM had changed were kept as they are, and {unmatched} row(s) could not be matched. The console names each one.",
       "BestiaryHealth": "Migration 0.16.2.4 raised the Health of {raised} creature(s) by a quarter, as the bestiary now prints it. {kept} creature(s) whose Health a GM had changed were kept as they are. The console names each one.",
@@ -3879,6 +3910,78 @@
       }
     
     },
+    "GearDevice": {
+      "Custody": "{name} is committed to an exchange and cannot be used now. Nothing was spent.",
+      "Broken": "{name} is broken. Nothing was spent.",
+      "Busy": "{name} is already being used. Nothing was spent.",
+      "Unread": "{name}'s use is not read. Nothing was spent.",
+      "OneTarget": "{name}: target exactly one creature. Nothing was spent.",
+      "NoGM": "{name} needs a GM online to land on a creature you do not own. Nothing was spent.",
+      "NoToken": "{name} needs your token on this scene. Nothing was spent.",
+      "GmFailed": "{name}: the GM's client did not answer, so nothing landed. Ask the GM to review the Half-Action spent.",
+      "NotLanded": "{name}: the GM's client refused the use, so nothing landed. Ask the GM to review the Half-Action spent.",
+      "NotLaid": "{name}: the effect on {target} was not laid. Ask the GM to review it.",
+      "Dispensing": "{name} is already dropping bombs. Nothing was spent.",
+      "SelfDamage": "{device} deals {amount} damage to {name}.",
+      "SetUp": "{name} sets up the {device}. It fires on a later turn from where it stands.",
+      "Laid": "{name} is {condition}.",
+      "NoneInside": "No creature was inside the area of the {device}.",
+      "NoDrop": "The {device} dropped nothing: its user has no token on the scene.",
+      "Drop": "The {device} drops a {bomb} ({n} of {max}). {count} creatures are inside the blast.",
+      "PassNothing": "On a success: nothing.",
+      "NotHeld": "{name} is not in your pack. Nothing was spent.",
+      "UsedUp": "{name} has been used since your last Short Rest. Nothing was spent.",
+      "Standing": "{name} works on its own: it Slows the first creature whose blow lands on you after each Short Rest.",
+      "Malfunction": "{name}: its own d20, which fails on a natural {face}.",
+      "WardLaid": "{name} gains Ward {amount} against {school} for {hours} h from the {device}.",
+      "BurnedOut": "The {device} rolled a natural {face} and burns out. It is broken.",
+      "Ended": "{name} is no longer {condition}.",
+      "NotEnded": "{name}: the condition on {target} did not end. The use is given back; ask the GM to review the Half-Action spent.",
+      "ChooseCondition": "Which condition on {target} does the {device} end?",
+      "Cloaked": "{name} is invisible for {minutes} min from the {device}. An attack, a cast or damage taken ends it.",
+      "Struck": "The {device} on {holder} answers the blow: {attacker} is Slowed until their next turn.",
+      "StruckImmune": "The {device} on {holder} answers the blow, but {attacker} cannot be Slowed. The use is kept.",
+      "StruckNoGM": "The {device} on {holder} needs a GM online to Slow {attacker}. Nothing was spent.",
+      "NoGMWorld": "{name} needs a GM online. Nothing was spent.",
+      "MendsAtRest": "{name} has no Use of its own: it mends what you hold that is broken when you take a Short or a Long Rest.",
+      "GuardMade": "{device} guards {name} for {hours} h. It has {health} Health and attacks for {damage}.",
+      "GuardReplaced": "The {device} replaces the one {name} had before.",
+      "GuardNotMade": "{name}: the GM's client did not make it, so nothing was spent. Your Half-Action is given back where it can be.",
+      "Mended": "The {device} mends what {name} gave it during the rest: {items}.",
+      "PickDoor": "{device}: press the door it works, within {feet} ft of you. Escape cancels.",
+      "RemoteWork": "Work it",
+      "RemoteChoose": "What does the {device} do to this door?",
+      "RemoteMove": {
+        "open": "Open it",
+        "close": "Close it",
+        "lock": "Lock it",
+        "unlock": "Unlock it"
+      },
+      "RemoteDid": {
+        "open": "{name} opens the door with the {device}.",
+        "close": "{name} closes the door with the {device}.",
+        "lock": "{name} locks the door with the {device}.",
+        "unlock": "{name} unlocks the door with the {device}."
+      },
+      "RemoteFailed": "{name}: the GM's client did not move the door, so nothing was spent. Your Half-Action is given back where it can be.",
+      "MechanicalDoor": "Mechanical door",
+      "MechanicalDoorHint": "A Gnomish Universal Remote may open, close, lock or unlock this door.",
+      "Refuse": {
+        "SetUpThisTurn": "{name} was set up this turn and fires on a later turn. Nothing was spent.",
+        "NoDoorThere": "{device}: there is no door where you pressed. Nothing was spent.",
+        "NotADoor": "{device}: that wall is not a door it can work. Nothing was spent.",
+        "NotMechanical": "{device}: that door is not mechanical. Only a door the GM has marked mechanical works. Nothing was spent.",
+        "Unmeasured": "{device}: the distance to that door could not be measured. Nothing was spent.",
+        "RemoteTooFar": "{device}: that door is more than {feet} ft from you. Nothing was spent.",
+        "OutOfReach": "{target} is {feet} ft away, outside your reach of {reach} ft. Nothing was spent.",
+        "NothingToEnd": "{target} holds no condition the {device} ends ({conditions}). Nothing was spent."
+      },
+      "Test": {
+        "Hit": "{device} hits {name}. {name} makes a {resilience} Resilience Test at DC {dc}.",
+        "Used": "{user} uses the {device} on {name}. {name} makes a {resilience} Resilience Test at DC {dc}.",
+        "Bomb": "A {bomb} goes off beside {name}. {name} makes a {resilience} Resilience Test at DC {dc}."
+      }
+    },
     "Consumable": {
       "None": "None",
       "Restore": "Restorative",
@@ -3891,6 +3994,7 @@
       "Explosive": "Explosive",
       "Remedy": "Remedy",
       "Meal": "Cooked food",
+      "Device": "Device",
       "TargetSelf": "Yourself",
       "TargetCreature": "Willing creature within touch reach",
       "TargetItem": "An item",
@@ -4263,6 +4367,28 @@
     },
     "Effect": {
       "Sundered": "Sundered"
+    },
+    "ProvisionRider": {
+      "ChooseSchool": "Choose the school {name} gives Spellpower in.",
+      "Dismissed": "No school was chosen for {name}. The rest was not taken, and nothing was spent.",
+      "Failed": "The rider of {name} was not laid: {reason}",
+      "Card": {
+        "TempHealth": "{name}: temporary Health {n} for {span}. It does not stack.",
+        "Fatigue": "{name}: {n} Fatigue removed as the rest ends.",
+        "FatigueNone": "{name}: no Fatigue left to remove.",
+        "Ward": "{name}: Ward {n} ({school}) for {span}.",
+        "Cold": "{name}: ignore cold for {span}.",
+        "Spellpower": "{name}: +{n} Spellpower ({school}) for {span}.",
+        "BoonResilience": "{name}: a Boon on {resilience} Resilience Tests for {span}.",
+        "BoonCasting": "{name}: a Boon on the next Casting Test within {span}.",
+        "NextSpell": "{name}: the next spell within {span} costs {n} less Mana, never below 1.",
+        "Table": "{name}: {text}. The table applies this.",
+        "Replaced": "{by} replaces the {slot} rider of {name}."
+      },
+      "Slot": {
+        "Food": "food",
+        "Drink": "drink"
+      }
     },
     "Rest": {
       "Health": "Health",
@@ -4804,6 +4930,7 @@
       "NextFeature": "Next at level {level}: {name}",
       "NoClass": "No class.",
       "UnspentXP": "unspent XP",
+      "EarmarkedXP": "of it toward {skill}",
       "Defense": "Defense",
       "Initiative": "Initiative",
       "Speed": "Speed",
@@ -7316,7 +7443,7 @@
         "Health": "Health restored",
         "Mana": "Mana restored",
         "Multiplier": "{rarity} quality: a Short Rest this food feeds multiplies your Constitution modifier by {m}.",
-        "DrinkNoQuality": "A drink's quality changes no Mana: it restores half the pool plus its own Mana.",
+        "DrinkNoQuality": "A drink's quality moves its Mana down the table, as a food's moves its Health. A drink takes no Constitution term.",
         "HotMeal": "A hot meal gives your tier again in place of Health of its own.",
         "Note": "Leave a box blank to read the number off the price. This override is free: the price does not change."
       },
@@ -7649,6 +7776,12 @@
       "Busy": "Finish or cancel this character's current consumable use first.",
       "Changed": "The item changed while choosing. Nothing was spent; choose again from its current state.",
       "GrantedXp": "{name} gains {xp} experience toward one skill.",
+      "Manual": {
+        "Choose": "{name} grants {xp} XP toward one skill. Choose the skill.",
+        "Granted": "{name} gains {xp} XP toward {skill}. Only a Rank of {skill} may spend it.",
+        "AlreadyRead": "{actor} has already read {name}. A manual cannot be read twice, and nothing was spent.",
+        "NotCharacter": "{actor} keeps no experience, so {name} grants nothing. Nothing was spent."
+      },
       "NoneLeft": "No {name} left.",
       "AlreadyDressed": "{name} has already been dressed this Short Rest (08 §12).",
       "NothingToCoat": "{name} goes on {kind}, and none is carried.",
@@ -7678,14 +7811,21 @@
       },
       "Antivenom": {
         "Choose": "Choose one poison to end.",
+        "ChooseAny": "Choose one poison, disease or curse to end.",
         "NeedsClassification": "The GM must confirm that this entire effect is one harmful poison before anything is spent.",
         "Classify": "GM review: is {effect} on {actor} one harmful poison?",
+        "ClassifyAny": "GM review: is {effect} on {actor} one harmful poison, disease or curse?",
         "ClassifyPoison": "Confirm one harmful poison",
+        "ClassifyDisease": "Confirm one harmful disease",
+        "ClassifyCurse": "Confirm one harmful curse",
         "ClassificationEffect": "Antivenom will end this entire effect, including its linked conditions and changes.",
         "NoChoice": "No recognized poison can be ended automatically. Ask the GM to review unrecognized or protected effects.",
+        "NoChoiceAny": "{name}: no recognized poison, disease or curse can be ended automatically. Ask the GM to review unrecognized or protected effects.",
+        "OverTier": "{name} ends a poison of tier {tier} or lower. {effect} is a tier {poison} poison, so nothing was spent.",
         "Refused": "Antivenom could not be used. Check the item, selected poison, available action and active GM.",
         "Pending": "An Antivenom use was interrupted. The GM must review its payment and poison removal before another use.",
         "Ended": "Poison ended: {name}",
+        "EndedAny": "Ended: {name}",
         "Review": "Review interrupted Antivenom use",
         "MarkReviewed": "Mark reviewed",
         "Cancel": "Cancel",
@@ -8177,7 +8317,6 @@
         "FromCard": "It answers an attack on you: press it from that attack's card"
       },
       "HitBonus": "This hit deals {n} additional {type} damage",
-      "Drained": "{name} regains {n} Health from the damage it deals.",
       "HitTarget": "Choose the target that receives this attack's signature damage bonus.",
       "BandHide": "One Boon when using Stealth to hide in dim light or darkness",
       "BandHiddenTarget": "Band of Veiled Shadows: I was Hidden from this target when this Test began",

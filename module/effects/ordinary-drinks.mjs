@@ -6,6 +6,7 @@ import {forcedShapeRefusal} from "../rules/shapes.mjs";
 import {realmRefusalFor} from "./spirit-realm.mjs";
 import {refuseAncientDespair} from "./ancient-despair-refusal.mjs";
 import {endEquipmentInvisibility} from "./equipment-travel.mjs";
+import {ITEM_CUE_OPTION,actorTokenRef} from "../rules/item-use-animations.mjs";
 const NS="azeroth-rpg",FLAG="ordinaryDrinkReceipt",QUERY="azeroth-rpg.ordinaryDrink",busy=new Set();
 const writer=()=>game.user?.isGM===true&&game.users?.activeGM?.id===game.user.id;
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -28,7 +29,9 @@ export async function ordinaryDrinkQueryHandler(data={}, {user}={}){
   const eligible=()=>valid()&&actor.system.health.value>0&&!dispersionFor(actor)&&!forcedShapeRefusal(actor.shape,"gear")&&!realmRefusalFor(actor,"gear")&&!refuseAncientDespair(actor,"gear");
   const source=()=>eligible()&&actor.items.get(item.id)===item&&item.parent===actor&&guardPendingCustodyItem(item).ok&&!item.isSuppressed&&!item.system.suppressed
     &&JSON.stringify({entry:ordinaryDrinkOf(item),source:item.system.source,identifier:item.system.identifier})===identity;
-  const save=async next=>{if(!valid()||receipt&&!same(actor.getFlag(NS,FLAG),receipt))throw Error("Drink receipt changed");await actor.setFlag(NS,FLAG,next);
+  // `options` rides the last write: the drink's picture (Phase 13; `rules/item-use-animations.mjs#itemCueRecords`).
+  const save=async(next,options=null)=>{if(!valid()||receipt&&!same(actor.getFlag(NS,FLAG),receipt))throw Error("Drink receipt changed");
+    if(options)await actor.update({[`flags.${NS}.${FLAG}`]:next},options);else await actor.setFlag(NS,FLAG,next);
     if(!valid()||!same(actor.getFlag(NS,FLAG),next))throw Error("Drink receipt write unconfirmed");receipt=next;};
   try{
     const quantity=item.system.quantity;if(!source()||!Number.isInteger(quantity)||quantity<1)return {ok:false};
@@ -43,7 +46,9 @@ export async function ordinaryDrinkQueryHandler(data={}, {user}={}){
     const remaining=actor.items.get(item.id);if(!valid()||(quantity===1?Boolean(remaining):remaining!==item||remaining.system.quantity!==quantity-1))throw Error("Drink portion payment unconfirmed");
     await save({...receipt,stage:"paid"});await endEquipmentInvisibility(actor,{event:"consumable"});
     if(!eligible())throw Error("Drink recipient changed after portion payment");
-    await grantPaidDrinkBenefit(actor,entry,data.requestId);await save({...receipt,stage:"complete"});return {ok:true};
+    await grantPaidDrinkBenefit(actor,entry,data.requestId);
+    const at=actorTokenRef(actor);
+    await save({...receipt,stage:"complete"},at?{[ITEM_CUE_OPTION]:{key:"item-drink",states:["drink"],sceneId:at.sceneId,tokenId:at.tokenId}}:null);return {ok:true};
   }catch(error){console.warn("azeroth-rpg | Ordinary drink requires GM review",error);return {ok:false,pending:Boolean(receipt)};}
   finally{busy.delete(actor.uuid);}
 }

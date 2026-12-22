@@ -641,6 +641,55 @@ export async function postSplashTest({ actor, token = null, check, caster = null
 }
 
 /**
+ * **A DEVICE'S TEST ON ONE CREATURE** (08 §13's Net-o-Matic, Salt Shaker and the Bomb Dispenser's bomb;
+ * Phase 10): the splash card's shape, with the device's own words and both outcomes said, so the creature's
+ * Resist runs through the one door (purpose `area`, `areaTestOutcome`): the failure's damage through
+ * `strikeFromArea` as an item's (no spell bonus, Body Armor Points or Ward), its conditions with their
+ * spans, a pass's half, and the escape a failure's Entangled carries.
+ *
+ * @param {{actor: Actor, token?: TokenDocument|null, check: object, caster?: Actor|null, device?: object,
+ *   dc?: number|null, escape?: object|null, text?: string, record?: object|null}} o
+ * @returns {Promise<ChatMessage|null>}
+ */
+export async function postDeviceTest({ actor, token = null, check, caster = null, device = {}, dc = null, escape = null, text = "", record = null } = {}) {
+  if (!actor || !check?.resilience) return null;
+  const kinds = kindsOfActor(actor);
+  const resilience = game.i18n.localize(AZEROTH.resiliences[check.resilience] ?? check.resilience);
+  const failed = checkOutcome(check, { success: false, kinds });
+  const fail = outcomeWords(failed, caster?.name ?? "");
+  const pass = outcomeWords(checkOutcome(check, { success: true, kinds }), caster?.name ?? "");
+  const spell = { name: device?.name ?? "", school: null, item: true, isSpell: false };
+  const { renderTemplate } = foundry.applications.handlebars;
+  const content = await renderTemplate("systems/azeroth-rpg/templates/chat/area-card.hbs", {
+    title: spell.name,
+    name: actor.name,
+    text,
+    fail: fail ? game.i18n.format("AZEROTH.AreaTest.OnFail", { outcome: fail }) : null,
+    pass: pass ? game.i18n.format("AZEROTH.AreaTest.OnPass", { outcome: pass }) : game.i18n.localize("AZEROTH.GearDevice.PassNothing"),
+    testLabel: game.i18n.format("AZEROTH.Card.ResistTest", { resilience, dc: dc ?? "—" }),
+    actorUuid: actor.uuid,
+    resilience: check.resilience,
+    dc,
+    against: failed.statuses.map(st => st.id).join(",")
+  });
+  return ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ actor, token: token ?? undefined }),
+    content,
+    flags: { [SCOPE]: {
+      kind: "areaTest",
+      // The device and who used it, for the animation phase (`rules/gear-devices.mjs#DEVICE_CARD_FLAG`).
+      ...(record ? { gearDevice: record } : {}),
+      area: {
+        sceneId: token?.parent?.id ?? null, regionId: null, cast: null,
+        caster: caster?.uuid ?? null, source: null, spell, dc: Number(dc) || null, trigger: "device",
+        check: foundry.utils.deepClone(check), actorUuid: actor.uuid,
+        tokenId: token?.id ?? null, escape: cleanEscape(escape ?? null), slowing: null
+      }
+    } }
+  });
+}
+
+/**
  * The span the CASTER's next turn start gives a condition (Starweave's *until
  * the start of your next turn*): v14's `turnStart` expiry keyed on the caster's
  * own combatant (D-628's rule, the other creature's turn), or null out of a

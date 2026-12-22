@@ -1,7 +1,11 @@
 import {dispersionRefusal} from '../rules/dispersion.mjs';
 import {registerDispersionEndingHooks} from './dispersion-ending.mjs';
+import {refusePetrified} from './petrification.mjs';
 
 export function refuseDispersion(actor,operation) {
+  // **THE POTION OF PETRIFICATION** (08 §12; D-2553) shares this door's attack, cast, gear and damage
+  // sites: a petrified creature cannot act and cannot be harmed. A target or a forced move is no refusal.
+  if(['attack','cast','gear','damage'].includes(operation)&&refusePetrified(actor,operation))return true;
   const reason=dispersionRefusal(actor,operation);
   if(reason)globalThis.ui?.notifications?.info(globalThis.game?.i18n?.localize(reason) ?? reason);
   return Boolean(reason);

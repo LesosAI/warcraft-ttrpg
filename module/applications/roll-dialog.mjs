@@ -98,6 +98,7 @@ import { typeOf } from "../rules/tome.mjs";
 // The Witch Hunter's brews on the dialog (wave 2a-A): overdose's −1 a point and a brew's Boon.
 import { brewLines } from "../rules/witch-hunter-standing.mjs";
 import { DEMONSLAYING, typeBoonLines } from "../rules/type-boons.mjs";
+import { consumableBoonLines } from "../rules/consumable-boons.mjs";
 import { utilityCapability } from "../rules/utility-draughts.mjs";
 import { REFINED_DECOCTIONS, SEASONED_BLOOD } from "../rules/toxicity.mjs";
 // 04's Night Eyes and Unbowed: the table's lines on a Stealth and a Resilience Test (wave 2b).
@@ -459,7 +460,8 @@ function snapshotOf(actor, { kind, skill, targets, resilience = null, ability = 
     // against the creature this Test is at.
     laidBanes: laidBanesOn(s.laidBaneRows ?? [], kind, { target: targets[0] ?? null, targets }),
     // **A BOON SOMEBODY ELSE LAID** (04's Blessing, D-772): the Bane's twin.
-    laidBoons: laidBoonsOn(s.laidBoonRows ?? [], kind),
+    // A Boon naming one Resilience reaches that Resilience's Test alone (08 §12's Chimaerok Heart Roast; D-2552).
+    laidBoons: laidBoonsOn(s.laidBoonRows ?? [], kind, { resilience: resilience ?? null }),
     // **WHAT THE TALENTS GIVE AN ATTACK** (D-772), never a Parry (06 §6: not an
     // attack): Hammer of Wrath against a target below its share of Health,
     // Reckless on every attack, the Boon Follow Through promised the next one,
@@ -781,6 +783,17 @@ export function prepareRoll(actor, given) {
     draughts: utilityCapability(actor.effects ?? [], DEMONSLAYING, game.time?.worldTime ?? null) ? [DEMONSLAYING] : [],
     target: targets[0] ?? null
   })) (line.checked ? situational.automatic : situational.judgement).push(line);
+  // **A DRINK'S BOON ON A NAMED SKILL** (08 section 12's Catseye Elixir and the three Detect elixirs; D-2552):
+  // ticked where the roll's own facts read the gate (the first target's type and distance, its lesser
+  // invisibility), unticked where the gate is the table's (D2 section 12), and no line where the facts say
+  // the gate fails (`rules/consumable-boons.mjs#consumableBoonLines`).
+  if (test.kind === "skill" && spec.skill) {
+    const first = targets[0] ?? null;
+    for (const line of consumableBoonLines({
+      effects: actor.effects ?? [], kind: test.kind, skill: spec.skill, target: first,
+      feet: first ? distanceBetween(actor, targetActorOf(first)) : null
+    })) (line.checked ? situational.automatic : situational.judgement).push(line);
+  }
   for (const partner of symbiosisSkillPartners(actor, { kind: test.kind, skill: spec.skill, source })) {
     situational.automatic.push({
       id: `symbiosis-${partner.uuid}`, label: "AZEROTH.Symbiosis.SkillBoon",

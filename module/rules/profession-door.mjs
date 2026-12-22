@@ -10,7 +10,7 @@
 
 import { spendOne } from "./consumables.mjs";
 import { pickRefusal } from "./professions.mjs";
-import { RANK_MAX, professionRankCost, unspent } from "./xp.mjs";
+import { RANK_MAX, freePurse, professionRankCost } from "./xp.mjs";
 
 const qtyOf = item => {
   const q = item?.system?.quantity;
@@ -190,13 +190,14 @@ export function pickPlan({ profession = null, tier = 1, picks = null, pickTier, 
 /**
  * **THE NEXT RANK, JUDGED** (D-1905): always the cheap rate (`xp.mjs#professionRankCost`),
  * refused at the top (`top`) or where the unspent XP is short (`purse`). Answers
- * `{rank, cost}` or `{refusal: {reason, cost, purse}}`.
+ * `{rank, cost}` or `{refusal: {reason, cost, purse}}`. The purse is the FREE purse: XP a manual
+ * earmarked toward one skill (`earmarks`, D-2553) is never spent on a profession's Rank.
  */
-export function rankRaisePlan({ rank = 0, xp = {} } = {}) {
+export function rankRaisePlan({ rank = 0, xp = {}, earmarks = {} } = {}) {
   const r = Math.max(0, Math.trunc(Number(rank)) || 0);
   if (r >= RANK_MAX) return { refusal: { reason: "top", rank: r } };
   const cost = professionRankCost(r + 1);
-  const purse = unspent(xp ?? {});
+  const purse = freePurse(xp ?? {}, earmarks ?? {});
   if (purse < cost) return { refusal: { reason: "purse", cost, purse } };
   return { rank: r + 1, cost };
 }

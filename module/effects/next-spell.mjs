@@ -41,6 +41,10 @@ export async function layNextSpell(actor, grants = []) {
     // 04's Clearcasting's free points, held before the end of the caster's next turn (D-1890).
     ...(Number(g.overchannel) > 0 ? { overchannel: Math.trunc(Number(g.overchannel)) } : {}),
     ...(g.through === "nextTurn" ? { through: "nextTurn" } : {}),
+    // *Within the hour* (08 section 12's Sunwell Cordial; D-2552): the world's time the entry lapses
+    // at, and the effect that carries it, so the drink rider's slot emptied ends it too (D-2554).
+    ...(g.until && Number.isFinite(Number(g.until.clock)) ? { until: { clock: Math.trunc(Number(g.until.clock)) } } : {}),
+    ...(typeof g.carrier === "string" && g.carrier ? { carrier: g.carrier } : {}),
     // *That turn* (Predator's Swiftness, Soul Fire): the fight's turn, or - out of
     // a fight, where Soul Fire is no longer refused (D-778; the lead: *"Player can
     // use them at anytime if selected."*) - one round of the world's clock from

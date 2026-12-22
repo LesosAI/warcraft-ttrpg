@@ -128,6 +128,7 @@ import * as v01810g from "./0.18.10-bestiary-gaps.mjs";
 import * as v01814 from "./0.18.14-npc-wards.mjs";
 import * as v0190t from "./0.19.0-three-classes.mjs";
 import * as v0194w from "./0.19.4-weapon-training.mjs";
+import * as v0195q from "./0.19.5-consumable-quality.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -406,7 +407,12 @@ const CHAIN = [
   // 0.19.4: eleven classes gain weapon training from their lore (D-2543 to D-2545) - a held class item still
   // storing the Weapons row its class shipped with takes the pack copy's new row; a GM's own row is kept and
   // logged. Defers on a stale classes pack.
-  { version: "0.19.4", module: v0194w }
+  { version: "0.19.4", module: v0194w },
+  // 0.19.5: quality for consumables, food and drink, and every craft's target lowered by 1 (D-2546 to D-2549) -
+  // a held consumable still at its old Common and its old recipe tier takes the pack copy's rarity and tier; a
+  // stored project still at the old table's target takes the new one (Common 1, Uncommon 3, Rare 4, Epic 7, an
+  // Epic food or drink 6); a GM's own value is kept and logged. Defers on a stale gear pack.
+  { version: "0.19.5", module: v0195q }
 ];
 
 /**

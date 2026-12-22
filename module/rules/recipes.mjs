@@ -28,8 +28,9 @@ import { baseTrait } from "./bestiary.mjs";
 import { PROFESSION_BY_ID, clampTier, rungFor } from "./professions.mjs";
 import { downtimeRefusal } from "./downtime.mjs";
 import { cutRefusal } from "./craft-cuts.mjs";
-// A food Wilderness Survival makes may be made above Common (08 §18; D-2178, D-2185).
-import { qualityFood } from "./provisions.mjs";
+// A food or a drink Wilderness Survival makes may be made above Common (08 §18; D-2178, D-2185,
+// D-2546), and an Epic one is a tier 3 recipe (D-2547).
+import { FOOD_TRADE, isFoodOrDrink, qualityProvision } from "./provisions.mjs";
 
 /* -------------------------------------------- */
 /*  Rarity and tier (D-1911)                     */
@@ -38,25 +39,72 @@ import { qualityFood } from "./provisions.mjs";
 /** The rarities a craft may make, in order. Legendary is never crafted (D-1908). */
 export const CRAFTABLE_RARITIES = Object.freeze(["common", "uncommon", "rare", "epic"]);
 
-/** The tier a rarity's recipe stands at. */
+/**
+ * The tier a rarity's recipe stands at (08 §18's *Rarity and recipe tier*). **Read it through
+ * `rarityTier`** wherever a recipe is in hand: an Epic food or drink is the one exception.
+ */
 export const RARITY_TIER = Object.freeze({ common: 1, uncommon: 2, rare: 3, epic: 4 });
 
-/** The best rarity each tier may make (D-1911: T1 Common ... T4 Epic). */
+/**
+ * **AN EPIC FOOD OR DRINK TAKES RECIPE TIER 3** (08 §18: *an Epic food or drink takes recipe tier 3,
+ * a named Epic dish or drink in section 12 included. Every other Epic recipe takes tier 4*; D-2547;
+ * the lead: *"Epic gate: tier 3, provisions only"*). MY READING R5: every Epic food or drink
+ * Wilderness Survival makes, named or crafted at quality.
+ */
+export const PROVISION_EPIC_TIER = 3;
+
+/** The best rarity each tier may make (D-1911: T1 Common ... T4 Epic). A provision's Epic at tier 3 is `raritiesFor`'s. */
 export const RARITY_CEILING = Object.freeze({ 1: "common", 2: "uncommon", 3: "rare", 4: "epic" });
 
-/** The rarities a character of this tier may choose, Common first. */
-export function raritiesFor(tier) {
+/**
+ * **WHETHER A RECIPE IS A FOOD OR A DRINK WILDERNESS SURVIVAL MAKES** (08 §18; D-2547): a gear item
+ * whose `provision` is food, a hot meal, a dish that counts as both or a drink (never blood), and
+ * whose craft stamp for this trade (`craftOf`, the first stamp where the trade makes it not) is
+ * Wilderness Survival's. What the Epic tier 3 floor and `crafting.mjs#PROVISION_EPIC_TARGET` read.
+ *
+ * @param {object|null} base
+ * @param {string|null} [trade]
+ */
+export function isProvisionCraft(base, trade = null) {
+  if (base?.type !== "gear" || !isFoodOrDrink(base?.system?.provision ?? null)) return false;
+  return craftOf(base, trade)?.trade === FOOD_TRADE;
+}
+
+/**
+ * **THE ONE READING OF A RARITY'S RECIPE TIER** (08 §18; D-2547): `RARITY_TIER`'s, except that an
+ * Epic food or drink Wilderness Survival makes takes tier 3. `recipeTier`, `raritiesFor`,
+ * `craftRefusals` and `crafting.mjs#craftPlan` all read it, so the DC, the ceiling and the refusal
+ * never disagree. Undefined for a rarity no craft makes (Legendary), exactly as `RARITY_TIER` is.
+ *
+ * @param {string} rarity
+ * @param {object|null} [base]   the recipe, where one is in hand
+ * @param {string|null} [trade]
+ * @returns {number|undefined}
+ */
+export function rarityTier(rarity, base = null, trade = null) {
+  if (rarity === "epic" && isProvisionCraft(base, trade)) return PROVISION_EPIC_TIER;
+  return RARITY_TIER[rarity];
+}
+
+/**
+ * The rarities a character of this tier may choose, Common first. With a recipe in hand an Epic
+ * food or drink opens at tier 3 (`rarityTier`); with none, every rarity takes its table tier.
+ */
+export function raritiesFor(tier, base = null, trade = null) {
   const t = clampTier(tier);
-  return CRAFTABLE_RARITIES.filter(r => RARITY_TIER[r] <= t);
+  return CRAFTABLE_RARITIES.filter(r => rarityTier(r, base, trade) <= t);
 }
 
 /**
  * A recipe's effective tier (D-1911): the higher of the base item's craft tier
- * and its rarity's tier. It sets the DC and the interval (`crafting.mjs`).
+ * and its rarity's tier (`rarityTier`: an Epic food or drink is tier 3). It sets
+ * the DC and the interval (`crafting.mjs`). A consumable 08 §12 prints above
+ * Common is made at that rarity (`fixedRarity`), so its tier is the higher of its
+ * Crafting table's and its rarity's (08 §18; D-2548).
  */
 export function recipeTier(base, rarity = "common", trade = null) {
   const own = craftOf(base, trade)?.tier ?? 1;
-  return Math.max(own, RARITY_TIER[rarity] ?? 1);
+  return Math.max(own, rarityTier(rarity, base, trade) ?? 1);
 }
 
 /* -------------------------------------------- */
@@ -124,7 +172,12 @@ export function craftOf(item, trade = null) {
 
 /** A Classic dungeon find (D-685) is never craftable, whatever it carries. */
 export function isClassicFind(item) {
-  return item?.system?.source?.document === "Classic" || Boolean(item?.flags?.["azeroth-rpg"]?.classic);
+  const record = item?.flags?.["azeroth-rpg"]?.classic;
+  // An EMPTY record is not a find: core's `indexDocument` rebuilds an index entry the loot generator
+  // indexed (`flags.azeroth-rpg.classic.boss`) with `classic = {}` for a document it loads later, and the
+  // Profession tab then dropped every recipe (found live in the 0.19.5 Phase 4 run).
+  const flagged = record && typeof record === "object" ? Object.keys(record).length > 0 : Boolean(record);
+  return item?.system?.source?.document === "Classic" || flagged;
 }
 
 /**
@@ -132,21 +185,22 @@ export function isClassicFind(item) {
  * is not a shot or powder, a suit or a shield, a worn thing, and barding. A
  * thing that is used up, a container, a tool or clothing is made Common.
  *
- * **AND A FOOD WILDERNESS SURVIVAL MAKES** (08 §18: *A food Wilderness Survival makes may be made
- * Uncommon, Rare or Epic ... it takes no affix and spends no budget*; D-2178, D-2185): a rarity
- * and nothing else, so `visibleRows` draws no affix or Signature row for it (`takesAffixes`).
+ * **AND A FOOD OR A DRINK WILDERNESS SURVIVAL MAKES** (08 §18: *A food or a drink Wilderness
+ * Survival makes may be made Uncommon, Rare or Epic ... it takes no affix and spends no budget*;
+ * D-2178, D-2185, D-2546): a rarity and nothing else, so `visibleRows` draws no affix or Signature
+ * row for it (`takesAffixes`).
  */
 export function forgeable(item) {
   const sys = item?.system;
   if (!sys) return false;
   // A recipe made at a rarity the book fixes takes no quality (08 §18; the review's M5).
   if (fixedRarity(item)) return false;
-  return takesQuality(item) || qualityFood(item);
+  return takesQuality(item) || qualityProvision(item);
 }
 
-/** Whether a forgeable recipe takes affixes and a Signature too: never a food (08 §18; D-2185). */
+/** Whether a forgeable recipe takes affixes and a Signature too: never a food or a drink (08 §18; D-2185, D-2546). */
 export function takesAffixes(item) {
-  return forgeable(item) && !qualityFood(item);
+  return forgeable(item) && !qualityProvision(item);
 }
 
 /** The KIND of thing a quality goes on: a weapon that is no shot or powder, a suit or shield, a worn thing, barding. */
@@ -190,12 +244,16 @@ const SECTION_TEN = /^10\b/;
  * Spellpower gear of section 10. The four flasks and the Invulnerability Potion in
  * section 20 are made Epic, at tier 4.* So:
  *
- * - section 10's gear is made **Common** (its target 2) whatever its own stamp says - the
+ * - section 10's gear is made **Common** (its target 1, D-2549) whatever its own stamp says - the
  *   pack stamps it Rare, and the book names it Common here by name;
  * - every other recipe whose own rarity is above Common is made **at that rarity** - the
  *   five Epic flasks of section 20, and the one Rare design, the Catseye Ultra Goggles
  *   (section 11's Special designs, a tier 3 Engineering recipe; MY READING, D-1992: a
- *   named Rare is made Rare, its target 5, as the flasks are made Epic);
+ *   named Rare is made Rare, its target 4, as the flasks are made Epic);
+ * - **a consumable section 12 prints with a rarity** (08 §18: *is made at that rarity, at the
+ *   higher of its Crafting table's tier and the tier its rarity needs*; D-2548) - the twenty-five
+ *   restamped draughts and elixirs and the twenty named Uncommon, Rare and Epic provisions -
+ *   so `recipeTier` takes the higher of the two;
  * - a Common recipe answers null.
  *
  * A fixed recipe is never forgeable: its rarity is the item's, not a choice, and the
@@ -737,7 +795,8 @@ export function craftRefusals(s = {}) {
   if (craft.tier > tier) out.push({ reason: "tierLocked", tier: craft.tier, level: rungFor(craft.tier).minLevel });
   const closed = downtimeRefusal({ enforced: s.enforced, open: s.open });
   if (closed) out.push(closed);
-  if (!RARITY_TIER[rarity] || RARITY_TIER[rarity] > tier) out.push({ reason: "rarityCeiling", rarity, ceiling: RARITY_CEILING[tier] });
+  // An Epic food or drink opens at tier 3 (`rarityTier`; 08 §18, D-2547), every other Epic at 4.
+  if (!RARITY_TIER[rarity] || rarityTier(rarity, s.base, s.profession) > tier) out.push({ reason: "rarityCeiling", rarity, ceiling: RARITY_CEILING[tier] });
   else if (fixed ? (asked !== "common" && asked !== fixed) : (rarity !== "common" && !forgeable(s.base))) out.push({ reason: "notForgeable" });
   if (s.toolCarried !== true) out.push({ reason: "tool", tool: PROFESSION_BY_ID[craft.trade]?.tool ?? null });
   const short = shortfall(s.reagents ?? [], s.have ?? {}).filter(l => l.short > 0);

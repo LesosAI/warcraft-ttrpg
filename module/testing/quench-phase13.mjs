@@ -10,6 +10,45 @@
 import { cleanup, made, openSheet, settle } from "./fixtures.mjs";
 import { checkText } from "./geometry.mjs";
 import { AZEROTH } from "../config.mjs";
+import { poolsFrom, rollRow, sectionNumber } from "../rules/loot.mjs";
+import { copperFrom } from "../helpers/coins.mjs";
+import { OLD_CONSUMABLES, NEW_PROVISIONS } from "../migrations/0.19.5-consumable-quality.mjs";
+
+/** A draw from a seed (mulberry32), so a sweep over seeds is the same every run. */
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * The loot pools out of the REAL packs, projected exactly as the generator's own `#load` projects
+ * them (`applications/loot-generator.mjs`: an index per pack, `{uuid, name, img, type, flags, ...system}`),
+ * plus the gear's identifier so a census can find an item by it. The affixes are left out: the
+ * named shelves this reads never consult them.
+ */
+async function realPools() {
+  const BOSS_FIELDS = ["system.provenance", "flags.azeroth-rpg.classic.boss"];
+  const index = async (id, fields) => {
+    const pack = game.packs.get(id);
+    const entries = await pack.getIndex({ fields });
+    return entries.map(e => ({
+      uuid: `Compendium.${id}.${pack.documentName}.${e._id}`,
+      name: e.name, img: e.img, type: e.type, flags: e.flags ?? null, ...(e.system ?? {})
+    }));
+  };
+  const [weapons, armor, gear] = await Promise.all([
+    index("azeroth-rpg.weapons", ["system.identifier", "system.cost", "system.rarity", "system.rating", "system.range", "system.traits", "system.quantity", "system.fits", "system.budget", "system.source", ...BOSS_FIELDS]),
+    index("azeroth-rpg.armor", ["system.cost", "system.rarity", "system.category", "system.shield", "system.apBonus", "system.traits", "system.budget", "system.source", ...BOSS_FIELDS]),
+    index("azeroth-rpg.gear", ["system.identifier", "system.cost", "system.rarity", "system.quantity", "system.traits", "system.budget", "system.source", "system.use", "system.provision", ...BOSS_FIELDS])
+  ]);
+  return { pools: poolsFrom({ weapons, armor, gear, affixes: [] }), gear };
+}
 
 const change = el => el.dispatchEvent(new Event("change", { bubbles: true }));
 
@@ -510,8 +549,16 @@ export function lootBatch(context) {
     it("a Fine trade kit is found: 08 §11's named Uncommon, copied whole from the gear pack (the lead, 2026-12-17)", async function () {
       this.timeout(60000);
       // The draw is walked: the count, the rarity, the kind, the named coin
-      // (0.1 is under half the dial), and the last of the seven by name.
-      const generator = new (game.system.azeroth.loot)({ random: stepping([0.5, 0.5, 0.5, 0.1, 0.99]) });
+      // (0.1 is under half the dial), and the last Fine kit on the named
+      // Uncommon shelf. That shelf held the seven kits alone until 0.19.5 put
+      // 08 section 12's eleven Uncommon consumables and six named provisions
+      // beside them (D-2547, D-2548), so the last place on it is no longer a
+      // kit: the pick is aimed at the kit's own place, read off the shelf.
+      const { pools } = await realPools();
+      const shelf = pools.fixed.uncommon.noncombat;
+      const at = shelf.map(b => b.name).findLastIndex(n => /^Fine /.test(n));
+      assert.isAtLeast(at, 0, `no Fine kit on the named Uncommon shelf: ${shelf.map(b => b.name).join(", ")}`);
+      const generator = new (game.system.azeroth.loot)({ random: stepping([0.5, 0.5, 0.5, 0.1, (at + 0.5) / shelf.length]) });
       const result = keep(await generator.apply({
         scenario: "dungeon", tier: 1,
         table: { weights: { common: 0, uncommon: 1, rare: 0, epic: 0 }, named: 1, combat: 0, count: [1, 1] }
@@ -526,6 +573,74 @@ export function lootBatch(context) {
       assert.ok(source, `${kit.name} is not in the gear pack`);
       assert.notEqual(kit.id, source._id, "the copy kept the pack document's id");
       await generator.close();
+    });
+
+    it("the 25 consumables 08 section 12 rates and the 20 named provisions sit on the named shelves (D-2547, D-2548)", async function () {
+      this.timeout(60000);
+      const { pools, gear } = await realPools();
+      const byId = new Map(gear.map(g => [g.identifier, g]));
+      for (const id of [...Object.keys(OLD_CONSUMABLES), ...NEW_PROVISIONS]) {
+        const entry = byId.get(id);
+        assert.ok(entry, `${id} is not in the gear pack`);
+        const rarity = entry.rarity;
+        assert.include(["uncommon", "rare", "epic"], rarity, `${entry.name} is ${rarity}, not rated`);
+        const shelf = pools.fixed[rarity]?.noncombat ?? [];
+        assert.isTrue(shelf.some(b => b.uuid === entry.uuid), `${entry.name} is not on fixed.${rarity}.noncombat`);
+      }
+      assert.lengthOf(Object.keys(OLD_CONSUMABLES), 25);
+      assert.lengthOf(NEW_PROVISIONS, 20);
+    });
+
+    it("a roll forced to Rare and noncombat draws a named section 12 consumable, at its rarity and printed price (D-2548)", async function () {
+      this.timeout(120000);
+      const { pools } = await realPools();
+      const table = { weights: { common: 0, uncommon: 0, rare: 1, epic: 0 }, named: 1, combat: 0 };
+      const rows = [];
+      for (let seed = 1; seed <= 60; seed++) {
+        const row = rollRow({ tier: 3, table, pools, random: seeded(seed), rarity: "rare", kind: "noncombat" });
+        assert.ok(row, `seed ${seed} drew nothing`);
+        rows.push(row);
+      }
+      // 08 section 4: a Rare item is priced at 25 times its Common price, and a Rare consumable or food at 4
+      // times (D-2550: a consumable's own multiplier).
+      assert.equal(AZEROTH.RARITY_PRICE_MULTIPLIER.rare, 25, "the Rare multiplier is not 08 section 4's 25");
+      assert.equal(AZEROTH.CONSUMABLE_PRICE_MULTIPLIER.rare, 4, "the Rare consumable multiplier is not 08 section 4's 4");
+      const named = rows.filter(r => r.fixedUuid);
+      assert.lengthOf(named, rows.length, "a forced named draw came back unnamed");
+      for (const row of named) {
+        assert.equal(row.rarity, "rare", `${row.name} drew at ${row.rarity}`);
+        assert.equal(row.base.system.rarity, "rare", `${row.name} is not Rare in the pack`);
+        assert.equal(row.price, row.base.system.cost, `${row.name}'s row price is not its printed price`);
+      }
+      const consumables = named.filter(r => sectionNumber(r.base.system.source?.section ?? "") === 12);
+      assert.isAbove(consumables.length, 0, `sixty seeds drew no section 12 consumable: ${[...new Set(named.map(r => r.name))].join(", ")}`);
+      // A named provision prints its Base; its price is that Base at the Rare consumable multiplier (D-2550).
+      let checked = 0;
+      for (const row of consumables) {
+        const doc = await fromUuid(row.fixedUuid);
+        const base = /<strong>Base\.<\/strong>\s*([^<]+)</.exec(doc.system.description?.value ?? doc.system.description ?? "")?.[1];
+        if (!base) continue;
+        assert.equal(row.price, copperFrom(base) * AZEROTH.CONSUMABLE_PRICE_MULTIPLIER.rare, `${row.name}'s price is not its Base times 4`);
+        checked++;
+      }
+      console.debug(`[quench-progress]   NOTE loot quality: ${consumables.length} section 12 draws of ${named.length}; ${checked} checked against a printed Base; drawn: ${[...new Set(consumables.map(r => r.name))].join(", ")}`);
+
+      // The window draws one too, off its own pools.
+      let windowDrew = null;
+      for (let i = 0; i < 20 && !windowDrew; i++) {
+        // The draw is private to the window, so each try is a window of its own.
+        const generator = new (game.system.azeroth.loot)({ random: seeded(100 + i) });
+        try {
+          const result = keep(await generator.apply({ scenario: "dungeon", tier: 3, table: { ...table, count: [1, 1] } }));
+          assert.isTrue(result.ok, JSON.stringify(result.reasons));
+          const item = result.items[0];
+          assert.equal(item.system.rarity, "rare", `the window drew ${item.name} at ${item.system.rarity}`);
+          if (sectionNumber(item.system.source?.section ?? "") === 12) windowDrew = item;
+        } finally {
+          await generator.close().catch(() => {});
+        }
+      }
+      assert.ok(windowDrew, "the window drew no named Rare section 12 consumable in twenty rolls");
     });
 
     it("a dungeon whose own finds run above the tier's ceiling lifts it, and says so (the lead, 2026-12-17)", async function () {

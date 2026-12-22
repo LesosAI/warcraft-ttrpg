@@ -2,7 +2,8 @@
  * Unidentified items (08 §4, *Unidentified items*; D-1435). Pure: no Foundry
  * imports, so the law is testable without a running world.
  *
- * **An Uncommon or higher item a character gains is unidentified**, and its
+ * **An Uncommon or higher item a character gains is unidentified** (a consumable, a food or a
+ * drink excepted: `alwaysKnown`), and its
  * owner knows its kind and its quality and nothing more. It works when worn or
  * wielded (the lead: *"Works, hidden"*), but a Use or a spell it carries cannot
  * be called on until it is identified. Identifying it is an Arcana Test at the
@@ -30,6 +31,8 @@
 import { underOffer } from "./loot-offer.mjs";
 // A graded tool is named for what it is (D-1936).
 import { PROFESSION_BY_ID, toolProfession } from "./professions.mjs";
+// The ONE reading of which gear is used up (D-2550); `alwaysKnown` asks it and keeps no list of its own.
+import { isConsumableGood } from "./price-bands.mjs";
 
 /** The flag scope every key below lives under. */
 export const IDENTIFY_SCOPE = "azeroth-rpg";
@@ -111,6 +114,24 @@ export function identifiable(rarity) {
   return Object.hasOwn(IDENTIFY_DC, String(rarity ?? ""));
 }
 
+/**
+ * **A CONSUMABLE, A FOOD AND A DRINK ARE ALWAYS KNOWN** (08 §4; O-965; the lead, 2026-12-21, on
+ * the recommendation to exempt a gear item that has a Use or a `provision`: *"I agree, have them
+ * count as always identified"*). 0.19.5 rated 45 of 08 §12's draughts, elixirs and meals above
+ * Common, and a draught or a meal is known on sight, so none of them takes an Identify attempt or a
+ * stone. The reading is `price-bands.mjs#isConsumableGood`, the one predicate for *is this used up*,
+ * so 08 §20's eight flasks and potions are known too (53 items in all): an Epic Restorative Potion
+ * is no harder to name than a Superior healing draught. It is a READ, never a flag: a copy a world
+ * already holds with `unidentified: true` reads known, and no migration touches it. Weapons, armor
+ * and every gear item that is not used up (08 §11's rings, belts and cloaks) still arrive hidden.
+ *
+ * @param {{type?: string, system?: object}} item  a document, a pending create's source or plain data
+ * @returns {boolean}
+ */
+export function alwaysKnown(item) {
+  return isConsumableGood({ type: item?.type, system: item?.system });
+}
+
 /** The Arcana Test's DC for this quality, or null where it is never unidentified. */
 export function identifyDC(rarity) {
   return identifiable(rarity) ? IDENTIFY_DC[rarity] : null;
@@ -122,13 +143,14 @@ export function identifyComponent(rarity) {
 }
 
 /**
- * Whether the item is unidentified: the flag is exactly `true` AND its quality
- * has a DC. A flag left on an item whose rarity was later dropped to Common
- * hides nothing, because there would be no Test to lift it. Reads `flags`
+ * Whether the item is unidentified: the flag is exactly `true`, its quality
+ * has a DC, AND it is not a consumable (`alwaysKnown`). A flag left on an item whose rarity was
+ * later dropped to Common hides nothing, because there would be no Test to lift it, and a flag
+ * left on a draught or a meal hides nothing for the same reason. Reads `flags`
  * directly, so a Foundry Item and a plain object answer alike.
  */
 export function isUnidentified(item) {
-  return ownFlags(item)[UNIDENTIFIED_FLAG] === true && identifiable(item?.system?.rarity);
+  return ownFlags(item)[UNIDENTIFIED_FLAG] === true && identifiable(item?.system?.rarity) && !alwaysKnown(item);
 }
 
 /** Whether the item carries the LEGACY tried mark (see `TRIED_FLAG`). */
@@ -168,6 +190,7 @@ export function offeredUnknown(item) {
   const flags = ownFlags(item);
   if (!IDENTIFIABLE_TYPES.includes(item?.type)) return false;
   if (!identifiable(item?.system?.rarity)) return false;
+  if (alwaysKnown(item)) return false;
   return flags[UNIDENTIFIED_FLAG] !== false;
 }
 
@@ -321,16 +344,19 @@ export function shouldStamp(doc = {}, parentType = null, options = {}) {
  *
  * Only a weapon, armor or gear item of Uncommon or higher arriving at a CHARACTER with no
  * flag yet is written at all: `true` (found, unidentified) by default, `false` (known) where
- * the operation says `azerothIdentify: "known"`, and nothing where it says `"asIs"`.
+ * the operation says `azerothIdentify: "known"`, and nothing where it says `"asIs"`. **A
+ * consumable, a food or a drink is never written** (`alwaysKnown`, O-965), which is why the
+ * pending document's `system` is part of the question.
  *
- * @param {{type: string, rarity: string, flags?: object}} doc
+ * @param {{type: string, rarity: string, flags?: object, system?: object}} doc
  * @param {string|null} parentType
  * @param {object} [options]
  * @returns {true|false|null}
  */
-export function arrivalFlag({ type, rarity, flags } = {}, parentType = null, options = {}) {
+export function arrivalFlag({ type, rarity, flags, system } = {}, parentType = null, options = {}) {
   if (!IDENTIFIABLE_TYPES.includes(type)) return null;
   if (!identifiable(rarity)) return null;
+  if (alwaysKnown({ type, system })) return null;
   if (parentType !== "character") return null;
   const own = flags?.[IDENTIFY_SCOPE];
   if (own && typeof own === "object" && own[UNIDENTIFIED_FLAG] !== undefined && own[UNIDENTIFIED_FLAG] !== null) return null;
@@ -351,7 +377,7 @@ export function arrivalFlag({ type, rarity, flags } = {}, parentType = null, opt
 export function knownBatch(items = []) {
   const out = [];
   for (const item of items ?? []) {
-    if (arrivalFlag({ type: item?.type, rarity: item?.system?.rarity, flags: item?.flags }, "character", { [IDENTIFY_OPTION]: IDENTIFY_KNOWN }) !== false) continue;
+    if (arrivalFlag({ type: item?.type, rarity: item?.system?.rarity, flags: item?.flags, system: item?.system }, "character", { [IDENTIFY_OPTION]: IDENTIFY_KNOWN }) !== false) continue;
     out.push({ _id: item._id, [`flags.${IDENTIFY_SCOPE}.${UNIDENTIFIED_FLAG}`]: false });
   }
   return out;

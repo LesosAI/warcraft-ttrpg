@@ -459,7 +459,7 @@ function standsAnywhere(actor) {
  * @param {{keep?: string[]}} [o]  token ids to leave standing
  * @returns {Promise<number>} how many tokens came off
  */
-export async function takeTokensOff(actor, { keep = [] } = {}) {
+export async function takeTokensOff(actor, { keep = [], deleteOptions = {} } = {}) {
   const world = worldActorOf(actor);
   if (!world) return 0;
   const tokens = [];
@@ -474,7 +474,8 @@ export async function takeTokensOff(actor, { keep = [] } = {}) {
       if (out.length) await fight.deleteEmbeddedDocuments("Combatant", out);
     }
     const left = ids.filter(id => scene.tokens.has(id));
-    if (left.length) await scene.deleteEmbeddedDocuments("Token", left);
+    // A caller's own options ride the delete (a Dragonling's collapse names its picture, Phase 13).
+    if (left.length) await scene.deleteEmbeddedDocuments("Token", left, { ...deleteOptions });
     removed += left.length;
   }
   return removed;

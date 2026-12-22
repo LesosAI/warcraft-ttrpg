@@ -71,6 +71,8 @@
 import { AZEROTH } from "../config.mjs";
 import { gadgetByKey, GADGET_UUID_PREFIX, isGadgetEntry } from "./gadgets.mjs";
 import { canGoOn, priceFor } from "./affixes.mjs";
+// 08 §4's two usual bands, equipment's and a consumable's (D-2550).
+import { CONSUMABLE_PRICE_BAND, EQUIPMENT_PRICE_BAND, priceBandFor } from "./price-bands.mjs";
 import { ZONES, zoneWings } from "./classic-tables.mjs";
 import { affixCost, bandFor, build, plan } from "./forge.mjs";
 // A Whispering find names a creature type drawn with the row (D-2533).
@@ -122,20 +124,24 @@ export const LEANING = Object.freeze({
 
 /**
  * 08 §4's price bands in copper - *usually 1 to 30 silver*, *40 to 90*, *2
- * gold and up*. Guidance, not a rule: the multiplier is what is charged.
+ * gold and up*. Guidance, not a rule: the multiplier is what is charged. This
+ * is EQUIPMENT's band; a consumable, a food or a drink has its own
+ * (`CONSUMABLE_PRICE_BAND`, *30 copper to 15 silver*, *60 copper to 30
+ * silver*, *3 silver to 5 gold*; D-2550), and `inPriceBand` reads whichever
+ * the base takes through `price-bands.mjs#priceBandFor`.
  */
-export const PRICE_BAND = Object.freeze({
-  common: [0, null], uncommon: [100, 3000], rare: [4000, 9000], epic: [20000, null]
-});
+export const PRICE_BAND = EQUIPMENT_PRICE_BAND;
+export { CONSUMABLE_PRICE_BAND };
 
 /**
  * Whether a base's forged price lands in the rarity's band. A price the
  * catalogue does not state (an Augment that is issued) cannot be judged and
  * passes; **armor is exempt from the ceiling**, which 08 §4 says in as many
- * words.
+ * words. A consumable, a food or a drink is judged against its own band at its
+ * own multiplier (D-2550).
  */
 export function inPriceBand(base, rarity) {
-  const [lo, hi] = PRICE_BAND[rarity] ?? [0, null];
+  const [lo, hi] = priceBandFor(base, rarity);
   const price = priceFor({ base, rarity });
   if (price === null || price === undefined) return true;
   if (price < lo) return false;

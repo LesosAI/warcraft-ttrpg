@@ -297,7 +297,11 @@ export function cleanLaidBoon(raw) {
   const boons = Math.trunc(Number(raw.boons));
   if (!Number.isFinite(boons) || boons < 1) return null;
   const row = { kind, boons: Math.min(MAX_LAID_BANES, boons), source: String(raw.source ?? "") };
-  return raw.lasting === true ? { ...row, lasting: true } : row;
+  // **ONE RESILIENCE** (08 §12's Chimaerok Heart Roast, *a Boon on Body Resilience Tests for one hour*;
+  // D-2552): a Resilience Boon may name the one Resilience it bears on, and then reaches no other.
+  const resilience = kind === "resilience" && typeof raw.resilience === "string" && AZEROTH.resiliences?.[raw.resilience] ? raw.resilience : null;
+  const named = resilience ? { ...row, resilience } : row;
+  return raw.lasting === true ? { ...named, lasting: true } : named;
 }
 
 /** Every laid Boon on one creature, cleaned and sorted (a person reads the line). */
@@ -308,9 +312,12 @@ export function laidBoonRows(raws = []) {
     .sort((a, b) => a.kind.localeCompare(b.kind) || a.source.localeCompare(b.source) || a.boons - b.boons);
 }
 
-/** The rows that bear on one kind of Test: their own kind, and `all`. */
-export function laidBoonsOn(rows = [], kind) {
-  const mine = laidBoonRows(rows).filter(r => boonBearsOn(r.kind, kind));
+/**
+ * The rows that bear on one kind of Test: their own kind, and `all`; a row naming one Resilience
+ * (D-2552) only on a Resilience Test of that Resilience.
+ */
+export function laidBoonsOn(rows = [], kind, { resilience = null } = {}) {
+  const mine = laidBoonRows(rows).filter(r => boonBearsOn(r.kind, kind) && (!r.resilience || r.resilience === resilience));
   return {
     boons: mine.reduce((n, r) => n + r.boons, 0),
     names: mine.map(r => r.source).filter(Boolean)

@@ -25,12 +25,55 @@ export const SPECIAL_EQUIPMENT = Object.freeze({
   "invisibility-potion": row("Invisibility Potion", {per:"short", action:"half", seconds:18}),
   "noggenfogger-elixir": row("Noggenfogger Elixir", {per:"short", action:"half", seconds:600, random:3, appearance:true})
 });
-export function specialEquipmentOf(item) {
+/** Seconds in one unit of a Use's stamped span (`rules/consumables.mjs#durationIn`). */
+const SPAN_SECONDS = Object.freeze({ rounds: 6, turns: 6, minutes: 60, hours: 3600 });
+
+/**
+ * **A DRINK THAT PUTS ITS DRINKER IN A STATE** (08 §12's Lesser Invisibility Potion and Potion of
+ * Petrification; D-2553): the parser stamps `use.state`, and the drink rides this door with the
+ * span its own words give and no rest limit, because neither sentence states one. Its effect
+ * carries `specialEquipment.state`, which the invisibility lifecycle (`equipment-travel.mjs`) and
+ * the petrified refusal (`petrification.mjs`) read.
+ */
+export function stateEntryOf(item) {
+  const use = item?.system?.use ?? item?.use;
+  if (use?.kind !== "draught" || !["invisible", "petrified"].includes(use.state)) return null;
+  const per = SPAN_SECONDS[use.duration?.units];
+  const seconds = Number.isInteger(use.duration?.value) && per ? use.duration.value * per : null;
+  if (!seconds) return null;
+  const key = item?.system?.identifier ?? item?.identifier;
+  if (typeof key !== "string" || !key) return null;
+  return Object.freeze({ key, name: item?.name ?? key, action: use.action ?? "half", seconds, state: use.state });
+}
+
+/**
+ * The hand table's own row for an item, or null. **The gear parser reads this and never
+ * `specialEquipmentOf`** (D-2553): a row here restamps the item's slot, rarity, budget and Use and
+ * needs a stated Weight, while a named-state draught (`stateEntryOf`) keeps everything 08 §12 prints.
+ */
+export function tableEntryOf(item) {
   const key = item?.system?.identifier ?? item?.identifier;
   return Object.hasOwn(SPECIAL_EQUIPMENT,key) ? {key,...SPECIAL_EQUIPMENT[key]} : null;
 }
+export function specialEquipmentOf(item) {
+  return tableEntryOf(item) ?? stateEntryOf(item);
+}
 export function equipmentState(effect) {
   return effect?.flags?.["azeroth-rpg"]?.[SPECIAL_EQUIPMENT_FLAG] ?? null;
+}
+/**
+ * The world-clock and death cleaner's judgement (Phase 10). Core's expiry registry unregisters an expired
+ * effect SYNCHRONOUSLY and then deletes it in an awaited batch, before `updateWorldTime`'s hooks run; the
+ * cleaner deleting the same effect was a second delete and a page error (`ActiveEffect ... does not exist!`).
+ * `coreTracks` is core's `isExpiryTrackable`, `registered` whether core's registry still holds it, and
+ * `pending` whether this cleaner already has a delete of it in flight. An effect core is expiring is left to
+ * core; one core never registered (or still holds unexpired) is the cleaner's when its own clock or death says so.
+ */
+export function cleanerTakes(effect,{now=null,dead=false,coreTracks=false,registered=false,pending=false}={}) {
+  const s=equipmentState(effect);
+  if(!s||pending)return false;
+  if(coreTracks&&!registered&&Number(effect?.duration?.remaining)<=0)return false;
+  return dead===true||(now!==null&&Number.isFinite(s.expiresAt)&&s.expiresAt<=now);
 }
 export function activeEquipmentEffects(effects=[], now=null) {
   const seen=new Set();

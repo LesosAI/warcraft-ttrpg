@@ -37,6 +37,7 @@ import { beingMovedBy } from "./forced-movement.mjs";
 import { hollowCalmRefuses } from "../rules/voidcaller-spell-states.mjs";
 // 07 §14's N'Zoth's Maw (*no creature can see, target or affect it*; VC-C3).
 import { refuseMaw } from "./maw-shield.mjs";
+import { refusePetrified } from "./petrification.mjs";
 import { SB_CONTROL_STATE } from "../rules/spellbreaker-feature-animations.mjs";
 import { VC_FEAR_STATE, VC_STUN_STATE, cleanVcMark } from "../rules/voidcaller-feature-animations.mjs";
 // R8: Bleeding by source (the class talent audit; D-1866).
@@ -147,6 +148,8 @@ async function inflictHere({ victim, id, value, until = null, marks = {}, byUuid
   // **07 §14's N'ZOTH'S MAW** (*no creature can ... affect it*; VC-C3): no blow, rider or Inflict lays a condition on a
   // creature under the ground (the Prone it returns with is laid once the Maw has ended).
   if (refuseMaw(victim, { by: byUuid ? { uuid: byUuid } : null })) return landing(victim.name, id, value, false, "maw");
+  // **08 §12's POTION OF PETRIFICATION** (*You cannot be harmed*; D-2553): no condition lands, said in words.
+  if (refusePetrified(victim, "condition")) return landing(victim.name, id, value, false, "petrified");
   // **05's BEING MOVED, ITS PRONE HALF** (*cannot be ... knocked Prone against your will by
   // anything more than one size smaller than you*; the lead, D-913: *"Enforce it, include
   // Prone, exempt willing allies"*): judged against the creature that lays it, where the

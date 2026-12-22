@@ -20,7 +20,7 @@
 import { PICK_TIERS, PICKS_PER_TIER, PROFESSION_TIERS, RUNGS, clampTier, picksAt, skillListsOf } from "./professions.mjs";
 import { RANK_MAX, professionRankCost } from "./xp.mjs";
 import {
-  craftRefusals, forgeable, makeableCount, reagentsFor, recipeTier, shortfall, takesAffixes, visibleRows
+  craftRarity, craftRefusals, forgeable, makeableCount, reagentsFor, recipeTier, shortfall, takesAffixes, visibleRows
 } from "./recipes.mjs";
 import { craftPlan, expectedSteps } from "./crafting.mjs";
 import { HARVEST, disenchantRefusal, harvestOn } from "./gathering.mjs";
@@ -322,7 +322,11 @@ export function recipeCard({
   const common = rarity === "common" && !picked.length && !sig
     ? reagents
     : reagentsFor({ base, rarity: "common", affixes: [], signature: null, materials, trade });
-  const plan = craftPlan({ tier: recipeTier(base, rarity, trade), rarity });
+  // The plan the door runs (`workflows.craftSnapshot`): the rarity the book fixes where it fixes one
+  // (a consumable 08 §12 prints above Common, D-2548), and the recipe and trade, so an Epic food or
+  // drink reads tier 3 and SL 6 (D-2547, D-2549).
+  const made = craftRarity(base, rarity);
+  const plan = craftPlan({ tier: recipeTier(base, made, trade), rarity: made, base, trade });
   // A food takes its rarity and no affix row (08 §18; D-2185).
   const rows = visibleRows(rarity, { forgeable: forgeable(base), affixes: takesAffixes(base) });
   const prefixDrawn = prefixRow === undefined ? rows.prefix : prefixRow === true;

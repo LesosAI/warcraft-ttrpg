@@ -180,6 +180,8 @@ export function cleanAffliction(raw) {
   if (has("kind") && AFFLICTION_KINDS.includes(raw.kind)) out.kind = raw.kind;
   str(raw, "key", out); str(raw, "name", out); str(raw, "resilience", out);
   if (has("dc") && isNum(raw.dc)) out.dc = Math.trunc(raw.dc);
+  // A poison's tier (D-2553): a whole number from 1, or dropped.
+  if (has("tier") && Number.isInteger(raw.tier) && raw.tier > 0) out.tier = raw.tier;
 
   if (has("source") && raw.source && typeof raw.source === "object") {
     out.source = {};
@@ -241,7 +243,7 @@ export function cleanAffliction(raw) {
 
   // A DOTTED key is cleaned by the same rules: it is nested, run through this function, and
   // kept only where the value survives at its path (a wrong type or an unknown leaf is dropped).
-  const heads = new Set(["kind", "key", "name", "dc", "resilience", "source", "repeat", "clock", "disease"]);
+  const heads = new Set(["kind", "key", "name", "dc", "tier", "resilience", "source", "repeat", "clock", "disease"]);
   for (const k of Object.keys(raw)) {
     if (!k.includes(".") || !heads.has(k.split(".")[0])) continue;
     const path = k.split(".");
@@ -268,7 +270,7 @@ const cleanSource = s => ({ uuid: s?.uuid ?? null, name: s?.name ?? "" });
  * Carried cell's text. A poison that leaves nothing on the target (R2) returns
  * null: it is never carried.
  */
-export function makePoison({ name, key, dc, resilience, carried, source, now, inFight = false }) {
+export function makePoison({ name, key, dc, resilience, carried, source, now, inFight = false, tier = null }) {
   const repeat = typeof carried === "string" ? readCarried(carried) : carried;
   if (!repeat || repeat.carried === false) return null;
   return {
@@ -277,6 +279,9 @@ export function makePoison({ name, key, dc, resilience, carried, source, now, in
     name,
     dc: dc ?? null,
     resilience: resilience ?? null,
+    // **THE POISON'S TIER, STAMPED WHERE IT IS LAID** (D-2553): the coating's recipe tier, or the
+    // creature's own, so 08 §12's Strong antivenom (*tier 2 or lower*) can read it. Only where known.
+    ...(Number.isInteger(tier) && tier > 0 ? { tier } : {}),
     source: cleanSource(source),
     repeat: { ...repeat },
     clock: { mode: inFight ? "fight" : "world", nextAt: now + HOUR }

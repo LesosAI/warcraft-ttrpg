@@ -543,6 +543,12 @@ AZEROTH.rarities = {
 };
 AZEROTH.RARITY_BUDGET = { common: 0, uncommon: 1, rare: 3, epic: 5, legendary: null };
 AZEROTH.RARITY_PRICE_MULTIPLIER = { common: 1, uncommon: 5, rare: 25, epic: 100, legendary: null };
+// A consumable, a food or a drink takes its own multiplier over its Common price (08 SS4's
+// 'Consumable or food' table; D-2550, the lead: "epic consumables and food should have their own
+// cost band, separate from equipment ... they are limited use items and would be purchased much more
+// often"). `rules/price-bands.mjs#isConsumableGood` says which items take it and
+// `priceMultiplierFor` reads one table or the other; arms, armor and everything else keep the one above.
+AZEROTH.CONSUMABLE_PRICE_MULTIPLIER = { common: 1, uncommon: 2, rare: 4, epic: 8, legendary: null };
 
 // What ONE attribute suffix grants, by the item's rarity (08 SS6, D-701).
 //
@@ -681,7 +687,9 @@ AZEROTH.consumableKinds = {
   explosive: "AZEROTH.Consumable.Explosive",
   remedy:    "AZEROTH.Consumable.Remedy",
   // 08 §12's Cooked food: eaten, and the eater is Well Fed (D-1922).
-  meal:      "AZEROTH.Consumable.Meal"
+  meal:      "AZEROTH.Consumable.Meal",
+  // 08 §13's attack and area Devices (Phase 10, `rules/gear-devices.mjs`).
+  device:    "AZEROTH.Consumable.Device"
 };
 
 /**

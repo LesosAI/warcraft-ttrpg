@@ -13,6 +13,8 @@
 import { AZEROTH } from "../config.mjs";
 // Whispering names a creature type (D-2533).
 import { resolveAffixTypes, typedPrefixName, withValue } from "./typed-traits.mjs";
+// A consumable, a food or a drink takes 08 §4's own multiplier (D-2550).
+import { priceMultiplierFor } from "./price-bands.mjs";
 
 /** 08 §2's rarity ladder and what each budget buys. */
 export const RARITY_BUDGET = AZEROTH.RARITY_BUDGET;
@@ -276,11 +278,16 @@ export function nameFor({ base, prefix = null, suffix = null } = {}) {
  * The price. "The multiplier is the rule and the band is what it usually comes
  * to" (08 §2), so this applies the multiplier and leaves the band to the GM.
  * Returns null for a base item with no price — a Legendary is not sold.
+ *
+ * **THE MULTIPLIER IS THE BASE'S KIND'S** (08 §4; D-2550): a consumable, a food
+ * or a drink takes x2, x4, x8 (`price-bands.mjs#priceMultiplierFor`), arms,
+ * armor and every other thing x5, x25, x100 (`PRICE_MULTIPLIER`). This is the
+ * one price the Forge, a craft at the bench and the loot generator read.
  */
 export function priceFor({ base, rarity }) {
   const cost = base?.system?.cost;
   if (cost === null || cost === undefined) return null;
-  const multiplier = PRICE_MULTIPLIER[rarity];
+  const multiplier = priceMultiplierFor(base, rarity);
   return multiplier === null || multiplier === undefined ? null : cost * multiplier;
 }
 

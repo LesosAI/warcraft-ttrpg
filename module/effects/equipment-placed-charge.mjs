@@ -41,8 +41,13 @@ export async function detonateEquipmentCharge(message){
     const triggered={...state,charge:{...charge,stage:"triggered"}};
     await message.setFlag(NS,"equipmentExplosive",triggered);checkWriter();
     if(!regionInWorld(region)||JSON.stringify(message.getFlag(NS,"equipmentExplosive"))!==JSON.stringify(triggered))throw Error("Charge trigger unconfirmed");
-    const flags={kind:"gear",itemId:f.itemId,title:f.title,targets,damageByTarget:targets.map(()=>({damage:amount})),notAttack:true};
+    // The blast's Armor Points record travels from the card that placed it (D-2553), so a charge or a sheep
+    // meets the Body's Armor Points at the Apply as a thrown blast does.
+    const flags={kind:"gear",itemId:f.itemId,title:f.title,targets,damageByTarget:targets.map(()=>({damage:amount})),notAttack:true,
+      ...(f.blast&&typeof f.blast==="object"?{blast:{ignoresArmor:f.blast.ignoresArmor===true}}:{})};
     flags.equipmentExplosive={version:1,key:state.key,receipt:state.receipt,actorUuid:caster?.uuid??null,fingerprint:fingerprint(flags),targets:{},
+      // A runner's rule (the Explosive Sheep, D-2553) rides to the blast, which the Apply reads it off.
+      ...(state.rule?{rule:state.rule}:{}),
       placedDetonation:{sourceMessageUuid:message.uuid,regionUuid:region.uuid}};
     const {AZEROTH}=await import("../config.mjs");
     const content=await foundry.applications.handlebars.renderTemplate("systems/azeroth-rpg/templates/chat/feature-card.hbs",{

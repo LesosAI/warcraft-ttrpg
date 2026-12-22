@@ -66,6 +66,14 @@ export const UNTIL = Object.freeze({ companion: null, demon: null, elemental: "e
 export const MINUTE_UNTIL = "minute";
 
 /**
+ * **A GEAR DEVICE'S CREATURE STANDS ON ITS CARRIER** (08 §13's Dragonlings, Phase 12, D-2558: *guards you for an
+ * hour*). `device` is the bond's mark: the fight's end releases nothing so marked, the carrier on the user
+ * (`rules/gear-devices.mjs#GUARD_FLAG`) is its clock, and a release (the banner's Dismiss) deletes it with its
+ * tokens as a called creature's is.
+ */
+export const DEVICE_UNTIL = "device";
+
+/**
  * Whether a release DELETES the creature and its tokens rather than freeing it: a creature called
  * for the encounter, a totem on its minute, and a raised dead (07 §17).
  *
@@ -73,7 +81,7 @@ export const MINUTE_UNTIL = "minute";
  * @returns {boolean}
  */
 export function releaseDeletes(bond) {
-  return bond?.until === "encounter" || bond?.until === MINUTE_UNTIL || bond?.kind === "raised";
+  return bond?.until === "encounter" || bond?.until === MINUTE_UNTIL || bond?.until === DEVICE_UNTIL || bond?.kind === "raised";
 }
 
 /**
@@ -1148,6 +1156,39 @@ export function healthAfterMaxChange(value, oldMax, newMax) {
  * Points, no Defense, standing where they were planted. Nothing invented:
  * the numbers are the feature's own.
  */
+/**
+ * **A DRAGONLING'S BLOCK** (08 §13, Phase 12; MY READING, every number labelled): 08 gives its Health and what it
+ * attacks for (*It has 8 Health and attacks for 2*) and nothing else, so its Defense, Armor Points and attack Bonus
+ * are 13 §5's Tier 1 Standard floor (`bestiary.mjs#bandFor`), and its size, type, Speed, flight and attributes are
+ * 14's Mechanical Dragonling's (the Tinker's, a Small Construct, Mindless, 20 ft and flying, Str 16, Dex 16, Con 14,
+ * Wis 10), never its Health, Defense or attacks. Its one attack is *Claws*, melee, for 08's number.
+ *
+ * @param {{name: string, health: number, damage: number}} o
+ */
+export function deviceGuardBlock({ name = "", health = 1, damage = 0 } = {}) {
+  const band = bandFor({ weightClass: "standard", tier: 1 });
+  const h = Math.max(1, Math.trunc(Number(health)) || 1);
+  return {
+    weightClass: "standard",
+    tier: 1,
+    creatureType: "construct",
+    typeMarker: "Mindless",
+    size: "small",
+    health: { value: h, max: h },
+    defense: band.defense,
+    ap: { body: band.ap, head: band.ap, limb: band.ap },
+    speed: 20,
+    flies: true,
+    initiative: 13,
+    threatShare: band.share,
+    abilities: { str: { value: 16 }, dex: { value: 16 }, con: { value: 14 }, int: { value: null }, wis: { value: 10 }, cha: { value: null } },
+    attacks: [{ name: "Claws", bonus: band.bonus, damage: Math.max(0, Math.trunc(Number(damage)) || 0), traits: [], range: null }],
+    resilience: ["body"],
+    creatureAbilities: [],
+    behavior: ""
+  };
+}
+
 export function totemBlock({ name = "", description = "", tier = 1 } = {}) {
   return {
     weightClass: "chaff",

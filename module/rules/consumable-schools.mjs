@@ -14,14 +14,29 @@ export function wardingElixirChange(spec,school,schools=[]) {
 }
 export const SUPREME_POWER_FLAG = 'supremePower';
 
+/**
+ * **SPELLPOWER IN ONE SCHOOL CHOSEN WHEN YOU DRINK IT, OF ANY AMOUNT** (08 section 12's Flask of
+ * Supreme Power gives 2; Elderspring Water's rider gives 1, D-2551): the spec a chosen-school bonus
+ * carries. A whole amount above 0, or nothing.
+ */
+export function schoolSpellpower(amount, duration = {value:1, units:'hours'}) {
+  const n = Math.trunc(Number(amount));
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return {amount:n, duration:{...duration}};
+}
+
 /** Recognizes existing held copies; one chosen-school bonus is refreshed per actor. */
 export function supremePower(use) {
   if (!['draught', 'elixir'].includes(use?.kind)
     || !/^For one hour, gain 2 Spellpower in one school chosen when you drink it\.$/i.test(String(use.note ?? '').trim())) return null;
-  return {amount:2, duration:{value:1, units:'hours'}};
+  return schoolSpellpower(2);
 }
 
-export function supremePowerChange(spec, school, schools = []) {
+/** The change a chosen-school spec lays, in the `final` phase, on one of the damage schools. */
+export function schoolSpellpowerChange(spec, school, schools = []) {
   if (!spec || !schools.includes(school)) return null;
   return {key:`system.spellpower.${school}`, type:'add', value:String(spec.amount), phase:'final'};
 }
+
+/** The Flask's own name for the change, kept for its callers. */
+export const supremePowerChange = schoolSpellpowerChange;

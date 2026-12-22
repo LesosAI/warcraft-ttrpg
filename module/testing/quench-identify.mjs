@@ -158,6 +158,13 @@ export function identifyBatch(context) {
       // A Common thing is never stamped.
       const torch = await give(actor, "Torch", PACK_FOR.equipment, { unidentified: true });
       assert.strictEqual(flag(torch, "unidentified"), undefined, "a Common thing was stamped");
+      // A draught, a meal and a flask are known on sight and never stamped, Uncommon or Epic (O-965).
+      for (const name of ["Superior healing draught", "Smoked Stag Haunch", "Thistle Tea"]) {
+        const used = await give(actor, name, PACK_FOR.equipment, { unidentified: true });
+        assert.notStrictEqual(used.system.rarity, "common", `${name} is not rated above Common`);
+        assert.strictEqual(flag(used, "unidentified"), undefined, `${name} was stamped on arrival`);
+        assert.isFalse(isUnidentified(used), `${name} reads unidentified`);
+      }
     });
   });
 
@@ -173,16 +180,21 @@ export function identifyBatch(context) {
       await stone.update({ "system.quantity": 2 });
       const sheet = await openSheet(actor);
       try {
-        // A failure: the face is 2, against DC 16.
+        // A failure: the face is 2, against DC 16. **The die stays pinned until the CARD is posted**:
+        // `identifyRun` claims the attempt (step 1) and spends the stone (step 2) BEFORE it rolls (step 3),
+        // so a pin lifted once the count read 1 let the die roll free, and a d20 against DC 16 at Int 10
+        // succeeds one time in four (the run of 2026-12-21 after the consumables batch; it passed alone).
         let unpin = pinDie(2);
+        let card = null;
         try {
           await pressMenu(sheet, item.id, "AZEROTH.Identify.Menu");
           await rollTheDialog(actor);
           await until(() => identifyUsed(actor) === 1, "the attempt counted");
+          card = await until(() => lastMessage(m => m.flags?.[SCOPE]?.kind === "identify" && m.flags[SCOPE].itemId === item.id), "the Identify card");
         } finally { unpin(); }
         assert.ok(isUnidentified(actor.items.get(item.id)), "a failed Test identified the item");
-        const card = await until(() => lastMessage(m => m.flags?.[SCOPE]?.kind === "identify" && m.flags[SCOPE].itemId === item.id), "the Identify card");
-        assert.strictEqual(card.flags[SCOPE].success, false);
+        const faces = card.rolls?.[0]?.dice?.flatMap(d => d.results.map(r => r.result)) ?? [];
+        assert.strictEqual(card.flags[SCOPE].success, false, `the pinned failure succeeded (d20 faces ${JSON.stringify(faces)}, total ${card.rolls?.[0]?.total})`);
 
         // A second press is refused in words and opens no dialog.
         const said = await warnings(async () => {
@@ -517,15 +529,16 @@ export function identifyBatch(context) {
         assert.isAbove(swung.posted.length, 0, "the attack posted nothing");
         clean(swung.all, "the attack");
 
-        // 4. A gear Use of a hidden Epic draught, and 5. a special-equipment Use of a hidden Rare belt.
+        // 4. A gear Use of an Epic flask, which is known on sight (O-965) and so hides nothing, and
+        // 5. a special-equipment Use of a hidden Rare belt.
         const flask = await give(blocker, "Flask of Chromatic Resistance", PACK_FOR.equipment, { unidentified: true });
         const belt = await give(blocker, "Spider Belt", PACK_FOR.equipment, { unidentified: true });
-        assert.isTrue(isUnidentified(flask) && isUnidentified(belt), "the flask and the belt did not arrive unidentified");
+        assert.isFalse(isUnidentified(flask), "the flask arrived unidentified");
+        assert.isTrue(isUnidentified(belt), "the belt did not arrive unidentified");
         await belt.update({ "system.equipped": true });
         await until(() => blocker.items.get(belt.id)?.system?.equipped === true, "the belt worn");
         const drunk = await everythingSaid(() => game.system.azeroth.workflows.useGear({ actor: blocker, item: blocker.items.get(flask.id) }));
         assert.isAbove(drunk.posted.length, 0, "the draught posted nothing");
-        for (const n of [flask.name]) assert.notInclude(drunk.all, n, "the draught's Use names the flask");
         const belted = await everythingSaid(() => game.system.azeroth.workflows.useGear({ actor: blocker, item: blocker.items.get(belt.id) }));
         assert.isAbove(belted.posted.length, 0, "the belt posted nothing");
         assert.notInclude(belted.all, belt.name, "the belt's Use names the belt");

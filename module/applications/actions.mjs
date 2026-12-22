@@ -2643,6 +2643,11 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
   if (weapon.natural) {
     for (const [m, spec] of Object.entries(modes)) spec.strike = strikeForRow(weapon.natural.row, { index: weapon.natural.index, mode: m });
   }
+  // A Device's ray (08 §13; Phase 13) names the row its beam is drawn by (`rules/item-use-animations.mjs`), which
+  // `rules/animation.mjs#strikeOverride` reads before the form's own recipe.
+  if (typeof weapon.deviceKey === "string" && weapon.deviceKey) {
+    for (const spec of Object.values(modes)) spec.strike = { ...(spec.strike ?? {}), device: weapon.deviceKey };
+  }
   const chosen = modes[plan.mode];
 
   // **WHAT THE SIGNATURES ON WHAT IS WORN DO TO THIS BLOW** (08 §20, D-692).

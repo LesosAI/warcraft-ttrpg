@@ -186,6 +186,14 @@ export async function afterBlow({ target, before, attacker = null, riposte = fal
       console.warn("azeroth-rpg | Frost Armor request could not be confirmed", error);
     }
     try {
+      // 08 §13's Gyrofreeze Ice Reflector (Phase 11): *When a blow lands on you, the attacker is Slowed until their
+      // next turn, once a Short Rest*, judged on the active GM's client.
+      const { requestReflector } = await import("./gear-devices.mjs");
+      await requestReflector({ attacker, target, before, after, messageId });
+    } catch (error) {
+      console.warn("azeroth-rpg | the Gyrofreeze Ice Reflector could not be confirmed", error);
+    }
+    try {
       const jadefire = await requestJadefireRetaliation({ attacker, target, before, after, messageId });
       if (jadefire?.claimed && !jadefire.ok) ui.notifications?.warn("Jadefire could not be fully resolved. Check its attack-card receipt and the attacker's Health before correcting it.");
     } catch (error) {

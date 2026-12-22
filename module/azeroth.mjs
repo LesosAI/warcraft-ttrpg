@@ -307,6 +307,8 @@ Hooks.once("init", () => {
   // 08 §20's The First Tome of Silver and Ash (D-2162): its two types chosen the first time it is carried.
   import("./effects/witch-hunter-tome.mjs").then(m => m.registerTomeTypes()).catch(err => console.warn("azeroth-rpg | the First Tome's types", err));
   import("./effects/witch-hunter-brews.mjs").then(m => m.registerWitchHunterBrews()).catch(err => console.warn("azeroth-rpg | Witch Hunter brews", err));
+  // 08 section 12's Draught of clear sight (D-2552): the token's See Invisibility while its carrier acts.
+  import("./effects/clear-sight.mjs").then(m => m.registerClearSight()).catch(err => console.warn("azeroth-rpg | the Draught of clear sight", err));
   // 02 §7's Spellbreaker (slice SB-A): the cast record and Arcane Siphon's offer on every spell card, Spell Immunity's
   // end clipping the Spellcharge, and Control Magic's keep at the Spellbreaker's turn start.
   import("./effects/spellbreaker-features.mjs").then(m => m.registerSpellbreakerFeatures()).catch(err => console.warn("azeroth-rpg | Spellbreaker features", err));

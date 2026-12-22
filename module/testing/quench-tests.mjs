@@ -136,6 +136,14 @@ import { damagePipelineBatch } from "./quench-damage.mjs";
 import { animationBatch } from "./quench-animation.mjs";
 // 05 §16 and 08 §12's food and drink at a Short Rest (D-733).
 import { restBatch } from "./quench-rests.mjs";
+// 08 section 12's lasting Boons and senses (D-2552): written and registered, not on EXPECTED_BATCHES.
+import { consumableBoonsBatch } from "./quench-consumable-boons.mjs";
+// 08's last named uses, the shots and the skill manuals (D-2553): written and registered, not on EXPECTED_BATCHES.
+import { lastNamedUsesBatch } from "./quench-last-named-uses.mjs";
+// 08 section 13's attack and area Devices (Phase 10): written and registered, not on EXPECTED_BATCHES.
+import { gearDevicesBatch } from "./quench-gear-devices.mjs";
+// An item's and a consumable's use, animated through the real doors (Phase 13).
+import { itemAnimationsBatch } from "./quench-item-animations.mjs";
 import { restClockBatch } from "./quench-rest-clock.mjs";
 // A corrupted player character says a line from its track's table, and after a rest (D-2541).
 import { corruptionVoicesBatch } from "./quench-corruption-voices.mjs";
@@ -702,6 +710,18 @@ export function registerQuenchTests() {
     });
     quench.registerBatch("azeroth-rpg.rests", restBatch, {
       displayName: "AZEROTH: A Short Rest takes food or drink"
+    });
+    quench.registerBatch("azeroth-rpg.consumable-boons", consumableBoonsBatch, {
+      displayName: "AZEROTH: Lasting Boons and senses from consumables (D-2552)"
+    });
+    quench.registerBatch("azeroth-rpg.last-named-uses", lastNamedUsesBatch, {
+      displayName: "AZEROTH: The last named uses, shots and manuals (D-2553)"
+    });
+    quench.registerBatch("azeroth-rpg.gear-devices", gearDevicesBatch, {
+      displayName: "AZEROTH: 08 section 13's attack and area Devices"
+    });
+    quench.registerBatch("azeroth-rpg.animation-items", itemAnimationsBatch, {
+      displayName: "AZEROTH: An item's and a consumable's use, animated"
     });
     quench.registerBatch("azeroth-rpg.rest-clock", restClockBatch, {
       displayName: "AZEROTH: A rest takes its hour, and the GM moves the clock"

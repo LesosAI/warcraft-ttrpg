@@ -166,6 +166,8 @@ import { VC_FEATURE_ANIMATIONS } from "./voidcaller-feature-animations.mjs";
 import { SW_TALENT_ANIMATIONS } from "./soulwarden-talent-animations.mjs";
 import { SW_FEATURE_ANIMATIONS } from "./soulwarden-feature-animations.mjs";
 import { FORCED_MOVE_KEY } from "./animation-records.mjs";
+// Every item and consumable use with something to see (the Epic riders and items plan, Phase 13).
+import { ITEM_ANIMATIONS } from "./item-use-animations.mjs";
 
 /* ------------------------------------------------------------------ */
 /*  Where a step can go                                                */
@@ -4159,7 +4161,10 @@ export const FEATURE_ANIMATIONS = Object.freeze({
   ...CLASS_PASS_ANIMATIONS,
   // The pass's demons and totems: Bound Demon, the Doomguard's broken binding, the Totem feature, a totem's
   // fall, the Windfury aura, Felstorm, Axe Toss and the Infernal's Arrival.
-  ...CLASS_PASS_CREATURE_ANIMATIONS
+  ...CLASS_PASS_CREATURE_ANIMATIONS,
+  // Every item and consumable use with something to see: a drink, a meal, a coating, a thrown explosive, a
+  // cure, each Device's mode and each Epic provision rider (`rules/item-use-animations.mjs`; Phase 13).
+  ...ITEM_ANIMATIONS
 });
 
 /* ------------------------------------------------------------------ */

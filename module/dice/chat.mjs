@@ -7,6 +7,8 @@
  */
 
 import { farReach } from "../rules/necromancer-lines.mjs";
+// Whether a blast card meets the struck creature's Body Armor Points (D-2553).
+import { blastArmorTaken } from "../rules/consumables.mjs";
 import { cardTargetsBag, cardTargetsLine } from "../helpers/card-targets.mjs";
 import { membersAttr, parseMembers, visibleGroups } from "../rules/card-targets.mjs";
 import { placeItemArea } from "../canvas/place.mjs";
@@ -3207,7 +3209,7 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
       // paths below as it did.
       if (poison?.afflict) {
         const a = poison.afflict;
-        await afflictPoison({ victim: actor, name: a.name, key: a.key, dc: a.dc, resilience: a.resilience ?? "body", carried: a.carried, by: maker });
+        await afflictPoison({ victim: actor, name: a.name, key: a.key, dc: a.dc, resilience: a.resilience ?? "body", carried: a.carried, by: maker, tier: a.tier ?? null });
       }
       for (const id of poison?.statuses ?? []) {
         if (!AZEROTH.conditions?.[id]) continue;
@@ -4307,6 +4309,15 @@ async function applyDamageToTargets(button, message, recordedAttack = false, tra
     }
     const dealt = passedRow ?? row;
     if (passedRow) ui.notifications?.info(game.i18n.format("AZEROTH.Card.PassedHalf", { name: target.name ?? actor.name, n: damage }));
+    // **AN EXPLOSIVE'S BLAST MEETS THE BODY'S ARMOR POINTS** (06 §4: *Damage = Damage Rating + SL - Armor
+    // Points, for physical damage*; D-2553, O-680), and 08 §13's Arcane Bomb (*and it ignores Armor Points*)
+    // does not. The card's `blast` record says which; a card written before it lands as it always did.
+    // MY READING (D-2553): a blast strikes the Body, as 06 §2 makes every blow that names no location.
+    const blastArmor = button.dataset.rider === undefined ? blastArmorTaken(flags.blast, actor.system?.ap?.body, damage) : 0;
+    if (blastArmor > 0) {
+      damage = Math.max(0, damage - blastArmor);
+      ui.notifications?.info(game.i18n.format("AZEROTH.Explosives.ArmorTook", { name: target.name ?? actor.name, ap: blastArmor, n: damage }));
+    }
     const damageOutcome = {};
     await actor.applyDamage(damage, {
       transfer, outcome: damageOutcome,

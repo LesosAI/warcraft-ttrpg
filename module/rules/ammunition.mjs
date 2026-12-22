@@ -245,6 +245,43 @@ export function shotDamage(launcher, ammo) {
   };
 }
 
+/**
+ * **WHAT A NAMED SHOT'S EFFECT RUN SAYS** (08 §20's Rockshard Pellets and Doomshot; D-2553), read by
+ * the parser and stamped on the bundle: *These carry **Pierce 2*** is a trait the shot holds, read by
+ * `shotDamage` as any Pierce is, and *On a hit, add your Success Level to the damage a second time*
+ * is the shot's rider (`flags.azeroth-rpg.shotRider`), which the attack door reads on a hit alone.
+ *
+ * @param {string} effect  the run, markdown or plain
+ * @returns {{traits: string[], rider: {slAgain: true}|null}}
+ */
+export function readShotEffect(effect) {
+  const text = String(effect ?? "").replace(/\*/g, "").replace(/\s+/g, " ").trim();
+  const traits = [];
+  const pierce = /\bThese carry Pierce (\d+)\b/.exec(text);
+  if (pierce) traits.push(`Pierce ${pierce[1]}`);
+  const again = /\bOn a hit, add your Success Level to the damage a second time\b/.test(text);
+  return { traits, rider: again ? { slAgain: true } : null };
+}
+
+/** A stored shot rider made valid (`flags.azeroth-rpg.shotRider`), or null. */
+export function shotRiderOf(weapon) {
+  const raw = weapon?.flags?.["azeroth-rpg"]?.shotRider;
+  return raw && typeof raw === "object" && raw.slAgain === true ? { slAgain: true } : null;
+}
+
+/**
+ * The damage a shot's rider adds on a hit (Doomshot): the Success Level a second time, never on a
+ * miss, a Parry or a Test that strikes nothing, and never below nothing.
+ *
+ * @param {{slAgain?: boolean}|null} rider
+ * @param {{hit?: boolean, parry?: boolean, sl?: number}} roll
+ * @returns {number}
+ */
+export function shotRiderDamage(rider, { hit = false, parry = false, sl = 0 } = {}) {
+  if (!rider?.slAgain || !hit || parry) return 0;
+  return Math.max(0, Math.trunc(Number(sl)) || 0);
+}
+
 /** One marked off per shot (D-407), never below nothing. */
 export function spendShot(quantity) {
   return Math.max(0, (Math.trunc(Number(quantity)) || 0) - 1);

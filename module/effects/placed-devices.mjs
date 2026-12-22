@@ -1,4 +1,4 @@
-import {PLACED_DEVICE,PLACED_DEVICE_RECEIPT,placedDeviceKind,dummyElapsed,dummyClaim,grappleDistanceAllowed} from "../rules/placed-devices.mjs";
+import {PLACED_DEVICE,PLACED_DEVICE_RECEIPT,placedDeviceKind,dummyElapsed,dummyClaim,dummyRounds,roundsOf,dummyCleanerTakes,grappleDistanceAllowed,LEGACY_DUMMY_ROUNDS} from "../rules/placed-devices.mjs";
 import {guardPendingCustodyItem} from "../rules/item-custody-guard.mjs";
 import {spellTiming} from "./durations.mjs";
 import {dispersionFor} from "../rules/dispersion.mjs";
@@ -42,17 +42,23 @@ export async function placedDeviceQueryHandler(data={}, {user}={}){
   const valid=()=>writer()&&user.active&&game.users.get(user.id)===user&&actor.testUserPermission(user,"OWNER")&&fromUuidSync(actor.uuid)===actor;
   const save=async next=>{
     if(!valid()||receipt&&!same(actor.getFlag(NS,PLACED_DEVICE_RECEIPT),receipt))throw Error("Device receipt changed");
-    await actor.setFlag(NS,PLACED_DEVICE_RECEIPT,next);
+    // The receipt is written WHOLE (Phase 12's live run): `setFlag` merges an object into the one stored, so a draw's
+    // receipt kept the deploy's `itemId` and `quantity`, the confirmation below never matched, and no dummy ever drew.
+    await actor.update({[`flags.${NS}.${PLACED_DEVICE_RECEIPT}`]:foundry.data.operators.ForcedReplacement.create(next)});
     if(!valid()||!same(actor.getFlag(NS,PLACED_DEVICE_RECEIPT),next))throw Error("Device receipt write unconfirmed");receipt=next;
   };
   try{
     if(data.operation==="deploy"){
       const item=actor.items.get(data.itemId),kind=placedDeviceKind(item),token=fromUuidSync(data.tokenUuid);
+      // Phase 12: a Target Dummy's rounds are its own row's (`rules/placed-devices.mjs#dummyRounds`), read before the
+      // last one is spent. An item with none stamped (a copy in a world pack, which no migration walks) takes the three rounds
+      // every dummy lasted before 0.19.5, never a refusal: the item could otherwise never be placed (0.19.5 final review).
+      const rounds=kind==="dummy"?(dummyRounds(item)??LEGACY_DUMMY_ROUNDS):null;
       const identity=JSON.stringify({identifier:item?.system.identifier,source:item?.system.source});
       const environment=()=>valid()&&token?.actor===actor&&canvas.scene===token.parent&&token.parent.tokens.get(token.id)===token&&mayActivate(actor);
       const source=()=>environment()&&held(actor,item)&&JSON.stringify({identifier:item.system.identifier,source:item.system.source})===identity;
       if(!kind||!source()||kind==="grapple"&&item.getFlag(NS,PLACED_DEVICE)?.placed
-        ||kind==="dummy"&&(!Number.isInteger(item.system.quantity)||item.system.quantity<1))return {ok:false};
+        ||kind==="dummy"&&(!Number.isInteger(item.system.quantity)||item.system.quantity<1||!rounds))return {ok:false};
       const action=await declaredAction();if(!['none','half','full','reaction'].includes(action)||!source())return {ok:false};
       const initialFrom={x:token.x,y:token.y,elevation:token.elevation,level:token.level};
       let anchorElevation=token.elevation;
@@ -90,8 +96,8 @@ export async function placedDeviceQueryHandler(data={}, {user}={}){
         if(!environment()||!fixedPosition()||!guardPendingCustodyItem(item).ok
           ||JSON.stringify({identifier:item.system.identifier,source:item.system.source})!==identity)throw Error("Dummy changed after portion payment");
         const now=clock(actor),state={version:1,kind:"dummy",requestId:data.requestId,sceneId:token.parent.id,point,
-          combatUuid:now.combatUuid,startRound:now.round??0,time:now.time,manualRound:0,lastElapsed:0,claims:[]};
-        const timing=spellTiming(actor,now.combatUuid?{value:3,units:"rounds"}:{value:18,units:"seconds"});
+          combatUuid:now.combatUuid,startRound:now.round??0,time:now.time,manualRound:0,lastElapsed:0,claims:[],rounds};
+        const timing=spellTiming(actor,now.combatUuid?{value:rounds,units:"rounds"}:{value:rounds*6,units:"seconds"});
         const made=await actor.createEmbeddedDocuments("ActiveEffect",[{name:item.name,img:item.img,system:{changes:[]},...timing,
           flags:{[NS]:{[PLACED_DEVICE]:state}}}]);
         if(!valid()||made.length!==1||actor.effects.get(made[0].id)?.getFlag(NS,PLACED_DEVICE)?.requestId!==data.requestId)throw Error("Dummy tracker creation unconfirmed");
@@ -119,7 +125,7 @@ export async function placedDeviceQueryHandler(data={}, {user}={}){
       if(actor.activeFight?.()?.started)return {ok:false};
       const next={...state,manualRound:Math.max(state.manualRound??0,dummyElapsed(state,clock(actor)))+1};
       await effect.setFlag(NS,PLACED_DEVICE,next);if(!valid()||!same(effect.getFlag(NS,PLACED_DEVICE),next))throw Error("Dummy round unconfirmed");
-      if(dummyElapsed(next,clock(actor))>=3){await actor.deleteEmbeddedDocuments("ActiveEffect",[effect.id]);if(actor.effects.get(effect.id))throw Error("Dummy expiry deletion unconfirmed");}return {ok:true};
+      if(dummyElapsed(next,clock(actor))>=roundsOf(next)){await actor.deleteEmbeddedDocuments("ActiveEffect",[effect.id]);if(actor.effects.get(effect.id))throw Error("Dummy expiry deletion unconfirmed");}return {ok:true};
     }
     return {ok:false};
   }catch(error){console.warn("azeroth-rpg | Placed device needs GM review",error);
@@ -135,9 +141,24 @@ export function registerPlacedDevices(){
     controls.push({label:words("Draw"),icon:"fa-solid fa-bullseye",onClick:()=>send("draw")});
     if(!effect.parent.activeFight?.()?.started)controls.push({label:words("NextRound"),icon:"fa-solid fa-forward",onClick:()=>send("nextRound")});
   });
+  // The trackers this cleaner is deleting now, by uuid: `updateCombat` and `updateWorldTime` both run it on one
+  // `nextRound`, and core's own expiry deletes a tracker too (`rules/placed-devices.mjs#dummyCleanerTakes`).
+  const cleaning=new Set();
   const expire=async actor=>{if(!writer()||!actor||busy.has(actor.uuid))return;
-    const ids=[...actor.effects].filter(e=>{const s=e.getFlag(NS,PLACED_DEVICE),elapsed=dummyElapsed(s,clock(actor));return s?.kind==="dummy"&&elapsed!==null&&(elapsed<0||elapsed>=3);}).map(e=>e.id);
-    if(ids.length)await actor.deleteEmbeddedDocuments("ActiveEffect",ids);
+    const registry=foundry.documents.ActiveEffect?.registry??CONFIG.ActiveEffect.documentClass.registry;
+    const now=clock(actor);
+    const taken=[...actor.effects].filter(e=>dummyCleanerTakes(e.getFlag(NS,PLACED_DEVICE),{elapsed:dummyElapsed(e.getFlag(NS,PLACED_DEVICE),now),
+      coreTracks:e.isExpiryTrackable===true,registered:registry?.has?.(e)===true,remaining:e.duration?.remaining??null,pending:cleaning.has(e.uuid)}))
+      .filter(e=>actor.effects.get(e.id)===e);
+    if(!taken.length)return;
+    // Claimed here and out of core's registry before the delete is sent, with no await between the read and the
+    // claim: core's turn-end refresh runs while this delete is in flight and would send a second one (14.367 does the
+    // same with its own, `ActiveEffectRegistry#refresh`). A delete that fails is said and re-registered.
+    const keys=taken.map(e=>e.uuid);
+    for(const e of taken){cleaning.add(e.uuid);registry?.delete?.(e);}
+    try{await actor.deleteEmbeddedDocuments("ActiveEffect",taken.map(e=>e.id));}
+    catch(error){for(const e of taken)if(actor.effects.get(e.id)===e)registry?.add?.(e);throw error;}
+    finally{for(const key of keys)cleaning.delete(key);}
   };
   const clean=()=>{if(writer()){const actors=new Set([...game.actors]);for(const scene of game.scenes??[])for(const token of scene.tokens??[])if(token.actor)actors.add(token.actor);for(const actor of actors)void expire(actor).catch(console.warn);}};
   Hooks.on("updateCombat",clean);Hooks.on("updateWorldTime",clean);Hooks.once("ready",clean);

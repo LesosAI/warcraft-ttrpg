@@ -53,7 +53,7 @@ export function layFromCatalogue(ask, catalogue = [], { source = null, now = 0, 
   if (!entry) return null;
   return makePoison({
     name: entry.name, key: entry.key, dc: entry.dc ?? null, resilience: entry.resilience ?? "body",
-    carried: entry.carried, source, now, inFight
+    carried: entry.carried, source, now, inFight, tier: entry.tier ?? null
   });
 }
 

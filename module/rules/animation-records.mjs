@@ -45,6 +45,8 @@
 import { SHAPE_KINDS } from "./shapes.mjs";
 import { ESCAPE_FLAG, SHED_DC_FLAG } from "./escapes.mjs";
 import { SLOWED_FEET_FLAG } from "./slowing.mjs";
+import { ITEM_USE_FLAG, ITEM_STATE_NAMES, CARRIER_LOOKS, READ_FLAGS as ITEM_FLAGS, RIDER_CUES, RIDER_LOOPS, SPECIAL_STATES,
+  deflectorState } from "./item-use-animations.mjs";
 
 /**
  * Garrote's and Paralytic's marks on a landed condition (`rules/class-talents.mjs`'
@@ -711,6 +713,38 @@ export function stateEntriesOf(flags, { only = null } = {}) {
       continue;
     }
     if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    // **AN ITEM'S CARRIERS** (the Epic riders and items plan, Phase 13; `rules/item-use-animations.mjs`): a
+    // consumable's look, an Epic provision's rider, a special drink's state, a Deflector's Ward, a Shrink Ray's
+    // lowered Strength, the dispenser running, and any poison landing (MY READING: a poison from a creature's
+    // bite shows the same marker as one off a blade).
+    if (key === ITEM_USE_FLAG) {
+      if (Object.hasOwn(ITEM_STATE_NAMES, value.key) && CARRIER_LOOKS.includes(value.look)) add(value.look, ITEM_STATE_NAMES[value.key]);
+      continue;
+    }
+    if (key === ITEM_FLAGS.rider) {
+      if (RIDER_LOOPS.includes(value.kind) || RIDER_CUES[value.kind] === "effect") add(value.kind, ITEM_STATE_NAMES["item-rider"]);
+      continue;
+    }
+    if (key === ITEM_FLAGS.special) {
+      if (SPECIAL_STATES.includes(value.state)) add(value.state, ITEM_STATE_NAMES["item-state"]);
+      continue;
+    }
+    if (key === ITEM_FLAGS.deflector) {
+      add(deflectorState(value.school), ITEM_STATE_NAMES["item-deflector"]);
+      continue;
+    }
+    if (key === ITEM_FLAGS.shrink) {
+      add("shrunk", ITEM_STATE_NAMES["item-gnomish-shrink-ray"], value.by ?? null);
+      continue;
+    }
+    if (key === ITEM_FLAGS.dispenser) {
+      add("dispensing", ITEM_STATE_NAMES["item-goblin-bomb-dispenser"]);
+      continue;
+    }
+    if (key === ITEM_FLAGS.affliction) {
+      if (value.kind === "poison") add("poisonLanded", ITEM_STATE_NAMES["item-poison"]);
+      continue;
+    }
     if (key === "shape") {
       const feature = text(SHAPE_KINDS[value.kind]?.feature) ?? text(SHAPE_STATE_NAMES[value.kind]);
       // Demon Unleashed's wings, stamped at the take (`effects/demon-hunter-features.mjs#takeUnleashed`).

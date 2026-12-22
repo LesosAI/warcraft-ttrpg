@@ -10,6 +10,7 @@
  * The arithmetic lives in `rules/initiative.mjs`; this is the Foundry wrapper.
  */
 
+import { petrifiedRefusal } from "../rules/petrification.mjs";
 // Shadowform's mark, cleared at the end of the holder's own turn (D-774).
 import { SECOND_REACTION_MARK } from "../rules/signatures.mjs";
 // R4's holds at 1, by regime (the class talent audit; D-1863).
@@ -1998,6 +1999,12 @@ export function onPreMoveToken(document, movement) {
   // move - measured footprint to footprint at the destination, and refused in words; asked before the
   // movement limit, which a table may switch off while a leash still holds.
   if (creatureMoved(movement)) {
+    // **08 §12's POTION OF PETRIFICATION** (*cannot ... move*; D-2553): the creature's own move, in a fight or out,
+    // refused in words. A displacement is somebody else moving it and is never refused here.
+    if (petrifiedRefusal(document.actor?.effects ?? [], "move", game.time?.worldTime ?? null)) {
+      ui.notifications?.warn(game.i18n.format("AZEROTH.Petrified.Move", { name: document.actor?.name ?? document.name }));
+      return false;
+    }
     const leash = leashRefusalFor(document, movement);
     if (leash) {
       ui.notifications?.warn(game.i18n.format("AZEROTH.Sovereign.Leash.Refused", { name: document.actor?.name ?? document.name, source: leash.source, feet: leash.limit }));
@@ -2516,6 +2523,14 @@ export class AzerothCombat extends Combat {
       await bladderTurnStart(combatant);
     } catch (err) {
       console.warn("azeroth-rpg | Plague Bladder", err);
+    }
+    // **08 §13's GOBLIN BOMB DISPENSER** (*Drops a Big Iron Bomb at your feet each turn for a minute*; Phase 10):
+    // the bomb its carrier owes at the start of the user's own turn (`effects/gear-devices.mjs`).
+    try {
+      const { dispenserTurnStart } = await import("../effects/gear-devices.mjs");
+      await dispenserTurnStart(this, combatant);
+    } catch (err) {
+      console.warn("azeroth-rpg | Goblin Bomb Dispenser", err);
     }
     // **A TINKER'S CONSTRUCTS START THEIR SHARED TURN WITH THE TINKER'S OWN** (04's The
     // Bench, *each turn*; the B2 review), not with the round.

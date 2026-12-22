@@ -1,4 +1,5 @@
-import {EXPLOSIVES,explosiveRule} from "../rules/equipment-explosives.mjs";
+import {EXPLOSIVES,explosiveRule,runRefusal,runnerRule,runnerFromRecord} from "../rules/equipment-explosives.mjs";
+import {footprintOf,feetBetweenFootprints} from "../canvas/footprints.mjs";
 import {guardPendingCustodyItem} from "../rules/item-custody-guard.mjs";
 import {targetActorOf,verifiedResist} from "../dice/annotate.mjs";
 import {orderedResists,rowMatches} from "../rules/records.mjs";
@@ -38,6 +39,11 @@ export async function prepareExplosiveUse({actor,item}={}){
     const geometry=await placeItemArea({actor,item,areaText:rule.mine?"A point on the ground":`${rule.radius??20} ft radius on the ground`,guessToken:false,
       createArea:({scene,origin})=>({sceneId:scene.id,levelId:canvas.level?.id,origin})});
     if(!geometry?.levelId)return null;
+    // The sheep's run (D-2553), judged before anything is asked or spent, and again on the GM's client.
+    if(rule.runs){
+      const refused=runFrom(actor,geometry,rule.runs);
+      if(refused){ui.notifications?.warn(game.i18n.format(refused,{name:item.name,feet:rule.runs}));return null;}
+    }
     const elevation=await foundry.applications.api.DialogV2.prompt({window:{title:item.name},
       content:`<label>${words("GroundElevation")} <input name="elevation" type="number" step="any" required></label>`,rejectClose:false,
       ok:{label:words("ConfirmTarget"),callback:(_event,button)=>button.form.elements.elevation.value}});
@@ -56,6 +62,18 @@ export async function prepareExplosiveUse({actor,item}={}){
   if(!result?.ok){ui.notifications?.warn(words("PreparationRefused"));return null;}
   return result.preparation;
 }
+/**
+ * The refusal a sheep's run to a point meets, as a lang key, or null (`rules/equipment-explosives.mjs#runRefusal`):
+ * measured footprint to point from the user's token on the picked scene and level, never centre to centre.
+ */
+function runFrom(actor,geometry,runs){
+  const scene=game.scenes.get(geometry?.sceneId);
+  const token=scene?[...scene.tokens].find(t=>(t.actor===actor||t.actor?.uuid===actor?.uuid||(t.actorLink&&t.actorId===actor?.id))
+    &&(!geometry.levelId||t._source?.level===geometry.levelId)):null;
+  const point={kind:"points",points:[geometry.origin],elevation:Number.isFinite(geometry.elevation)?geometry.elevation:(token?.elevation??0)};
+  const feet=token?feetBetweenFootprints(footprintOf(token),point,scene.grid):null;
+  return runRefusal(feet??NaN,runs);
+}
 async function prepareHere(data,user){
   const actor=await fromUuid(data.actorUuid),item=actor?.items?.get(data.itemId),key=`prepare:${data.actorUuid}`;
   const rule=explosiveRule(item),g=data.geometry;
@@ -72,7 +90,9 @@ async function prepareHere(data,user){
       &&item.parent===actor&&guardPendingCustodyItem(item).ok&&item.system.quantity===quantity
       &&JSON.stringify({name:item.name,use:item.system.use})===source;
     let fuseSeconds;
-    if(rule.placed){
+    if(rule.runs&&runFrom(actor,g,rule.runs))return {ok:false};
+    if(rule.placed&&rule.fuse===0)fuseSeconds=0;
+    else if(rule.placed){
       const answer=await foundry.applications.api.DialogV2.prompt({window:{title:item.name},content:`<label>${words("FuseSeconds")} <input name="fuse" type="number" min="0" step="any" required></label>`,rejectClose:false,
         ok:{label:words("ConfirmTarget"),callback:(_event,button)=>button.form.elements.fuse.value}});
       if(answer==null||String(answer).trim()===""||!Number.isFinite(Number(answer))||Number(answer)<0||!valid())return {ok:false};
@@ -108,7 +128,11 @@ export async function explosiveQueryHandler(data={}, {user}={}){
     if((!actor&&!detonation)||!f||f.kind!=="gear")return {ok:false};
     const valid=()=>writer()&&user.active&&ChatMessage.getSpeakerActor(message.speaker)===actor;
     if(data.operation==="authorize"){
-      const receipt=actor.getFlag(NS,"consumableUse"),rule=EXPLOSIVES[receipt?.itemIdentifier];
+      const receipt=actor.getFlag(NS,"consumableUse");
+      // A runner (the Explosive Sheep, D-2553) has no row in the table: its rule is read off the paid Use.
+      let paidUse=null;
+      try{paidUse=JSON.parse(receipt?.source??"null")?.use??null;}catch{paidUse=null;}
+      const rule=EXPLOSIVES[receipt?.itemIdentifier]??runnerRule({type:"gear",system:{identifier:receipt?.itemIdentifier,use:paidUse}});
       if(!actor.testUserPermission(user,"OWNER")||!rule||receipt.key!==data.receiptKey||receipt.stage!=="dosePaid"||receipt.requester!==user.id
         ||receipt.itemId!==f.itemId||message.author?.id!==user.id||receipt.itemName!==f.title)return {ok:false};
       let use;
@@ -119,7 +143,8 @@ export async function explosiveQueryHandler(data={}, {user}={}){
       if(!Array.isArray(f.targets)||!Array.isArray(f.damageByTarget)||f.targets.length!==f.damageByTarget.length
         ||f.damageByTarget.some(row=>amount?row?.damage!==initialAmount:row!==null))return {ok:false};
       const frozenReceipt=JSON.stringify(receipt),frozenCard=fingerprint(f);
-      const authorization={version:1,key:receipt.itemIdentifier,receipt:receipt.key,actorUuid:actor.uuid,fingerprint:frozenCard,dealerHalved,targets:{}};
+      const authorization={version:1,key:receipt.itemIdentifier,receipt:receipt.key,actorUuid:actor.uuid,fingerprint:frozenCard,dealerHalved,targets:{},
+        ...(rule.runs?{rule:{placed:true,radius:rule.radius,runs:rule.runs,fuse:0}}:{})};
       if(rule.metal||rule.mine||rule.smoke||rule.placed){
         const prepared=actor.getFlag(NS,"explosivePreparation");
         if(!prepared||JSON.stringify(prepared)!==JSON.stringify(f.explosivePreparation)||prepared.itemId!==receipt.itemId
@@ -170,7 +195,7 @@ export async function explosiveQueryHandler(data={}, {user}={}){
       }
       return {ok:true};
     }
-    const state=f.equipmentExplosive,rule=EXPLOSIVES[state?.key],index=data.index;
+    const state=f.equipmentExplosive,rule=EXPLOSIVES[state?.key]??runnerFromRecord(state?.rule),index=data.index;
     if(data.operation==="armMine")return user.isGM?armEquipmentMine(message):{ok:false};
     if(detonation){
       const source=await fromUuid(detonation.sourceMessageUuid);requireWriter();

@@ -38,7 +38,8 @@ import { hasSignature } from "../rules/signatures.mjs";
 // The one door for a Skill Test's numbers (05 §1, §8; D-810).
 import { signedModifier, skillModOf, skillRowsFor, skillTotalFor } from "../rules/skills.mjs";
 import { inPlay } from "../rules/in-play.mjs";
-import { RANK_MAX, ledgerTotal, rankCost, unspent } from "../rules/xp.mjs";
+import { RANK_MAX, cleanEarmarks, freePurse, ledgerTotal, rankCost, skillPurse, skillSpend, unspent } from "../rules/xp.mjs";
+import { SKILL_XP_FLAG } from "../rules/manuals.mjs";
 import { enrich } from "../helpers/enrich.mjs";
 import { originParts } from "../rules/origin.mjs";
 import { stepUses } from "../rules/uses.mjs";
@@ -773,7 +774,12 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       unspent: unspent(system.xp ?? {}),
       ledger: [...ledger].reverse(),
       ledgerTotal: ledgerSum,
-      mismatch: ledger.length > 0 && ledgerSum !== (system.xp?.spent ?? 0)
+      mismatch: ledger.length > 0 && ledgerSum !== (system.xp?.spent ?? 0),
+      // A manual's XP toward one skill (14's Manuals; D-2553): part of the unspent purse, and named.
+      earmarked: Object.entries(cleanEarmarks(this.actor.getFlag("azeroth-rpg", SKILL_XP_FLAG)))
+        .filter(([key]) => AZEROTH.skills[key])
+        .map(([key, amount]) => ({ key, amount, label: game.i18n.format("AZEROTH.Sheet.EarmarkedXP", { skill: game.i18n.localize(AZEROTH.skills[key]) }) }))
+        .sort((a, b) => a.label.localeCompare(b.label))
     };
 
     // D11 §4's drill-down. Assembled here rather than in _preparePartContext
@@ -1241,7 +1247,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     // (the Phase 3 review, M1). A merge creates nothing, so the create seam's stamp never sees it,
     // and `stackKey` reads an absent flag as known: an Uncommon+ find dropped on an identified twin
     // was poured into it and laundered. Writing the arrival flag first makes the two differ.
-    const arrival = arrivalFlag({ type: data.type, rarity: data.system?.rarity, flags: data.flags }, this.actor.type, {});
+    const arrival = arrivalFlag({ type: data.type, rarity: data.system?.rarity, flags: data.flags, system: data.system }, this.actor.type, {});
     if (arrival !== null) foundry.utils.setProperty(data, "flags.azeroth-rpg.unidentified", arrival);
     // **A MOUNT IS NEVER IN A BAG** (08 §15). `admit` gives it the mount place
     // and hands back no placement, so a preferred container written here would
@@ -3019,9 +3025,11 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     const prof = this.actor.professionItem;
     const own = professionSkillSet({ profession: prof?.system ?? null, tier: this.actor.professionTier, picks: prof?.system?.picks ?? null });
     const profName = prof?.name ?? "";
-    const purse = unspent(system.xp ?? {});
+    // A manual's XP toward one skill (D-2553) is spent only on that skill: each row reads its own purse.
+    const earmarks = this.actor.getFlag("azeroth-rpg", SKILL_XP_FLAG) ?? {};
 
     return Object.entries(AZEROTH.skills).map(([key, label]) => {
+      const purse = skillPurse(system.xp ?? {}, earmarks, key);
       const ability = AZEROTH.skillAbility[key];
       const rank = Number(ranks[key]) || 0;
       // What the skill covers (02 §8), on the name's hover and the row's menu (2026-09-06).
@@ -5311,9 +5319,10 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       const skill = this.#skills().find(s => s.key === key);
       if (!skill || skill.rank >= RANK_MAX) return null;
       const cost = rankCost(skill.rank + 1, skill.inProfession === true);
-      const purse = unspent(this.actor.system.xp ?? {});
-      if (purse < cost) {
-        ui.notifications?.warn(game.i18n.format("AZEROTH.Sheet.CannotAfford", { cost, purse }));
+      // The skill's own earmark from a manual first, then the free purse (D-2553, `xp.mjs#skillSpend`).
+      const spend = skillSpend({ cost, xp: this.actor.system.xp ?? {}, earmarks: this.actor.getFlag("azeroth-rpg", SKILL_XP_FLAG) ?? {}, key });
+      if (!spend.afford) {
+        ui.notifications?.warn(game.i18n.format("AZEROTH.Sheet.CannotAfford", { cost, purse: spend.purse }));
         return null;
       }
       const ledger = foundry.utils.deepClone(this.actor.getFlag("azeroth-rpg", "xpLedger") ?? []);
@@ -5325,7 +5334,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       return this.actor.update({
         [`flags.azeroth-rpg.skillRanks.${key}`]: skill.rank + 1,
         "system.xp.spent": (this.actor.system.xp?.spent ?? 0) + cost,
-        "flags.azeroth-rpg.xpLedger": ledger
+        "flags.azeroth-rpg.xpLedger": ledger,
+        ...(spend.fromEarmark > 0 ? { [`flags.azeroth-rpg.${SKILL_XP_FLAG}.${key}`]: spend.left } : {})
       });
     });
   }
@@ -5551,7 +5561,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
   /** The Overview view (the plan's M2). */
   async #overviewContext({ sys, id, row, tier, bonus, tool, materials, domId }) {
     const actor = this.actor;
-    const rank = rankView({ rank: sys.rank, purse: unspent(actor.system?.xp ?? {}) });
+    const rank = rankView({ rank: sys.rank, purse: freePurse(actor.system?.xp ?? {}, actor.getFlag("azeroth-rpg", SKILL_XP_FLAG) ?? {}) });
     const rows = skillTierRows({ profession: sys, tier, picks: sys.picks ?? null });
     const toolId = row?.tool ?? sys.tools?.[0] ?? null;
     const toolRarity = tool?.rarity ?? "common";
@@ -5893,7 +5903,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
    */
   async #pickedCard({ item, label, id, tier, parts, ability, tool, materials, affixes, traits, fed, domId }) {
     const q = this.#quality?.uuid === item.uuid ? this.#quality : { uuid: item.uuid, rarity: "common", prefix: null, suffix: null, signature: null, cut: null };
-    const ceiling = raritiesFor(tier);
+    // With the recipe and the trade, so an Epic food or drink opens at tier 3 (08 §18; D-2547).
+    const ceiling = raritiesFor(tier, item, id);
     const rarity = ceiling.includes(q.rarity) ? q.rarity : "common";
     const prefix = affixes.find(a => a.id === q.prefix) ?? null;
     const suffix = affixes.find(a => a.id === q.suffix) ?? null;
@@ -5947,7 +5958,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
    * Common; its controls are live once it is picked.
    */
   #qualityContext({ item, rarity, tier, prefix, suffix, signature, affixes, signatures, forge, id, traits, rows = null, cuts = [], cut = null }) {
-    const ceiling = RARITY_CEILING[Math.min(4, Math.max(1, tier))];
+    // The best rarity THIS recipe reaches at the tier: an Epic food or drink at tier 3 (D-2547).
+    const ceiling = raritiesFor(tier, item, id).at(-1) ?? RARITY_CEILING[Math.min(4, Math.max(1, tier))];
     const opened = rows ?? { rarity: true, prefix: false, suffix: false, signature: false };
     const label = a => game.i18n.format("AZEROTH.Profession.Sheet.Quality.Option", { name: a.name, cost: affixCost(a) });
     const pool = affixes ?? [];
@@ -5961,7 +5973,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     return {
       hint: game.i18n.format("AZEROTH.Profession.Sheet.Quality.Hint", { rarity: this.#label(AZEROTH.rarities, ceiling) }),
       rows: show,
-      rarities: raritiesFor(tier).map(r => ({ value: r, label: this.#label(AZEROTH.rarities, r), selected: r === rarity })),
+      rarities: raritiesFor(tier, item, id).map(r => ({ value: r, label: this.#label(AZEROTH.rarities, r), selected: r === rarity })),
       prefixes: show.prefix ? prefixes.map(a => ({ id: a.id, label: label(a), selected: a.id === prefix?.id })) : [],
       suffixes: show.suffix ? affixChoices({ item, rarity, trade: id, kind: "suffix", affixes: pool, other: prefix, current: suffix, signature: sigKind })
         .map(a => ({ id: a.id, label: label(a), selected: a.id === suffix?.id })) : [],

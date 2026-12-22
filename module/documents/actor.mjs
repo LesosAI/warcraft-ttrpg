@@ -185,7 +185,7 @@ import { restoreApprovedSignatureUses } from "../effects/approved-signature-use.
 // What a Short Rest eats and drinks (05 SS16, 08 SS12; D-733).
 import { DRINK_KINDS, FOOD_KINDS, foodQualityOf, isDrink, isProvision, qualityMultiplier, restPicks, restSpends, restoresOf } from "../rules/provisions.mjs";
 import {prostheticEffectView} from "../rules/prosthetics.mjs";
-import { spendOne } from "../rules/consumables.mjs";
+import { eatenTestOf, spendOne } from "../rules/consumables.mjs";
 
 import { AZEROTH } from "../config.mjs";
 import { projectionPhaseFor } from "../rules/image-projection.mjs";
@@ -2202,6 +2202,16 @@ export class AzerothActor extends Actor {
       updates.push({ _id: item.id, "system.signatureEffect.use.uses.value": uses.max });
       names.push(cardName(item));
     }
+    // **AND AN 08 §13 DEVICE'S** (Phase 11: the Recombobulators, the Cloaking Device and the Gyrofreeze, *once a
+    // Short Rest*). They live at `system.use.device.uses`, a DOTTED PATH `cleanDevice` cleans present-key at every
+    // depth, so the rest of the descriptor survives the write (D-671).
+    for (const item of this.items) {
+      const uses = item.type === "gear" ? (item.system?.use?.device?.uses ?? null) : null;
+      if (!uses?.per || !refreshes(uses.per, event)) continue;
+      if ((uses.value ?? 0) >= (uses.max ?? 0)) continue;
+      updates.push({ _id: item.id, "system.use.device.uses.value": uses.max });
+      names.push(cardName(item));
+    }
     // **AND A LEGENDARY'S OTHER BUTTONS** (08 §20: *counts its uses apart from
     // the item's other Signatures*; D-910). Each at its own dotted path under
     // `presses`, which `cleanSignature` cleans present-key at every depth, so the
@@ -2593,8 +2603,11 @@ export class AzerothActor extends Actor {
     const eaten = pick(food);
     const drunk = pick(drink);
     let specialRest={ok:true};
+    // An Epic provision's rider (08 §12; D-2551): judged before the spend, laid once the rest has ended.
+    let riderJudged = null;
     let ate = null;
     let drank = null;
+    let eatenTest = null;
     // A CREATURE IS EXEMPT and the code says so where it rests: 14 gives no
     // block rations and states no such condition, so an NPC's rest recovers
     // exactly what it always did (D-733). A character's picks replace this.
@@ -2638,11 +2651,20 @@ export class AzerothActor extends Actor {
       }
       // 3. What was taken, READ BEFORE THE DELETE: an item spent to nothing is
       // gone by the time the card is written.
+      // **AN EPIC PROVISION'S RIDER IS JUDGED BEFORE ANYTHING IS SPENT** (08 §12; D-2551): what the picks
+      // carry, and Elderspring Water's school through the one chooser. A dismissed chooser refuses the rest.
+      if(feast&&eaten)return null;
+      const { judgeProvisionRiders } = await import("../effects/provision-riders.mjs");
+      riderJudged = await judgeProvisionRiders(this, eaten, drunk);
+      if (!riderJudged.ok) return null;
       if(feast){if(eaten)return null;sharedMeal=await prepareSharedFeast(this,feast);if(!sharedMeal.ok)return null;}
       specialRest=await prepareSpecialRest(this,eaten,drunk);
       if(!specialRest.ok)return null;
       ate = sharedMeal?.name??eaten?.name ?? null;
       drank = drunk?.name ?? null;
+      // **A FOOD WITH A TEST** (08 §12's Scorpid Surprise: *Body Resilience DC 12 or **Poisoned 1***;
+      // D-2553): read off the eaten item before the spend deletes it, made once the rest is over.
+      eatenTest = eaten && !sharedMeal ? eatenTestOf(eaten) : null;
       // **WHAT THE PICKS RESTORE** (08 §12, *What a provision restores*; D-2177, D-2178): read off
       // the items before the spend, as their names are. The food's Health and its quality, and the
       // drink's Mana - the drink named, else a dish that counts as both. A shared Feast is a hot
@@ -2769,16 +2791,49 @@ export class AzerothActor extends Actor {
     if (this.type === "character") await import("../effects/witch-hunter-brews.mjs").then(m => m.witchHunterRest(this, "short", { generation: restGeneration(this), gains: r.gains })).catch(err => console.warn("azeroth-rpg | Witch Hunter rest", err));
     // The Soulwarden's free flight back, and its Worthy Foe gone (agent SW-A; `effects/soulwarden-features.mjs#soulwardenRest`).
     if (this.type === "character") await import("../effects/soulwarden-features.mjs").then(m => m.soulwardenRest(this, "short")).catch(err => console.warn("azeroth-rpg | Soulwarden rest", err));
+    // 08 SS13's Field Repair Bot 74A mends what is broken during a rest (Phase 12, D-2558; `effects/gear-devices.mjs#mendAtRest`).
+    await import("../effects/gear-devices.mjs").then(m => m.mendAtRest(this, "short")).catch(err => console.warn("azeroth-rpg | Repair Bot rest", err));
     // **A SHORT REST TAKES ITS HOUR** (05 §16; D-2241): said on the card, and the world's clock moved once the
     // rest is done, so every span that ends with the hour ends after the rest has done its work.
     const restTime = restTimeGain(this, "short");
     if (restTime) r.gains.push(restTime);
+    // What an Epic provision's rider does, said on the card beside what the dish restored (D-2551).
+    const riders = riderJudged?.replaces ? await import("../effects/provision-riders.mjs") : null;
+    if (riders) r.gains.push(...riders.provisionRiderGains(this, riderJudged));
     await restCard({ actor: this, kind: "short", gains: r.gains, restored, cleared, count, ate, drank, blood: bloodTaken });
-    if (restTime) await passRestTime(this, "short");
+    const passed = restTime ? await passRestTime(this, "short") : null;
+    // **THE RIDER IS LAID ONCE THE CLOCK HAS MOVED** (D-2551): its span starts when the rest ENDS, so an hour's
+    // rider is still whole straight after the rest. The start is what the clock write answered with.
+    if (riders) await riders.layProvisionRiders(this, riderJudged, { start: passed?.after ?? null });
+    // **THE FOOD'S TEST, ONCE THE REST AND ITS HOUR ARE OVER** (D-2553): after the food has restored what it
+    // restores, so a failure takes nothing back, and after the clock has moved, so the poison's hourly clock
+    // starts with the rest's end and does not tick through the hour the rest took.
+    if (eatenTest) await this._eatenTest(eatenTest);
     // A corrupted character says a line once the rest is done (D-2541); never awaited, never fails the rest.
     if (this.type === "character") import("../effects/corruption-voices.mjs").then(m => m.speakAfterRest(this)).catch(err => console.warn("azeroth-rpg | corruption voice", err));
     return this;
     });
+  }
+
+  /**
+   * **A FOOD'S TEST WHEN IT IS EATEN** (08 §12's Scorpid Surprise; D-2553): the Resilience Test through
+   * the roll dialog, and on a failure what it names is laid and carried, as 08 §12 says a poison is,
+   * through the one affliction door (`dice/afflictions-workflows.mjs#afflictPoison`). MY READING
+   * (D-2553): the food was eaten, so a dismissed dialog still makes the Test, without the dialog.
+   *
+   * @param {{resilience: string, dc: number|null, carried: string, name: string, key: string, tier: number|null}} test
+   * @returns {Promise<{success: boolean|null, laid: object|null}>}
+   */
+  async _eatenTest(test) {
+    if (!test?.resilience || !test.carried) return { success: null, laid: null };
+    const { resilienceWithDialog } = await import("../applications/actions.mjs");
+    let card = await resilienceWithDialog(this, test.resilience, null, { dc: test.dc ?? null });
+    if (!card) card = await game.system.azeroth.workflows.rollResilience({ actor: this, resilience: test.resilience, dc: test.dc ?? null });
+    const success = card?.rolls?.[0]?.outcome?.success ?? null;
+    if (success !== false) return { success, laid: null };
+    const { afflictPoison } = await import("../dice/afflictions-workflows.mjs");
+    const laid = await afflictPoison({ victim: this, name: test.name, key: test.key, dc: test.dc ?? null, resilience: test.resilience, carried: test.carried, by: null, tier: test.tier ?? null });
+    return { success, laid };
   }
 
   /**
@@ -2873,6 +2928,9 @@ export class AzerothActor extends Actor {
     // next Long Rest*, and one Demonic Sacrifice dismissed *cannot be summoned
     // again until your next Long Rest*.
     if (this.type === "character") await releaseAtLongRest(this);
+    // 08 SS13's Dragonlings end at the user's Long Rest, and the Repair Bot mends (Phase 12, D-2558).
+    await import("../effects/gear-devices.mjs").then(async m => { await m.endGuardsAtLongRest(this); await m.mendAtRest(this, "long"); })
+      .catch(err => console.warn("azeroth-rpg | gear Device rest", err));
     // **02's BLESSING ENDS WITH THE PALADIN'S LONG REST** (*It lasts until your next Long Rest*; the class
     // adjustment pass, D-2227): every blessing this character gave, here or on the GM's client.
     if (this.type === "character") {
@@ -4110,7 +4168,10 @@ export class AzerothActor extends Actor {
    */
   pendingNextSpell() {
     // The world's time, which *that turn* out of a fight is counted against (D-778).
-    return pendingNextSpell(this.getFlag?.("azeroth-rpg", NEXT_SPELL_FLAG) ?? [], { now: this.fightTurnNow(), time: game.time?.worldTime ?? 0 });
+    const facts = { now: this.fightTurnNow(), time: game.time?.worldTime ?? 0 };
+    // 08 section 12's Sunwell Cordial (D-2552): an entry whose carrier is gone has lapsed.
+    const held = new Set([...(this.effects ?? [])].map(e => e.id));
+    return pendingNextSpell(this.getFlag?.("azeroth-rpg", NEXT_SPELL_FLAG) ?? [], { ...facts, held });
   }
 
   /**
@@ -4271,6 +4332,11 @@ export class AzerothActor extends Actor {
     // **07 §14's N'ZOTH'S MAW** (*no creature can ... affect it*; VC-C3): no other creature's healing reaches a creature
     // under the ground, said in words; its own does.
     if (Math.trunc(amount) > 0 && this._mawRefuses?.({ by: (givenBy && typeof givenBy === "object" ? givenBy : null) ?? from ?? null })) {
+      if (outcome) outcome.complete = true;
+      return this;
+    }
+    // **08 §12's POTION OF PETRIFICATION** (D-2553; MY READING, O-956): no heal reaches a creature turned to stone.
+    if (Math.trunc(amount) > 0 && (await import("../effects/petrification.mjs")).refusePetrified(this, "healing")) {
       if (outcome) outcome.complete = true;
       return this;
     }
