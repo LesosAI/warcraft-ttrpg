@@ -432,7 +432,8 @@ export function movedConditions(record = [], index = null, current = {}) {
  * Intimidation and its kin (`purpose: "intimidation"`). On a row whose blow Take the Blow moved, that Test is the
  * Soulwarden's to make and what its failure lays lands on the Soulwarden.
  */
-export const MOVED_RESIST_PURPOSES = Object.freeze(["poison", "intimidation"]);
+// And 02's Kidney Shot (the Rogue rework, 0.20.0): a finisher's Test the hit offers, its failure laid through the attack.
+export const MOVED_RESIST_PURPOSES = Object.freeze(["poison", "intimidation", "kidney"]);
 
 /**
  * **WHO MAKES A HIT'S RESIST ON A MOVED ROW**: `{uuid, name}` of the Soulwarden where the button's purpose is one of

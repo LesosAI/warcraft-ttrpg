@@ -172,6 +172,8 @@
         {{/each}}
       </div>
       {{/if}}
+      {{!-- 02's Rogue (the rework, 0.20.0): Kidney Shot's Resist and Tricks of the Trade's button. --}}
+      {{#if f.rogue}}{{> systems/azeroth-rpg/templates/chat/partials/rogue-fired.hbs rogue=f.rogue}}{{/if}}
       {{#if f.sunder}}
       {{!-- Sundering's armor break (08 §5, D-691): the maneuver's own effect. --}}
       <div class="azeroth-card-actions">

@@ -175,6 +175,8 @@ import { REST_ENDS_FLAG } from "../rules/rest-ends.mjs";
 import { SIGNS } from "../rules/witch-hunter-features.mjs";
 import { FOREWARNED } from "../rules/tome.mjs";
 import { brewOf } from "../rules/witch-hunter-brews.mjs";
+// The Ranger's Aspects (the Rogue, Druid and Ranger rework): the Combat tab's control, the banner chip, the door.
+import { aspectChipOf, aspectPanelOf, changeAspectAction } from "../effects/ranger-aspects.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -395,6 +397,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       rollSkill: AzerothCharacterSheet.#onRollSkill,
       // The rune panel's two controls (D-919; run F2).
       inscribeRunes: AzerothCharacterSheet.#onInscribeRunes,
+      // 02's Aspects: take or drop one (`effects/ranger-aspects.mjs#changeAspect`, the one door).
+      changeAspect: changeAspectAction,
       dismissRaised: AzerothCharacterSheet.#onDismissRaised,
       makeHordeLead: AzerothCharacterSheet.#onMakeHordeLead,
       spendRune: AzerothCharacterSheet.#onSpendRune,
@@ -466,6 +470,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       deleteEffect: AzerothCharacterSheet.#onEffectAction,
       expandItem: AzerothCharacterSheet.#onExpandItem,
       useFeature: AzerothCharacterSheet.#onUseFeature,
+      // The Druid's Forms panel: trade one form for another after a Long Rest (0.20.0).
+      druidTradeForm: AzerothCharacterSheet.#onDruidTradeForm,
       useGear: AzerothCharacterSheet.#onUseGear,
       // An item's Signature pressed (08 §20, S3; D-692), from the Combat tab's
       // panel and from the Overview tab's In-force column.
@@ -676,7 +682,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     context.factionList = (this.actor.signatureState?.factions ?? []).join(", ");
     context.canConfigureCombatSheet = game.user.isGM;
     context.showManeuvers = showsManeuvers(system, this.actor.getFlag("azeroth-rpg", "showManeuvers"));
-    context.combatSections = Object.fromEntries(["maneuvers", "features", "talents", "runes", "horde", "hunter", "soulwarden", "signatures"].map(key =>
+    context.combatSections = Object.fromEntries(["maneuvers", "features", "talents", "runes", "horde", "hunter", "soulwarden", "druid", "finishers", "aspects", "signatures"].map(key =>
       [key, game.user.getFlag("azeroth-rpg", `combatSections.${key}`) !== false]));
     context.tabs = this._prepareTabs("primary");
 
@@ -812,6 +818,16 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       console.warn("azeroth-rpg | Soulwarden panel", err);
       return null;
     });
+    // The Rogue's Finishers known (0.20.0; `effects/rogue-rework.mjs#roguePanelFor`).
+    context.roguePanel = await import("../effects/rogue-rework.mjs").then(m => m.roguePanelFor(this.actor)).catch(err => { console.warn("azeroth-rpg | Rogue panel", err); return null; });
+    // The Druid's Forms panel (0.20.0): the forms known, the Long Rest trade and the travel shapes.
+    context.druidPanel = await import("../effects/druid-rework.mjs").then(m => m.druidPanelFor(this.actor)).catch(err => {
+      console.warn("azeroth-rpg | Druid panel", err);
+      return null;
+    });
+    // The Ranger's Aspects (02's Aspects; the Ranger rework): the Combat tab's panel and the banner's chip.
+    context.aspectPanel = aspectPanelOf(this.actor);
+    context.aspectChip = aspectChipOf(this.actor);
     // The Demon Hunter's Hatred in words, for the Overview's Stats pane and the Corruption tab (D-1581).
     context.hatred = this.#hatredPanel();
     context.favorites = await this.#favorites();
@@ -4344,9 +4360,10 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     // 05 §11's kind word reads as itself (02 §5's War Stomp: *4 Momentum*; the B8a pass).
     // One rune is *Rune* (`rules/runes.mjs#poolLabelKey`; the F2 review's note).
     const poolLabel = price ? game.i18n.localize(poolLabelKey(price.pool, price.all ? 2 : price.amount, AZEROTH.costPoolTypes)) : null;
-    // A shape the character cannot take at all (the lead: *"No Avatar without
-    // it"*): the row greyed and the reason in words, through the rule the
-    // door refuses with (`useFeature`'s 1a).
+    // A shape the character cannot take at all (a shape row that names a talent;
+    // none does since 0.20.0, D-2569, so the Avatar is open without Heart of the
+    // Wild): the row greyed and the reason in words, through the rule the door
+    // refuses with (`useFeature`'s 1a).
     const barred = shapeRefusal(shapeKindOf({ name: item.name, choice: s.choice }), { ranks: name => this.actor.talentRanks?.(name) ?? 0 });
     // A talent's Use that asks for a Shapeshift form (04's Survival Instincts,
     // D-771): greyed out of one, with the door's own words.
@@ -4518,6 +4535,10 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
    * as every other row on both tabs does; the door refuses on the same
    * judgement the button was greyed on.
    */
+  static async #onDruidTradeForm() {
+    return (await import("../effects/druid-rework.mjs")).tradeForm(this.actor);
+  }
+
   static async #onUseSignature(event, target) {
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
     if (!item) return;
@@ -5358,9 +5379,10 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
    * A Short Rest asks what is eaten and drunk first (05 §16, 08 §12; D-733).
    * A Long Rest rests directly: 05 §16 puts no condition on it.
    */
-  static async #onShortRest() { return shortRestWithDialog(this.actor); }
+  // The rest's second step (02's Poison Craft, the Rogue rework): the window the rest opened (`effects/rogue-rework.mjs#afterRestStep`).
+  static async #onShortRest() { const r = await shortRestWithDialog(this.actor); if (r) await import("../effects/rogue-rework.mjs").then(m => m.afterRestStep(this.actor)); return r; }
   // A San'layn's Long Rest asks for its blood first (02 §5; D-1144): `longRestWithDialog`.
-  static async #onLongRest() { return longRestWithDialog(this.actor); }
+  static async #onLongRest() { const r = await longRestWithDialog(this.actor); if (r) await import("../effects/rogue-rework.mjs").then(m => m.afterRestStep(this.actor)); return r; }
   static async #onBurnTether() { return this.actor.burnTether(); }
 
   /** A new item of the button's type, opened for editing. */

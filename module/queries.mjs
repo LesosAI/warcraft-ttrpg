@@ -89,7 +89,6 @@ import {SPELL_CROSSING_QUERY,deliverSpellCrossing} from './effects/spell-crossin
 import {SEALING_FLAME_CAST_QUERY,sealingFlameCast,SEALING_FLAME_HOLD_QUERY,sealingFlameHoldQuery,SEALING_FLAME_FINISH_QUERY,sealingFlameFinishQuery} from './effects/sealing-flame-reaction.mjs';
 import { STEAL_SUSTAIN_QUERY, stealSustainQueryHandler } from "./effects/sustain-steal.mjs";
 import { SPELLSTEAL_USE_QUERY, spellstealUseHandler } from "./effects/spellsteal-use.mjs";
-import { SNAKE_TRAP_DOSE_QUERY, snakeTrapDoseHandler } from "./effects/snake-trap-dose.mjs";
 import { SNAKE_TRAP_CATCH_QUERY, snakeTrapCatchHandler } from "./effects/snake-trap-catches.mjs";
 import { EXPLOSIVE_TRAP_QUERY, explosiveTrapHandler } from "./effects/explosive-trap.mjs";
 import { SNARE_PLACEMENT_QUERY, SNARE_PLACEMENT_REVIEW_QUERY, snarePlacementHandler, snarePlacementReviewHandler } from "./effects/snare-placement.mjs";
@@ -264,6 +263,9 @@ import { BOSS_DOOR_QUERY, bossDoorQueryHandler } from "./effects/boss-doors.mjs"
 import { FORCED_SHAPE_QUERY, forcedShapeQueryHandler } from "./documents/shapes.mjs";
 import { STEP_QUERY, stepQueryHandler } from "./effects/steps.mjs";
 import { LEGACY_USE_QUERY, legacyUseQueryHandler } from "./effects/legacy-uses.mjs";
+import { DRUID_QUERY, druidQueryHandler } from "./effects/druid-rework.mjs";
+// The Rogue rework (0.20.0): Expose Armor and Tricks of the Trade on a creature the asker does not own.
+import { ROGUE_QUERY, rogueQueryHandler } from "./effects/rogue-rework.mjs";
 import { DEATH_HOLD_QUERY, deathHoldQueryHandler } from "./effects/death-holds.mjs";
 import { INJURY_QUERY, SACRIFICE_QUERY, injuryQueryHandler, sacrificeConsentHandler } from "./effects/injury-application.mjs";
 import { SPELL_LIMIT_QUERY, spellLimitQueryHandler } from "./effects/spell-limits.mjs";
@@ -648,7 +650,6 @@ export function registerQueries() {
   // GM's demon until the warlock's next Long Rest.
   CONFIG.queries[STEAL_SUSTAIN_QUERY] = stealSustainQueryHandler;
   CONFIG.queries[SPELLSTEAL_USE_QUERY] = spellstealUseHandler;
-  CONFIG.queries[SNAKE_TRAP_DOSE_QUERY] = snakeTrapDoseHandler;
   CONFIG.queries[SNAKE_TRAP_CATCH_QUERY] = snakeTrapCatchHandler;
   CONFIG.queries[EXPLOSIVE_TRAP_QUERY] = explosiveTrapHandler;
   CONFIG.queries[SNARE_PLACEMENT_QUERY] = snarePlacementHandler;
@@ -744,6 +745,10 @@ export function registerQueries() {
   CONFIG.queries[SECOND_STRIKE_QUERY] = secondStrikeQueryHandler;
   CONFIG.queries[STARFALL_QUERY] = deliverStarfall;
   CONFIG.queries[LEGACY_USE_QUERY] = legacyUseQueryHandler;
+  // The Druid rework (0.20.0): Second Spring's return and Tranquillity's ended conditions, judged again here.
+  CONFIG.queries[DRUID_QUERY] = druidQueryHandler;
+  // The Rogue rework (0.20.0): Expose Armor laid and Tricks of the Trade's promise, judged again here.
+  CONFIG.queries[ROGUE_QUERY] = rogueQueryHandler;
   // 06 §10's offer, taken by a player and priced by the GM (*the GM decides from the
   // place*; the B3 review): the track and the price chosen on the GM's client, judged
   // again there and written.

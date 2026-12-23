@@ -38,7 +38,8 @@ import { suitEffects } from "../../rules/armor.mjs";
 import { DEFAULT_SIZE, flyingPace } from "../../rules/size.mjs";
 // A shape's physical half (02 §7, D-769): what the block gives the character,
 // and whether worn gear melds into it.
-import { FORCED_SPEED, SHAPE_ABILITIES, isOverlayKind, meldsGear, overlayArmorPoints, overlayDefense } from "../../rules/shapes.mjs";
+import { FORCED_SPEED, SHAPE_ABILITIES, isOverlayKind, isTravelKind, meldsGear, overlayArmorPoints, overlayDefense } from "../../rules/shapes.mjs";
+import { travelReading } from "../../rules/druid-rework.mjs";
 // Carrying is counted in bag slots (D-735, D-736); the pounds stay with 14's
 // creatures, in `rules/weight.mjs` and `NpcData`.
 import { baseCapacity, ledger } from "../../rules/slots.mjs";
@@ -101,6 +102,9 @@ import { SOURCE_MIGRATIONS } from "../../migrations/index.mjs";
 // 08 §4: a bonus from a hidden item is credited to *an unidentified item* (D-1435).
 import { unidentifiedSource } from "../../helpers/identify-words.mjs";
 import { hiddenFrom } from "../../rules/identify.mjs";
+// 02's Aspect of the Cheetah (the Ranger rework): its Speed part, and the clock its loss is read on.
+import { ASPECT_FLAG } from "../../rules/aspects.mjs";
+import { aspectClockOf, cheetahSpeedOf } from "../../effects/ranger-aspects.mjs";
 
 const fields = foundry.data.fields;
 
@@ -394,11 +398,15 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // `afterFinalPhase` takes, once every effect on the character's own has landed.
     // `overlay` holds the block apart from `physical`, so the readers that REPLACE with
     // the block - the pace, the Armor Points, the Defense - do not reach it.
-    const overlay = shape && isOverlayKind(shape.kind) ? (shape.physical ?? null) : null;
+    // **02's TRAVEL SHAPES** (0.20.0: *In one you keep your own statistics apart from what its
+    // row gives*): never the block's Defense, Armor Points, size or scores - the row's movement
+    // alone (`rules/druid-rework.mjs#travelReading`, read at the pace below) and the look.
+    const travelKind = shape && isTravelKind(shape.kind) ? shape.kind : null;
+    const overlay = shape && isOverlayKind(shape.kind) && !travelKind ? (shape.physical ?? null) : null;
     // Kept for `afterFinalPhase` (the 1B review, item d): the block's Defense and Armor
     // Points, never stored.
     this.overlayBlock = overlay ? { defense: Number.isFinite(overlay.defense) ? overlay.defense : null, ap: { ...(overlay.ap ?? {}) } } : null;
-    const physical = overlay ? null : (shape?.physical ?? null);
+    const physical = overlay || travelKind ? null : (shape?.physical ?? null);
     const melded = Boolean(shape && meldsGear(shape.kind));
     // Dispersion preserves inventory and equipped flags, but suspends gear benefits.
     // Unlike shapeshifting, it does not retain affixes or signatures.
@@ -865,9 +873,10 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // Defense and Armor Points are the better of the block's and the character's OWN,
     // and the character's own are worn ones. So the own reading is built off what is
     // equipped, melded or not, and `afterFinalPhase` compares it with the block.
-    const ownSuit = overlay ? usableGear.find(i => i.type === "armor" && i.system?.equipped && !i.system?.shield) ?? null : suit;
-    const ownShield = overlay ? usableGear.find(i => i.type === "armor" && i.system?.equipped && i.system?.shield) ?? null : shield;
-    const ownEffects = overlay
+    // A travel shape melds what is worn too, and the Defense and Armor Points are the Druid's own (02).
+    const ownSuit = overlay || travelKind ? usableGear.find(i => i.type === "armor" && i.system?.equipped && !i.system?.shield) ?? null : suit;
+    const ownShield = overlay || travelKind ? usableGear.find(i => i.type === "armor" && i.system?.equipped && i.system?.shield) ?? null : shield;
+    const ownEffects = overlay || travelKind
       ? suitEffects(ownSuit?.system?.category ?? "none", ownSuit?.system?.cuts ?? [], { shield: Boolean(ownShield) })
       : effects;
     this.ap = physical ? { body: physical.ap.body, head: physical.ap.head, limb: physical.ap.limb } : { ...ownEffects.armorPoints };
@@ -914,10 +923,12 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // **A SHAPE MOVES AT ITS BLOCK'S PACE** (D-769): the block's own Speed is
     // the first part - `block`, 14 §1's pace, which is what it is - with what is
     // carried; the melded suit costs and gives nothing.
+    const travelMove = travelKind ? travelReading(travelKind, { tier: this.tier }) : null;
     this.speedParts = physical
       ? blockSpeedParts({ blockSpeed: physical.speed ?? ownSpeed ?? undefined, load: this.load })
       : speedParts({
-        raceSpeed: ownSpeed,
+        // 02's Stag (*Speed 70 feet*) and Reef shark (*You swim 70 feet*): the row's pace in place of the people's.
+        raceSpeed: travelMove?.speed ?? ownSpeed,
         armorSpeed: effects.speed,
         encumbering: effects.encumbering === true,
         grants: grantsOn(suit, bearer),
@@ -941,6 +952,10 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // 02's Hunter's Stride: *Your Speed rises by 5 feet for each tier you have reached* - a part, so the
     // banner's tooltip names it and every cost stacks on it as on any other.
     if (dhRead.speed) this.speedParts.push({ key: "stride", value: dhRead.speed });
+    // 02's Aspect of the Cheetah: *Your Speed rises by 10 feet*, lost while a hit's loss stands (the Ranger rework).
+    const aspectRecord = this.parent?.flags?.["azeroth-rpg"]?.[ASPECT_FLAG] ?? null;
+    const cheetahFeet = aspectRecord?.held?.includes?.("cheetah") ? cheetahSpeedOf(aspectRecord, aspectClockOf(this.parent)) : 0;
+    if (cheetahFeet) this.speedParts.push({ key: "aspect", value: cheetahFeet });
     this.speed = speedFrom(this.speedParts);
     // **A SPEED THAT CANNOT BE REDUCED** (04's Unyielding; D-772): what the
     // parts that ADD come to, alone. Held here against a suit's cost, a load and
@@ -964,12 +979,14 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // A drake flies at its BLOCK's tier (the plan: *"tier 3 in scaling"*, so 240 feet),
     // and a drake block that flies not leaves the character's own field alone.
     if (overlay?.flies) this.flyingSpeed = flyingPace(overlay.tier ?? 3);
+    // 02's Strigid owl: *the flying pace of your tier ... plus 30 feet*.
+    if (travelMove?.fly) this.flyingSpeed = travelMove.fly;
     // 02's Demon Unleashed: *At 10 Fel Corruption or more you have wings and a flying Speed of 240 feet*, read at
     // the Fel the features read each preparation (a Fel Lash that sheds below 10 folds the wings).
     if (dhRead.flying) this.flyingSpeed = dhRead.flying;
     // Derived anew each preparation, so leaving a form removes its swimming
     // restrictions and breathing traits immediately.
-    this.senses = [...((physical ?? overlay)?.movementSenses ?? [])];
+    this.senses = [...((physical ?? overlay)?.movementSenses ?? []), ...(travelMove?.senses ?? [])];
     // Dying is Health at 0 (06 SS8): derived, never stored.
     this.dying = (this.health?.value ?? 0) <= 0;
     this.deathStepLimit = deathStepLimitFor(talents);

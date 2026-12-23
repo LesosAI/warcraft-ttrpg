@@ -36,6 +36,8 @@ const TEMPLATES = [
   "systems/azeroth-rpg/templates/chat/partials/explosive-trap-resist.hbs",
   "systems/azeroth-rpg/templates/chat/partials/foresight-reveal.hbs",
   "systems/azeroth-rpg/templates/chat/partials/dispersion-reaction.hbs",
+  // The Rogue's rows on a hit's card (the Rogue rework, 0.20.0).
+  "systems/azeroth-rpg/templates/chat/partials/rogue-fired.hbs",
   "systems/azeroth-rpg/templates/chat/roll-card.hbs",
   "systems/azeroth-rpg/templates/chat/spell-card.hbs",
   "systems/azeroth-rpg/templates/chat/corruption-card.hbs",
@@ -85,6 +87,10 @@ const TEMPLATES = [
   "systems/azeroth-rpg/templates/actor/partials/hunter-panel.hbs",
   // The Soulwarden panel (agent SW-A).
   "systems/azeroth-rpg/templates/actor/partials/soulwarden-panel.hbs",
+  "systems/azeroth-rpg/templates/actor/partials/ranger-aspects.hbs",
+  "systems/azeroth-rpg/templates/actor/partials/druid-forms.hbs",
+  // The Rogue's Finishers known (the Rogue rework, 0.20.0).
+  "systems/azeroth-rpg/templates/actor/partials/rogue-finishers.hbs",
   "systems/azeroth-rpg/templates/actor/partials/rune-row.hbs",
   "systems/azeroth-rpg/templates/actor/partials/rune-socket.hbs",
   // One pool row on a creature's sheet, drawn by Statistics and by the Spells

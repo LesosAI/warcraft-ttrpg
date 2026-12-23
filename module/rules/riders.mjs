@@ -524,7 +524,7 @@ export function riderWritesOnTarget(line, { tier = 1 } = {}) {
  *   from, so what it does is read off the row and never off the line
  *   (`outcomeOfLine`)
  */
-export function ridersFor(talents = [], { pools = [], form = false, weapon = null, shield = false, opening = null, usedThisRound = [], primed = [], activeDiscounts = [], tier = 1, facts = null, abilities = {}, rowOf = talentEffect, classPool = null } = {}) {
+export function ridersFor(talents = [], { pools = [], form = false, weapon = null, shield = false, opening = null, usedThisRound = [], primed = [], activeDiscounts = [], tier = 1, facts = null, abilities = {}, rowOf = talentEffect, classPool = null, aspectCosts = {} } = {}) {
   const rows = takenRiders(talents, rowOf);
   const discounts = rows
     .filter(r => r.rider.discount && activeDiscounts.includes(r.talent.identifier))
@@ -570,7 +570,10 @@ export function ridersFor(talents = [], { pools = [], form = false, weapon = nul
     const freeBy = !all ? (frees.get(talent.identifier) ?? null) : null;
     // **A PRICE A RANK LOWERS** (the class talent audit's Crusader Strike: *At rank 2 it costs 3 Zeal*;
     // D-1874): the last `atRank` clause the rank reached that names `cost.amount`, else the row's.
-    const amountAt = (rider.atRank ?? []).reduce((a, cl) => (rank >= (Number(cl?.rank) || Infinity) && Number.isInteger(cl?.cost?.amount) ? cl.cost.amount : a), rider.cost.amount);
+    const rankAmount = (rider.atRank ?? []).reduce((a, cl) => (rank >= (Number(cl?.rank) || Infinity) && Number.isInteger(cl?.cost?.amount) ? cl.cost.amount : a), rider.cost.amount);
+    // **A PRICE AN ASPECT SETS** (04's Wing Clip: *While you hold the Aspect of the Monkey, it costs 1 Focus*; the
+    // Ranger rework): the clause's price in place of the row's, read off the Aspect held (`aspectCosts`, by identifier).
+    const amountAt = !all && Number.isInteger(aspectCosts?.[talent.identifier]) ? aspectCosts[talent.identifier] : rankAmount;
     const cost = all ? null : (freeBy ? 0 : discountedCost(amountAt, rider.cost.pool, [...discounts, ...classOffs.filter(d => d.className === talent.className)]));
     const value = Math.max(0, Math.trunc(Number(pool?.value) || 0));
     // **SPEND UP TO A NUMBER** (04's Void Surge: *spend up to your tier in Void

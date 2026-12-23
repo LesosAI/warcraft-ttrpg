@@ -8,7 +8,8 @@
  *   Paralytic's lost Reaction and Entangled; Rupture's Bleeding; Death Mark's
  *   free Finisher.
  * - Duelling: Fleet Footed's Defense; Feint's Bane against the Rogue alone;
- *   Adrenaline's Energy and point; Perfect Timing's point on a Parry; Killing
+ *   Adrenaline's Energy and point; Ambidexterity's off-hand point and, while
+ *   Slice and Dice lasts, no -2 for a weapon without Light (0.20.0); Killing
  *   Spree's attack after a Riposte's kill; Blade Flurry's half; Combat
  *   Reflexes' free Parry; Master Duellist's Boon and 19.
  * - Subtlety: Shadow Focus's and Waylay's points and Waylay's Reaction; Cloak
@@ -431,22 +432,25 @@ export function rogueTalentsBatch(context) {
       assert.isNotEmpty(said, "a second Use in the round at rank 1 was not refused in words");
     });
 
-    it("PERFECT TIMING: a Parry that holds builds a Combo Point", async function () {
+    it("AMBIDEXTERITY: an off-hand hit builds Combo Points, and while Slice and Dice lasts a weapon without Light takes no -2 (0.20.0)", async function () {
+      // Replaces Perfect Timing (retired by identifier in 0.20.0): its point on a Parry is gone.
       this.timeout(240000);
-      const rogue = await rogueWith("ZZ RoT Timing", { ranks: { Counterstrike: 1, "Perfect Timing": 1 } });
+      const rogue = await rogueWith("ZZ RoT Ambi", { ranks: { Ambidexterity: 1 }, weapons: ["Dagger", "Longsword"] });
+      const sword = itemNamed(rogue, "Longsword");
       const ghoul = await makeNpc("Plagued Ghoul");
       await fightWith([rogue, ghoul]);
       await setPool(rogue, "comboPoints", 0);
-      const unpin = pinDie(20);
-      let card = null;
-      try {
-        card = await reactWithDialog(rogue, "parry", { attackTotal: 5 });
-      } finally {
-        unpin();
-      }
-      assert.ok(card, "the Parry was refused");
-      made.push(card);
-      await until(() => poolOf(rogue, "comboPoints").value === 1, "the point built");
+      const plain = await strike(rogue, { targets: [rowOf(ghoul)], offHand: true, weaponId: sword.id, title: sword.name, budget: "none" });
+      assert.isTrue(plain.rolls[0].outcome.success, "the pinned off-hand blow missed");
+      assert.include(labels(plain), "AZEROTH.Dialog.OffHand", "a Longsword in the off hand took no -2 with no Slice and Dice");
+      await until(() => poolOf(rogue, "comboPoints").value >= 1, "the off hand's Combo Point");
+      // Slice and Dice through its own finisher line, on the main hand's hit.
+      await setPool(rogue, "comboPoints", 2);
+      const slice = await strike(rogue, { targets: [rowOf(ghoul)], finisherSpent: 2, finisherMode: "sliceAndDice", budget: "none" });
+      assert.isTrue(slice.rolls[0].outcome.success);
+      await until(() => rogue.effects.some(e => e.getFlag("azeroth-rpg", "sliceAndDice")), "Slice and Dice laid");
+      const waived = await strike(rogue, { targets: [rowOf(ghoul)], offHand: true, weaponId: sword.id, title: sword.name, budget: "none" });
+      assert.notInclude(labels(waived), "AZEROTH.Dialog.OffHand", "the -2 stood while Slice and Dice lasted");
     });
 
     it("KILLING SPREE: a Riposte's kill offers one attack, refused against the creature it killed", async function () {

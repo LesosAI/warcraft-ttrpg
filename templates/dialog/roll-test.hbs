@@ -176,29 +176,27 @@
   {{/if}}
 
   {{#if finisher}}
-  {{!-- 02 SS7's Finisher (D-711 phase 2): *spend all your Combo Points and add
-        that many to the damage of one attack*. Unchecked - how many points a
-        blow is worth is the player's call. --}}
-  <label class="checkbox azeroth-dialog-line azeroth-dialog-finisher">
-    <input type="checkbox" name="finisher">
-    {{!-- 04's Death Mark (D-773): against the target it named the Finisher
-          spends nothing and counts five, and the line says so in words. --}}
-    <span>{{#if finisher.free}}{{localize "AZEROTH.Dialog.FinisherFree" talent=finisher.free n=finisher.counts}}{{else}}{{localize "AZEROTH.Dialog.Finisher" n=finisher.value}}{{/if}}</span>
-    <span class="azeroth-dialog-note">{{finisher.value}} / {{finisher.max}}</span>
-  </label>
-  {{#if (or finisher.bleeding finisher.shackle)}}
-  {{!-- 04's Rupture (D-773): Bleeding in place of the Finisher's added damage;
-        04's Shackle (the Legacy branches' door 26): Entangled a round a point.
-        A <select> read by readForm on change, so no data-action. --}}
-  <div class="azeroth-dialog-row azeroth-dialog-finisher-mode">
-    <label for="azeroth-dialog-finisher-mode">{{localize "AZEROTH.Dialog.FinisherMode"}}</label>
-    <select id="azeroth-dialog-finisher-mode" name="finisherMode">
-      <option value="damage" selected>{{localize "AZEROTH.Dialog.FinisherDamage"}}</option>
-      {{#if finisher.bleeding}}<option value="bleeding">{{localize "AZEROTH.Dialog.FinisherBleeding" talent=finisher.bleeding.name}}</option>{{/if}}
-      {{#if finisher.shackle}}<option value="shackle">{{localize "AZEROTH.Dialog.FinisherShackle" talent=finisher.shackle.name}}</option>{{/if}}
-    </select>
-  </div>
-  {{/if}}
+  {{!-- 02's Finishers table (the rework, 0.20.0): *spend all your Combo Points on
+        one finisher you know*. One radio a finisher, none ticked - how many points
+        a blow is worth is the player's call - and a greyed line says why in words
+        beneath it (D5): not known, or no Combo Points. 04's Death Mark frees only
+        the finishers its patch names, and the line says so. `finisherPick` is
+        readForm's contract; the roll judges the pick again. --}}
+  <fieldset class="azeroth-dialog-lines azeroth-dialog-finisher">
+    <legend>{{localize "AZEROTH.Finisher.Legend" n=finisher.value max=finisher.max}}</legend>
+    <label class="checkbox azeroth-dialog-line">
+      <input type="radio" name="finisherPick" value="" checked>
+      <span>{{localize "AZEROTH.Finisher.None"}}</span>
+    </label>
+    {{#each finisher.lines as |l|}}
+    <label class="checkbox azeroth-dialog-line{{#unless l.available}} is-refused{{/unless}}" data-finisher-line="{{l.key}}">
+      <input type="radio" name="finisherPick" value="{{l.key}}"{{#unless l.available}} disabled{{/unless}}>
+      <span><strong>{{localize l.labelKey}}</strong> {{localize l.effectKey}}</span>
+      <span class="azeroth-dialog-cost">{{#if l.free}}{{localize "AZEROTH.Finisher.Free" talent=l.free n=l.counts}}{{else}}{{#if l.available}}{{localize "AZEROTH.Finisher.Spends" n=l.spends}}{{/if}}{{/if}}</span>
+    </label>
+    {{#if l.reasonKey}}<p class="azeroth-dialog-note azeroth-dialog-rider-reason">{{localize l.reasonKey}}</p>{{/if}}
+    {{/each}}
+  </fieldset>
   {{/if}}
 
   {{#if riders.length}}

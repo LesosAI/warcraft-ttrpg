@@ -186,6 +186,8 @@ import { shapesBatch } from "./quench-shapes.mjs";
 import { ridersTicksBatch } from "./quench-riders-ticks.mjs";
 // The Druid's thirty-six (D-771): written in Phase 3, run by the lead.
 import { druidTalentsBatch } from "./quench-druid-talents.mjs";
+// The Druid rework (0.20.0): travel shapes, the Long Rest trade, Oakskin, Second Spring, Typhoon, Tranquillity, Tree of Life.
+import { druidReworkBatch } from "./quench-druid-rework.mjs";
 // The Warrior's and the Paladin's thirty-six (D-772): written in Phases 4 and
 // 5, run by the lead.
 import { warriorTalentsBatch } from "./quench-warrior-talents.mjs";
@@ -193,7 +195,13 @@ import { paladinTalentsBatch } from "./quench-paladin-talents.mjs";
 // The Ranger's and the Rogue's thirty-six (D-773): written in Phases 6 and 7,
 // run by the lead.
 import { rangerTalentsBatch } from "./quench-ranger-talents.mjs";
+// The Ranger rework (0.20.0, Phases 4 and 5): the Aspects, Disengage and the ten clauses.
+import { rangerReworkBatch } from "./quench-ranger-rework.mjs";
 import { rogueTalentsBatch } from "./quench-rogue-talents.mjs";
+// The Rogue rework (0.20.0): the finisher lines, Kidney Shot, Slice and Dice, Expose Armor, Tricks of the Trade, Poison Craft.
+import { rogueReworkBatch } from "./quench-rogue-rework.mjs";
+// The Rogue, Druid and Ranger rework's pictures and sounds (Phase 6), read back live under the recorder.
+import { rdrAnimationsBatch } from "./quench-rdr-animations.mjs";
 // The Priest's and the Shaman's thirty-six (D-774): written in Phases 8 and 9,
 // run by the lead.
 import { priestTalentsBatch } from "./quench-priest-talents.mjs";
@@ -786,6 +794,9 @@ export function registerQuenchTests() {
     quench.registerBatch("azeroth-rpg.druid-talents", druidTalentsBatch, {
       displayName: "AZEROTH: The Druid's thirty-six talents"
     });
+    quench.registerBatch("azeroth-rpg.druid-rework", druidReworkBatch, {
+      displayName: "AZEROTH: The Druid rework - travel shapes, the trade, Oakskin, Second Spring, Typhoon, Tranquillity"
+    });
     quench.registerBatch("azeroth-rpg.warrior-talents", warriorTalentsBatch, {
       displayName: "AZEROTH: The Warrior's thirty-six talents"
     });
@@ -795,8 +806,17 @@ export function registerQuenchTests() {
     quench.registerBatch("azeroth-rpg.ranger-talents", rangerTalentsBatch, {
       displayName: "AZEROTH: The Ranger's thirty-six talents"
     });
+    quench.registerBatch("azeroth-rpg.ranger-rework", rangerReworkBatch, {
+      displayName: "AZEROTH: The Ranger rework: Aspects, Disengage and the ten clauses"
+    });
     quench.registerBatch("azeroth-rpg.rogue-talents", rogueTalentsBatch, {
       displayName: "AZEROTH: The Rogue's thirty-six talents"
+    });
+    quench.registerBatch("azeroth-rpg.rogue-rework", rogueReworkBatch, {
+      displayName: "AZEROTH: The Rogue rework - finishers, Kidney Shot, Slice and Dice, Expose Armor, Tricks of the Trade, Poison Craft"
+    });
+    quench.registerBatch("azeroth-rpg.rdr-animations", rdrAnimationsBatch, {
+      displayName: "AZEROTH: The Rogue's, the Druid's and the Ranger's animations and sounds, read back live"
     });
     quench.registerBatch("azeroth-rpg.priest-talents", priestTalentsBatch, {
       displayName: "AZEROTH: The Priest's thirty-six talents"

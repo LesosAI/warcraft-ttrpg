@@ -71,6 +71,14 @@ export const BASE_SLOTS = 16;
 /** 08 §11: *Twenty of the same thing share one bag slot.* */
 export const STACK = 20;
 
+/**
+ * 08 §11: *A poison stacks two to a slot. Two doses of the same poison from section 12's Poisons share
+ * one bag slot, and the third starts a second.* (the Rogue, Druid and Ranger rework, D-2572; the lead:
+ * *"make every 2 poisons take a slot."*). Bought or made with **Poison Craft**, one of the shelf's
+ * seventeen takes this in place of `STACK`; `isPoison` says which.
+ */
+export const POISON_STACK = 2;
+
 /** 08 §11: *You wear up to four containers at once.* */
 export const MAX_CONTAINERS = 4;
 
@@ -257,6 +265,19 @@ export function isBrew(item) {
 /** 08 §12's brews section, as a stamped `source.section` ends: `12 · Consumables · Witch hunter's brews`. */
 const BREW_SECTION_RE = /·\s*Witch hunter's brews\s*$/;
 
+/**
+ * Whether an item is one of 08 §12's poisons, read off its stamped `source.section` as `isBrew` reads the
+ * brews section (`12 · Consumables · Poisons`), so a GM's hand-made gear named *Wound poison* with no section
+ * keeps the ordinary stack. Bought or made, the doses stack two to a slot (`POISON_STACK`, D-2572).
+ */
+export function isPoison(item) {
+  if (!item || (item.type !== undefined && item.type !== null && item.type !== "gear")) return false;
+  return POISON_SECTION_RE.test(String(sysOf(item)?.source?.section ?? ""));
+}
+
+/** 08 §12's poisons section, as a stamped `source.section` ends: `12 · Consumables · Poisons`. */
+const POISON_SECTION_RE = /·\s*Poisons\s*$/;
+
 /** Every row that is a thing, with an id. The one filter every export opens on. */
 function things(items) {
   return [...(items ?? [])].filter(item => item && idOf(item) && isThing(item));
@@ -379,6 +400,8 @@ export function bagSlotsOf(item) {
   const units = unitsOf(item);
   const each = bagSlotsEachOf(item);
   if (each !== null) return each * units;
+  // *A poison stacks two to a slot* (08 §11, D-2572), whatever it weighs.
+  if (isPoison(item)) return Math.ceil(units / POISON_STACK);
   const weight = sysOf(item).weight;
   return isLight(weight) ? Math.ceil(units / STACK) : sizeOf(weight) * units;
 }

@@ -129,6 +129,7 @@ import * as v01814 from "./0.18.14-npc-wards.mjs";
 import * as v0190t from "./0.19.0-three-classes.mjs";
 import * as v0194w from "./0.19.4-weapon-training.mjs";
 import * as v0195q from "./0.19.5-consumable-quality.mjs";
+import * as v0200r from "./0.20.0-rogue-druid-ranger.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -412,7 +413,14 @@ const CHAIN = [
   // a held consumable still at its old Common and its old recipe tier takes the pack copy's rarity and tier; a
   // stored project still at the old table's target takes the new one (Common 1, Uncommon 3, Rare 4, Epic 7, an
   // Epic food or drink 6); a GM's own value is kept and logged. Defers on a stale gear pack.
-  { version: "0.19.5", module: v0195q }
+  { version: "0.19.5", module: v0195q },
+  // 0.20.0: the Rogue / Druid / Ranger rework (D-2563 to D-2582) - Deft Hands becomes Master Poisoner and Perfect
+  // Timing Ambidexterity by identifier, the rank kept; every talent the rework rewrote takes its pack copy's words;
+  // Shadow Dance and Preparation change tier, and a taken talent whose gate or Requires no longer holds is
+  // kept and logged, never refunded; a held Rogue, Druid or Ranger takes its pack copy's features and Forms table; a held
+  // poison still at its old pack DC (and Blade venom at its old Rating and price) takes the new one, a GM's own
+  // value kept. Defers on a stale talents, classes or gear pack.
+  { version: "0.20.0", module: v0200r }
 ];
 
 /**

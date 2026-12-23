@@ -444,6 +444,27 @@
   </details>
   {{/if}}
 
+  {{!-- The Rogue's Finishers known (02's Finishers table; the rework, 0.20.0): what each does, and where the rest are learned. --}}
+  {{#if roguePanel}}
+  <details class="azeroth-combat-group" data-combat-section="finishers"{{#if combatSections.finishers}} open{{/if}}><summary class="azeroth-panel-heading azeroth-combat-section">{{localize "AZEROTH.Rogue.Panel.Title"}}</summary>
+  {{> systems/azeroth-rpg/templates/actor/partials/rogue-finishers.hbs roguePanel=roguePanel}}
+  </details>
+  {{/if}}
+
+  {{!-- The Druid's Forms panel (0.20.0): the forms known, the Long Rest trade and the travel shapes. --}}
+  {{#if druidPanel}}
+  <details class="azeroth-combat-group" data-combat-section="druid"{{#if combatSections.druid}} open{{/if}}><summary class="azeroth-panel-heading azeroth-combat-section">{{localize "AZEROTH.Druid.Forms.Heading"}}</summary>
+  {{> systems/azeroth-rpg/templates/actor/partials/druid-forms.hbs panel=druidPanel}}
+  </details>
+  {{/if}}
+
+  {{!-- The Ranger's Aspects (02's Aspects feature and table; the Ranger rework): take or drop one, once a turn. --}}
+  {{#if aspectPanel}}
+  <details class="azeroth-combat-group" data-combat-section="aspects"{{#if combatSections.aspects}} open{{/if}}><summary class="azeroth-panel-heading azeroth-combat-section">{{localize "AZEROTH.Aspect.Panel.Heading"}}</summary>
+  {{> systems/azeroth-rpg/templates/actor/partials/ranger-aspects.hbs panel=aspectPanel}}
+  </details>
+  {{/if}}
+
   {{!-- Signatures (08 SS20, S3; D-692): what the things being WORN do.
 
         The same shape as Talents in play above: a name, what it does, its

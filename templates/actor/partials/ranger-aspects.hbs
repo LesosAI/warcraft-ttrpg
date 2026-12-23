@@ -1,0 +1,27 @@
+{{!--
+  The Ranger's Aspects (02's Aspects feature and table; the Rogue, Druid and Ranger rework). Drawn off
+  `effects/ranger-aspects.mjs#aspectPanelOf`. Every Aspect of 02's table in order: one known and not held
+  draws Take, one held draws Drop, both press the ONE door (`changeAspect`); one not yet known says at
+  which level in words. A greyed control carries its reason beside it (D5), and a Cheetah lost to damage
+  says so in words, never by colour alone.
+--}}
+<div class="azeroth-ranger-aspects" data-ranger-aspects>
+  <p class="azeroth-ranger-aspects-count" data-aspect-count>{{panel.countText}}</p>
+  <ul class="azeroth-features">
+    {{#each panel.rows as |row|}}
+    <li class="azeroth-feature{{#if row.held}} is-held{{/if}}{{#unless row.known}} is-spent{{/unless}}" data-aspect-row="{{row.key}}">
+      <span class="azeroth-feature-name">{{row.name}}</span>
+      <span class="azeroth-feature-meta">
+        {{#if row.held}}<span class="azeroth-feature-chip" data-aspect-held>{{localize "AZEROTH.Aspect.Panel.Held"}}</span>{{/if}}
+      </span>
+      {{#if row.known}}
+      <button type="button" class="azeroth-use" data-action="changeAspect" data-aspect="{{row.key}}" data-aspect-op="{{#if row.held}}drop{{else}}take{{/if}}"{{#unless row.open}} disabled{{/unless}}>{{#if row.held}}{{localize "AZEROTH.Aspect.Panel.Drop"}}{{else}}{{localize "AZEROTH.Aspect.Panel.Take"}}{{/if}}</button>
+      {{/if}}
+      <span class="azeroth-signature-why azeroth-aspect-effect">{{row.effect}}</span>
+      {{!-- A lost Cheetah says so on a full line of its own: as a chip its sentence pushed Drop off the row. --}}
+      {{#if row.lost}}<span class="azeroth-signature-why azeroth-feature-why" data-aspect-lost>{{row.lostText}}</span>{{/if}}
+      {{#if row.whyText}}<span class="azeroth-signature-why azeroth-feature-why" data-aspect-why>{{row.whyText}}</span>{{/if}}
+    </li>
+    {{/each}}
+  </ul>
+</div>

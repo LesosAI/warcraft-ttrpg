@@ -212,16 +212,30 @@ export const CLASS_FEATURES = Object.freeze({
       inflicts: [{ condition: "entangled", value: null, until: null }],
       onUse: { martial: "snare" }
     }),
+    // **THE ASPECTS** (02's Aspects feature and table; D-2577, the Rogue, Druid and Ranger rework):
+    // *Once a turn, using no action, you may take one Aspect you know or drop the one you hold.* The
+    // law is `rules/aspects.mjs` (what each teaches, `aspectChange`, every payload); the Combat
+    // tab's Aspects panel takes or drops one through `effects/ranger-aspects.mjs#changeAspect`, the
+    // banner's chip shows what is held, and every payload has its reader, so the features carry no Use.
+    "Aspects": passive({ note: "AZEROTH.Feature.Note.Aspects" }),
     "Extra Attack": passive({ extraAttack: true }),
+    "Aspects of the Cheetah and the Beast": passive({ note: "AZEROTH.Feature.Note.AspectLearned" }),
     // *As part of an attack, spend 3 Focus. It ignores cover and long-range Banes and adds your tier to
     // its damage* (the audit's A10, D-1873): a rider on the attack's dialog
     // (`audit-martial.mjs#RANGER_FEATURE_RIDERS`), so the feature itself is passive.
     "Aimed Shot": passive(),
-    "Disengage": action({ action: "reaction", uses: once("encounter") }),
+    // *As a Reaction, spend 1 Focus to Disengage. Once per encounter it costs no Focus. If you are
+    // Engaged when you do, gain 1 Focus* (D-2577): 05's Disengage as a Reaction, judged and landed by
+    // `effects/ranger-rework.mjs` (the encounter's first free, claimed before the payment; the Engaged gain).
+    "Disengage": action({ action: "reaction", cost: cost("focus", 1), onUse: { ranger: "disengage" }, note: "AZEROTH.Feature.Note.Disengage" }),
+    "Aspect of the Pack": passive({ note: "AZEROTH.Feature.Note.AspectLearned" }),
     "Killing Ground": action({ action: "half", cost: cost("focus", 3), area: "A 30 ft radius on the ground" }),
     // *As part of an attack against your marked target, spend all your Quarry ...* (the audit's A10,
     // D-1873): a rider as Aimed Shot's is, so the feature itself is passive.
     "Kill Shot": passive(),
+    "Aspect of the Wild": passive({ note: "AZEROTH.Feature.Note.AspectLearned" }),
+    // *You may hold two Aspects from Aspects at once* (D-2577): `aspects.mjs#aspectCapacity` reads
+    // this feature by name.
     "Wild Bond": passive({ heal: "tier", note: "AZEROTH.Feature.Note.WildBond" })
   },
   rogue: {
@@ -244,8 +258,22 @@ export const CLASS_FEATURES = Object.freeze({
     // fight's round 1, and `AzerothCombatant#_freeMoves` is what decides it;
     // this only says the Rogue holds one.
     "Sprint": passive({ freeMove: 1, note: "AZEROTH.Feature.Note.Sprint" }),
+    // **POISON CRAFT** (02, level 3; D-2570): the Poison Test at the end of a rest, its doses, its
+    // materials and the made dose's Spell DC are `rules/poison-craft.mjs`. The rest opens the window as
+    // its second step, and this Use opens it again while that rest's window stands
+    // (`effects/rogue-rework.mjs#poisonCraftUse`); nothing is paid.
+    "Poison Craft": action({ action: null, onUse: { poisonCraft: true }, note: "AZEROTH.Feature.Note.PoisonCraft" }),
     "Extra Attack": passive({ extraAttack: true }),
+    // **THE FINISHERS THE TABLE TEACHES** (02's Finishers; D-2575): each is a line on the attack
+    // dialog, one tickable (`rules/rogue-rework.mjs#finisherLines`), never a Use; what a hit lays is
+    // `effects/rogue-rework.mjs#rogueOnHit`.
+    "Slice and Dice": passive({ note: "AZEROTH.Feature.Note.SliceAndDice" }),
     "Evasion": passive(),
+    "Kidney Shot": passive({ note: "AZEROTH.Feature.Note.KidneyShot" }),
+    // *Once a round, when your attack hits a creature, you may spend 2 Energy. One ally you can see
+    // gains a Boon on its next attack against that creature before the start of your next turn*: a
+    // paid button on the hit's card (`effects/rogue-rework.mjs#rogueCardPress`).
+    "Tricks of the Trade": passive({ note: "AZEROTH.Feature.Note.TricksOfTheTrade" }),
     "Vanish": action({ action: "half", cost: cost("energy", 5), uses: once("encounter") }),
     // The poisons carried (08 SS12), as the menu (D-635). *Apply a poison as part of an
     // attack rather than as a Half-Action, and a weapon you poison may carry two poisons
@@ -257,6 +285,7 @@ export const CLASS_FEATURES = Object.freeze({
     // (the audit, D-1880): read at the attack door off the Opening's own state
     // (`class-talents.mjs#assassinateOn`).
     "Assassinate": passive(),
+    "Expose Armor": passive({ note: "AZEROTH.Feature.Note.ExposeArmor" }),
     // *As a Half-Action, spend 2 Combo Points. Move to a space within 5 feet of a creature
     // you can see within 60 feet, provoking nothing. That creature is under your Opening
     // until the end of your turn* (B15, D-1880): one creature targeted within 60 feet, the
@@ -393,6 +422,13 @@ export const CLASS_FEATURES = Object.freeze({
     // The gate is the shape's KIND (D-769): an Avatar is not a Shapeshift form
     // (D-251), so it does not double a Druid's blow.
     "Extra Attack": passive({ extraAttack: true, extraAttackIn: "shapeshift" }),
+    // *As a Reaction when an attack or a spell deals damage to you, spend 3 Mana. Reduce that damage
+    // by twice your tier, and you have 1 more Armor Point at every location until the start of your
+    // next turn* (D-2565): a row on the incoming card, asked at the damage door (D-777's shape), paid
+    // in Ferocity in a form through `casting.mjs#manaPrice` (`featurePayment`). Pressed from the incoming card's row
+    // (`effects/druid-card-rows.mjs#showOakskin`, `data-reaction-owner`) through this Use, which `judgeDruidUse` refuses
+    // in words without the card; the mark and the Armor Point effect are `landDruidUse`'s (0.20.0).
+    "Oakskin": action({ action: "reaction", cost: cost("mana", 3), onUse: { druid: { kind: "oakskin" } } }),
     // *... take 6 Nature damage and are Slowed until the start of your next
     // turn* (02 §7). The Slowed was never built (found beside Typhoon, D-771):
     // a button per target on the card, ending as the DRUID's next turn starts.
@@ -430,6 +466,13 @@ export const CLASS_FEATURES = Object.freeze({
     // the druid through the rest window's own door and offers each ally the same, on a card;
     // who rests with the druid is the table's (D2 §12).
     "Hibernate": action({ action: null, uses: once("long"), onUse: { partyRest: "short" } }),
+    // *Once per Long Rest, as an action, spend 10 Mana and make a Casting Test against DC 20. On a
+    // success, one ally within 30 feet who died within the last minute returns to life at 1 Health,
+    // keeping its Critical Injuries* (D-2565): the ally targeted is judged before anything is paid
+    // (`effects/druid-rework.mjs#judgeDruidUse`: one creature, an ally, dead, within the last minute of world time, within
+    // 30 feet), the DC 20 Casting Test is the Use's own with its Spell Lock window, and the return is written on the
+    // Test's success, on the GM's client where this one does not own the ally (0.20.0).
+    "Second Spring": action({ action: "action", cost: cost("mana", 10), casting: true, dc: 20, uses: once("long"), onUse: { druid: { kind: "secondSpring", aims: true } } }),
     "Avatar of the Wild": action({ action: "full", cost: cost("mana", 15), choice: "avatar" })
   },
   // **THE CHROMATIC CHAMPION** (02 §7, *Features by level*; stage 2B of the plan). Every

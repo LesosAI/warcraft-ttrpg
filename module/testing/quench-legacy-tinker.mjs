@@ -384,12 +384,14 @@ export function legacyTinkerBatch(context) {
       assert.equal(flags.damageType, "fire", "the card records no damage type");
       assert.isTrue(flags.halfOnPass, "the card does not halve on a pass");
       const tier = gnome.system.tier;
-      const worth = tier + 2;
+      // 04 prints *Fire damage equal to your tier plus your rank* (since c442c505c, the class talent audit), and the
+      // case takes Cluster Rockets at rank 1.
+      const worth = tier + 1;
       const at = actor => flags.targets.findIndex(t => t.tokenId === tokenOf(actor).id);
       for (const actor of [ghoul, ally]) {
         const i = at(actor);
         const ward = flags.targets[i].wardBySchool?.fire ?? 0;
-        assert.equal(flags.damageByTarget[i].damage, Math.max(0, worth - ward), `${actor.name}'s whole is not the tier plus twice the rank, less its Ward`);
+        assert.equal(flags.damageByTarget[i].damage, Math.max(0, worth - ward), `${actor.name}'s whole is not the tier plus the rank, less its Ward`);
         assert.equal(flags.passedByTarget[i].damage, Math.max(0, Math.floor(worth / 2) - ward), `${actor.name}'s half is not half the worth, less its Ward`);
       }
       const resistOn = actor => parsed(doc()).querySelector(`button[data-action="resistTest"][data-target-index="${at(actor)}"]`);
@@ -715,7 +717,9 @@ export function legacyTinkerBatch(context) {
       this.timeout(240000);
       const gnome = await tinkerWith("ZZ LT Gadget Tier", { level: 3, ranks: { Gadgeteer: 1, "The Bench": 1 } });
       const gadgeteer = await until(() => featureNamed(gnome, "Gadgeteer"), "Gadgeteer granted");
-      assert.equal(talentNamed(gnome, "Gadgeteer").system.ranks, 1);
+      // 04 prints Gadgeteer at 2 ranks (*At rank 2, choose one gadget you know: you may use it twice*), since
+      // c442c505c; the case holds rank 1, and the allowance reads the tier alone.
+      assert.equal(talentNamed(gnome, "Gadgeteer").system.ranks, 2);
       let pending = workflows().useFeature({ actor: gnome, item: gadgeteer });
       const menu = await chooser(gadgeteer);
       assert.include(menu.element.textContent, "Choose up to 3 gadgets");
@@ -749,7 +753,8 @@ export function legacyTinkerBatch(context) {
           level, ranks: { Gadgeteer: 1, ...(upgrade ? { "Engineering Upgrade": upgrade } : {}) }
         });
         const gadgeteer = await until(() => featureNamed(gnome, "Gadgeteer"), "Gadgeteer granted");
-        assert.equal(talentNamed(gnome, "Gadgeteer").system.ranks, 1, "Gadgeteer still offers a second rank");
+        // 04 prints Gadgeteer at 2 ranks since c442c505c (*At rank 2, choose one gadget you know: you may use it twice*).
+        assert.equal(talentNamed(gnome, "Gadgeteer").system.ranks, 2, "Gadgeteer does not offer 04's second rank");
         const pending = workflows().useFeature({ actor: gnome, item: gadgeteer });
         const menu = await chooser(gadgeteer);
         assert.include(menu.element.textContent, `Choose up to ${allowance} gadgets`);

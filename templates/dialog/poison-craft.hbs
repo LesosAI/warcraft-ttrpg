@@ -1,0 +1,34 @@
+{{!--
+  Poison Craft's window (02 Rogue, Poison Craft; the Rogue, Druid and Ranger rework, Phase 4).
+  `applications/poison-craft.mjs` draws it off `rules/rogue-rework.mjs#poisonCraftRows`.
+
+  One radio a poison known. A refused row is greyed WITH its reason in words beneath it, never by the grey
+  alone (D5). The radios carry a `data-poison-pick` hook and no `data-action`, because they emit `change`
+  (CLAUDE.md §5); Learn poisons is a click (`data-action="poisonLearn"`). Why Make poison is greyed is said
+  in words above it.
+--}}
+<div class="azeroth-dialog azeroth-poison-craft-body">
+  {{#unless kit}}<p class="azeroth-dialog-note azeroth-poison-craft-kit">{{localize "AZEROTH.PoisonCraft.Refuse.NoKit"}}</p>{{/unless}}
+  <fieldset class="azeroth-dialog-lines azeroth-poison-craft-rows">
+    <legend>{{localize "AZEROTH.PoisonCraft.Window.Known"}}</legend>
+    {{#each rows as |r|}}
+    <label class="checkbox azeroth-dialog-line{{#if r.refusal}} is-refused{{/if}}" data-poison-row="{{r.identifier}}">
+      <input type="radio" name="poison" value="{{r.identifier}}" data-poison-pick{{#if r.refusal}} disabled{{/if}}{{#if r.checked}} checked{{/if}}>
+      <span><strong>{{r.name}}</strong> <span class="azeroth-poison-craft-tier">{{r.tier}}</span></span>
+      <span class="azeroth-dialog-cost">{{localize "AZEROTH.PoisonCraft.Window.Dc" dc=r.dc}}</span>
+    </label>
+    {{#if r.reason}}<p class="azeroth-dialog-note azeroth-dialog-rider-reason">{{r.reason}}</p>{{/if}}
+    {{else}}
+    <p class="azeroth-dialog-note">{{localize "AZEROTH.PoisonCraft.Window.NoneKnown"}}</p>
+    {{/each}}
+  </fieldset>
+  {{#if learnOpen}}
+  <div class="azeroth-dialog-row">
+    <button type="button" data-action="poisonLearn">{{localize "AZEROTH.PoisonCraft.Learn.Open" n=learnOpen}}</button>
+  </div>
+  {{/if}}
+  <p class="azeroth-dialog-note azeroth-poison-craft-reason" data-poison-reason>{{reason}}</p>
+  <footer class="azeroth-dialog-buttons">
+    <button type="submit" class="azeroth-poison-craft-submit"{{#unless ready}} disabled{{/unless}}>{{localize "AZEROTH.PoisonCraft.Window.Make"}}</button>
+  </footer>
+</div>

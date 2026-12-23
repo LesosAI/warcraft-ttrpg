@@ -47,8 +47,10 @@ import { requestLightningShieldHit } from "../effects/lightning-shield-hit-query
 import { requestFireShieldHit } from "../effects/fire-shield-hit-query.mjs";
 import { requestTaintedBloodHit } from "../effects/tainted-blood-hit-query.mjs";
 import { requestAttackApply } from "../effects/attack-resolution-apply.mjs";
+import { showOakskin } from "../effects/druid-card-rows.mjs";
 import { signatureApplyRows } from "../rules/signature-apply.mjs";
 import { applyButtonState, rowStage } from "../rules/applied-rows.mjs";
+import { ANSWERS_BLOW_FLAG, ANSWER_LOOK_BACK, answerStamp, answeredRow } from "../rules/answering-wards.mjs";
 import { showForesightTiming } from "../applications/foresight-card.mjs";
 import { reviewChainLightningDamage, showChainLightningHitReview } from "../applications/chain-lightning-hit-review.mjs";
 import { reviewAttackReactionFromCard, showAttackReactionReview } from "../applications/attack-reaction-review.mjs";
@@ -110,6 +112,10 @@ import { SNARE, SNARE_FLAG, cardAttackRefusal, snareEscapeRefusal, snareHolds } 
 import { inflictCondition } from "../effects/inflict.mjs";
 // 02's Take the Blow moves the attack's conditions with its damage (O-868): the creature a row's blow was moved to.
 import { blowMovedTo, hitResistStamp, movedResister, newlyLaid, HIT_RESIST_FLAG } from "../rules/soulwarden-talents.mjs";
+// 02's Kidney Shot (the Rogue rework, 0.20.0): Ghostly Strike's Bane the card recorded, on the Resist.
+import { kidneyResistBanes } from "../rules/rogue-rework.mjs";
+// 02's Evasion at the Apply and beside the recorded Test (the Rogue rework, 0.20.0).
+import { evasionFor } from "../effects/evasion.mjs";
 import { cleanFailRider, destroysCreature, riderSl, slRiderHolds } from "../rules/spell-sl-riders.mjs";
 // 07 §9's Decay on a failed Resist (D-865), and 02 §7's Sand for the caster (D-848).
 import { decayLine, layDecay } from "../effects/decay.mjs";
@@ -248,6 +254,8 @@ import { NAMED_SCHOOL_FLAG, cleanNamedSchool, namedAreaTick, namedSchoolRow, nam
 import { prismaticRefuses } from "../effects/named-school.mjs";
 // 04's Deep Wards on Ley Circle's named Ward (agent SB-B).
 import { sbAnchorPick, sbCircleTalents, sbWardRaise } from "../effects/spellbreaker-talents.mjs";
+// 02's Aspect of the Wild: the Boon on a Body Resilience Test against poison and disease (the Ranger rework).
+import { wildBoonOn } from "../effects/ranger-aspects.mjs";
 
 /**
  * Whether the card's row this button names was turned into a miss (the Legacy
@@ -342,6 +350,9 @@ export function registerChatHooks() {
     // nobody else - without this the attacker would be offered every
     // defender's Parry and the defender would be offered none, since the
     // message is the attacker's.
+    // 02's Oakskin (the Druid rework): a row for each struck Druid who holds it, drawn here so the strip below
+    // keeps it for the Druid's owner alone (`effects/druid-card-rows.mjs`).
+    showOakskin(message, html);
     if (!game.user?.isGM) for (const el of html.querySelectorAll("[data-gm-only]")) el.remove();
     for (const el of html.querySelectorAll("[data-reaction-owner]")) {
       if (!ownsActor(el.dataset.reactionOwner)) el.remove();
@@ -675,7 +686,10 @@ function showResists(message, html) {
     // failure names the conditions it landed - read off the creature when the Test was
     // recorded (`dice/annotate.mjs#verifiedResist`) - never colour alone.
     const after = [];
-    if (record.success === true && flags.halfOnPass === true) after.push(game.i18n.localize("AZEROTH.Card.ResistHalf"));
+    // 02's Evasion takes none where another creature takes half.
+    if (record.success === true && flags.halfOnPass === true) {
+      after.push(game.i18n.localize(evasionFor(targetActorOf(record), flags, record) ? "AZEROTH.Rogue.Evasion.Card" : "AZEROTH.Card.ResistHalf"));
+    }
     // And a pass on a card whose damage is its failure's takes none (the B8a pass).
     if (record.success === true && flags.noneOnPass === true) after.push(game.i18n.localize("AZEROTH.Card.ResistNone"));
     const landed = Array.isArray(record.landed) ? record.landed.filter(id => AZEROTH.conditions?.[id]) : [];
@@ -735,7 +749,8 @@ function showResolved(message, html) {
     const row = flags.targets?.[index] ?? null;
     const half = row && halvesFor(flags, row) ? (flags.passedByTarget?.[index] ?? null) : null;
     if (!half) continue;
-    const n = Math.max(0, Math.trunc(Number(half.damage)) || 0);
+    // And none where 02's Evasion spares the creature (`applyDamageToTargets` lands the same nothing).
+    const n = evasionFor(targetActorOf(row), flags, row) ? 0 : Math.max(0, Math.trunc(Number(half.damage)) || 0);
     button.dataset.damage = String(n);
     const strong = button.querySelector("strong");
     if (strong) strong.textContent = String(n);
@@ -886,6 +901,9 @@ export const CARD_ACTIONS = {
   applyDamage: (button, message) => applyDamageToTargets(button, message),
   revealAttackDamage: (button, message) => requestAttackApply(message, Number(button.dataset.targetIndex), "reveal"),
   applyHealing: (button, message) => applyHealingToTargets(button, message),
+  druidOakskin: async (button, message) => (await import("../effects/druid-rework.mjs")).oakskinFromCard(button, message),
+  // 02's Tricks of the Trade (the Rogue rework, 0.20.0): the hit's paid button (`effects/rogue-rework.mjs#rogueCardPress`).
+  rogueCard: async (button, message) => (await import("../effects/rogue-rework.mjs")).rogueCardPress(button, message),
   placeArea: (button, message) => placeAreaFromCard(message),
   // D-616: the target's Test with the DC on the button, and the attack a
   // feature makes, both through the dialog.
@@ -2153,7 +2171,7 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
     // apply on hit unless otherwise stated"*; the Legacy branches' door 13): a row a
     // Parry that held or Afterimage turned into a miss (`annotate.mjs`'s `withdrawn`)
     // offers its Intimidation, its poison and its Keening Arrows no longer.
-    if ((purpose === "intimidation" || purpose === "poison") && hitWithdrawnOn(message, button)) {
+    if ((purpose === "intimidation" || purpose === "poison" || purpose === "kidney") && hitWithdrawnOn(message, button)) {
       ui.notifications?.warn(game.i18n.format("AZEROTH.Miss.TestWithdrawn", { name: actor.name }));
       continue;
     }
@@ -2374,6 +2392,8 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
     if (sbResist.banes) talentBanes = talentBanes ? { banes: talentBanes.banes + sbResist.banes.banes, names: [...talentBanes.names, ...sbResist.banes.names] } : sbResist.banes;
     // **04's FORM OF N'ZOTH** (agent VC-B): its Bane on a Spirit Test against the Voidcaller (`vcResistLines`).
     if (vcResist.banes) talentBanes = talentBanes ? { banes: talentBanes.banes + vcResist.banes.banes, names: [...talentBanes.names, ...vcResist.banes.names] } : vcResist.banes;
+    // 04's Ghostly Strike on a Kidney Shot made while hidden (the Rogue rework): the Bane the card recorded.
+    talentBanes = kidneyResistBanes(talentBanes, message.flags?.["azeroth-rpg"], button.dataset.kidneyIndex, purpose);
     if (purpose === "poison" && maker && typeof maker.takenTalents === "function") {
       const vile = poisonTestBanesFor(maker.takenTalents());
       const suffering = vile.banes > 0 && tickEffectsOf(actor).some(e => isPoisonTickBy(e.flags?.["azeroth-rpg"]?.tick ?? null, maker.uuid));
@@ -2403,10 +2423,14 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
     // failure lays Charmed, read off the resister's own effects.
     const calmLays = [...(message.flags?.["azeroth-rpg"]?.onFail?.statuses ?? []), ...(message.flags?.["azeroth-rpg"]?.onFailInflicts ?? []).map(r => (typeof r === "string" ? r : r?.id ?? null))];
     const calmBoon = hollowCalmBoon([...(actor.effects ?? [])], { resilience, lays: calmLays });
-    const talentBoons = racialBoon || bossBoon || whResist.boons || warnedBoon || sbResist.boons || calmBoon ? {
-      boons: (racialBoon?.boons ?? 0) + (bossBoon ? 1 : 0) + (whResist.boons?.boons ?? 0) + (warnedBoon ? 1 : 0) + (sbResist.boons?.boons ?? 0) + calmBoon,
+    // **02's ASPECT OF THE WILD** (*a Boon on Body Resilience Tests against poison and disease*; the Ranger rework): the
+    // aura door's laid effect on the resister, on a card whose Test is a poison's or a disease's.
+    const wildBoon = wildBoonOn(actor, { resilience, purpose, afflict: message.flags?.["azeroth-rpg"]?.kind === "ability" ? (message.flags["azeroth-rpg"].afflict?.kind ?? null) : null });
+    const talentBoons = racialBoon || bossBoon || whResist.boons || warnedBoon || sbResist.boons || calmBoon || wildBoon ? {
+      boons: (racialBoon?.boons ?? 0) + (bossBoon ? 1 : 0) + (whResist.boons?.boons ?? 0) + (warnedBoon ? 1 : 0) + (sbResist.boons?.boons ?? 0) + calmBoon + wildBoon,
       names: [...(racialBoon?.names ?? []), ...(bossBoon ? [halving.name] : []), ...(whResist.boons?.names ?? []), ...(warnedBoon ? [warnedBoon.name] : []), ...(sbResist.boons?.names ?? []),
-        ...(calmBoon ? [game.i18n.localize("AZEROTH.VcSpell.HollowCalm.Name")] : [])]
+        ...(calmBoon ? [game.i18n.localize("AZEROTH.VcSpell.HollowCalm.Name")] : []),
+        ...(wildBoon ? [game.i18n.localize("AZEROTH.Aspect.Name.wild")] : [])]
     } : null;
     const tie = link ?? (area ? areaTestLink(message, actor) : null);
     if (escapeHeld || poisonHeld) ESCAPE_PRESSES.add(message.id);
@@ -2593,6 +2617,13 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
       }
       await stampHitResist(actor, message, button, beforeLaid);
     }
+    // **02's KIDNEY SHOT** (the Rogue rework, 0.20.0): a failure loses the Reaction and is Slowed, or Stunned at X 4 or
+    // more and never a Boss (`effects/rogue-rework.mjs#kidneyFailed`), marked with the card's row for a Take the Blow.
+    if (purpose === "kidney" && result && !passed) {
+      const beforeLaid = [...(actor.effects ?? [])].map(e => e.id);
+      await (await import("../effects/rogue-rework.mjs")).kidneyFailed({ message, button, actor, maker });
+      await stampHitResist(actor, message, button, beforeLaid);
+    }
     // **02's CURSE** (*If they fail, all Tests they make have a Bane for 1 minute*;
     // D-775): the feature card's own Resist, a failure laying the Bane on every Test
     // for the minutes the card recorded - Malediction's and Everlasting
@@ -2711,6 +2742,8 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
       }
       if (laid.length) ui.notifications?.info(game.i18n.format("AZEROTH.Card.OnFailLanded", { name: actor.name, conditions: laid.join(", ") }));
     }
+    // **04's TYPHOON AND ITS HURRICANE PATCH** (0.20.0): the push a FAILED Test makes (`effects/druid-rework.mjs#pushOnFail`).
+    if (featureCard && result && !passed && message.flags?.["azeroth-rpg"]?.failPush) await (await import("../effects/druid-rework.mjs")).pushOnFail({ message, actor, by: maker });
     // **A WITCH HUNTER'S BOMB, BEYOND ITS CONDITIONS** (08 §12's Silver dust: *regains no Health and loses **Immune
     // (Physical)***, to the end of its next turn; wave 2a-A): on a failure, on this client, which owns the creature.
     if (featureCard && result && !passed && message.flags?.["azeroth-rpg"]?.[BOMB_CARD_FLAG]) await bombResisted({ message, actor, passed });
@@ -3210,6 +3243,14 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
       if (poison?.afflict) {
         const a = poison.afflict;
         await afflictPoison({ victim: actor, name: a.name, key: a.key, dc: a.dc, resilience: a.resilience ?? "body", carried: a.carried, by: maker, tier: a.tier ?? null });
+      }
+      // **04's SNAKE TRAP** (*... or is Poisoned equal to your rank*; the rework): A1's Poisoned at the card's value,
+      // through the one condition door, so a creature the Ranger does not own is written on the GM's client.
+      if (Number(poison?.poisoned) > 0) {
+        const landed = await inflictCondition({ victim: actor, id: "poisoned", value: Number(poison.poisoned), by: maker, name: actor.name });
+        checkTrapDelivery();
+        if (snakeTrap && !landed?.landed && landed?.reason === 'error') trapDeliveryState = 'interrupted';
+        if (landed?.landed) ui.notifications?.info(game.i18n.format("AZEROTH.Card.OnFailLanded", { name: actor.name, conditions: `${game.i18n.localize(AZEROTH.conditions.poisoned)} ${Number(poison.poisoned)}` }));
       }
       for (const id of poison?.statuses ?? []) {
         if (!AZEROTH.conditions?.[id]) continue;
@@ -4053,16 +4094,13 @@ async function evadeFromCard(button, message) {
       : null;
     await applyCondition(actor, "disengaging", { until: span });
     // 04's Tumble (the Witch Hunter plan's wave 2b): its own record, where the hunter stands, so its picture is Tumble's.
-    if (!evade.pool && evade.identifier) {
-      const { postFeatureEvent } = await import("../effects/feature-events.mjs");
-      return postFeatureEvent({ actor, token: actor.getActiveTokens?.(true)?.[0] ?? null, featureKey: evade.identifier,
-        lines: [game.i18n.format("AZEROTH.Evade.LineFree", { name: actor.name, talent: evade.name, feet: evade.feet })] });
-    }
-    return ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ actor }),
-      content: `<p class="azeroth-drain">${game.i18n.format(evade.pool ? "AZEROTH.Evade.Line" : "AZEROTH.Evade.LineFree", { name: actor.name, talent: evade.name, feet: evade.feet, n: evade.cost })}</p>`,
-      flags: { "azeroth-rpg": { kind: "evade" } }
-    });
+    // 04's Elusive (the rework's animation phase): a step paid in Energy is its own record too, keyed by the talent
+    // taken, so its picture plays where the Rogue stands (`rules/rdr-feature-animations.mjs`).
+    // `evadeFor` names a talent of this same list, so the lookup always answers.
+    if (!evade.identifier) evade.identifier = (actor.takenTalents?.() ?? []).find(t => t.name === evade.name)?.identifier ?? null;
+    const { postFeatureEvent } = await import("../effects/feature-events.mjs");
+    return postFeatureEvent({ actor, token: actor.getActiveTokens?.(true)?.[0] ?? null, featureKey: evade.identifier,
+      lines: [game.i18n.format(evade.pool ? "AZEROTH.Evade.Line" : "AZEROTH.Evade.LineFree", { name: actor.name, talent: evade.name, feet: evade.feet, n: evade.cost })] });
   } finally {
     EVADES_IN_FLIGHT.delete(key);
   }
@@ -4242,6 +4280,12 @@ async function applyDamageToTargets(button, message, recordedAttack = false, tra
     // **04's NINE LIVES** (the Witch Hunter's Cat: *you take no damage on a success and half on a failure*; T5; wave
     // 2b): a holder whose Reflex Test on THIS card halves its damage takes nothing on its success and the half on its
     // failure (`effects/witch-hunter-talents.mjs#nineLivesFor`).
+    // **02's EVASION** (*On a successful Reflex Resilience Test from an attack or spell, you instead take no damage*):
+    // nothing lands where the Reflex Test THIS card recorded passed (`effects/evasion.mjs#evasionFor`).
+    if (button.dataset.rider === undefined && evasionFor(targetActorOf(target), flags, target)) {
+      ui.notifications?.info(game.i18n.format("AZEROTH.Rogue.Evasion.None", { name: target.name ?? "" }));
+      return;
+    }
     const nine = button.dataset.rider === undefined ? nineLivesFor(targetActorOf(target), flags, target) : null;
     if (nine === "none") {
       ui.notifications?.info(game.i18n.format("AZEROTH.WhTalent.NineLives.None", { name: target.name ?? "" }));
@@ -4306,6 +4350,14 @@ async function applyDamageToTargets(button, message, recordedAttack = false, tra
     if (warded) {
       damage = Math.max(0, Math.trunc(Number(warded.damage)) || 0);
       if (!passedRow) row = warded;
+    }
+    // **07's SOULSHIELD, AEGIS AND THEIR KIN ON THE BLOW THEY ANSWER** (*the Ward applies to that damage*; O-974): this
+    // row was worked out before the Ward stood, so it is resolved again with what the laid effect says it added.
+    const answered = button.dataset.rider === undefined ? answeredRow(warded ?? passedRow ?? row, actor.effects, message.id) : null;
+    if (answered) {
+      damage = Math.max(0, Math.trunc(Number(answered.row.damage)) || 0);
+      if (!passedRow) row = answered.row;
+      ui.notifications?.info(game.i18n.format("AZEROTH.AnswerWard.Applied", { spells: answered.names.join(", "), n: answered.prevented, name: target.name ?? actor.name }));
     }
     const dealt = passedRow ?? row;
     if (passedRow) ui.notifications?.info(game.i18n.format("AZEROTH.Card.PassedHalf", { name: target.name ?? actor.name, n: damage }));
@@ -4460,7 +4512,11 @@ async function applyDamageToTargets(button, message, recordedAttack = false, tra
     }
     // **HALF ON A PASSED TEST, ON THE CARD'S ONE BUTTON** (the B6 fix): a selected creature
     // whose Resist on this card passed - recorded under its token - takes the half.
-    // 04's Nine Lives (wave 2b): nothing on its success, the half on its failure.
+    // 02's Evasion: nothing on a passed Reflex Test. 04's Nine Lives (wave 2b): nothing on its success, the half on its failure.
+    if (button.dataset.rider === undefined && token.actor && evasionFor(token.actor, flags, { tokenId: token.id, actorId: token.actor.id })) {
+      ui.notifications?.info(game.i18n.format("AZEROTH.Rogue.Evasion.None", { name: token.name ?? token.actor.name }));
+      continue;
+    }
     const nineHere = button.dataset.rider === undefined && token.actor ? nineLivesFor(token.actor, flags, { tokenId: token.id, actorId: token.actor.id }) : null;
     if (nineHere === "none") {
       ui.notifications?.info(game.i18n.format("AZEROTH.WhTalent.NineLives.None", { name: token.name ?? token.actor.name }));
@@ -4577,6 +4633,8 @@ async function applyHealingToTargets(button, message) {
     if (!canHeal(actor)) return;
     const healOutcome = {};
     const healed = await actor.applyHealing(amount, { from, givenBy: from ? null : "other", spell, feature, featureName, ...riders, outcome: healOutcome, messageId: message.id });
+    // 04's Tranquillity: *Frightened and Charmed end on it* (`effects/druid-rework.mjs#endConditionsOnHealed`).
+    if (flags.endsConditions?.length) await (await import("../effects/druid-rework.mjs")).endConditionsOnHealed(message, actor, Number(index));
     // 02's Recurrence: *The damage and healing of the next spell ... land again* (stage 2b).
     if (flags.chronoAgain && healOutcome.restored > 0) {
       try {
@@ -5097,6 +5155,11 @@ async function applySpellEffectFromCard(button, message) {
     ui.notifications?.warn(game.i18n.format("AZEROTH.Area.FailedCast", { name: flags.spellName ?? "" }));
     return;
   }
+  // 07's Aegis cast under no Prismatic Shield does nothing (O-974): its card offers no Apply, and a press lays nothing.
+  if (flags.noEffect === true) {
+    ui.notifications?.warn(game.i18n.format("AZEROTH.MageAegis.NoShield", { name: message.alias ?? "", spell: flags.spellName ?? "" }));
+    return;
+  }
   if (flags.identifier === "lightning-shield") return requestLightningShieldApply(message);
   if (flags.identifier === "mind-soothe") {
     ui.notifications?.info(game.i18n.localize("AZEROTH.Compel.MindSootheResistance"));
@@ -5226,8 +5289,17 @@ async function applySpellEffectFromCard(button, message) {
       if (!e.getFlag("azeroth-rpg", "spell")) return false;
       if (spellUuid && e.getFlag("azeroth-rpg", "spell") === spellUuid) return true;
       return (e.system?.changes ?? []).some(c => c.type === POOL_CHANGE_TYPE && poolKeys.includes(c.key));
-    }).map(e => e.id);
-    if (stale.length) await actor.deleteEmbeddedDocuments("ActiveEffect", stale);
+    });
+    // **WHICH CARDS WERE WAITING WHEN THE WARD WENT UP** (*Cast as a Reaction ... applies to that damage*; O-974), read
+    // before the casting it replaces is lifted, so a second casting or a second press neither doubles the Ward nor drops it.
+    const answers = answerStamp({
+      effect: flags.effectHTML ?? "", changes: applies.changes ?? [],
+      replaced: stale,
+      cards: game.messages.contents.slice(-ANSWER_LOOK_BACK).map(m => ({ id: m.id, flags: m.flags?.["azeroth-rpg"] ?? null })),
+      rowIs: row => targetActorOf(row)?.uuid === actor.uuid,
+      landed: (f, i) => ["applied", "applying"].includes(rowStage(f, i))
+    });
+    if (stale.length) await actor.deleteEmbeddedDocuments("ActiveEffect", stale.map(e => e.id));
     const timing = (holder ? untilEndOfNextTurn(holder) : null) ?? spanOn(actor, flags.duration ?? null, casterOf(message)) ?? {};
     // A condition the body refuses stays off (10 §4, §6).
     const statuses = (applies.statuses ?? []).filter(id => AZEROTH.conditions?.[id] && !(actor.system?.conditionImmunities ?? []).includes(id)
@@ -5269,6 +5341,7 @@ async function applySpellEffectFromCard(button, message) {
         identifier: flags.identifier ?? null, cast: flags.cast ?? null, messageId: message.id,
         ...(namedSchool ? { [NAMED_SCHOOL_FLAG]: namedSchool } : {}),
         ...(namedWall ? { [SHIELD_WALL_FLAG]: namedWall } : {}),
+        ...(answers ? { [ANSWERS_BLOW_FLAG]: answers } : {}),
         ...(costState ? { [VEINS_FLAG]: costState } : {}),
         ...(flags.sustained === true ? { sustained: true } : {}),
         // A held cast's conditions laid by the Apply hold the creature too (O-303): its Sustain

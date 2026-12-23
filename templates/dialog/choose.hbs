@@ -24,6 +24,8 @@
     <label for="azeroth-choose-select">{{prompt}}</label>
     <select id="azeroth-choose-select" name="choice" autofocus>
       {{#each options as |o|}}
+      {{!-- A group's heading (02's travel shapes under Shapeshift, 0.20.0): a row nobody can pick. --}}
+      {{#if o.heading}}<option disabled class="azeroth-choose-heading-option">{{o.heading}}</option>{{/if}}
       <option value="{{o.index}}"{{#if o.disabled}} disabled{{/if}}{{#if o.selected}} selected{{/if}}>{{o.name}}{{#if o.tag}} ({{o.tag}}){{/if}}</option>
       {{/each}}
     </select>
@@ -41,6 +43,7 @@
   {{/if}}
   <dl class="azeroth-choose-list">
     {{#each options as |o|}}
+    {{#if o.heading}}<div class="azeroth-choose-heading" role="heading" aria-level="4">{{o.heading}}</div>{{/if}}
     <div class="azeroth-choose-option{{#if o.disabled}} is-unavailable{{/if}}" data-index="{{o.index}}">
       <dt>
         {{#if o.multi}}

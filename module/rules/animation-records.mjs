@@ -42,7 +42,7 @@
  * apart from the features so a creature's *Pummel* is never a Rogue's.
  */
 
-import { SHAPE_KINDS } from "./shapes.mjs";
+import { SHAPE_KINDS, isTravelKind } from "./shapes.mjs";
 import { ESCAPE_FLAG, SHED_DC_FLAG } from "./escapes.mjs";
 import { SLOWED_FEET_FLAG } from "./slowing.mjs";
 import { ITEM_USE_FLAG, ITEM_STATE_NAMES, CARRIER_LOOKS, READ_FLAGS as ITEM_FLAGS, RIDER_CUES, RIDER_LOOPS, SPECIAL_STATES,
@@ -168,6 +168,14 @@ export const VC_STATE_NAMES = Object.freeze({ vcFace: "The Face Beneath", vcEyes
  * and to the talent's flag.
  */
 export const SW_STATE_NAMES = Object.freeze({ claimed: "Stay the Fall", swChosen: "Eyir's Chosen", swEyirsShield: "Eyir's Shield" });
+
+/**
+ * **THE ROGUE'S AND THE DRUID'S CARRIERS** (the rework's Phase 6): Slice and Dice on the Rogue
+ * (`rogue-rework.mjs#SLICE_FLAG`, `sliceAndDice {x, by}`), Expose Armor on the creature (`EXPOSE_FLAG`, `exposeArmor
+ * {ap, by}`) and Oakskin on the Druid (`effects/druid-rework.mjs#OAKSKIN_FLAG`, `oakskin {messageId, index}`) carry no
+ * `source`, so each flag names what laid it. `rdr-feature-animations.test.mjs` holds the table to the constants.
+ */
+export const RDR_STATE_NAMES = Object.freeze({ sliceAndDice: "Slice and Dice", exposeArmor: "Expose Armor", oakskin: "Oakskin" });
 
 /**
  * **THE KEY A REGION'S PRIVACY PAIR IS NOTED UNDER, WHERE IT IS NOT ITS OWN `featureKey`** (the Witch Hunter's
@@ -749,7 +757,9 @@ export function stateEntriesOf(flags, { only = null } = {}) {
       const feature = text(SHAPE_KINDS[value.kind]?.feature) ?? text(SHAPE_STATE_NAMES[value.kind]);
       // Demon Unleashed's wings, stamped at the take (`effects/demon-hunter-features.mjs#takeUnleashed`).
       const winged = value.kind === "unleashed" && flags.unleashed?.winged === true;
-      if (feature) add(winged ? DH_WINGED_STATE : key, feature);
+      // **A TRAVEL SHAPE IS ITS OWN STATE** (the rework's Phase 6): the Stag, the Reef shark and the Strigid owl each
+      // play their own taking under Shapeshift (`rdr-feature-animations.mjs`), where a beast form is `shape`.
+      if (feature) add(winged ? DH_WINGED_STATE : isTravelKind(value.kind) ? value.kind : key, feature);
       continue;
     }
     // **THE DEMON HUNTER'S CARRIERS** (Phase 6): see `DH_STATE_NAMES` above; the torment's cast is its spell's,
@@ -766,6 +776,11 @@ export function stateEntriesOf(flags, { only = null } = {}) {
     // **THE VOIDCALLER'S CARRIERS** (slice VC-D): see `VC_STATE_NAMES` above.
     if (Object.hasOwn(VC_STATE_NAMES, key)) {
       add(key, VC_STATE_NAMES[key], value.by ?? null);
+      continue;
+    }
+    // **THE ROGUE'S AND THE DRUID'S CARRIERS** (the rework's Phase 6): see `RDR_STATE_NAMES` above.
+    if (Object.hasOwn(RDR_STATE_NAMES, key)) {
+      add(key, RDR_STATE_NAMES[key], value.by ?? null);
       continue;
     }
     // **THE SOULWARDEN'S CARRIERS** (slice SW-D): see `SW_STATE_NAMES` above.

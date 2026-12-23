@@ -363,7 +363,9 @@ AZEROTH.speedParts = {
   // 02's Chromatic Champion's Scales: the suit's Encumbering Speed given back (stage 2B).
   scales: "AZEROTH.Speed.Scales",
   // 02's Demon Hunter's Hunter's Stride: 5 feet for each tier reached (the Demon Hunter plan's Phase 4a).
-  stride: "AZEROTH.Speed.Stride"
+  stride: "AZEROTH.Speed.Stride",
+  // 02's Aspect of the Cheetah: 10 feet while held and not lost to damage (the Ranger rework).
+  aspect: "AZEROTH.Speed.Aspect"
 };
 // The three kinds of shape a character may wear (02 §7, D-769): the law is
 // `rules/shapes.mjs#SHAPE_KINDS`, and `shapes.test.mjs` holds the two in step.
@@ -385,7 +387,11 @@ AZEROTH.shapeKinds = {
   // 04's Gift of the Skull (the Demon Hunter's Betrayer): the lesser demon's shape, an overlay like Demon Unleashed.
   skull:         "AZEROTH.Shape.Kind.Skull",
   // 02's Demon Unleashed (the Demon Hunter's level 17): the hunter's own statistics, nothing melded.
-  unleashed:     "AZEROTH.Shape.Kind.Unleashed"
+  unleashed:     "AZEROTH.Shape.Kind.Unleashed",
+  // 02's three travel shapes (the Druid's Forms; D-2566): not forms, taken through Shapeshift.
+  stag:          "AZEROTH.Shape.Kind.Stag",
+  reefShark:     "AZEROTH.Shape.Kind.ReefShark",
+  strigidOwl:    "AZEROTH.Shape.Kind.StrigidOwl"
 };
 // A class feature is a thing you do or a thing you are (02 §7, D-612).
 AZEROTH.featureKinds = {

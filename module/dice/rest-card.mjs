@@ -138,6 +138,10 @@ export async function restCard({
     // hunter knows they may (`effects/witch-hunter-brews.mjs#witchHunterRest`).
     else if (g.kind === "brewOpen") flags.push(game.i18n.format("AZEROTH.Rest.BrewOpen", { n: g.doses ?? 0 }));
     else if (g.kind === "tomeLearnOpen") flags.push(game.i18n.localize("AZEROTH.Rest.TomeLearnOpen"));
+    // 02's Shapeshift's Long Rest trade (0.20.0), said so the Druid knows they may (`effects/druid-rework.mjs#druidRest`).
+    else if (g.kind === "formTradeOpen") flags.push(game.i18n.localize("AZEROTH.Rest.FormTradeOpen"));
+    // 02's Poison Craft (the Rogue rework, 0.20.0): the window the rest opened (`effects/rogue-rework.mjs#rogueRest`).
+    else if (g.kind === "poisonCraftOpen") flags.push(game.i18n.localize("AZEROTH.Rest.PoisonCraftOpen"));
     // A San'layn's rest without its blood (02 §5; D-1141, D-1144): what it did not restore.
     else if (g.kind === "nightTerror") flags.push(game.i18n.localize("AZEROTH.Rest.NightTerror"));
     else if (g.kind === "noBlood") flags.push(game.i18n.localize(kind === "long" ? "AZEROTH.Rest.NoBloodLong" : "AZEROTH.Rest.NoBlood"));

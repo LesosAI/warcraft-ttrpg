@@ -346,9 +346,10 @@ export function schoolsFor(classItems = []) {
 /**
  * The levels EVERY class grants a feature at (02 §6).
  *
- * > *Class features arrive at levels 1, 5, 9, 11, 14, 17 and 20, and the
- * > Paladin and the Warlock each take one more at level 15, and the Rogue one
- * > more at level 4.*
+ * > *Class features arrive at levels 1, 5, 9, 11, 14, 17 and 20*
+ *
+ * and the same sentence goes on to name each class's extra levels (the Rogue
+ * and the Ranger at 3 and 7 among them; `EXTRA_FEATURE_LEVELS` below).
  *
  * The seven common rungs, with the exceptions kept beside them rather than
  * folded in: a flat union cannot say that a Mage granting a feature at 15 is a
@@ -361,8 +362,8 @@ export const FEATURE_LADDER = Object.freeze([1, 5, 9, 11, 14, 17, 20]);
  * identifier** as `rules/class-features.mjs` is.
  *
  * It was `LEVEL_15_CLASSES`, a list of two names, which could say only that a
- * class took *the* extra level. D-712 gives the Rogue one at **4** and the
- * shape had to change with it. `tools/parse-book/character-options.mjs` holds
+ * class took *the* extra level. D-712 gave the Rogue one of its own and the
+ * shape had to change with it (levels 3 and 7 since the rework, 0.20.0). `tools/parse-book/character-options.mjs` holds
  * the same table by display name and throws on a class that lands anywhere
  * else; this is the half `module/` reads, and `feature-levels.test.mjs` holds
  * both against the chapter's own sentence.
@@ -371,13 +372,16 @@ export const EXTRA_FEATURE_LEVELS = Object.freeze({
   // The class adjustment pass (D-2221): Second Wind, Snare, Ward, Presence of Mind and Regrowth at 3,
   // and the Paladin's new Blessing beside its level 15 Charger's Blessing.
   warrior: Object.freeze([3]),
-  ranger: Object.freeze([3]),
+  // The Rogue, Druid and Ranger rework (D-2575; 02 §6: *the Rogue and the Ranger two more at level 3
+  // and one more at level 7, the Druid ... one more at level 3 and one more at level 7*). The Rogue's 4
+  // is gone: Sprint moved to 3.
+  ranger: Object.freeze([3, 7]),
   priest: Object.freeze([3]),
   mage: Object.freeze([3]),
-  druid: Object.freeze([3]),
+  druid: Object.freeze([3, 7]),
   paladin: Object.freeze([3, 15]),
   warlock: Object.freeze([15]),
-  rogue: Object.freeze([4]),
+  rogue: Object.freeze([3, 7]),
   // Breath (02 §7; 02 §6: *the Chromatic Champion one more at level 3*).
   "chromatic-champion": Object.freeze([3]),
   // Death Grip at 3 and Deathcharger at 15 (the drafts' roster, D-942).

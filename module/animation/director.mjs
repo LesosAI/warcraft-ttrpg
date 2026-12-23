@@ -54,7 +54,9 @@ import { SequencerPlayer, warn } from "./player.mjs";
 import {
   cardPrivacyKey, cardRecord, cardRecords, effectRecord, effectRecords, effectUpdateRecords, factsFor, featureCardSeen,
   liveFeatureCasts, markPrivacySeeded, notePrivacy, privateCasts, regionRecord, resistCueRecord, runeSpendRecords, stateSnapshot,
-  forcedMoveRecords, essenceGainRecords, collapseRecords, soulHarvestRecords, clawsEquipRecords
+  forcedMoveRecords, essenceGainRecords, collapseRecords, soulHarvestRecords, clawsEquipRecords,
+  // The rework's Phase 6: an Aspect taken, Snake Trap's snakes and a Shapeshift form left.
+  aspectRecords, snakeTrapRecords, shapeLeaveRecords, sprintRecords, evasionRecords
 } from "./records.mjs";
 import {
   animationHidden, animationStops, setAnimationHidden, setAnimationStops
@@ -650,6 +652,17 @@ export function registerAnimationHooks() {
   // **AN ITEM USE THAT POSTS NO CARD** (Phase 13): an ordinary drink's last receipt write and an Epic rider's
   // Fatigue carry the cue on the update itself (`rules/item-use-animations.mjs#itemCueRecords`).
   Hooks.on("updateActor", guarded("item-cues", (actor, changed, options) => playCuesFor(itemCueRecords(options))));
+  // **AN ASPECT TAKEN** (02 §7's Aspects; the rework's Phase 6): `effects/ranger-aspects.mjs` writes the Aspect taken
+  // on the Ranger's own update, which reaches every client's hook; the mark that stands is a loop.
+  Hooks.on("updateActor", guarded("rdr-aspect", (actor, changed, options) => playCuesFor(aspectRecords(options))));
+  // **SNAKE TRAP'S SNAKES** (04's Survival; Phase 6): the Snare's trigger is written on its card when it resolves.
+  Hooks.on("updateChatMessage", guarded("rdr-snake-trap", (message, changed) => playCuesFor(snakeTrapRecords(message, changed))));
+  // **SPRINT'S FREE MOVE** (02 §7's Rogue; the rework): on the combatant's own update that spends it.
+  Hooks.on("updateCombatant", guarded("rdr-sprint", (combatant, changed, options) => playCuesFor(sprintRecords(options))));
+  // **EVASION** (02 §7's Rogue; the rework): a passed Reflex Test recorded on a card whose damage halves on a pass.
+  Hooks.on("updateChatMessage", guarded("rdr-evasion", (message, changed) => playCuesFor(evasionRecords(message, changed))));
+  // **A SHAPESHIFT FORM LEFT** (02 §7; Phase 6): any door that deletes the shape's effect is the leaving.
+  Hooks.on("deleteActiveEffect", guarded("rdr-shape-leave", effect => playCuesFor(shapeLeaveRecords(effect))));
   // **A RAISED DEAD COLLAPSING** (the animation contract's section 3): the collapse door writes the
   // bodies on the Token delete that removes them, which reaches every client's hook.
   Hooks.on("deleteToken", guarded("horde-collapse", (token, options) => playCuesFor(collapseRecords(token, options))));

@@ -92,6 +92,8 @@ import { relentlessOpportunityReach } from "../effects/death-knight-talents.mjs"
 // Engaged is measured in the combatant's own fight, off the token documents (the B1 review).
 import { engagedInFight } from "../canvas/engaged.mjs";
 import { FOCUS_POOL, focusRefills, turnMoved } from "../rules/rest.mjs";
+// 02's Aspect of the Cheetah (the Ranger rework): the Focus even after a move, and the loss's end.
+import { aspectTurnStart, cheetahKeepsFocus } from "../effects/ranger-aspects.mjs";
 import { movingProvokesFor, stoodFor } from "../rules/class-talents.mjs";
 import { unansweredBy } from "../rules/reactions.mjs";
 // What a turn's Half-Actions pay for in feet (05 §10, D-718), charged at core's
@@ -161,6 +163,9 @@ import { regionInWorld, tokenInWorld } from "../canvas/in-world.mjs";
 import { auraEndsAtTurn, halvedHealing } from "../rules/auras.mjs";
 // Which combatant writes may leave the fight's turn alone (D-765).
 import { leavesTurnAlone } from "../rules/turn-stamp.mjs";
+// 02's Sprint, spent and shown (the Rogue rework, 0.20.0).
+import { sprintSpent } from "../rules/rogue-rework.mjs";
+import { SPRINT_CUE_OPTION } from "../rules/rdr-feature-animations.mjs";
 // The budget's writes one at a time, never held behind one that does not answer
 // (D-761; the final review).
 import { WRITE_PATIENCE_MS, writeQueue } from "../rules/write-queue.mjs";
@@ -797,8 +802,11 @@ export class AzerothCombatant extends Combatant {
         await this._spendShared(before, charge.budget, { force: true });
         // The walk's Half-Actions off the construct's own budget, the view the clamp (B8b).
         if (this._sharedTurn()) charge.budget = ownAfterShared(this._ownBudget(), before, charge.budget);
+        // **SPRINT'S MOVE PLAYS ON THE WRITE THAT SPENDS IT** (02's Sprint; `rules/rdr-feature-animations.mjs`): the
+        // cue rides this update's options to every client's `updateCombatant` hook.
+        const sprinted = sprintSpent({ sprint: this._freeMoves(), paid, before, after: charge.budget });
         await this.update({ flags: { "azeroth-rpg": { budget: charge.budget, moveHalves: charge.paid,
-          swimMovement:movementLedger } } });
+          swimMovement:movementLedger } } }, sprinted ? { [SPRINT_CUE_OPTION]: { sceneId: this.sceneId ?? null, tokenId: this.tokenId ?? null } } : {});
       } else if (movementPlan.ledger && this.parent?.combatants?.has(this.id) && game.combats?.has(this.parent.id)) {
         await this.setFlag('azeroth-rpg','swimMovement',movementLedger);
       }
@@ -1289,6 +1297,25 @@ export class AzerothCombatant extends Combatant {
       if (typeof key !== "string" || !key || list.includes(key)) return { added: false };
       await this.setFlag("azeroth-rpg", "signatureEncounter", [...list, key]);
       return { added: true };
+    });
+  }
+
+  /**
+   * **AN ENCOUNTER'S ONCE GIVEN BACK** (the Rogue, Druid and Ranger rework's fix pass, S2): the mark
+   * `markEncounterOnce` claimed comes off the fight's record, queued with the claim, where the Use
+   * that claimed it was refused before it landed (`effects/ranger-rework.mjs#releaseDisengageFree`).
+   * Answers whether THIS write took it off.
+   *
+   * @param {string} key
+   * @returns {Promise<{removed: boolean}>}
+   */
+  async releaseEncounterOnce(key) {
+    return oneAtATime(this, async () => {
+      const had = this.getFlag("azeroth-rpg", "signatureEncounter") ?? [];
+      const list = Array.isArray(had) ? had.filter(k => typeof k === "string" && k) : [];
+      if (typeof key !== "string" || !key || !list.includes(key)) return { removed: false };
+      await this.setFlag("azeroth-rpg", "signatureEncounter", list.filter(k => k !== key));
+      return { removed: true };
     });
   }
 
@@ -2465,9 +2492,18 @@ export class AzerothCombat extends Combat {
     // and every other combatant's, on their scene's own grid (`engagedInFight`), never
     // the viewed canvas - the active GM may be looking at another scene.
     const still = holdsFocus(combatant.actor) ? focusRefills({
-      moved: combatant.getFlag("azeroth-rpg", "lastTurn")?.moved === true,
+      // 02's Aspect of the Cheetah: *you gain your Focus even if you moved during your last turn, if
+      // you were not Engaged* - judged before the loss below is taken off (O-971: a hit taken since
+      // blocks it, as the sentence reads).
+      moved: combatant.getFlag("azeroth-rpg", "lastTurn")?.moved === true && !cheetahKeepsFocus(combatant.actor),
       engaged: combatant.getFlag("azeroth-rpg", "lastTurn")?.engaged === true || engagedInFight(combatant)
     }) : true;
+    // **THE CHEETAH'S LOSS ENDS** (*until the start of your next turn*): the mark comes off.
+    try {
+      await aspectTurnStart(combatant.actor);
+    } catch (err) {
+      console.warn("azeroth-rpg | the Cheetah's turn start", err);
+    }
     // Reactions refresh at the start of your turn (06 SS6), and so does Energy
     // (05 SS12: "refills 3 a turn"); Focus as above ("refills 2 a turn"). The combatant's
     // OWN turn: what refreshes only then (Ten Thousand Years' second Reaction) is cleared.

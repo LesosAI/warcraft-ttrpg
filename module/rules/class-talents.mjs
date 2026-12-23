@@ -1688,7 +1688,9 @@ export function finisherOptionsFor(talents = [], rowOf = talentEffect) {
     // Rupture's source (R8) and its rank 2 DC (*ending that Bleeding takes a Medicine Test
     // against your Spell DC*; the class talent audit, D-1880).
     if (m.bleeding && !out.bleeding) out.bleeding = { name: t.name, rank, expr: String(m.bleeding), identifier: t.identifier ?? null, endsDc: atRankOf(m, rank).endsDc ?? null };
-    if (m.free === true && !out.mark) out.mark = { name: t.name, counts: Math.max(1, at(m.counts ?? 5, { rank })), perRound: Math.trunc(Number(m.perRound)) || 0 };
+    // 0.20.0: `only` names the finishers Death Mark frees (*your Eviscerate or Rupture*),
+    // null where the patch names none.
+    if (m.free === true && !out.mark) out.mark = { name: t.name, counts: Math.max(1, at(m.counts ?? 5, { rank })), perRound: Math.trunc(Number(m.perRound)) || 0, only: Array.isArray(m.only) ? [...m.only] : null };
     if (m.back && !out.back) out.back = { name: t.name, sl: Math.trunc(Number(m.back.sl)) || 0, amount: at(m.back.amount ?? "rank", { rank }) };
     if (m.shackle && typeof m.shackle === "object" && !out.shackle) {
       const condition = typeof m.shackle.condition === "string" && /^[a-z]+$/.test(m.shackle.condition) ? m.shackle.condition : "entangled";
@@ -2702,7 +2704,9 @@ export function onUsePriestShaman(onUse, { rank = 1, tier = 1 } = {}) {
     // 04's Thunderstorm (*are moved 10 feet away from you in any direction*; the
     // lead, 2026-10-03, on O-158: *"Yes."*; D-778): the creatures the Use names,
     // moved through the forced-movement door once it has succeeded.
-    push: o.push ? { feet: at(o.push.feet ?? 0, { rank, tier }), from: o.push.from ?? "user" } : null
+    // 04's Typhoon (0.20.0): `onFail`, the push the FAILED Body Test makes (`rules/druid-rework.mjs#druidFailPush`),
+    // named only where it is, so Thunderstorm's push reads back as it always did.
+    push: o.push ? { feet: at(o.push.feet ?? 0, { rank, tier }), from: o.push.from ?? "user", ...(o.push.onFail === true ? { onFail: true } : {}) } : null
   };
 }
 
@@ -2780,6 +2784,8 @@ export function featureAims({ name = "", lays = null, attack = false, onUse = nu
   if (o.wh?.aims) return true;
   // The Voidcaller's (slice VC-A): Dread Gaze's creature, Hear the Dark's and The Unbearable Truth's up to five.
   if (o.vc?.aims) return true;
+  // The Druid's Second Spring (0.20.0): the one dead ally it calls back.
+  if (o.druid?.aims) return true;
   // The Spellbreaker's (slice SB-A): Transference's two creatures, Control Magic's creature and Interrupting Strike's caster.
   if (o.sb?.aims) return true;
   // The Chronomancer's (stage 2b): Slipstream's and Master of Hours' creature, Suspend's,
@@ -4669,6 +4675,7 @@ export const HURRICANE = Object.freeze({ feature: "Hurricane" });
 export function pushFor(talents = [], { feature = "" } = {}, rowOf = talentEffect) {
   let feet = 0;
   let from = "area";
+  let onFail = false;
   const by = [];
   for (const { talent, patch, rank } of patchRowsOf(talents, feature, rowOf)) {
     const p = atRankOf(patch, rank);
@@ -4677,9 +4684,11 @@ export function pushFor(talents = [], { feature = "" } = {}, rowOf = talentEffec
     if (n <= 0) continue;
     feet += n;
     from = p.push.from ?? from;
+    // 0.20.0: *pushes and knocks down in the same way* - on the creature's FAILED Test.
+    if (p.push.onFail === true) onFail = true;
     by.push(talent.name);
   }
-  return feet > 0 ? { feet, from, by } : null;
+  return feet > 0 ? { feet, from, by, onFail } : null;
 }
 
 /**
@@ -4848,18 +4857,25 @@ export function companionSpendsFor(talents = [], rowOf = talentEffect) {
 }
 
 /**
- * **04's SNAKE TRAP** (*Your Snare class feature also applies a poison you carry to
- * the first creature caught. At rank 2 it applies to everything in the radius*;
- * the lead, 2026-10-03, on O-178: *"Yes, Dexterity"*): the Test the creature
- * resists with and how many it reaches, off the Snare's patch, or null.
+ * **04's SNAKE TRAP** (*When you set a Snare, you may spend 2 Focus. The first creature it catches makes a Body
+ * Resilience Test against your Spell DC or is Poisoned equal to your rank. At rank 2 every creature in the radius
+ * makes the Test*; the Rogue, Druid and Ranger rework, replacing the carried dose): the price, the Test the creature
+ * resists with, the Poisoned a failure lays and how many it reaches, off the Snare's patch's `poisoned` clause, or
+ * null. The DC is the Ranger's Spell DC, read at the Use.
  *
  * @param {Array} talents  the RANGER's
- * @returns {{name: string, resilience: string, reach: "first"|"all"}|null}
+ * @returns {{name: string, rank: number, cost: {pool: string, amount: number}, resilience: string, value: number,
+ *   reach: "first"|"all"}|null}
  */
 export function snakeTrapFor(talents = [], rowOf = talentEffect) {
   for (const { talent, patch, rank } of patchRowsOf(talents, "Snare", rowOf)) {
-    const p = atRankOf(patch, rank).poison ?? null;
-    if (p?.resilience) return { name: talent.name, resilience: p.resilience, reach: p.reach === "all" ? "all" : "first" };
+    const p = atRankOf(patch, rank).poisoned ?? null;
+    if (!p?.resilience) continue;
+    const r = Math.max(1, Math.trunc(Number(rank)) || 1);
+    const value = p.value === "rank" ? r : Math.max(1, Math.trunc(Number(p.value)) || 1);
+    const amount = Math.max(0, Math.trunc(Number(p.cost?.amount)) || 0);
+    return { name: talent.name, rank: r, cost: { pool: p.cost?.pool ?? "focus", amount }, resilience: p.resilience, value,
+      reach: p.reach === "all" ? "all" : "first" };
   }
   return null;
 }

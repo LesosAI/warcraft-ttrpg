@@ -7098,6 +7098,93 @@
     border: 1px solid var(--azeroth-page-edge);
     border-radius: 3px;
   }
+  .azeroth-roll-dialog .azeroth-choose-heading {
+    margin: 6px 0 0;
+    padding: 2px 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--azeroth-ink);
+    border-bottom: 1px solid var(--azeroth-ink-soft);
+  }
+  .azeroth.sheet.actor.character .azeroth-druid-panel {
+    display: grid;
+    gap: 6px;
+    padding: 8px;
+    background-color: var(--azeroth-panel-dark);
+    color: var(--azeroth-page-ink);
+    border: 1px solid var(--azeroth-page-edge);
+    border-radius: 3px;
+  }
+  .azeroth.sheet.actor.character .azeroth-druid-panel > p {
+    margin: 0;
+  }
+  .azeroth.sheet.actor.character .azeroth-druid-heading {
+    margin: 4px 0 0;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--azeroth-page-ink);
+  }
+  .azeroth.sheet.actor.character .azeroth-druid-forms {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .azeroth.sheet.actor.character .azeroth-druid-trade {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .azeroth.sheet.actor.character .azeroth-druid-trade > button {
+    flex: 0 0 auto;
+  }
+  .azeroth.sheet.actor.character .azeroth-druid-panel > [data-druid-take] {
+    justify-self: start;
+  }
+  .azeroth.sheet.actor.character .azeroth-rogue-finishers,
+  .azeroth.sheet.actor.character .azeroth-ranger-aspects {
+    display: grid;
+    gap: 6px;
+  }
+  .azeroth.sheet.actor.character .azeroth-rogue-finishers > p,
+  .azeroth.sheet.actor.character .azeroth-ranger-aspects > p {
+    margin: 0;
+  }
+  .azeroth.sheet.actor.character .azeroth-rogue-finishers .azeroth-feature-name,
+  .azeroth.sheet.actor.character .azeroth-ranger-aspects .azeroth-feature-name {
+    cursor: default;
+    font-weight: 700;
+  }
+  .azeroth.sheet.actor.character .azeroth-rogue-finisher-points {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .azeroth.sheet.actor.character .azeroth-ranger-aspects-count {
+    font-size: 13px;
+    color: var(--azeroth-page-ink);
+  }
+  .azeroth.sheet.actor.character .azeroth-rogue-finisher-effect,
+  .azeroth.sheet.actor.character .azeroth-feature:not(.is-spent) > .azeroth-aspect-effect {
+    color: var(--azeroth-page-ink);
+  }
+  .azeroth-poison-craft-body .azeroth-poison-craft-tier {
+    display: inline-block;
+    padding: 0 6px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--azeroth-ink);
+    border: 1px solid var(--azeroth-ink-soft);
+    border-radius: 2px;
+  }
+  .azeroth-poison-craft-body .azeroth-dialog-cost {
+    flex: none;
+    white-space: nowrap;
+  }
   .azeroth-roll-dialog .window-content {
     background: var(--azeroth-parchment);
     color: var(--azeroth-ink);
@@ -7121,8 +7208,21 @@
   .azeroth-roll-dialog .azeroth-dialog-damage {
     margin: 0;
   }
-  .azeroth-roll-dialog .azeroth-dialog-finisher {
+  .azeroth-roll-dialog .azeroth-dialog-finisher .azeroth-dialog-line span:nth-of-type(1) {
+    flex: 1 1 0;
+    min-width: 0;
+    font-weight: 400;
+  }
+  .azeroth-roll-dialog .azeroth-dialog-finisher .azeroth-dialog-line strong {
     font-weight: 700;
+  }
+  .azeroth-roll-dialog .azeroth-dialog-finisher .azeroth-dialog-cost {
+    flex: none;
+    white-space: nowrap;
+    font-weight: 400;
+  }
+  .azeroth-roll-dialog .azeroth-dialog-finisher .is-refused span {
+    color: var(--azeroth-ink-soft);
   }
   .azeroth-roll-dialog .azeroth-dialog-row label {
     font-weight: 700;
@@ -7194,6 +7294,11 @@
     background: rgba(255, 255, 255, 0.45);
     border: 1px solid var(--azeroth-ink-soft);
     color: var(--azeroth-ink);
+  }
+  .azeroth-roll-dialog button[data-action=choose]:not([disabled]) {
+    background: var(--azeroth-iron);
+    color: var(--azeroth-ink-light);
+    border: 1px solid var(--azeroth-ink-soft);
   }
   .azeroth-roll-dialog .azeroth-choose-list {
     display: grid;

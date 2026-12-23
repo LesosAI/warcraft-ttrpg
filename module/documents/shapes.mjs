@@ -25,7 +25,7 @@
 
 import {
   FORCED_SPEED, RESTORE_FLAG, SHAPE_FLAG, SHAPE_KINDS, SWIFT_LEAVE, appearanceFor, centredResize, endsOnDamage, forcedKindForCard,
-  forcedShapeChanges, forcedShapeRefusal, isForcedKind, isOverlayKind, keepsFerocity, readShape, shapeChanges, shapeEnds,
+  endsAtFightStart, forcedShapeChanges, forcedShapeRefusal, isForcedKind, isOverlayKind, isTravelKind, keepsFerocity, readShape, shapeChanges, shapeEnds,
   shapeEntryOf, shapeMayReplace, shapePhysical, shapeRewriteReset, snapshotOf, bossFormOf
 } from "../rules/shapes.mjs";
 // A forced shape is written on a GM's client, judged before anything is spent (D-808).
@@ -208,7 +208,7 @@ export function shapeEffectData(actor, { kind, forms, ward = null, laid = null, 
     disabled: false,
     // Demon Unleashed says what it does in its own words; the drake's overlay text names a block it has none of.
     // And 04's Gift of the Skull in its own (Phase 5).
-    description: `<p>${foundry.utils.escapeHTML(forced ? forcedText(kind, label) : game.i18n.format(kind === "unleashed" ? "AZEROTH.Shape.EffectTextUnleashed" : kind === "skull" ? "AZEROTH.Shape.EffectTextSkull" : isOverlayKind(kind) ? "AZEROTH.Shape.EffectTextOverlay" : "AZEROTH.Shape.EffectText", { name: label }))}</p>`,
+    description: `<p>${foundry.utils.escapeHTML(forced ? forcedText(kind, label) : game.i18n.format(kind === "unleashed" ? "AZEROTH.Shape.EffectTextUnleashed" : kind === "skull" ? "AZEROTH.Shape.EffectTextSkull" : isTravelKind(kind) ? "AZEROTH.Shape.EffectTextTravel" : isOverlayKind(kind) ? "AZEROTH.Shape.EffectTextOverlay" : "AZEROTH.Shape.EffectText", { name: label }))}</p>`,
     system: {
       changes: forced
         ? forcedShapeChanges(kind, { flies: fliesOfItsOwn(actor) })
@@ -798,7 +798,10 @@ export async function syncShapeTokens(actor) {
       if (want) {
         const base = original ?? { width: token._source.width, height: token._source.height, src: token._source.texture?.src ?? null };
         const keep = original ? {} : { flags: { "azeroth-rpg": { [RESTORE_FLAG]: base } } };
-        const target = { width: want.width, height: want.height, src: want.src || base.src };
+        // **A TRAVEL SHAPE KEEPS THE DRUID'S OWN FOOTPRINT** (02: *you keep your own statistics apart from what its
+        // row gives*; size is not on the row): the beast's art alone (MY READING).
+        const ownSize = isTravelKind(token.actor.shape.kind);
+        const target = { width: ownSize ? base.width : want.width, height: ownSize ? base.height : want.height, src: want.src || base.src };
         const dressed = token._source.width === target.width && token._source.height === target.height
           && (!target.src || token._source.texture?.src === target.src);
         if (dressed && original) continue;
@@ -891,10 +894,12 @@ function onPreCreateToken(token) {
     return;
   }
   const original = kept ?? { width: now.width, height: now.height, src: source.texture?.src ?? null };
-  const at = centredResize(now, want, grid);
-  const src = want.src || original.src;
+  // A travel shape's token keeps the Druid's own footprint and wears the beast's art (see `syncShapeTokens`).
+  const fit = isTravelKind(shape.kind) ? { ...want, width: original.width ?? 1, height: original.height ?? 1 } : want;
+  const at = centredResize(now, fit, grid);
+  const src = fit.src || original.src;
   token.updateSource({
-    width: want.width, height: want.height, x: at.x, y: at.y,
+    width: fit.width, height: fit.height, x: at.x, y: at.y,
     ...(src ? { texture: { src } } : {}),
     flags: { "azeroth-rpg": { [RESTORE_FLAG]: original } }
   });
@@ -924,6 +929,8 @@ function shapedActorOf(effect) {
  *   every `canvasReady`, on the active GM's client.
  */
 export function registerShapeHooks() {
+  // The Druid rework's own hooks (0.20.0): the death's time Second Spring reads (`effects/druid-rework.mjs`).
+  import("../effects/druid-rework.mjs").then(m => m.registerDruidHooks()).catch(err => console.warn("azeroth-rpg | Druid hooks", err));
   Hooks.on("preCreateToken", token => {
     try {
       onPreCreateToken(token);
@@ -973,6 +980,23 @@ export function registerShapeHooks() {
       return;
     }
     redress(effect, options, userId);
+  });
+  // **02's TRAVEL SHAPES END WHEN A FIGHT YOU ARE IN BEGINS** (0.20.0; `rules/shapes.mjs#endsAtFightStart`): on the
+  // active GM's client, which owns every creature, as the fight starts (its round becomes 1) and as a creature joins a
+  // fight already started. Free, as every other end is; said in words (`endShapeAt`).
+  const fightBegins = actors => {
+    for (const actor of new Set(actors.filter(Boolean))) {
+      if (!endsAtFightStart(actor.shape)) continue;
+      endShapeAt(actor, "fightStart").catch(err => console.warn("azeroth-rpg | a travel shape did not end with the fight's start", err));
+    }
+  };
+  Hooks.on("updateCombat", (combat, changes) => {
+    if (game.users?.activeGM?.isSelf !== true || changes?.round !== 1 || !combat?.started) return;
+    fightBegins((combat.combatants?.contents ?? []).map(c => c.actor));
+  });
+  Hooks.on("createCombatant", combatant => {
+    if (game.users?.activeGM?.isSelf !== true || !combatant?.parent?.started) return;
+    fightBegins([combatant.actor]);
   });
   const repair = () => repairShapeTokens().catch(err => console.warn("azeroth-rpg | shape repair", err));
   Hooks.once("ready", repair);

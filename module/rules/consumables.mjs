@@ -576,8 +576,8 @@ export function spendOne(held) {
  *
  * 08 §12 applies a poison *as a Half-Action*, and two things say otherwise:
  *
- * - **Deft Hands** (04): *applying a poison during a weapon attack does not
- *   cost an action.*
+ * - **Deft Hands** (04) freed it once; the class talent audit (D-1880) moved it
+ *   to the DC, and the Rogue rework (D-2579) retired it for Master Poisoner.
  * - **Poisoner** (02 §7, the Rogue at level 14): *apply a poison as part of an
  *   attack rather than as a Half-Action.*
  *
@@ -585,21 +585,20 @@ export function spendOne(held) {
  * had bought either still paid half a turn for the coating.
  *
  * - **Coated Blades** (04, the Ranger's Survival; D-773): *You may apply a poison
- *   you carry without spending an action* - at any moment, where Deft Hands
- *   names a weapon attack.
+ *   you carry without spending an action* - at any moment.
  *
  * It touches **a poison only**: none of the three mentions a stone, an oil or a
  * draught, and 08 §13's hour-long coatings keep their Half-Action.
  *
  * @param {object|null} use
- * @param {{deftHands?: number, poisoner?: boolean, coatedBlades?: boolean}} [held]
+ * @param {{poisoner?: boolean, coatedBlades?: boolean}} [held]
  * @returns {string|null} the action rung, or null for free
  */
 export function coatingAction(use, { poisoner = false, coatedBlades = false } = {}) {
   const action = use?.action ?? null;
   if (use?.kind !== "poison") return action;
-  // Deft Hands no longer makes the application free (the class talent audit, D-1880):
-  // its rank now raises the poison's DC (`poisonDcFor`), and 02's Poisoner frees it.
+  // Deft Hands no longer makes the application free (the class talent audit, D-1880),
+  // and the Rogue rework retired it (D-2579); 02's Poisoner frees it.
   return poisoner === true || coatedBlades === true ? null : action;
 }
 
@@ -614,22 +613,6 @@ export function coatingAction(use, { poisoner = false, coatedBlades = false } = 
 export function envenomFor(rank = 0, tier = 1) {
   const r = Math.max(0, Math.trunc(Number(rank)) || 0);
   return Math.min(r, Math.max(1, Math.trunc(Number(tier)) || 1));
-}
-
-/**
- * **04's DEFT HANDS** (*A poison you apply uses your Spell DC in place of its own when
- * yours is higher*; the audit, D-1880): the DC a coating's Test is made against. A
- * poison with no Test of its own is left alone - there is no DC to replace.
- *
- * @param {number|null} dc  the poison's own DC (08 §12)
- * @param {{deftHands?: number, spellDc?: number|null}} o
- * @returns {number|null}
- */
-export function poisonDcFor(dc, { deftHands = 0, spellDc = null } = {}) {
-  const own = Number.isFinite(Number(dc)) && dc !== null ? Math.trunc(Number(dc)) : null;
-  if (own === null) return null;
-  const mine = Math.trunc(Number(spellDc)) || 0;
-  return (Number(deftHands) || 0) > 0 && mine > own ? mine : own;
 }
 
 /**

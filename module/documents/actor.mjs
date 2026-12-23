@@ -237,6 +237,8 @@ import { valorCue, withSwCues } from "../rules/soulwarden-feature-animations.mjs
 import { VALOR as VALOR_POOL_NAME } from "../rules/valor.mjs";
 // The class talent audit's martial law (class agent A, D-1870 to D-1879): the Ranger's riding features.
 import { rangerRiders } from "../rules/audit-martial.mjs";
+// 04's Wing Clip under the Monkey: a rider's price an Aspect sets (the Ranger rework).
+import { rangerAspectCosts } from "../effects/ranger-aspects.mjs";
 // The Soulwarden's riding feature, its Worthy Foe, and Claimed's fall (the three-classes plan, agent SW-A).
 import { WORTHY_FOE_FLAG, isWorthyFoe, soulwardenRiders } from "../rules/soulwarden-features.mjs";
 import { claimedFall, claimedOfActor } from "../rules/claimed.mjs";
@@ -257,7 +259,7 @@ import { mirroredImg } from "../rules/token-art.mjs";
 import { grantsOn } from "../rules/grants.mjs";
 // A shape is one Active Effect, read here and written by `./shapes.mjs` alone
 // (D-769): the physical half, what melds, and what ends it.
-import { AVATAR, SHAPE_FLAG, isForcedKind, meldsGear, naturalWeapon, readShape, shapePhysical } from "../rules/shapes.mjs";
+import { AVATAR, SHAPE_FLAG, isForcedKind, isTravelKind, meldsGear, naturalWeapon, readShape, shapePhysical } from "../rules/shapes.mjs";
 import { endShapeAt, endShapeOnDamage, refuseForcedShape } from "./shapes.mjs";
 // THE PROFESSION (D-1903 to D-1930): one at a time, its cheap skills, its tool, and Well Fed.
 import {
@@ -1065,6 +1067,8 @@ export class AzerothActor extends Actor {
   readyWeapons() {
     const shape = this.type === "character" ? this.shape : null;
     if (shape && meldsGear(shape.kind)) {
+      // 02's travel shapes: *you make no attack*, and what you wear melds - nothing is ready.
+      if (isTravelKind(shape.kind)) return [];
       return (shape.physical?.attacks ?? []).map((row, index) => naturalWeapon(row, { index, form: row.form }));
     }
     // A drake form melds too (02, *Drake form*: *You fight with the block's attacks in
@@ -2789,6 +2793,8 @@ export class AzerothActor extends Actor {
     // **02 §7's FIELD BREWS, TOME AND STUDIED AT THE REST'S END** (the Witch Hunter plan's wave 2a-A): the brewing window
     // keyed by this rest's generation, the Tome's learning chance, and the card's lines (`witchHunterRest`).
     if (this.type === "character") await import("../effects/witch-hunter-brews.mjs").then(m => m.witchHunterRest(this, "short", { generation: restGeneration(this), gains: r.gains })).catch(err => console.warn("azeroth-rpg | Witch Hunter rest", err));
+    // 02's Poison Craft (the Rogue rework, 0.20.0): the window this rest opens (`effects/rogue-rework.mjs#rogueRest`).
+    if (this.type === "character") await import("../effects/rogue-rework.mjs").then(m => m.rogueRest(this, "short", { generation: restGeneration(this), gains: r.gains })).catch(err => console.warn("azeroth-rpg | Rogue rest", err));
     // The Soulwarden's free flight back, and its Worthy Foe gone (agent SW-A; `effects/soulwarden-features.mjs#soulwardenRest`).
     if (this.type === "character") await import("../effects/soulwarden-features.mjs").then(m => m.soulwardenRest(this, "short")).catch(err => console.warn("azeroth-rpg | Soulwarden rest", err));
     // 08 SS13's Field Repair Bot 74A mends what is broken during a rest (Phase 12, D-2558; `effects/gear-devices.mjs#mendAtRest`).
@@ -3008,6 +3014,10 @@ export class AzerothActor extends Actor {
       if ((this.system?.classKeys ?? []).includes("death-knight")) r.gains.push({ kind: "inscribeOpen" });
       // **02 §7's FIELD BREWS, TOME AND STUDIED AT THE REST'S END** (the Witch Hunter plan's wave 2a-A).
       await import("../effects/witch-hunter-brews.mjs").then(m => m.witchHunterRest(this, "long", { generation: restGeneration(this), gains: r.gains })).catch(err => console.warn("azeroth-rpg | Witch Hunter rest", err));
+      // 02's Shapeshift (0.20.0): *you may trade one for another when you finish a Long Rest* (`effects/druid-rework.mjs`).
+      await import("../effects/druid-rework.mjs").then(m => m.druidRest(this, "long", { generation: restGeneration(this), gains: r.gains })).catch(err => console.warn("azeroth-rpg | Druid rest", err));
+      // 02's Poison Craft (the Rogue rework, 0.20.0): the window this rest opens (`effects/rogue-rework.mjs#rogueRest`).
+      await import("../effects/rogue-rework.mjs").then(m => m.rogueRest(this, "long", { generation: restGeneration(this), gains: r.gains })).catch(err => console.warn("azeroth-rpg | Rogue rest", err));
       // The Soulwarden's claims since the last Long Rest cleared, with the Short Rest's own (agent SW-A).
       await import("../effects/soulwarden-features.mjs").then(m => m.soulwardenRest(this, "long")).catch(err => console.warn("azeroth-rpg | Soulwarden rest", err));
     }
@@ -3405,7 +3415,8 @@ export class AzerothActor extends Actor {
     // reading). HERE, the one writer `applyDamage` and Scorched's straight damage both
     // reach, and before the early return below, which a blow temporary Health took
     // whole would otherwise leave by.
-    if (damageApplied > 0 && this.shape?.forced) {
+    // And 02's travel shapes (0.20.0: *It ends when you take damage*), through the same door.
+    if (damageApplied > 0 && (this.shape?.forced || isTravelKind(this.shape?.kind))) {
       try {
         await endShapeOnDamage(this, damageApplied);
       } catch (error) {
@@ -4059,7 +4070,9 @@ export class AzerothActor extends Actor {
       facts: target ? this.gateFacts(target) : null,
       // And the striker's ability modifiers for an amount that names one (door 16).
       abilities: abilityScope(this.system),
-      classPool
+      classPool,
+      // 04's Wing Clip under the Monkey (the Ranger rework): the clause's price, by the talent's identifier.
+      aspectCosts: rangerAspectCosts(this)
     }), ...featureLines].sort((a, b) => a.name.localeCompare(b.name) || a.identifier.localeCompare(b.identifier));
   }
 
@@ -5440,6 +5453,12 @@ export class AzerothActor extends Actor {
       }
     }
     await this.adjustHealth(-amount, { temp: soaked.temp, damage: true, manaShield:shield, by: by ?? dealtBy });
+    // 02's Aspect of the Cheetah: *When you take damage, you lose this Aspect's benefits until the start of your
+    // next turn* (the Ranger rework; `effects/ranger-aspects.mjs#cheetahStruck`).
+    if (this.type === "character" && (amount > 0 || (soaked.absorbed ?? 0) > 0)) {
+      await import("../effects/ranger-aspects.mjs").then(m => m.cheetahStruck(this, { by: by ?? dealtBy }))
+        .catch(err => console.warn("azeroth-rpg | the Cheetah's loss", err));
+    }
     if (amount > 0 && (by ?? dealtBy)) {
       await import("../effects/school-expansion.mjs").then(m=>m.reprisal(this,by ?? dealtBy));
     }

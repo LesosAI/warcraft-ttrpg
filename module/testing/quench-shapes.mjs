@@ -581,33 +581,22 @@ export function shapesBatch(context) {
       assert.equal(injuries(), before + 2, "the Avatar's additional Critical Injury did not come, or came twice");
     });
 
-    it("AVATAR FROM A FORM: its 15 Mana is paid as 8 Ferocity in a Shapeshift form, and one short of it is refused with the bear still worn (the plan's reading)", async function () {
+    it("AVATAR FROM A FORM: its 15 Mana is paid as 8 Ferocity in a Shapeshift form, and one short of it is refused with the bear still worn (the plan's reading); its Use is open without Heart of the Wild (0.20.0)", async function () {
       this.timeout(120000);
       const druid = await makeCharacter({ name: "ZZ Shapes Wild", classes: [["Druid", 20]] });
       await until(() => featureNamed(druid, "Avatar of the Wild") && talentNamed(druid, "Heart of the Wild"), "Avatar of the Wild and Heart of the Wild");
-      // THE LEAD: *"No Avatar without it"* - refused in words before the
-      // chooser opens and before anything is paid, and greyed on the sheet.
+      // 0.20.0 (D-2569) lifted D-769's *"No Avatar without it"*: 02's Avatar row names no talent, and Heart of the
+      // Wild only makes it a Half-Action. The sheet's Use stands open and says nothing in its place; the Avatar
+      // taken without the talent is pressed through the sheet in `azeroth-rpg.druid-rework`.
       const avatarItem = featureNamed(druid, "Avatar of the Wild");
-      const full = poolOf(druid, "mana");
-      await druid.updatePool({ itemId: full.itemId, kind: "power", value: full.max });
-      await until(() => poolOf(druid, "mana").value === full.max, "a full Mana pool");
-      let barred;
-      const told = await warnings(async () => {
-        barred = await game.system.azeroth.workflows.useFeature({ actor: druid, item: avatarItem });
-      });
-      assert.isNull(barred, "the Avatar was taken without Heart of the Wild");
-      assert.isTrue(told.some(s => s.includes("Heart of the Wild")), `the refusal does not name the talent: ${told.join(" | ")}`);
-      assert.notOk(foundry.applications.instances.get(`azeroth-choose-${avatarItem.id}`)?.rendered, "the chooser opened before the refusal");
-      assert.equal(poolOf(druid, "mana").value, full.max, "the refused Avatar spent Mana");
       const sheet = await openSheet(druid);
       try {
         await sheet.changeTab("combat", "primary");
         await settle();
         const row = sheet.element.querySelector(`section[data-tab="combat"] li.azeroth-feature[data-item-id="${avatarItem.id}"]`);
         assert.ok(row, "the Avatar has no row on Combat");
-        assert.isTrue(row.querySelector('[data-action="useFeature"]')?.disabled, "the Avatar's Use is not greyed");
-        assert.include(row.querySelector(".azeroth-feature-why")?.textContent ?? "", "Heart of the Wild", "the greyed Use does not say why");
-        assert.deepEqual(checkText(row.querySelector(".azeroth-feature-why")), [], "the reason is not legible");
+        assert.isFalse(row.querySelector('[data-action="useFeature"]')?.disabled ?? true, "the Avatar's Use is greyed without Heart of the Wild");
+        assert.notInclude(row.querySelector(".azeroth-feature-why")?.textContent ?? "", "Heart of the Wild", "the Use still says it needs Heart of the Wild");
       } finally {
         await sheet.close();
       }

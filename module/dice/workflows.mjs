@@ -161,7 +161,7 @@ import { requestBellowUse, bellowCommitValid, payBellowUse } from "../effects/be
 import { UNANSWERED_FLAG, blockReduction, canReact, meleeInHand, parryHolds, shieldsHeld, standingMarkRefusal, unansweredBy } from "../rules/reactions.mjs";
 import { SHIELD_MOVES, shieldAutomation, shieldDoorOf, shieldDoorRefusal, strikeIsFlexible } from "../rules/blocks.mjs";
 import { POISON_ROUNDS, coatingAction, coatingFired, consumableEnds, consumableImmunities, endsOnHit, flatten, goesOn, hasUse, poisonTick, runAfter, spendOne } from "../rules/consumables.mjs";
-import { coatingAfter, coatingName, coatingWith, coatingsOf, envenomFor, poisonDcFor } from "../rules/consumables.mjs";
+import { coatingAfter, coatingName, coatingWith, coatingsOf, envenomFor } from "../rules/consumables.mjs";
 // 08 section 12's Boon on a named skill and its sense (D-2552): the carrier flags a drink lays.
 import { CONSUMABLE_BOON_FLAG, CONSUMABLE_SIGHT_FLAG, boonCarrierFlag } from "../rules/consumable-boons.mjs";
 import { guardPendingCustodyItem } from "../rules/item-custody-guard.mjs";
@@ -265,8 +265,6 @@ import {
 } from "../rules/class-talents.mjs";
 import { stealSustain } from "../effects/sustain-steal.mjs";
 import { requestSpellstealUse, spellstealUseChoice, spellstealUseValid, finishSpellstealUse } from "../effects/spellsteal-use.mjs";
-import { spendSnakeTrapDose } from "../effects/snake-trap-dose.mjs";
-import { sameSnakeTrapRule, snakeTrapDosePlan } from "../rules/snake-trap-dose.mjs";
 import { refuseSustainTransferStart } from "../effects/sustain-transfer-admission.mjs";
 import { endSustainsPlan, sustainEntryTransferPending } from "../rules/sustain-entry-transfer.mjs";
 import { swapEffects } from "../effects/soul-swap.mjs";
@@ -285,6 +283,7 @@ import { readTemporaryHealth } from "../rules/temporary-health.mjs";
 import { RALLYING_CRY, SPIRIT_LINK_FLAG, spellTempFor, spiritLinkFor, tempHealthOnUse } from "../rules/class-talents.mjs";
 import { rallyAlly } from "../effects/temporary-health.mjs";
 import { floorRefusesCritical, readFloor } from "../rules/blow-doors.mjs";
+import { isAegis } from "../rules/aegis.mjs";
 import { typedLaneExtras } from "../rules/spell-bonus.mjs";
 import { loseReaction, reactionLossText } from "../effects/reaction-loss.mjs";
 import { laySpeedDrop } from "../effects/speed-drop.mjs";
@@ -528,6 +527,17 @@ import { firedKeysOf } from "../rules/spellbreaker-feature-animations.mjs";
 import { ITEM_USE_FLAG, carrierItemUse, itemUseCardRecord } from "../rules/item-use-animations.mjs";
 // The Sovereign's own spell price (04's Swift Hunger, Crimson Flourish, the Blood Monarch form): pure, read in `castSpell`.
 import { flourishCurrent, sovereignCastPrice } from "../rules/sovereign-talents.mjs";
+// The Druid rework (0.20.0): Typhoon's push on a failed Test, the travel shapes, Oakskin and Second Spring.
+import { druidFailPush } from "../rules/druid-rework.mjs";
+import { druidLevelOf, travelJudgement, travelOptions } from "../effects/druid-rework.mjs";
+// The Ranger rework (0.20.0): the Aspect of the Hawk's damage (`effects/ranger-aspects.mjs`).
+import { hawkRating } from "../effects/ranger-aspects.mjs";
+// The Rogue rework (0.20.0): the Finishers table's door, Slice and Dice, Kidney Shot, Expose Armor and Tricks of the Trade.
+import { finisherKeyOf, finisherRefusal } from "../rules/rogue-rework.mjs";
+import { ambidexterityOffHand, finishersKnownBy, rogueOnHit, sliceSecondRollGain } from "../effects/rogue-rework.mjs";
+// The finisher a hit paid for and the family of each poison it landed, filed under the attack card's `firedBy`
+// (the rework's Phase 6; `rules/rdr-feature-animations.mjs`).
+import { rdrHitAnimRows } from "../rules/rdr-feature-animations.mjs";
 
 /**
  * **THE FINISHER AS IT STANDS NOW** (02 §7 with 04's Death Mark, Rupture and
@@ -547,7 +557,10 @@ function finisherStateOf(actor, target) {
   // Death Mark's free Finisher once a round (B15, D-1880): spent where the round's record holds it.
   const marked = namesTarget(payer?.getFlag?.("azeroth-rpg", DEATH_MARK_FLAG) ?? null, target)
     && !roundRecordHolds(payer, DEATH_MARK_ROUND);
-  return finisherOffer(pool, finisherOptionsFor(payer?.takenTalents?.() ?? []), { marked });
+  const options = finisherOptionsFor(payer?.takenTalents?.() ?? []);
+  const offer = finisherOffer(pool, options, { marked });
+  // The finishers the payer knows and Death Mark's `only`, which the door judges the pick against (0.20.0).
+  return offer ? { ...offer, mark: options.mark ?? null, known: finishersKnownBy(payer) } : null;
 }
 
 /**
@@ -1472,6 +1485,11 @@ export async function rollTest({
     ui.notifications?.warn(game.i18n.format("AZEROTH.Finisher.MarkGone", { talent: finisherFree }));
     return null;
   }
+  // **THE FINISHER PICKED, JUDGED AGAIN** (02's Finishers table, 0.20.0): one the payer knows, and Death Mark's free
+  // spend only on one its patch names. Before the budget, nothing spent.
+  const finisherKey = finisherNow ? finisherKeyOf(finisherMode) : null;
+  const finisherNo = finisherNow ? finisherRefusal({ key: finisherKey, known: finisherNow.known, free: finisherFree, mark: finisherNow.mark, bleeding: finisherNow.bleeding, shackle: finisherNow.shackle }) : null;
+  if (finisherNo) { ui.notifications?.warn(game.i18n.localize(`AZEROTH.Finisher.Refuse.${finisherNo}`)); return null; }
   // **A HIT'S OTHER WRITES ON A CREATURE THIS CLIENT DOES NOT OWN NEED A GM** (the B2
   // review): what this attack lays whatever strikes it (04's Net-o-Matic's Entangled,
   // `landsOnHit`), Shackle's Entangled bought with the Finisher's points, and what a
@@ -1488,6 +1506,7 @@ export async function rollTest({
       // the F4b review, M2), which `hitConditionsFor` reads only where the opportunity is passed.
       || talentLaysOnHit(actor?.takenTalents?.() ?? [], { opportunity: opportunity === true })
       || (finisherMode === "shackle" && Boolean(finisherNow?.shackle))
+      || finisherKey === "exposeArmor"
       || (Boolean(boundOwner) && boundAttacksFor(boundOwner.takenTalents?.() ?? [], { kind: bondOf(actor)?.kind ?? null, name: actor.name ?? "" })
         .some(row => (row.lays ?? []).some(l => AZEROTH.conditions?.[l?.condition])));
     if (lays && gmAbsentForActors(list.map(t => targetActorOf(t)))) {
@@ -1546,6 +1565,8 @@ export async function rollTest({
   // nothing is owed here.
   const fight = kind === "attack" ? (actor?.activeFight?.() ?? null) : null;
   const crushridgeRating = crushridgeMeleeBonus(actor, { kind, parry, rangeKind: strike?.rangeKind, now: game.time?.worldTime });
+  // 02's Aspect of the Hawk: *Your ranged weapon attacks deal 1 more damage* (a throw is made at range: MY READING).
+  const hawkDamage = hawkRating(actor, { kind, parry, rangeKind: strike?.rangeKind === "thrown" ? "ranged" : (strike?.rangeKind ?? null) });
   if (kind === "attack" && !fight && budget !== "none") {
     const { interruptWhirlwindForAction } = await import("../effects/syndicate-whirlwind-use.mjs");
     if (!await interruptWhirlwindForAction(actor)) return null;
@@ -1685,9 +1706,9 @@ export async function rollTest({
     const paidPoints = finisherFree ? 0 : Math.min(Math.trunc(Number(finisherSpent)) || 0, combo?.value ?? 0);
     finisherDue = paidPoints;
     finisherCounted = finisherFree ? finisherNow.counts : paidPoints;
-    if (finisherMode === "bleeding" && finisherNow.bleeding) finisherBleeding = ruptureBleeding(finisherNow.bleeding, finisherCounted);
+    if (finisherKey === "rupture" && finisherNow.bleeding) finisherBleeding = ruptureBleeding(finisherNow.bleeding, finisherCounted);
     else if (finisherMode === "shackle" && finisherNow.shackle) finisherShackle = shackleRounds(finisherNow.shackle, finisherCounted);
-    else finisher = finisherCounted;
+    else if (finisherKey === "eviscerate") finisher = finisherCounted;
   }
   // **AND THE RIDERS** (D-770). The round's record first, through the
   // combatant's own queued door (D-761): the once-a-round riders marked, and a
@@ -1759,7 +1780,9 @@ export async function rollTest({
   const offHandLight = offHandItemTraits.some(t => /^light$/i.test(String(t).trim()));
   // 04's Twin Blades waives it behind a gate (*With a glaive in each hand*), read off this blow's facts.
   const offHandWaived = kind === "attack" && offHand ? (offHandLight ? { waived: true, by: [] } : offHandPenaltyFor(talentsHeld, undefined, { facts: gateFacts })) : { waived: false, by: [] };
-  if (kind === "attack" && offHand && !offHandWaived.waived) allModifiers.push({ label: "AZEROTH.Dialog.OffHand", value: -2 });
+  // 04's Ambidexterity (0.20.0): *While your Slice and Dice lasts, that attack takes no -2 for a weapon without Light*.
+  const offHandAmbi = kind === "attack" && offHand && !offHandWaived.waived ? ambidexterityOffHand(actor) : { waived: false, by: [] };
+  if (kind === "attack" && offHand && !offHandWaived.waived && !offHandAmbi.waived) allModifiers.push({ label: "AZEROTH.Dialog.OffHand", value: -2 });
   if (shot.modifier) {
     allModifiers.push({ label: "AZEROTH.Card.CalledShotPenalty", value: shot.modifier });
   }
@@ -1908,9 +1931,9 @@ export async function rollTest({
         // judgement and the hit pays what it holds, and the Finisher adds, bleeds or shackles that.
         if (!finisherFree && pay !== finisherCounted) {
           finisherCounted = pay;
-          if (finisherMode === "bleeding" && finisherNow.bleeding) finisherBleeding = ruptureBleeding(finisherNow.bleeding, pay);
+          if (finisherKey === "rupture" && finisherNow.bleeding) finisherBleeding = ruptureBleeding(finisherNow.bleeding, pay);
           else if (finisherMode === "shackle" && finisherNow.shackle) finisherShackle = shackleRounds(finisherNow.shackle, pay);
-          else finisher = pay;
+          else if (finisherKey === "eviscerate") finisher = pay;
         }
         if (finisherPayer && finisherPayer !== actor && pay > 0) {
           roll.options.provenance.push({ label: "AZEROTH.Construct.FinisherPaid", value: null, formula: game.i18n.format("AZEROTH.Construct.FinisherPaidRow", { n: pay, owner: finisherPayer.name }) });
@@ -2664,6 +2687,8 @@ export async function rollTest({
     });
     roll.options.provenance.push({ label: shackle.name, value: null, formula: game.i18n.format("AZEROTH.Shackle.Row", { n: finisherShackle }) });
   }
+  // **02's ROGUE ON THE HIT** (0.20.0): Slice and Dice, Kidney Shot and Expose Armor land, and Tricks of the Trade is offered.
+  if (kind === "attack" && !parry) await rogueOnHit({ actor, payer: finisherPayer ?? actor, key: finisherCounted > 0 ? finisherKey : null, x: finisherCounted, hit: outcome.success, hidden: hiddenAtRoll, list, targetActorOf, fired, roll, fight, recordHit });
   // **WHAT THIS ATTACK'S HIT LAYS, WHATEVER STRIKES IT** (the Legacy branches' door 7:
   // 04's Net-o-Matic Projector): each condition on every target the card records,
   // with its escape at the striker's Spell DC.
@@ -2710,6 +2735,8 @@ export async function rollTest({
   // rank*; D-773): the dialog's own Steady line ticked on this attack is that
   // Half-Action (MY READING: 05's Steady has no door of its own, O-100).
   if (kind === "attack" && !parry && (chosen ?? []).includes("steady")) {
+    // 04's Steady Aim at rank 2 under the Hawk: the turn's later ranged attacks keep the Boon (the Ranger rework).
+    await (await import("../effects/ranger-lines.mjs")).markSteadyAim(actor, { rangeKind: strike?.rangeKind ?? null, chosen });
     const back = steadyReturnFor(talentsHeld);
     const into = back ? ((actor.poolSnapshot?.() ?? []).find(p => p.name === back.pool) ?? null) : null;
     if (back && into) {
@@ -3017,10 +3044,12 @@ export async function rollTest({
     // Axe and Hammer's damage on the off hand (door 26).
     + (damage ? offHandBuild.damage : 0)
     + (damage ? crushridgeRating : 0)
+    + (damage ? hawkDamage : 0)
     // Wind Walk's Dexterity, on the attack that ended its hiding (the B6 review).
     + (damage ? concealHit.damage : 0);
   if (damage) {
     if (crushridgeRating > 0) roll.options.provenance.push({ label: "Fallen-Kin Rage", value: crushridgeRating });
+    if (hawkDamage > 0) roll.options.provenance.push({ label: game.i18n.localize("AZEROTH.Aspect.Name.hawk"), value: hawkDamage });
     if (offHandBuild.damage > 0) roll.options.provenance.push({ label: offHandBuild.by.join(", "), value: offHandBuild.damage });
     if (concealHit.damage > 0) roll.options.provenance.push({ label: concealHit.by.join(", "), value: concealHit.damage });
     // The TALENT'S OWN NAME is the label, as `castSpell`'s talent rows have
@@ -3152,6 +3181,11 @@ export async function rollTest({
   // a feature that says so. Opening's trade is the card's button.
   let momentumGained = [];
   let opening = false;
+  // 02's Slice and Dice (0.20.0): *the second roll of your Extra Attack builds Combo Points* while it stands.
+  if (fight && outcome.success && !gainsMomentum) {
+    momentumGained = sliceSecondRollGain(actor, { secondRoll, sl: outcome.sl });
+    if (momentumGained.length) { await actor.updatePool(momentumGained.map(g => ({ itemId: g.itemId, kind: g.kind, value: g.value }))); recordBuilt(actor, momentumGained); }
+  }
   if (fight && outcome.success && gainsMomentum) {
     const combatant = fight.getCombatantsByActor(actor)?.[0] ?? null;
     if (combatant) {
@@ -3487,6 +3521,8 @@ export async function rollTest({
       // A companion's hit forcing a Test (04's Intimidation, D-773): a button
       // per target at the owner's Spell DC; a failure lays the Bane.
       intimidate: f.intimidate ?? null,
+      // The Rogue's rows (0.20.0): Kidney Shot's Resist and Tricks of the Trade's button (`templates/chat/partials/rogue-fired.hbs`).
+      rogue: f.rogue ?? null,
       // **HEALING THAT LANDS ON SOMEBODY ELSE** (Lawbringer Armor, D-698). A
       // row with no distance is the bearer's own and was already paid above;
       // one with a distance is a button, because the creature within fifteen
@@ -3674,6 +3710,8 @@ export async function rollTest({
       ...(builtOnHit.length ? { momentumOnMiss: builtOnHit } : {}),
       ...(onceOnMiss ? { onceOnMiss } : {}),
       ...(intimidations.length ? { intimidations } : {}),
+      // Kidney Shot's rows and Tricks of the Trade's target (`effects/rogue-rework.mjs#rogueOnHit`).
+      ...(roll.options.rogueCard ?? {}),
       ...(blowShare ? { blowShare } : {}),
       ...(evades.length ? { evades } : {}),
       // Ancestral Guidance's heal, its presses counted on the message (D-774).
@@ -3692,7 +3730,8 @@ export async function rollTest({
       // 2): the feature card it was made from, the bound attack patches that shaped
       // it (04's Serpent Ward on the Searing totem), and the riders ridden with it -
       // whatever the die said, since a miss is the animation layer's word to say.
-      ...(kind === "attack" && !parry ? attackRecords({ actor, fromFeature, riderRows, echo, fired }) : {}),
+      ...(kind === "attack" && !parry ? attackRecords({ actor, fromFeature, riderRows, echo,
+        fired: [...fired, ...rdrHitAnimRows({ finisher: finisherCounted > 0 ? finisherKey : null, coatings: landedAll.map(r => r.c) })] }) : {}),
       ...(parry ? { parry: true } : {}),
       // **`answers` IS A RECORD WITH NO READER YET, AND DELIBERATELY SO**
       // (D-724). Nothing in `module/` or `templates/` reads it: the
@@ -7612,6 +7651,10 @@ export async function castSpell({
     const { sbSpellAfterCast } = await import("../effects/spellbreaker-spells.mjs");
     raiseLines.push(...await sbSpellAfterCast({ actor, spell, plan: sbPlan, sl, cast }));
   }
+  // **07's AEGIS** (the Mage's; O-974): the caster's own Prismatic Shield ends and the caster alone takes no damage for
+  // the turn, or the spell does nothing with the Mana spent (`effects/aegis.mjs#aegisAfterCast`). Its Ward is the Apply's.
+  const aegisCast = success && isAegis(sys.effect) ? await (await import("../effects/aegis.mjs")).aegisAfterCast({ actor, spell }) : null;
+  if (aegisCast) raiseLines.push(...aegisCast.lines);
   const spellCardContext = {
     dismissEverburn:success&&sys.identifier==='everburn',
     chainLightning: sys.identifier === "chain-lightning",
@@ -7710,6 +7753,7 @@ export async function castSpell({
       .map(async n => ({ name: n.name, effect: await enrich(n.effect) }))),
     provenance: roll.provenance
   };
+  if (aegisCast?.fizzled) spellCardContext.applies = null;
   const content = await renderTemplate(TEMPLATE.spell, spellCardContext);
 
   const publishSpellCard = data => crossingRecord
@@ -7913,7 +7957,9 @@ export async function castSpell({
         // to the damage it prevents*; D-774), laid over the spell's own changes.
         // **NEVER A CONDITION 07 GATES ON THE SL** (D-812): Frostbite's copy laid its
         // *Entangled for the first round* on every Apply; the failure rider lays it now.
-        applies: sys.applies?.active
+        // An Aegis that did nothing lays nothing, and plays nothing (O-974).
+        ...(aegisCast?.fizzled ? { noEffect: true } : {}),
+        applies: aegisCast?.fizzled ? null : sys.applies?.active
           ? { changes: appliesChanges, statuses: (sys.applies.statuses ?? []).filter(id => !slGatedStatuses(sys.effect).includes(id)) }
           : (laidTick || floor ? { changes: [], statuses: [] } : null),
         // **WHAT THE APPLY GRANTS AND LAYS BESIDE** (D-777): 05's temporary Health,
@@ -9301,6 +9347,8 @@ export async function useFeature({
   // Tome's learning Test, each a door of its own with nothing to pay (`effects/witch-hunter-brews.mjs#whBrewUse`).
   const whOnUse = item?.type === "feature" ? classFeatureOnUse(item.system?.className ?? "", item.name) : null;
   if (whOnUse?.whBrew) return (await import("../effects/witch-hunter-brews.mjs")).whBrewUse({ actor, item, onUse: whOnUse });
+  // 02's Poison Craft (0.20.0): the window a rest opened, nothing to pay (`effects/rogue-rework.mjs#poisonCraftUse`).
+  if (whOnUse?.poisonCraft) return (await import("../effects/rogue-rework.mjs")).poisonCraftUse({ actor, item });
   // `let`, never `const`: a Witch Hunter's Sign lays its own view over the stamp once it is paid for (its Resist, its DC,
   // its damage and conditions; wave 2a-B), so the card below reads the Sign the chooser picked.
   let sys = item.system;
@@ -10391,26 +10439,20 @@ export async function useFeature({
     ui.notifications?.warn(game.i18n.format("AZEROTH.Flametongue.Already", { name: item.name }));
     return null;
   }
-  // **04's SNAKE TRAP** (*Your Snare class feature also applies a poison you carry*;
-  // the lead, 2026-10-03, on O-178: *"Yes, Dexterity"*; D-779): the poison, named
-  // through the one chooser before anything is paid - a chooser dismissed costs
-  // nothing, and a Ranger carrying none sets the Snare with none, said in words.
-  let trapPoison = null;
-  let trapDose = null;
   // What D-779's answers say on the card, gathered before the Use's own lines are.
   const answerLines = [];
+  // **THE RANGER'S USES, JUDGED BEFORE THE PRICE IS SET** (the Rogue, Druid and Ranger rework): 04's Snake Trap's
+  // 2 Focus asked as the Snare is set, Sic 'Em's 1 Focus under the Beast, and 02's Disengage as a Reaction with the
+  // encounter's first free (`effects/ranger-rework.mjs#judgeRangerUse`). Before the payment is worked out, so the
+  // price it sets is the one paid; a dismissed chooser costs nothing.
   const snake = item.name === SNARE.feature ? snakeTrapFor(talentsNow) : null;
-  if (snake) {
-    const carried = actor.items.filter(i => i.type === "gear" && i.system?.use?.kind === "poison" && (i.system?.quantity ?? 1) > 0)
-      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-    if (carried.length) {
-      const pick = await chooseOption(item, carried.map(i => ({ key: i.id, name: i.name, description: i.system?.use?.note ?? "" })), null,
-        { prompt: game.i18n.format("AZEROTH.SnakeTrap.Prompt", { talent: snake.name }) });
-      if (!pick) return null;
-      trapPoison = carried.find(i => i.id === pick.key) ?? null;
-      if (!trapPoison) return null;
-      trapDose = { trapId: foundry.utils.randomID(), expectedUse: structuredClone(trapPoison.system.use), expectedSnake: structuredClone(snake) };
-    } else answerLines.push(game.i18n.format("AZEROTH.SnakeTrap.NoPoison", { talent: snake.name }));
+  let rangerPlan = null;
+  if (snake || onUse?.ranger || sys.className === "Ranger" || grantingTalent?.system?.className === "Ranger") {
+    const { judgeRangerUse } = await import("../effects/ranger-rework.mjs");
+    const judged = await judgeRangerUse({ actor, item, sys, onUse, snake });
+    if (!judged) return null;
+    sys = judged.sys;
+    rangerPlan = judged.plan;
   }
   // **04's DIVINE AEGIS** (the lead, 2026-10-03, on O-183: *"The caster"*; D-779): a
   // healing feature's healer names the schools at the Use, before anything is paid.
@@ -10878,10 +10920,10 @@ export async function useFeature({
   if (!spiritsPlan) return null;
   if (spiritsPlan.early !== undefined) return spiritsPlan.early;
 
-  // 1a. **A SHAPE THE CHARACTER CANNOT TAKE AT ALL** (D-769; the lead,
-  // 2026-10-03: *"No Avatar without it"*): the Avatar of the Wild without 04's
-  // Heart of the Wild, refused in words before the chooser opens and before
-  // anything is paid. The sheet greys the row with the same words.
+  // 1a. **A SHAPE THE CHARACTER CANNOT TAKE AT ALL** (D-769): a shape whose row
+  // names a talent, refused in words before the chooser opens and before anything
+  // is paid; the sheet greys the row with the same words. Since 0.20.0 (D-2569) no
+  // row names one: the Avatar of the Wild is open without 04's Heart of the Wild.
   const barred = shapeRefusal(shapeKindOf({ name: item.name, choice: sys.choice }), { ranks: name => actor.talentRanks?.(name) ?? 0 });
   if (barred) {
     ui.notifications?.warn(game.i18n.format("AZEROTH.Shape.NeedsTalent", { name: item.name, talent: barred.talent }));
@@ -10944,6 +10986,8 @@ export async function useFeature({
   };
   const undoBinds = async () => {
     await dropWindows();
+    // Disengage's free use, claimed just before the budget, is given back where the Use is refused after it (S2).
+    if (rangerPlan?.disengage?.claimed) await (await import("../effects/ranger-rework.mjs")).releaseDisengageFree({ plan: rangerPlan });
     if (!boundAll.length) return null;
     const names = boundAll.map(b => b.actor?.name).filter(Boolean);
     for (const b of boundAll) {
@@ -11046,6 +11090,16 @@ export async function useFeature({
       ui.notifications?.warn(game.i18n.format("AZEROTH.Bound.SameDemon", { owner: actor.name, name: twinPick.heldName ?? "" }));
       return null;
     }
+    // **02's TRAVEL SHAPES** (0.20.0): one row alone, a block to wear, never in a started fight - judged again here, in
+    // their own words, before anything is paid (`effects/druid-rework.mjs#travelJudgement`).
+    const travelPick = picks.find(p => p?.travel) ?? null;
+    if (travelPick) {
+      const travelWhy = travelJudgement(actor, picks, { level: druidLevelOf(actor, item), itemName: item.name });
+      if (travelWhy) {
+        ui.notifications?.warn(travelWhy);
+        return null;
+      }
+    }
     const tooSoon = picks.find(p => p.available === false);
     if (tooSoon) {
       ui.notifications?.warn(game.i18n.format("AZEROTH.Feature.NotYet", { name: tooSoon.name, level: tooSoon.level ?? "?" }));
@@ -11071,7 +11125,7 @@ export async function useFeature({
     // a shift the budget then refused left the Druid in the form. Shapeshift,
     // the Avatar of the Wild and Metamorphosis are one door: `shapeTake` is the
     // plan, and `documents/shapes.mjs#takeShape` writes it at step 2.
-    const shapeKind = shapeKindOf({ name: item.name, choice: sys.choice });
+    const shapeKind = travelPick ? travelPick.travel : shapeKindOf({ name: item.name, choice: sys.choice });
     if (shapeKind) {
       const entries = picks.map(p => p.uuid).filter(Boolean);
       if (entries.length !== picks.length) {
@@ -11079,8 +11133,8 @@ export async function useFeature({
         return null;
       }
       // *A form taken is a form learned* (D-619), and no more than the Forms
-      // table allows: Chimera's two may learn one, both or neither.
-      if (sys.choice === "forms") {
+      // table allows: Chimera's two may learn one, both or neither. A travel shape learns nothing.
+      if (sys.choice === "forms" && !travelPick) {
         const cls = (actor.classItems ?? []).find(c => c.id === item.getFlag("azeroth-rpg", "feature")?.classId)
           ?? (actor.classItems ?? []).find(c => c.name === sys.className) ?? null;
         const classIndex = (actor.classItems ?? []).indexOf(cls);
@@ -11110,8 +11164,8 @@ export async function useFeature({
         return null;
       }
       // **C6: NO FORM ABOVE THE DRUID'S TIER** (the class talent audit; D-1867): the Shapeshift
-      // class's tier (a second class one behind), judged off the blocks before anything is paid.
-      if (sys.choice === "forms") {
+      // class's tier (a second class one behind), judged off the blocks before anything is paid. Never a travel shape's.
+      if (sys.choice === "forms" && !travelPick) {
         const formClass = (actor.classItems ?? []).find(c => c.id === item.getFlag("azeroth-rpg", "feature")?.classId)
           ?? (actor.classItems ?? []).find(c => c.name === sys.className) ?? null;
         const formLevel = (actor.classItems ?? []).indexOf(formClass) <= 0 ? (actor.system.level ?? 1) : secondaryLevel(actor.system.level ?? 1);
@@ -11635,6 +11689,14 @@ export async function useFeature({
     classPassPlan = await judgeClassPassUse({ actor, item, onUse, list });
     if (!classPassPlan) return undoBinds();
   }
+  // **THE DRUID REWORK'S USES, JUDGED BEFORE ANYTHING IS PAID** (0.20.0): Oakskin's card row, Second Spring's one dead
+  // ally, Tranquillity's conditions carried for its heal (`effects/druid-rework.mjs#judgeDruidUse`).
+  let druidPlan = null;
+  if (onUse?.druid || onUse?.endsConditions) {
+    const { judgeDruidUse } = await import("../effects/druid-rework.mjs");
+    druidPlan = await judgeDruidUse({ actor, item, onUse, list, answers });
+    if (!druidPlan) return undoBinds();
+  }
 
   // 1e. **THE RUNG A USE OF TWO IS TAKEN AT** (04's Ethereal Form: *At rank 2 you may use
   // it as a Reaction*; the B6 review - a second way, never the only one): out of a fight
@@ -11735,12 +11797,6 @@ export async function useFeature({
     return undoBinds();
   }
   if (onUse?.sustain && refuseSustainTransferStart(actor)) return undoBinds();
-  if (trapDose && (!game.users?.activeGM || actor.items.get(trapPoison.id) !== trapPoison
-    || actor.items.get(item.id) !== item || !sameSnakeTrapRule(snakeTrapFor(actor.takenTalents()), trapDose.expectedSnake)
-    || !snakeTrapDosePlan({ item: trapPoison.toObject(), ...trapDose }).ok)) {
-    ui.notifications?.warn(game.i18n.localize("AZEROTH.SnakeTrap.DoseRefused"));
-    return undoBinds();
-  }
   if (item?.getFlag?.("azeroth-rpg", "feature")?.gadget && refuseDispersion(actor, "gear")) return undoBinds();
   if (refuseForesight() || refuseMindControl()) return undoBinds();
   if (foresight !== null) {
@@ -11878,6 +11934,14 @@ export async function useFeature({
       ui.notifications?.warn(game.i18n.localize(claimed.reason ?? "AZEROTH.TalentLine.Pressed"));
       return undoBinds();
     }
+  }
+  // **DISENGAGE'S FREE USE, CLAIMED AFTER EVERY REFUSAL AND BEFORE THE BUDGET** (the architect's review of the
+  // Rogue, Druid and Ranger rework's Phases 4 and 5, S2): the judgement only read the encounter's mark, so a Use
+  // refused above spent nothing; the claim is queued on the combatant, a press another took first is refused in
+  // words with nothing spent, and `undoBinds` gives it back where the budget or a later refusal stops the Use.
+  if (rangerPlan?.disengage?.free) {
+    const { claimDisengageFree } = await import("../effects/ranger-rework.mjs");
+    if (!(await claimDisengageFree({ actor, item, plan: rangerPlan }))) return undoBinds();
   }
   // **THE TURN A HELD DEMON'S ACTION IS PAID IN** (O-789; the lead: *"it should"*), read before the
   // spend and only where the plain budget door below pays it: a placement the GM's client fails
@@ -12109,6 +12173,8 @@ export async function useFeature({
     // and a Use that asks no Test (`plan.sys`), as the Spellbreaker's plan does.
     if (vcPlan.sys) sys = { ...sys, ...vcPlan.sys };
   }
+  // **AND A RANGER'S** (the rework), now that it is paid for: Disengage's state, its free Move and its Engaged Focus.
+  if (rangerPlan?.key || rangerPlan?.lines?.length) answerLines.push(...await (await import("../effects/ranger-rework.mjs")).landRangerUse({ actor, item, plan: rangerPlan }));
   // **AND A MARTIAL ONE** (the class talent audit, class agent A), now that it is paid for.
   if (martialPlan?.key) {
     const { landMartialUse } = await import("../effects/audit-martial.mjs");
@@ -12120,6 +12186,8 @@ export async function useFeature({
     const { landClassPassUse } = await import("../effects/class-pass.mjs");
     answerLines.push(...await landClassPassUse({ actor, item, plan: classPassPlan }));
   }
+  // **AND THE DRUID'S OAKSKIN** (0.20.0), now that it is paid for: the mark on the card's row and the Armor Point effect.
+  if (druidPlan?.key === "oakskin") answerLines.push(...await (await import("../effects/druid-rework.mjs")).landDruidUse(druidPlan, { actor, item, phase: "paid" }));
   // 2b. **THE SHAPE, NOW THAT IT IS PAID FOR** (D-769): the one writer, which
   // replaces a shape already worn in one go and dresses every token. A form
   // taken for the first time is learned beside it (D-619), and Metamorphosis
@@ -13279,7 +13347,9 @@ export async function useFeature({
   // token through the forced-movement door - a displacement, never metered and never
   // an Opportunity Attack - on the GM's client where this one does not own it. A
   // failed Test moves nobody, and a shaman with no token measures nothing.
-  if (ps.push && success && list.length) {
+  // 04's Typhoon (0.20.0: *makes a Body Resilience Test ... or is pushed*) pushes on the FAILED Test, from the card's
+  // Resist (`failPush` below, `effects/druid-rework.mjs#pushOnFail`), never here on the Casting Test.
+  if (ps.push && !ps.push.onFail && success && list.length) {
     const from = ownToken?.document?.getCenterPoint?.() ?? null;
     for (const t of list) {
       const token = tokenDocOfTarget(t);
@@ -13294,6 +13364,8 @@ export async function useFeature({
   await releaseGateWindows(actor, gateWindows, item.name);
   if (spiritLines === null) return null;
   usedLines.push(...spiritLines);
+  // 02's Second Spring (0.20.0): the ally back at 1 Health on the DC 20 Test's success (`landDruidUse`).
+  if (druidPlan?.key === "secondSpring") usedLines.push(...await (await import("../effects/druid-rework.mjs")).landDruidUse(druidPlan, { actor, item, phase: "tested", success }));
 
   // 3c. **AN AREA USE GATHERS ITS OWN TARGETS** (the lead: *"Measure the area"*; the B6
   // fix): every creature inside the circle that the row's `who` names - measured from the
@@ -13687,7 +13759,10 @@ export async function useFeature({
   // Place area pushes once the area stands, read off the talent's patch on the
   // feature - a Use whose Test failed places nothing and pushes nobody.
   const areaPush = success && area ? pushFor(talentsNow, { feature: item.name }) : null;
-  if (areaPush) usedLines.push(game.i18n.format("AZEROTH.Forced.AreaPush", { feet: areaPush.feet, talent: areaPush.by.join(", ") }));
+  if (areaPush && !areaPush.onFail) usedLines.push(game.i18n.format("AZEROTH.Forced.AreaPush", { feet: areaPush.feet, talent: areaPush.by.join(", ") }));
+  // **A PUSH THE FAILED TEST MAKES** (04's Typhoon and its Hurricane patch, 0.20.0): carried on the card for the Resist.
+  const failPush = resist ? druidFailPush({ ps, areaPush, item, sourceUuid: ownToken?.document?.uuid ?? null }) : null;
+  if (failPush) usedLines.push(game.i18n.format("AZEROTH.Druid.Typhoon.FailPush", { feet: failPush.feet, talent: failPush.by }));
   // **A GADGET THAT ATTACKS** (04's Net-o-Matic Projector: *Make a ranged attack
   // against a creature within 40 feet. On a hit it is Entangled*; the Legacy
   // branches' door 7): the card's own Attack, made with the gadget
@@ -13728,34 +13803,20 @@ export async function useFeature({
     }
   }
 
-  // **04's SNAKE TRAP'S TESTS** (the lead, 2026-10-03, on O-178: *"Yes, Dexterity"*;
-  // D-779): the poison named at step 1, stamped for the card - its tick and the
-  // conditions its failure lays - and a Reflex Test at the poison's own DC on the
-  // first creature the Snare names as caught, or on every one at rank 2. The dose
-  // is one per trap at either rank (lead ruling, 2026-10-30).
-  const trapPoisons = [];
-  const trapTests = [];
-  if (trapPoison && snake && success) {
-    try {
-      trapPoison = await spendSnakeTrapDose({ actor, feature: item, poison: trapPoison, ...trapDose });
-      if (!trapPoison?.system?.use) throw new Error("Missing poison receipt");
-    } catch {
-      ui.notifications?.warn(game.i18n.localize("AZEROTH.SnakeTrap.DoseUncertain"));
-      return null;
-    }
-    const use = trapPoison.system?.use ?? {};
-    const tick = poisonTick(use);
-    trapPoisons.push({ name: trapPoison.name, tick: tick ? layTick(tick, { source: actor.uuid, name: trapPoison.name }) : null, statuses: [...(use.statuses ?? [])] });
-    // A Snare is set before anything enters it, so the creatures it catches are
-    // usually named later: with none targeted at the Use, one button reaches the
-    // tokens the table selects - the first caught, or every one in the radius at
-    // rank 2 - as the Snare's own Inflict does.
-    const test = { resilience: snake.resilience, label: AZEROTH.resiliences[snake.resilience], dc: use.resist?.dc ?? null, poison: trapPoison.name };
-    for (const t of snakeTrapCatches(list.map((row, index) => ({ ...row, index })), { reach: snake.reach })) {
-      trapTests.push({ ...test, named: true, index: t.index, name: t.name ?? "" });
-    }
-    if (!trapTests.length) trapTests.push({ ...test, named: false, index: null, name: game.i18n.localize(snake.reach === "all" ? "AZEROTH.SnakeTrap.Everyone" : "AZEROTH.SnakeTrap.First") });
-    usedLines.push(game.i18n.format("AZEROTH.SnakeTrap.Line", { talent: snake.name, poison: trapPoison.name }));
+  // **04's SNAKE TRAP'S TESTS** (*The first creature it catches makes a Body Resilience Test against your Spell DC or
+  // is Poisoned equal to your rank. At rank 2 every creature in the radius makes the Test*; the rework): paid with the
+  // Snare at step 1, stamped for the card - the Poisoned a failure lays - and a Test on the first creature the Snare
+  // names as caught, or on every one at rank 2. A Snare is set before anything enters it, so with none targeted at the
+  // Use one button reaches the tokens the table selects, as the Snare's own Inflict does.
+  let trapPoisons = [];
+  let trapTests = [];
+  let trapRecord = null;
+  if (rangerPlan?.snake && success) {
+    const { snakeTrapCard } = await import("../effects/ranger-rework.mjs");
+    const card = snakeTrapCard({ actor, snake: rangerPlan.snake, catches: snakeTrapCatches(list.map((row, index) => ({ ...row, index })), { reach: rangerPlan.snake.reach }) });
+    trapPoisons = card.poisons;
+    trapTests = card.tests;
+    trapRecord = card.record;
   }
 
   // 5. Strike a use.
@@ -13901,7 +13962,8 @@ export async function useFeature({
       ...(gadget?.onUse?.aim ? { gadgetTarget: { actorUuid: targetActorOf(list[0])?.uuid ?? "", name: list[0]?.name ?? "" } } : {}),
       ...(gadget?.onUse?.shrink ? { gadgetShrink: { amount: tierNow } } : {}),
       ...(gadgetCone ? { gadgetTargets: list.map(t => ({ actorUuid: targetActorOf(t)?.uuid ?? "", name: t.name ?? "" })), gadgetCone } : {}),
-      ...(areaPush ? { push: { feet: areaPush.feet, from: "area", toward: "away", by: areaPush.by.join(", ") } } : {}),
+      ...(areaPush && !areaPush.onFail ? { push: { feet: areaPush.feet, from: "area", toward: "away", by: areaPush.by.join(", ") } } : {}),
+      ...(failPush ? { failPush } : {}),
       ...(featureSlowing ? { slowing: { feet: featureSlowing.feet, source: featureSlowing.by.join(", ") } } : {}),
       // The card's Attack allowance, counted by each press (the architect's
       // review of D-773), and 02's Snare, whose Inflict marks its own Entangled.
@@ -13926,7 +13988,7 @@ export async function useFeature({
       // Divine Aegis was named for (read by the heal button and the tick).
       ...(well ? { lightwell: well } : {}),
       ...(trapPoisons.length ? { poisons: trapPoisons,
-        snakeTrap: { version: 1, trapId: trapDose.trapId, reach: snake.reach, catches: [] } } : {}),
+        snakeTrap: trapRecord } : {}),
       ...(aegisNamed ? { aegis: aegisNamed } : {}),
       // Whether the Use's Casting Test succeeded (D-775): a failed one places
       // nothing (`dice/chat.mjs#placeAreaFromCard`) - and a success its price on the
@@ -14004,6 +14066,8 @@ export async function useFeature({
       ...(sbPlan?.cardFlags ?? {}),
       // The Voidcaller's (slice VC-A): which feature and whose, read by `voidcallerAfterResist`.
       ...(vcPlan?.cardFlags ?? {}),
+      // The Druid's (0.20.0): Tranquillity's conditions, ended by the heal's Apply (`endConditionsOnHealed`).
+      ...(druidPlan?.cardFlags ?? {}),
       source: useSource ?? null,
       featureKey: useKey,
       casting: sys.casting === true,
@@ -15377,7 +15441,7 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
   }
 
   // 4. The turn's budget, in a fight. **A poison costs nothing to apply where
-  // 04's Deft Hands or 02 §7's Poisoner says so** (the lead's item 27): both
+  // 02 §7's Poisoner says so** (the lead's item 27; 04's Deft Hands freed it once): both
   // sentences were prose on the sheet and neither reached this line, so a
   // Rogue who had bought either still paid half a turn for the coating.
   const holdsPoisoner = (actor.items ?? []).some(i => i.type === "feature" && i.name === "Poisoner");
@@ -15458,9 +15522,11 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
       // The poison's recipe tier (08 §12's Crafting table; D-2553), carried to the carrier it lays.
       ...(use.kind === "poison" && Number.isInteger(item.system?.craft?.tier) ? { tier: item.system.craft.tier } : {}),
       statuses: [...(use.statuses ?? [])],
-      // 04's Deft Hands (*uses your Spell DC in place of its own when yours is higher*;
-      // D-1880): the higher DC stamped as it is laid.
-      resist: use.resist?.resilience ? { ...use.resist, dc: poisonDcFor(use.resist.dc ?? null, { deftHands: actor.talentRanks?.("Deft Hands") ?? 0, spellDc: actor.system?.spellDC ?? null }) } : null,
+      // The dose's own DC (08 §12, set by its tier, D-2573). 04's Deft Hands is gone
+      // (D-2579): a dose made with 02's Poison Craft carries the Rogue's Spell DC where
+      // that is higher, stamped on the dose as it is made (`poison-craft.mjs#madeDoseUse`),
+      // so ANY hand that lays it lays that DC.
+      resist: use.resist?.resilience ? { ...use.resist } : null,
       // **HOW LONG, AND FROM WHEN** (08 §12, D-719): *it lasts for one minute
       // and lands on every hit the weapon makes in that time.* The minute is
       // ten rounds and the fight is the clock; `_turnTicks` takes it off the
@@ -15698,7 +15764,7 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
     config: AZEROTH,
     title: shown,
     subtitle: actor.name,
-    // Free where Deft Hands or Poisoner paid for it (the lead's item 27).
+    // Free where Poisoner paid for it (the lead's item 27).
     action: freeApply ? null : explosiveAction(item,use),
     cost: null,
     uses: left === null ? null : { value: left, max: held },
@@ -17090,13 +17156,15 @@ export async function featureMenu(actor, item) {
       return e && overTier(e) ? { ...base, tag: `${knownTag} \u00b7 ${waitTag(e)}`, known: true, available: false } : { ...base, tag: knownTag, known: true };
     });
     const note = game.i18n.format("AZEROTH.Feature.FormsKnown", { value: known.length, max: allowed });
-    if (known.length >= allowed) return { options: held, note };
+    // 02's travel shapes (0.20.0), under their own heading after the forms (`effects/druid-rework.mjs#travelOptions`).
+    const travel = travelOptions(actor, { entries, level: at });
+    if (known.length >= allowed) return { options: [...held, ...travel], note };
     const taken = new Set(known.map(k => k.uuid));
     const open = entries
       .filter(e => isShapeshiftForm(e) && !taken.has(e.uuid))
       .sort((a, b) => a.name.localeCompare(b.name))
       .map(e => (overTier(e) ? { ...creatureOption(e), learn: true, available: false, tag: waitTag(e) } : { ...creatureOption(e), learn: true }));
-    return { options: [...held, ...open], note };
+    return { options: [...held, ...open, ...travel], note };
   }
   return { options: [], note: null };
 }

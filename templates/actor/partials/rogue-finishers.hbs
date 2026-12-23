@@ -1,0 +1,16 @@
+{{!--
+  The Finishers known, on the Combat tab (02 Rogue, the Finishers table; the rework's Phase 4), inside the tab's
+  own collapsible group. `effects/rogue-rework.mjs#roguePanelFor` builds it. A finisher not yet known says where it
+  is learned, in words; a known one says what it does. The spend itself is a line on the attack dialog.
+--}}
+<div class="azeroth-rogue-finishers" data-rogue-finishers>
+  <p class="azeroth-rogue-finisher-points"><span class="azeroth-feature-chip">{{localize "AZEROTH.Rogue.Panel.Points" n=roguePanel.points max=roguePanel.max}}</span>{{#if roguePanel.slice}} <span class="azeroth-feature-chip">{{localize "AZEROTH.Rogue.Panel.Slicing"}}</span>{{/if}}</p>
+  <ul class="azeroth-features azeroth-rogue-finisher-list">
+    {{#each roguePanel.rows as |r|}}
+    <li class="azeroth-feature azeroth-rogue-finisher{{#unless r.known}} is-unknown{{/unless}}" data-finisher="{{r.key}}">
+      <span class="azeroth-feature-name">{{r.name}}</span>
+      {{#if r.known}}<span class="azeroth-signature-why azeroth-rogue-finisher-effect">{{r.effect}}</span>{{else}}<span class="azeroth-signature-why azeroth-rogue-finisher-source">{{localize "AZEROTH.Rogue.Panel.NotKnown" source=r.source}}</span>{{/if}}
+    </li>
+    {{/each}}
+  </ul>
+</div>

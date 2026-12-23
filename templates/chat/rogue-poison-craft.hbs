@@ -1,0 +1,12 @@
+{{!--
+  Poison Craft's card (02 Rogue): the Poison Test's verdict in words (D-622) and what it made.
+  `effects/rogue-rework.mjs#postPoisonCard` renders it; the flags carry `poisonCraft.made` for the pictures.
+--}}
+<div class="azeroth azeroth-card azeroth-poison-craft-card">
+  {{> systems/azeroth-rpg/templates/chat/partials/card-header.hbs title=title subtitle=subtitle}}
+  <div class="azeroth-card-body">
+    <p class="azeroth-card-line">{{localize "AZEROTH.PoisonCraft.Card.Result" total=total dc=dc sl=sl verdict=verdict}}</p>
+    {{#each lines as |l|}}<p class="azeroth-card-line">{{l}}</p>{{/each}}
+    {{#if none}}<p class="azeroth-card-line">{{localize "AZEROTH.PoisonCraft.Card.None"}}</p>{{/if}}
+  </div>
+</div>

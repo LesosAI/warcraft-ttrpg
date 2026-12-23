@@ -115,6 +115,8 @@ import * as workflows from "./dice/workflows.mjs";
 import { registerChronoHooks } from "./effects/chronomancer.mjs";
 // 04's Guardian of Time (stage 2c): Turned Aside's Sand on a miss, and Distortion Field's ground.
 import { registerGuardianHooks } from "./effects/guardian.mjs";
+// The Ranger rework: the Aspects' clock and redraws, and Deterrence's miss under the Monkey.
+import { registerRangerHooks } from "./effects/ranger-rework.mjs";
 import { registerFieldHooks } from "./canvas/distortion-field.mjs";
 // 02's Recall marked on the board (D-889; the lead's play-test).
 import { registerRecallMarkerHooks } from "./canvas/recall-marker.mjs";
@@ -236,6 +238,7 @@ Hooks.once("init", () => {
   // The Chronomancer's offers and its suspensions' ends (stage 2b).
   registerChronoHooks();
   registerGuardianHooks();
+  registerRangerHooks();
   registerFieldHooks();
   registerRecallMarkerHooks();
   registerDecayHooks();
@@ -324,6 +327,8 @@ Hooks.once("init", () => {
   import("./effects/soulwarden-features.mjs").then(m => m.registerSoulwardenFeatures()).catch(err => console.warn("azeroth-rpg | Soulwarden features", err));
   // The Soulwarden's talents (agent SW-B): Hang on the Wind's descent, Snatch from the Fray's watch, the cards' presses.
   import("./effects/soulwarden-talents.mjs").then(m => m.registerSoulwardenTalents()).catch(err => console.warn("azeroth-rpg | Soulwarden talents", err));
+  // The Rogue rework (0.20.0): Expose Armor worked out again as a Sunder comes and goes.
+  import("./effects/rogue-rework.mjs").then(m => m.registerRogueRework()).catch(err => console.warn("azeroth-rpg | Rogue rework", err));
   registerCrushridgeHelpHooks();
   registerTokenShrinkHooks();
   registerElunesLightHooks();

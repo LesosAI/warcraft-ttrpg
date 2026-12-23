@@ -45,6 +45,8 @@
       <span class="azeroth-level">{{localize "AZEROTH.Sheet.Level"}} {{system.level}}</span>
       <span class="azeroth-tier">{{localize "AZEROTH.Sheet.Tier"}} {{system.tier}}</span>
       {{#if party}}<span class="azeroth-party-chip">{{localize "AZEROTH.Party.Label"}}</span>{{/if}}
+      {{!-- The Aspects held (02's Aspects; the Ranger rework), in words, a lost Cheetah said as lost. --}}
+      {{#if aspectChip}}<span class="azeroth-party-chip azeroth-aspect-chip" data-aspect-chip data-tooltip="{{aspectChip.title}}">{{aspectChip.label}}</span>{{/if}}
       {{!-- A sheet with neither race nor class offers the creator (D-636). --}}
       {{#if canBuild}}<button type="button" class="azeroth-build" data-action="openCreator">{{localize "AZEROTH.Creator.Build"}}</button>{{/if}}
       {{#if canReviewChainCast}}<button type="button" class="azeroth-build" data-action="reviewChainLightningCast">{{localize "AZEROTH.ChainLightning.Review.Title"}}</button>{{/if}}

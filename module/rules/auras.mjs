@@ -217,7 +217,7 @@ export function aura({
   feet, targets = "allies", centre = "self", excludeOwner = false, gate = null,
   boon = null, schoolArmor = null, floor = null, spellDamage = null, damageReduction = null,
   armor = null, holderOnly = false, bane = null, healthFloor = null, ward = null, who = null,
-  attackTest = null, most = null, spareTotems = false, defense = null, deter = null, tick = null
+  attackTest = null, most = null, spareTotems = false, defense = null, deter = null, tick = null, speed = null
 } = {}) {
   // `bane` (door 20) and `healthFloor` (door 12) are carried only where a row names
   // one, so every descriptor before them keeps its exact shape. So are `ward` (Ward ADDED
@@ -235,7 +235,11 @@ export function aura({
     // Bane*). Carried only where a row names one.
     ...(defense ? { defense } : {}), ...(deter ? { deter } : {}),
     // A start-of-turn tick (02 §7's Mana Tide, `{mana: 2}`; O-784), carried only where a row names one.
-    ...(tick ? { tick } : {})
+    ...(tick ? { tick } : {}),
+    // Feet of Speed added (02's Aspect of the Pack: *You, your companion and each ally within 30
+    // feet of you have 10 feet more Speed*; D-2577). `auraPayloadOf` and `auraChanges` already
+    // carry an area's `speed`; this lets a held aura name one. Carried only where a row names one.
+    ...(speed ? { speed } : {})
   });
 }
 
@@ -793,6 +797,10 @@ export function auraReaches(aura, candidate = {}) {
   // **ONLY THE HOLDER'S SHIELDMATE** (04's Oathbound: *your Shieldmate adds 1 to its Armor Points on every location
   // while it is within 10 feet of you*; agent SW-B): the holder's own `swShieldmate` flag, measured by the pass.
   if (aura.who?.shieldmate === true && candidate.shieldmate !== true) return false;
+  // **ONLY THE HOLDER'S COMPANION** (04's Pack Tactics: *your companion's Speed rises by 20 feet rather
+  // than 10* under the Aspect of the Pack; the Ranger rework): a `companion` bond naming this holder,
+  // measured by the pass.
+  if (aura.who?.companion === true && candidate.companion !== true) return false;
   const feet = candidate.feet;
   if (typeof feet !== "number" || !Number.isFinite(feet)) return false;
   return feet <= aura.feet;
@@ -1297,13 +1305,15 @@ export function ownerAuras(sources = [], facts = {}) {
       // Who among those in reach (D-911): a faction, or only the living. Carried
       // only where it names one, so every source before it keeps its shape.
       ...(a.who && (a.who.faction || a.who.living === true || a.who.undead === true || a.who.healTick === true || a.who.raised === true
-        || a.who.mana === true || a.who.up === true || a.who.shieldmate === true)
+        || a.who.mana === true || a.who.up === true || a.who.shieldmate === true || a.who.companion === true)
         ? { who: { faction: a.who.faction ?? null, living: a.who.living === true, ...(a.who.undead === true ? { undead: true } : {}),
           ...(a.who.healTick === true ? { healTick: true } : {}), ...(a.who.raised === true ? { raised: true } : {}),
           // 02 §7's Mana Tide (O-784): a Mana pool, and not down.
           ...(a.who.mana === true ? { mana: true } : {}), ...(a.who.up === true ? { up: true } : {}),
           // 04's Oathbound (the Soulwarden, agent SW-B): the holder's Shieldmate from **Shieldmate Oath** alone.
-          ...(a.who.shieldmate === true ? { shieldmate: true } : {}) } } : {}),
+          ...(a.who.shieldmate === true ? { shieldmate: true } : {}),
+          // 04's Pack Tactics under the Aspect of the Pack (the Ranger rework): the holder's own companion alone.
+          ...(a.who.companion === true ? { companion: true } : {}) } } : {}),
       // A totem's *Up to 5 targets* and its sparing of totems (02 §7), carried only where named.
       ...(atLeast(a.most, 1) ? { most: atLeast(a.most, 1) } : {}),
       ...(a.spareTotems === true ? { spareTotems: true } : {}),

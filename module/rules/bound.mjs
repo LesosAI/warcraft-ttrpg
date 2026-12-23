@@ -907,6 +907,9 @@ export function boundEffects(kind, owner = {}, talents = [], creature = {}, enco
     const wrath = Number(encounter?.["bestial-wrath"]) || 0;
     if (wrath) push("bestial-wrath", "AZEROTH.Bound.Effect.BestialWrath", [add("system.damageBonus", 2 * wrath)], true);
     if (owner.wildBond) push("wild-bond", "AZEROTH.Bound.Effect.WildBond", [add("system.damageBonus", 5), override("system.sunders", true)]);
+    // 02's Aspect of the Beast (the Ranger rework): `owner.beastDamage`, the owner's reading of the Aspect held.
+    const beast = Math.max(0, Math.trunc(Number(owner.beastDamage)) || 0);
+    if (beast) push("aspect-beast", "AZEROTH.Bound.Effect.AspectBeast", [add("system.damageBonus", beast)]);
     if (rankOf(talents, "master-of-wilds") && creature.weightClass && creature.tier) {
       // "The stat block one tier above its own": 14 prints no beast at two
       // tiers, so the band's own deltas stand in (D-643).

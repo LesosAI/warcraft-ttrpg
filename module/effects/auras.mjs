@@ -87,6 +87,8 @@ import { allyStandingOf, combatantIn } from "../canvas/engaged.mjs";
 // The ONE wait for a moving token to arrive (the final review of D-757).
 import { arrived } from "../canvas/arrival.mjs";
 import { bondOf, boundOf, worldActorOf } from "../documents/bound.mjs";
+// The Ranger's Aspect of the Pack and Aspect of the Wild (the Rogue, Druid and Ranger rework).
+import { aspectAuraSourcesOf } from "./aspect-auras.mjs";
 // What a placed area lays on a creature while it remains (D-757): the law, the
 // metal Crucible asks after, the area's record and who stands to its caster.
 import { hasAreaTick, riderPayload, ridersFor } from "../rules/area-ticks.mjs";
@@ -249,6 +251,8 @@ export function auraSourcesOf(actor) {
   // **THE SHAMAN'S TOTEMS** (02 §7: Stoneskin, Windfury, Tremor, Mana Tide): one source for each kind of
   // totem bound to them, measured from every standing token of it.
   for (const source of totemAuraSources(actor)) out.push(source);
+  // **THE RANGER'S ASPECT OF THE PACK AND OF THE WILD** (02's Aspects table; the Ranger rework).
+  for (const source of aspectAuraSourcesOf(actor)) out.push(source);
   return out;
 }
 
@@ -318,6 +322,7 @@ function holdsAura(actor) {
   if (sandAuraSources(actor).length) return true;
   if (presenceAuraSources(plainEffects(actor), { uuid: actor.uuid }).length) return true;
   if (totemAuraSources(actor).length) return true;
+  if (aspectAuraSourcesOf(actor).length) return true;
   for (const item of actor.items ?? []) {
     if (item.type === "feature" && item.system?.aura?.feet) return true;
     if (item.type === "talent" && (item.system?.taken ?? 0) > 0 && talentAuraOf(item.system)) return true;
@@ -496,6 +501,12 @@ function auraDescription(row, shown = {}) {
 function raisedBy(actor, holderUuid) {
   const bond = bondOf(actor);
   return bond?.kind === "raised" && bond.ownerUuid === holderUuid;
+}
+
+/** Whether a creature is this holder's own companion (02's Companion; the Ranger rework). */
+function companionOf(actor, holderUuid) {
+  const bond = bondOf(actor);
+  return bond?.kind === "companion" && bond.ownerUuid === holderUuid;
 }
 
 /**
@@ -964,7 +975,9 @@ async function syncAurasNow(scene) {
           // never Hatred, Energy, Runic Power or a Momentum pool.
           ...(source.who.mana === true ? { mana: Boolean(manaPool(actor.poolSnapshot?.() ?? [])) } : {}),
           // *Your Shieldmate* (04's Oathbound; agent SW-B): the holder's own Shieldmate Oath flag names this creature.
-          ...(source.who.shieldmate === true ? { shieldmate: (holder.getFlag?.("azeroth-rpg", "swShieldmate")?.uuid ?? null) === actor.uuid } : {})
+          ...(source.who.shieldmate === true ? { shieldmate: (holder.getFlag?.("azeroth-rpg", "swShieldmate")?.uuid ?? null) === actor.uuid } : {}),
+          // *Your companion* (04's Pack Tactics under the Aspect of the Pack): the holder's own `companion` bond.
+          ...(source.who.companion === true ? { companion: companionOf(actor, holder.uuid) } : {})
         } : {})
       }));
       // **AN AURA ON ITS HOLDER ALONE** (04's Sacred Duty, D-772): it stands on
@@ -1123,7 +1136,9 @@ export function registerAuraHooks() {
       || flagMoved(changes, "sustaining")
       // A SHIELDMATE NAMED (04's Oathbound, *your Shieldmate ... while it is within 10 feet of you*; agent SW-B):
       // the creature the aura's `who.shieldmate` gate reads moved.
-      || flagMoved(changes, "swShieldmate");
+      || flagMoved(changes, "swShieldmate")
+      // AN ASPECT TAKEN OR DROPPED (02's Aspects; the Ranger rework): the Pack's and the Wild's sources.
+      || flagMoved(changes, "aspects");
     if (moved) nudge();
   });
   // **A BOUND CREATURE DELETED** (02 §7's totems, Demonic Pact's demon): core leaves its tokens

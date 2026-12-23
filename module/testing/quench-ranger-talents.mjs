@@ -542,7 +542,17 @@ export function rangerTalentsBatch(context) {
       await sceneWith([{ actor: ranger, x: 1000, y: 1000 }, { actor: ghoul, x: 1300, y: 1000, side: "hostile" }]);
       const combat = await fightWith([ranger, ghoul]);
       ghoul.getActiveTokens(true)[0].control({ releaseOthers: true });
-      const card = await use(ranger, "Snare", { targets: [rowOf(ghoul)] });
+      // 04's Snake Trap asks as the Snare is set (*you may spend 2 Focus*; the Ranger rework): set it plain here.
+      const snareItem = await until(() => featureNamed(ranger, "Snare"), "Snare granted");
+      const setting = use(ranger, "Snare", { targets: [rowOf(ghoul)] });
+      const asked = await until(() => {
+        const found = foundry.applications.instances.get(`azeroth-choose-${snareItem.id}`);
+        return found?.rendered && found.element?.querySelector(".azeroth-choose") ? found : null;
+      }, "Snake Trap's ask", 10000);
+      const plainSelect = asked.element.querySelector("#azeroth-choose-select");
+      plainSelect.value = [...plainSelect.options].find(o => o.textContent.trim().startsWith(game.i18n.localize("AZEROTH.SnakeTrap.Plain"))).value;
+      asked.element.querySelector('button[data-action="choose"]').click();
+      const card = await setting;
       const escape = parsed(card).querySelector('[data-action="resistTest"][data-purpose="snare"]');
       assert.ok(escape, "no escape on the Snare's card");
       // Held by something else (Entangling Roots' shape): refused in words, nothing spent.

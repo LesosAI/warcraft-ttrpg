@@ -281,6 +281,9 @@ import * as SWT from "./soulwarden-talents.mjs";
 import { summonCountAt } from "./summon-places.mjs";
 // R1's cap on a per-rank bonus (the class talent audit; D-1861).
 import { capAmount } from "./expressions.mjs";
+// The Rogue / Druid / Ranger rework (0.20.0): the Aspects' clauses and Death Mark's finishers.
+import { ASPECT_CLAUSES } from "./aspects.mjs";
+import { DEATH_MARK_FINISHERS } from "./finishers.mjs";
 
 const uses = (max, per) => ({ max, per });
 const grant = (extra = {}) => action(extra);
@@ -1104,10 +1107,15 @@ export const TALENT_EFFECTS = Object.freeze({
     // READING, for the lead: 05's Steady is a line on the roll dialog and nothing
     // spends its Half-Action (O-100), so an attack rolled with that line ticked
     // IS the Half-Action spent on Steady.
-    "steady-aim": { steady: { pool: "focus", amount: "rank" } },
+    // *At rank 2, while you hold the Aspect of the Hawk from Aspects, the Boon from Steady
+    // applies to every ranged attack you make that turn* (0.20.0): `aspect`, the clause
+    // `rules/aspects.mjs#ASPECT_CLAUSES` holds, read by the attack door (Phase 5).
+    "steady-aim": { steady: { pool: "focus", amount: "rank" }, aspect: ASPECT_CLAUSES["steady-aim"] },
     // *Your weapon's maximum Range increases by 25% per rank, rounded up* (D-773):
     // 06 §5's *twice that distance* grows (MY READING); the Range does not.
-    "longshot": { range: { percent: "25*rank" } },
+    // *At rank 2, while you hold the Aspect of the Hawk, your ranged attacks ignore the
+    // Bane for long range* (0.20.0).
+    "longshot": { range: { percent: "25*rank" }, aspect: ASPECT_CLAUSES.longshot },
     // *Your ranged attacks ignore the Bane for being Engaged. At rank 2 they
     // ignore the Bane from a target behind cover* (D-773): the dialog's two lines
     // are never raised on a ranged attack.
@@ -1151,7 +1159,9 @@ export const TALENT_EFFECTS = Object.freeze({
       reason: "the attacks are the card's Attack button, each costing nothing more: how many of the rank's fours the table presses, and at which targets, is the table's count"
     },
     // *While your Quarry is full, you inflict a Critical Injury on 17 to 20* (D-773).
-    "deadeye": { critical: { on: 17, while: { pool: "quarry", full: true } } },
+    // *While your Quarry is full, the Aspect of the Hawk adds your tier to your ranged
+    // attacks' damage in place of its own number* (0.20.0; `aspects.mjs#aspectDamage`).
+    "deadeye": { critical: { on: 17, while: { pool: "quarry", full: true } }, aspect: ASPECT_CLAUSES.deadeye },
     // ---- Beast Mastery ----
     // The bond's talents (D-643): `rules/bound.mjs` reads all four BY IDENTIFIER
     // - Bonded's third of the Ranger's Health a rank, Hardy Companion's Armor
@@ -1159,12 +1169,15 @@ export const TALENT_EFFECTS = Object.freeze({
     // Beast's second bond - and none had a row, so the census could not see the
     // code that applies them (D-768).
     "bonded": { automated: "inline" },
-    "sic-em": { grants: grant({ action: "reaction", cost: cost("focus", 2), bound: bound("companion", "attack") }) },
+    // *While you hold the Aspect of the Beast, it costs 1 Focus* (0.20.0).
+    "sic-em": { grants: grant({ action: "reaction", cost: cost("focus", 2), bound: bound("companion", "attack") }), aspect: ASPECT_CLAUSES["sic-em"] },
     "hardy-companion": { automated: "inline" },
     // *You and your companion always count as flanking a target you are both
     // Engaged with. At rank 2 any friendly target counts as flanking alongside your
     // companion* (D-773): 06 §5's Boon, ticked where the door measured both.
-    "pack-tactics": { flank: { companion: true, any: false, atRank: [{ rank: 2, any: true }] } },
+    // *While you hold the Aspect of the Pack, your companion's Speed rises by 20 feet
+    // rather than 10* (0.20.0).
+    "pack-tactics": { flank: { companion: true, any: false, atRank: [{ rank: 2, any: true }] }, aspect: ASPECT_CLAUSES["pack-tactics"] },
     // *When your companion's attack reaches SL 2, the target gains Bleeding equal
     // to your rank, to no more than your tier* (D-773; R1 and R8, D-1876): off the
     // owner's talents, landing as Deep Cut's does, at the owner's tier.
@@ -1200,26 +1213,33 @@ export const TALENT_EFFECTS = Object.freeze({
     // to 0 Health, it may attack again immediately* (D-773): an offer card from the
     // one damage door, the companion's attack at no budget.
     "beast-frenzy": { kill: { strike: { who: "companion", count: "rank", target: "any" } } },
-    "master-of-wilds": { automated: "inline" },
+    // Its bond half is read by `rules/bound.mjs` by identifier; *the Aspect of the Beast
+    // adds your tier to your companion's damage in place of its own number* (0.20.0)
+    // is the clause `aspects.mjs#aspectDamage` reads.
+    "master-of-wilds": { automated: "inline", aspect: ASPECT_CLAUSES["master-of-wilds"] },
     // ---- Survival ----
-    "trapper": { modifies: mod("Snare", { action: null }) },
+    // *While you hold the Aspect of the Cheetah, damage from a creature held by your Snare
+    // does not take that Aspect's benefits from you* (0.20.0; `aspects.mjs#cheetahLost`).
+    "trapper": { modifies: mod("Snare", { action: null }), aspect: ASPECT_CLAUSES.trapper },
     "track": none("following a trail of an age and never becoming lost in a natural landscape are the terms of a Survival Test the table sets (D2 §12): no door rolls for a trail"),
     // *As part of a melee attack, spend 2 Focus. On a hit the target's Speed drops 10
     // feet per rank until your next turn* (D-773; the audit, D-1876: melee alone): an
     // effect on the target's Speed until the start of the STRIKER's next turn.
-    "wing-clip": { rider: rider("focus", 2, { weapon: "melee", onHit: { speedDrop: "10*rank", until: "strikerTurnStart" } }) },
+    // *While you hold the Aspect of the Monkey, it costs 1 Focus* (0.20.0).
+    "wing-clip": { rider: rider("focus", 2, { weapon: "melee", onHit: { speedDrop: "10*rank", until: "strikerTurnStart" } }), aspect: ASPECT_CLAUSES["wing-clip"] },
     "camouflage": none("Stealth's cover, terrain and pace are the table's: the Hide door (D-717) asks none of them, so there is nothing for the talent to waive"),
     // *As a Reaction when an attack targets you, spend 3 Focus. Attacks against you
     // take a Bane per rank until the start of your next turn* (D-773).
-    "deterrence": { grants: grant({ action: "reaction", cost: cost("focus", 3) }), onUse: { deters: { banes: "rank", until: "userTurnStart" } } },
-    // *Your Snare class feature also applies a poison you carry to the first
-    // creature caught. At rank 2 it applies to everything in the radius* (D-779;
-    // the lead, 2026-10-03, on O-178: *"Yes, Dexterity"*): the Snare's Use names a
-    // tick poison the Ranger carries, and its card offers each creature caught a
-    // Reflex Test at the poison's DC, its failure laying the poison's ticks.
+    // *While you hold the Aspect of the Monkey, a melee attack that misses you while it
+    // lasts gives you 1 Focus, once a round* (0.20.0).
+    "deterrence": { grants: grant({ action: "reaction", cost: cost("focus", 3) }), onUse: { deters: { banes: "rank", until: "userTurnStart" } }, aspect: ASPECT_CLAUSES.deterrence },
+    // *When you set a Snare, you may spend 2 Focus. The first creature it catches makes a
+    // Body Resilience Test against your Spell DC or is Poisoned equal to your rank. At rank 2
+    // every creature in the radius makes the Test* (0.20.0, replacing the carried dose): the
+    // patch's `poisoned` clause, read by the Snare's own door, which lays A1's Poisoned at
+    // the rank on a failure (`class-talents.mjs#snakeTrapFor`, asked by `effects/ranger-rework.mjs#askSnakeTrap`).
     "snake-trap": {
-      modifies: mod("Snare", { poison: { resilience: "reflex", reach: "first" }, atRank: [{ rank: 2, poison: { resilience: "reflex", reach: "all" } }] }),
-      reason: "one chosen poison dose is spent per trap at either rank; automatic Snare Region triggering, geometric poison eligibility and one placement per card are implemented; interrupted-delivery recovery and remaining boundary acceptance remain under remediation"
+      modifies: mod("Snare", { poisoned: { cost: { pool: "focus", amount: 2 }, resilience: "body", dc: "spellDc", value: "rank", reach: "first" }, atRank: [{ rank: 2, poisoned: { cost: { pool: "focus", amount: 2 }, resilience: "body", dc: "spellDc", value: "rank", reach: "all" } }] })
     },
     // *Each makes a Reflex Resilience Test against your Spell DC for half, rounded down*
     // (the lead: *"Build it everywhere"*): the half a passed Test leaves (`half`).
@@ -1250,6 +1270,9 @@ export const TALENT_EFFECTS = Object.freeze({
     "master-of-the-land": {
       modifies: mod("Snare", { catches: "all", snares: 2 }),
       landwise: { feet: 30 },
+      // *Your Aspect of the Pack and Aspect of the Wild from Aspects reach 60 feet* (0.20.0;
+      // `aspects.mjs#aspectReach`).
+      aspect: ASPECT_CLAUSES["master-of-the-land"],
       reason: "*leave no trail* is the table's (a Survival Test's terms, D2 §12), and a Speed reduction - a condition, a load - is no terrain"
     },
     // ---- Dark Ranger (Forsaken; the Legacy branches, D-781) ----
@@ -1368,11 +1391,11 @@ export const TALENT_EFFECTS = Object.freeze({
     // `coatingFired` carries it onto the blow the poison lands on, so it is applied by
     // name in the code.
     "envenom": { automated: "inline" },
-    // *A poison you apply uses your Spell DC in place of its own when yours is higher*
-    // (the audit's adopted method, D-1880): the higher of the two DCs stamped on the
-    // coating as it is laid (`consumables.mjs#poisonDcFor`), read by name in the code.
-    // The free application is 02's Poisoner's now, not this talent's.
-    "deft-hands": { automated: "inline" },
+    // *You have a Boon on your Poison Test for Poison Craft, and a success makes 1 more
+    // dose* (0.20.0, replacing Deft Hands by identifier, D-2579): a patch on 02's Poison
+    // Craft, `boons` on the Test (`poison-craft.mjs#poisonTestParts`) and `doses` past the
+    // cap (`dosesFor`'s `masterPoisoner`).
+    "master-poisoner": { modifies: mod("Poison Craft", { boons: 1, doses: 1 }) },
     // *A target already suffering one of your poisons takes a Bane per rank on
     // Resilience Tests against your poisons* (D-773).
     "vile-concoction": { poisonTest: { banes: "rank" } },
@@ -1399,6 +1422,9 @@ export const TALENT_EFFECTS = Object.freeze({
     // against your Spell DC* (B9, D-1880): the points, and at rank 2 the Rogue's Spell
     // DC stamped on the Bleeding as the DC its source names (A1's *or at the DC the
     // source names*). R8: Rupture is the Bleeding's source.
+    // 0.20.0: *You know the Rupture finisher: the target gains Bleeding equal to X* - a
+    // finisher of its own (`rules/finishers.mjs#FINISHERS.rupture`), still this patch on 02's
+    // Finisher, which the chooser reads.
     "rupture": { modifies: mod("Finisher", { bleeding: "spent", atRank: [{ rank: 2, endsDc: "spellDc" }] }) },
     // *When you deal damage with an attack to a target affected by Bleeding, you
     // build 1 more Combo Point per rank* (D-773).
@@ -1407,7 +1433,9 @@ export const TALENT_EFFECTS = Object.freeze({
     // Long Rest, once a round, your Finisher class feature against it costs no Combo
     // Points and counts as having spent five* (B15, D-1880): `perRound` 1, the free
     // Finisher claimed on the round's record when it lands (`DEATH_MARK_ROUND`).
-    "death-mark": { modifies: mod("Finisher", { free: true, counts: 5, perRound: 1 }), grants: counter(1, "short"), onUse: { deathMark: true } },
+    // 0.20.0: *your Eviscerate or Rupture against it* - `only`, the two finishers the free
+    // one may be (`finishers.mjs#DEATH_MARK_FINISHERS`).
+    "death-mark": { modifies: mod("Finisher", { free: true, counts: 5, perRound: 1, only: [...DEATH_MARK_FINISHERS] }), grants: counter(1, "short"), onUse: { deathMark: true } },
     // ---- Duelling ----
     // *While you have moved at least 10 feet this turn, your Defense rises by 1
     // per rank until your next turn* (D-773).
@@ -1437,9 +1465,12 @@ export const TALENT_EFFECTS = Object.freeze({
       grants: grant({ action: null, cost: cost("energy", 2) }),
       onUse: { gain: { pool: "comboPoints", amount: 1 }, perRound: 1 }
     },
-    // *A Parry that reduces an attack's damage to 0 builds 1 Combo Point* (D-773):
-    // a Parry that holds, since 06 §6's Parry is all or nothing.
-    "perfect-timing": { parry: { gain: { pool: "comboPoints", amount: 1 } } },
+    // *A hit with your Off-Hand Attack builds Combo Points. While your Slice and Dice lasts,
+    // that attack takes no -2 for a weapon without Light* (0.20.0, replacing Perfect Timing
+    // by identifier, D-2579): `offHand.builds` is `class-talents.mjs#offHandBuildsFor`'s;
+    // `sliceAndDice.offHandNoPenalty` is read by `rogue-rework.mjs#ambidexterityWaiver` at the
+    // off hand's -2 in `rollTest` while the Rogue's Slice and Dice effect stands.
+    "ambidexterity": { offHand: { builds: true }, sliceAndDice: { offHandNoPenalty: true } },
     // *You may Parry a ranged attack made within 30 feet, once a round, or twice a
     // round at rank 2* (D-779; the lead, 2026-10-03, on O-180: *"Parry is limited
     // to melee unless a feature allows ranged parry."*): the card offers its holder
@@ -1490,7 +1521,10 @@ export const TALENT_EFFECTS = Object.freeze({
     // *Your attacks while hidden ignore 1 Armor Point per rank* (the audit, D-1882).
     "find-weakness": { hidden: { pierce: "rank" } },
     // *An attack you make while hidden cannot be Parried or Blocked* (D-773).
-    "ghostly-strike": { unanswerable: "hidden" },
+    // 0.20.0: *A creature takes a Bane on its Test against a Kidney Shot you make while
+    // hidden* - `kidneyShot`, read by `rogue-rework.mjs#ghostlyKidneyBanes` when the
+    // finisher lands and carried on the card to the Resist (`kidneyResistBanes`).
+    "ghostly-strike": { unanswerable: "hidden", kidneyShot: { banes: 1, when: "hidden" } },
     "smoke-bomb": {
       grants: grant({ action: "half", uses: uses("rank", "short"), area: "A 15 ft radius on the ground" }),
       reason: "who sees through the obscured area is vision, the table's (D2 §12): the Use places the area and counts the rest's uses"
@@ -1550,6 +1584,8 @@ export const TALENT_EFFECTS = Object.freeze({
       grants: grant({ action: "reaction", cost: cost("energy", 2) }),
       onUse: { immunity: { conditions: ["slowed"], ends: true, until: "userTurnStart", atRank: [{ rank: 2, conditions: ["slowed", "entangled"] }] } }
     },
+    // 0.20.0: *You know the Shackle finisher: the target is Entangled for one round per point
+    // spent* (`finishers.mjs#FINISHERS.shackle`). Its first words were:
     // *Your Finisher class feature may, instead of adding damage, leave the target of a
     // hit Entangled for one round per Combo Point spent. Ending it takes an action and a
     // Reflex Resilience Test against your Spell DC, with a Bane at rank 2* (door 26): a
@@ -1689,6 +1725,8 @@ export const TALENT_EFFECTS = Object.freeze({
     // makes. At rank 2 your constructs' hits build your Combo Points and keep them from
     // draining* (door 6): `AzerothActor#finisherPayer`, and a construct's hit building
     // the gnome's points and marking the gnome's last hit.
+    // 0.20.0: *You may spend any finisher you know from Finisher* - every finisher the
+    // gnome knows (`finishers.mjs#finishersKnown`), on the construct's attack.
     "supercharge": { constructs: { finisher: true, atRank: [{ rank: 2, buildsCombo: true }] } },
     // *Over a Short Rest, set a transporter pad where you stand; setting another removes
     // the first. Once per Long Rest, as a Full Action, you and up to two willing creatures
@@ -2930,16 +2968,29 @@ export const TALENT_EFFECTS = Object.freeze({
     // is the druid's own flag, written by `castSpell`.
     "eclipse": { spell: { schools: ["nature", "arcane"] }, alternate: { schools: ["nature", "arcane"], amount: "rank" } },
     "force-of-nature": { grants: grant({ action: "action", cost: cost("mana", 6), summons: summons(["Treant"], 3) }) },
-    // *Your Hurricane class feature also pushes everything in its area 10 feet
-    // per rank. At rank 2 it knocks them Prone as well* (D-771). The Prone is a
-    // condition button per target on Hurricane's card, beside its own Slowed.
+    // *As an action, spend 4 Mana and make a Casting Test. On a success, each creature in a
+    // 30-foot cone makes a Body Resilience Test against your Spell DC or is pushed 10 feet
+    // per rank. At rank 2 it is knocked Prone as well. Your Hurricane class feature pushes and
+    // knocks down in the same way* (0.20.0). A granted Use in Thunderstorm's shape, the Prone
+    // landing on a failure, at rank 2 alone (`minRank`, filtered at the grant's stamp by
+    // `grantsFor`); the push on a FAILED Test is `onUse.push.onFail`: the cast records it on
+    // the card (`rules/druid-rework.mjs#druidFailPush`, the card's `failPush`) and the card's
+    // failed Resist moves the creature (`effects/druid-rework.mjs#pushOnFail`), never the
+    // Casting Test. Hurricane's patch does the same from its area's centre, Prone at rank 2.
     // **THE PUSH** (D-778; the lead, 2026-10-03, on O-158: *"Yes."* to *away from
     // the area's centre*): when the card's area is placed, every creature standing
     // in it is moved 10 feet a rank away from its centre through the
     // forced-movement door - a displacement, never metered and never an
-    // Opportunity Attack (`pushFor`, `dice/chat.mjs#placeAreaFromCard`).
+    // Opportunity Attack (`pushFor`, `dice/chat.mjs#placeAreaFromCard`). Since 0.20.0 the
+    // patch's push is `onFail`, so the placement pushes nobody and the failed Resist does.
     "typhoon": {
-      modifies: mod("Hurricane", { push: { feet: "10*rank", from: "area" }, atRank: [{ rank: 2, inflicts: [{ condition: "prone", value: null, until: null }] }] })
+      grants: grant({
+        action: "action", cost: cost("mana", 4), casting: true, area: "A 30 ft cone from you",
+        resist: "body",
+        inflicts: [{ condition: "prone", value: null, until: null, minRank: 2, onFail: true }]
+      }),
+      onUse: { push: { feet: "10*rank", from: "user", onFail: true } },
+      modifies: mod("Hurricane", { push: { feet: "10*rank", from: "area", onFail: true }, atRank: [{ rank: 2, inflicts: [{ condition: "prone", value: null, until: null, onFail: true }] }] })
     },
     // *Once per Short Rest, spend a Half-Action. Until the end of your next
     // turn your attacks in a Shapeshift form cost 1 less Ferocity, to a minimum
@@ -2995,6 +3046,9 @@ export const TALENT_EFFECTS = Object.freeze({
     // `markRoundOnce`), and `takeShape` rank 2 (`keepsFerocity`, D-769). **And
     // leaving a form** (D-779; the lead, 2026-10-03, on O-167: *"Yes"*): the
     // Leave control takes the same round's allowance (`leaveCost`'s `savage`).
+    // 0.20.0: *Taking or leaving a travel shape from Forms costs no action.* A travel shape is
+    // never held in a fight (`shapes.mjs#travelRefusal`) and out of one a shift is free
+    // already, so the clause asks nothing of a door (MY READING).
     "savage-shift": { automated: "inline" },
     // *Your Dreamwalk class feature may be entered for one hour rather than
     // eight, and restores Health equal to twice your tier to everyone resting
@@ -3015,10 +3069,14 @@ export const TALENT_EFFECTS = Object.freeze({
     // laid - before anything is paid - and then ends it and heals at once,
     // through the GM's client where the druid does not own the target.
     "swiftmend": { grants: grant({ action: "half", heal: "2*tier+rank" }), onUse: { ends: "healTick" } },
+    // 0.20.0: *twice your tier plus your casting modifier, and Frightened and Charmed end on
+    // it*: the heal is `2*tier+castingMod`; the ending is `onUse.endsConditions`, carried on the
+    // card (`effects/druid-rework.mjs#judgeDruidUse`) and ended by each row's heal Apply
+    // (`endConditionsOnHealed`, here or on the GM's client).
     // *Every friendly target within 30 feet restores Health equal to twice your tier*: the
     // allies the Use measures (`who`; the lead: *"Measure the area"*), the druid among them
     // (D-755), each with a heal button of their own.
-    "tranquillity": { grants: grant({ action: "full", cost: cost("mana", 10), heal: "2*tier", area: "Each ally within 30 ft", who: "ally" }) },
+    "tranquillity": { grants: grant({ action: "full", cost: cost("mana", 10), heal: "2*tier+castingMod", area: "Each ally within 30 ft", who: "ally" }), onUse: { endsConditions: ["frightened", "charmed"] } },
     // *On success, every friendly target within 20 feet restores Health equal
     // to your tier at the start of each of their turns for a number of rounds
     // equal to your rank* (D-771). A TICK laid by the card's Apply on each ally,
@@ -5170,6 +5228,8 @@ export const CENSUS_DETECTORS = Object.freeze({
       || Boolean(e.wh?.stat)
       // And the class adjustment pass's (D-2227): a taught spell's area widened at a rank (Consecrated Ground).
       || Boolean((e.spell?.atRank ?? []).some(r => Number(r?.widen) > 0))
+      // And the Aspects' (0.20.0): Pack Tactics' companion Speed under the Aspect of the Pack.
+      || Boolean(e.aspect?.companionSpeed)
   },
   // A number per rank beside Defense, Armor Points or Ward: *1 more Defense per
   // rank*, *Ward 1 per rank*, *ignore 2 Armor Points per rank*. Not *your Ward
@@ -5306,6 +5366,9 @@ export const CENSUS_DETECTORS = Object.freeze({
       || (e.sov?.inflicts ?? []).length > 0
       // And the Demon Hunter's (Phase 5): Hobbling Reap's Slowed on a scythe hit (`dhTalentsOnHit`).
       || (e.dh?.inflicts ?? []).length > 0
+      // And the Rogue's finishers (0.20.0): Rupture's Bleeding and Shackle's Entangled, on the
+      // Finisher's patch (`class-talents.mjs#finisherOptionsFor`).
+      || modifiesOf(e).some(m => Boolean(m.bleeding || m.shackle))
   },
   // A row whose trigger IS a Success Level (D-771): Nature's Grace's next
   // spell and Primal Fury's further Ferocity. And D-772's: Deep Cut's

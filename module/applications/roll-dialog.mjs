@@ -52,6 +52,9 @@ import { EXPOSED_FLAG, calledShotFor, exposedBoonsOn, exposuresAgainst, reckless
 import { roundHolds } from "../rules/riders.mjs";
 import { DEATH_MARK_ROUND } from "../rules/class-talents.mjs";
 import { DEATH_MARK_FLAG, cancelledBanesFor, finisherOffer as finisherOfferOf, finisherOptionsFor, namesTarget, openingGate, targetBoonsWith } from "../rules/class-talents.mjs";
+// The Rogue rework (0.20.0): the Finishers table's lines, one tickable (`rules/rogue-rework.mjs#finisherLines`).
+import { finishersKnown } from "../rules/finishers.mjs";
+import { finisherLines } from "../rules/rogue-rework.mjs";
 // What stands on the target (Deterrence) and whether the roller is hidden.
 import { deterrencesOf, flaggedEffects } from "../effects/talent-states.mjs";
 // The Mage's and the Warlock's (D-775): Shatter's fact, Demonic Knowledge's and
@@ -119,6 +122,9 @@ import { riderThrowModifiers } from "../rules/wield.mjs";
 import { groupLines } from "../rules/line-groups.mjs";
 // Well Fed's +1 SL, a ticked automatic line on every Test (D-1922).
 import { wellFedLine } from "../rules/well-fed.mjs";
+// The Ranger rework (0.20.0): the Monkey's Defense, and the Aspects' dialog lines.
+import { monkeyDefense } from "../effects/ranger-aspects.mjs";
+import { applyRangerLines, rangerDialogLines } from "../effects/ranger-lines.mjs";
 
 const TEMPLATE = "systems/azeroth-rpg/templates/dialog/roll-test.hbs";
 
@@ -145,6 +151,8 @@ export function targetSnapshots(targets = game.user?.targets ?? []) {
       actorId: actor.id,
       name: token.name ?? actor.name,
       defense: s.defense ?? null,
+      // 02's Aspect of the Monkey: *your Defense rises by 1 against melee attacks* while a melee weapon is in hand.
+      meleeDefense: monkeyDefense(actor),
       invisible: invisibilityActive(actor.effects, game.time?.worldTime),
       // **WHO SEES THROUGH IT** (07 §15's Hunter's Brand on a demon, Hunting Ground and Gaze of the Sightless; D-1544):
       // the uuids of the hunters for whom it cannot be invisible, read by `snapshotOf`'s invisible lines.
@@ -483,6 +491,9 @@ function snapshotOf(actor, { kind, skill, targets, resilience = null, ability = 
     // And the Boon one gives the creature resisting (04's Drawn Across: *A Boss makes the
     // Test with a Boon*; the Legacy branches' door 25), on a Resilience Test alone.
     ...(kind === "resilience" && facts.talentBoons?.boons > 0 ? { talentBoons: facts.talentBoons } : {}),
+    // And the Boon the door that opened a profession Test hands in (04's Master Poisoner on 02's Poison Test, the
+    // Rogue rework's fix pass): the live run found it handed in and never drawn, the Field Notes fault again.
+    ...(kind === "profession" && facts.talentBoons?.boons > 0 ? { talentBoons: facts.talentBoons } : {}),
     // What an ALLY'S AURA gives this Test (02 §7's Aura of Resolve, D-755): the
     // flag on the effect the aura door laid, never a change, and never spent.
     // Named the way the effect is, *Aura of Resolve (Uther)*; the Resilience is
@@ -827,6 +838,10 @@ export function prepareRoll(actor, given) {
   if (eachTarget) { dc = null; dcSource = "each"; }
   // A DC the rule fixes (08 §4's Identify, by quality) is drawn read-only and said so (`dcLocked`).
   else if (spec.dc != null) { dc = spec.dc; dcSource = spec.dcLocked === true ? (test.kind === "profession" ? "work" : "ruled") : "given"; }
+  // The Aspect of the Monkey's +1 against a melee attack (the Ranger rework), named in the DC's source.
+  else if (usesDefense && spec.kind === "attack" && test.rangeKind === "melee" && Number(target.meleeDefense) > 0) {
+    dc = target.defense + Number(target.meleeDefense); dcSource = "defenseAspect";
+  }
   else if (usesDefense) { dc = target.defense; dcSource = "defense"; }
   else if (spec.fallbackDC != null) { dc = spec.fallbackDC; dcSource = spec.fallbackSource ?? "given"; }
   else { dc = standardDC(actor.system?.tier ?? 1); dcSource = "standard"; }
@@ -903,6 +918,10 @@ export function prepareRoll(actor, given) {
     signatures:actor.system?.signatureEffects?.scalingHitDamage??[]}));
   situational.judgement.push(...signatureHiddenChoices({...spec,kind:test.kind,
     targets:spec.targets??(spec.target?[spec.target]:[]),signatures:actor.system?.signatureEffects?.scalingHitDamage??[]}));
+  // **THE RANGER'S ASPECTS** (02's Aspect of the Beast; 04's Steady Aim and Longshot clauses; the Ranger rework).
+  applyRangerLines(situational, rangerDialogLines(actor, { kind: test.kind ?? null, skill: spec.skill ?? null,
+    rangeKind: test.rangeKind ?? null, parry: spec.parry === true, resilience: spec.resilience ?? null,
+    boonNames: spec.talentBoons?.names ?? [] }));
   // **THE OPENING, MEASURED** (02 §7, D-773): where the door found the target
   // under it, the line is automatic and named, and the feature's own reminder -
   // the table's line - is not raised beside it to be ticked twice.
@@ -1015,7 +1034,13 @@ function finisherOffer(actor, spec, target = null) {
   const markRound = markFight ? (markFight.getCombatantsByActor?.(payer)?.[0]?.getFlag?.("azeroth-rpg", "round") ?? null) : null;
   const marked = namesTarget(payer.getFlag?.("azeroth-rpg", DEATH_MARK_FLAG) ?? null, target)
     && !roundHolds(markRound, markFight?.round ?? 0, DEATH_MARK_ROUND);
-  return finisherOfferOf(pool, finisherOptionsFor(payer.takenTalents?.() ?? []), { marked });
+  // **ONE LINE A FINISHER OF THE TABLE** (02: *spend all your Combo Points on one finisher you know*; 0.20.0): every
+  // line drawn, the unknown and the pointless greyed in words, so the offer stands even at 0 Combo Points.
+  const options = finisherOptionsFor(payer.takenTalents?.() ?? []);
+  const known = finishersKnown({ features: (payer.items ?? []).filter(i => i.type === "feature").map(i => i.name), talents: (payer.takenTalents?.() ?? []).map(t => t.identifier) });
+  const value = Math.max(0, Math.trunc(Number(pool?.value)) || 0);
+  const offer = finisherOfferOf(pool, options, { marked }) ?? { value, max: Math.max(value, Math.trunc(Number(pool?.max)) || 0), spends: 0, counts: 0, free: null, bleeding: options.bleeding ?? null, shackle: options.shackle ?? null, back: options.back ?? null };
+  return { ...offer, lines: finisherLines(pool, known, { mark: options.mark, marked }) };
 }
 
 // The Damage lines the roller left ticked, summed, with their names, are
@@ -1176,12 +1201,11 @@ function readForm(form, p) {
   // Finisher: every Combo Point, or none (02 §7's *spend all your Combo Points*),
   // or nothing at all against Death Mark's target (D-773), which then counts five;
   // and Rupture's Bleeding in place of the added damage where it was chosen.
-  const finisherOn = Boolean(p.finisher) && f.finisher?.checked === true;
-  const finisherSpent = finisherOn ? (p.finisher.spends ?? p.finisher.value) : 0;
-  const finisherFree = finisherOn && p.finisher.free ? p.finisher.free : null;
-  const finisherMode = finisherOn && p.finisher.bleeding && f.finisherMode?.value === "bleeding" ? "bleeding" : "damage";
-  // And Shackle's Entangled in its place (04's Shackle; the Legacy branches' door 26).
-  const finisherChosen = finisherMode === "damage" && finisherOn && p.finisher.shackle && f.finisherMode?.value === "shackle" ? "shackle" : finisherMode;
+  // The Finishers table's one line ticked (0.20.0): a greyed line cannot be ticked, and the roll judges it again.
+  const finisherPick = (p.finisher?.lines ?? []).find(l => l.available && l.key === (f.finisherPick?.value ?? "")) ?? null;
+  const finisherSpent = finisherPick ? finisherPick.spends : 0;
+  const finisherFree = finisherPick?.free ?? null;
+  const finisherMode = finisherPick?.key ?? "damage";
   // The riders left ticked (D-770). A greyed line cannot be ticked; the roll
   // judges the rest again against the pools as they stand.
   const riders = (p.riders ?? []).filter(l => l.available && f[`rider-${l.identifier}`]?.checked).map(l => l.identifier);
@@ -1195,7 +1219,7 @@ function readForm(form, p) {
     damageChoices: p.damageLines.filter(line => f[`line-${line.id}`]?.checked).map(line => line.id),
     finisherSpent,
     finisherFree,
-    finisherMode: finisherChosen,
+    finisherMode,
     riders,
     talentLines,
     conflagrateBurning: p.casting?.conflagrate === true && f.conflagrateBurning?.checked === true,
@@ -1476,8 +1500,7 @@ function switchAttackMode(form, variants, state, key) {
     extraBanes: f.extraBanes?.value ?? null,
     location: f.location?.value ?? null,
     momentum: f.momentum?.checked === true,
-    finisher: f.finisher?.checked === true,
-    finisherMode: f.finisherMode?.value ?? null,
+    finisherPick: f.finisherPick?.value ?? "",
     // A rider ticked is the same spend whichever way the blow is struck (D-770).
     riders: new Set((from.p.riders ?? []).filter(l => f[`rider-${l.identifier}`]?.checked).map(l => l.identifier)),
     secondTarget: f.secondTarget?.value ?? null,
@@ -1501,8 +1524,7 @@ function switchAttackMode(form, variants, state, key) {
   if (g.extraBanes && kept.extraBanes !== null) g.extraBanes.value = kept.extraBanes;
   if (g.location && kept.location !== null && [...g.location.options].some(o => o.value === kept.location)) g.location.value = kept.location;
   if (g.momentum) g.momentum.checked = kept.momentum;
-  if (g.finisher) g.finisher.checked = kept.finisher;
-  if (g.finisherMode && kept.finisherMode) g.finisherMode.value = kept.finisherMode;
+  for (const radio of form.querySelectorAll('input[name="finisherPick"]')) radio.checked = !radio.disabled && radio.value === kept.finisherPick;
   for (const line of to.p.riders ?? []) {
     const box = g[`rider-${line.identifier}`];
     if (box) box.checked = line.primed === true || (line.available && kept.riders.has(line.identifier));

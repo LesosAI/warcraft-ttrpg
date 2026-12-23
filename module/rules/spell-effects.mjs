@@ -192,6 +192,13 @@ export function seedApplies(effectText, duration = {}, target = "") {
   if ((m = /\b(?:You have|Each target has) (\d+) additional Armor Points? at every location\b/.exec(text))) for (const loc of ["body", "head", "limb"]) add(`system.ap.${loc}`, m[1]);
   // **07 §15's DEMON SPIKES** (the Demon Hunter's; D-1547): *For the duration you gain 1 Armor Point on every location*.
   if ((m = /\bFor the duration you gain (\d+) Armor Points? on every location\b/.exec(text))) for (const loc of ["body", "head", "limb"]) add(`system.ap.${loc}`, m[1]);
+  // **07's TREE OF LIFE** (O-143, the Druid rework): *you have AP 4 and Ward 4 against every school* - a floor, not a
+  // rise (*you have*), so an `upgrade` on each location and on each of the seven damage schools, the shape D-755's
+  // aura floor writes. It was read by nothing, so the tree stood on the druid's own armor.
+  if ((m = /\byou have AP (\d+) and Ward (\d+) against every school\b/.exec(text))) {
+    for (const loc of ["body", "head", "limb"]) changes.push({ key: `system.ap.${loc}`, type: "upgrade", value: String(m[1]) });
+    for (const school of Object.keys(SCHOOL_NAMES)) changes.push({ key: `system.ward.${school}`, type: "upgrade", value: String(m[2]) });
+  }
   // *Damage the target takes is reduced by 3 for the duration* (07's Pain
   // Suppression and Barkskin; found beside 04's Pain Suppression, D-774): the
   // every-source reduction D-696 made `system.damageReduction`, which the one
@@ -215,6 +222,13 @@ export function seedApplies(effectText, duration = {}, target = "") {
       const school = word.trim().toLowerCase();
       if (SCHOOL_NAMES[school]) add(`system.ward.${school}`, w[1]);
     }
+  }
+  // **A WARD AGAINST EVERY SCHOOL IS SEVEN WARDS** (07's Soulshield: *You gain Ward 4 against every school for the
+  // duration*; Aegis: *each target gains Ward 2 against every school*; O-974): WARD_LIST reads school NAMES, so both
+  // laid nothing. A rise (*gain*), so an `add`, where Tree of Life's *you have* above is a floor. Barrier's *has Ward 3
+  // against every school for as long as it stays inside* is its area's rule and is not read here.
+  if ((m = /\b(?:[Yy]ou gain|[Ee]ach target gains) Ward (\d+) against every school\b/.exec(wardText))) {
+    for (const school of Object.keys(SCHOOL_NAMES)) add(`system.ward.${school}`, m[1]);
   }
   for (const w of text.matchAll(/\+(\d+) Ward in ([A-Z][a-z]+)/g)) {
     const school = String(w[2]).toLowerCase();

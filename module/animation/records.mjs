@@ -66,6 +66,11 @@ import { voidcallerCardCue } from "../rules/voidcaller-feature-animations.mjs";
 import { WORTHY_FOE_MARK_KIND, soulwardenCardCue, worthyFoeCastOf } from "../rules/soulwarden-feature-animations.mjs";
 import { SW_FEATURES, WORTHY_FOE_FLAG } from "../rules/soulwarden-features.mjs";
 import { itemCardCue } from "../rules/item-use-animations.mjs";
+// The Rogue's, the Druid's and the Ranger's cards, Aspects and shapes (the rework's Phase 6).
+import { RDR_FEATURE_ANIMATIONS, aspectCueEvents, aspectMarks, rdrCardEvents, shapeLeftState, sprintCueEvents } from "../rules/rdr-feature-animations.mjs";
+import { evasionFor } from "../effects/evasion.mjs";
+import { ASPECT_FLAG } from "../rules/aspects.mjs";
+import { SHAPE_KINDS } from "../rules/shapes.mjs";
 
 /**
  * The spells whose row loops on a recorded Resilience Test, which is the only
@@ -337,7 +342,8 @@ export function cardRecord(message) {
       sceneId: flags.source?.sceneId ?? null,
       identifier: flags.identifier ?? null,
       cast: flags.cast ?? null,
-      success: flags.success === true,
+      // A cast that did nothing (07's Aegis with no Prismatic Shield; O-974) has no picture.
+      success: flags.success === true && flags.noEffect !== true,
       area: flags.area ?? null,
       source: flags.source ?? null,
       // The caster remains `source` for identity. Relay's reviewed placement
@@ -382,11 +388,12 @@ export function cardRecord(message) {
   // the talent's `use` from the token it happened at to the creatures it reached.
   if (flags.kind === "featureEvent") {
     const targets = (Array.isArray(flags.targets) ? flags.targets : []).map(tokenRef).filter(Boolean);
+    const source = tokenRef(flags.source) ?? rdrSpeakerSource(message, flags.featureKey);
     return featureRecord({
       trigger: "use", contentVisible,
-      sceneId: flags.source?.sceneId ?? targets[0]?.sceneId ?? null,
+      sceneId: flags.source?.sceneId ?? targets[0]?.sceneId ?? source?.sceneId ?? null,
       identifier: flags.featureKey ?? null,
-      source: tokenRef(flags.source),
+      source,
       targets
     });
   }
@@ -543,7 +550,127 @@ function tokenOfUuid(uuid) {
   return tokenId ? tokenRef({ sceneId: viewed()?.id ?? null, tokenId }) : null;
 }
 
+/** A Rogue's card, as its events (`rdrCardEvents`): at the speaker's token, or from the token its door wrote. */
+function rdrCardRecords(message) {
+  const flags = flagsOf(message);
+  const contentVisible = message?.isContentVisible !== false;
+  return rdrCardEvents(flags).map(e => {
+    const source = e.fromSpeaker ? speakerToken(message) : tokenRef(e.source);
+    const targets = (e.targets ?? []).map(tokenRef).filter(Boolean);
+    return featureRecord({ trigger: "use", contentVisible, sceneId: source?.sceneId ?? targets[0]?.sceneId ?? null,
+      identifier: e.identifier, source, targets, states: e.states ?? [] });
+  });
+}
+
+/**
+ * **SNAKE TRAP'S SNAKES** (04's Survival; the rework's Phase 6): read off the Snare card's own update, where
+ * `effects/snare-trigger.mjs` writes the trigger it resolved, on a Snare that carries Snake Trap's poison - one `use`
+ * record under `snake-trap` at the creature caught. Any other card update implies nothing.
+ *
+ * @param {ChatMessage} message
+ * @param {object} changed  the update's diff, as `updateChatMessage` hands it
+ * @returns {object[]}
+ */
+export function snakeTrapRecords(message, changed) {
+  const flags = flagsOf(message);
+  // The update's diff carries only what moved inside the record (the phase and the condition), so the phase is read
+  // off the diff and the creature caught off the card's whole record.
+  const moved = changed?.flags?.["azeroth-rpg"]?.snareTrigger ?? null;
+  const trigger = { ...(flags.snareTrigger ?? {}), ...(moved ?? {}) };
+  if (!flags.snakeTrap || flags.featureKey !== "snare" || moved?.phase !== "resolved") return [];
+  const caught = tokenOfUuid(trigger.tokenUuid ?? null);
+  if (!caught) return [];
+  return [featureRecord({ trigger: "use", contentVisible: message?.isContentVisible !== false, sceneId: caught.sceneId,
+    identifier: "snake-trap", source: caught, targets: [caught] })];
+}
+
+/**
+ * **SPRINT'S FREE MOVE** (02 §7's Rogue): read off the operation of the combatant update that spends it
+ * (`documents/combat.mjs#spendMovement`) - one `use` record under `sprint` at the Rogue's token.
+ *
+ * @param {object} options  an `updateCombatant` hook's operation options
+ * @returns {object[]}
+ */
+export function sprintRecords(options = {}) {
+  return sprintCueEvents(options).map(e => featureRecord({ trigger: "use", sceneId: e.source.sceneId, identifier: e.identifier, source: tokenRef(e.source) }));
+}
+
+/**
+ * **EVASION** (02 §7's Rogue: *On a successful Reflex Resilience Test from an attack or spell, you instead take no
+ * damage*): read off the write that records the Test on the card that asked for it, where the feature spares its
+ * holder the damage (`effects/evasion.mjs#evasionFor`) - one `use` record under `evasion` at each creature spared. A
+ * failed Test, another Resilience and any other card update imply nothing.
+ *
+ * @param {ChatMessage} message
+ * @param {object} changed  the update's diff, as `updateChatMessage` hands it
+ * @returns {object[]}
+ */
+export function evasionRecords(message, changed) {
+  const written = changed?.flags?.["azeroth-rpg"]?.resists ?? null;
+  if (!written || typeof written !== "object") return [];
+  const flags = flagsOf(message);
+  const out = [];
+  for (const key of Object.keys(written)) {
+    const entry = flags.resists?.[key] ?? null;
+    if (!entry || entry.success !== true) continue;
+    const scene = game.scenes?.get?.(entry.sceneId ?? flags.source?.sceneId ?? "") ?? viewed();
+    const token = entry.tokenId ? scene?.tokens?.get?.(entry.tokenId) ?? null : null;
+    const actor = token?.actor ?? game.actors?.get?.(entry.actorId ?? "") ?? null;
+    if (!evasionFor(actor, flags, entry)) continue;
+    const source = token ? tokenRef({ sceneId: scene.id, tokenId: token.id }) : tokenOfUuid(actor.uuid);
+    if (source) out.push(featureRecord({ trigger: "use", contentVisible: message?.isContentVisible !== false, sceneId: source.sceneId, identifier: "evasion", source }));
+  }
+  return out;
+}
+
+/**
+ * **AN ASPECT TAKEN** (02 §7's Aspects; the rework's Phase 6): read off the operation of the Ranger's own update,
+ * where `effects/ranger-aspects.mjs` writes the Aspect taken - one `use` record under the Aspect's key.
+ *
+ * @param {object} options  an `updateActor` hook's operation options
+ * @returns {object[]}
+ */
+export function aspectRecords(options = {}) {
+  return aspectCueEvents(options).map(e => featureRecord({ trigger: "use", sceneId: e.source.sceneId, identifier: e.identifier, source: tokenRef(e.source) }));
+}
+
+/**
+ * **A SHAPESHIFT FORM LEFT** (02 §7; the rework's Phase 6): the shape's effect deleted, by any door - one `effect`
+ * record under `shapeshift` on every token the Druid stands on here, carrying the leaving's state (a travel shape's
+ * own, `shapeLeft` for a beast). An Avatar, a Metamorphosis or any other effect implies nothing.
+ *
+ * @param {ActiveEffect} effect
+ * @returns {object[]}
+ */
+export function shapeLeaveRecords(effect) {
+  const shape = flagsOf(effect).shape ?? null;
+  if (!shape || SHAPE_KINDS[shape.kind]?.feature !== "Shapeshift") return [];
+  const actor = effect?.parent?.documentName === "Actor" ? effect.parent : null;
+  const sceneId = viewed()?.id ?? null;
+  const identifier = "shapeshift";
+  const privacy = featurePrivacyKey(actor?.id ?? null, identifier);
+  return tokenIdsOf(actor).map(tokenId => featureRecord({
+    trigger: "effect", sceneId, identifier, contentVisible: !pairPrivate(privacy), source: tokenRef({ sceneId, tokenId }),
+    effect: { id: effect.id, sceneId, tokenId, actorId: actor?.id ?? null }, states: [shapeLeftState(shape.kind)],
+    ...(privacy ? { privacy } : {})
+  }));
+}
+
+/** The cast an Aspect's mark is keyed on: one a Ranger and an Aspect. */
+const aspectCastOf = (actorId, key) => `aspect:${actorId}:${key}`;
+
 /** The token a card's speaker names, as a record keeps one, or null. */
+/**
+ * A Rogue, Druid or Ranger event posted with no token (Deterrence's Focus, `effects/ranger-rework.mjs`): the speaking
+ * actor's own token on the viewed scene, so the event plays where the Ranger stands (the rework's Phase 6). Only the
+ * three classes' rows read it; every other event keeps its own anchor or none.
+ */
+function rdrSpeakerSource(message, key) {
+  if (!key || !Object.hasOwn(RDR_FEATURE_ANIMATIONS, key)) return null;
+  const actorId = message?.speaker?.actor ?? null;
+  return speakerToken(message) ?? (actorId ? tokenOfUuid(game.actors?.get(actorId)?.uuid ?? null) : null);
+}
+
 function speakerToken(message) {
   const speaker = message?.speaker ?? null;
   return speaker?.token ? tokenRef({ sceneId: speaker.scene ?? null, tokenId: speaker.token }) : null;
@@ -603,6 +730,10 @@ function featureRecord({
  * @returns {object[]}
  */
 export function cardRecords(message) {
+  // **THE ROGUE'S OWN CARDS** (the rework's Phase 6): Poison Craft's and Tricks of the Trade's, each filed under
+  // the event its door names (`rules/rdr-feature-animations.mjs#rdrCardEvents`).
+  const rdr = rdrCardRecords(message);
+  if (rdr.length) return rdr;
   const primary = cardRecord(message);
   if (!primary) return [];
   const out = [primary];
@@ -1038,6 +1169,12 @@ export function effectUpdateRecords(effect, changed) {
     if (hold) out.push(hold);
   }
   out.push(...featureEffectRecords(effect, diff, CONDITION_MARK_FLAGS, { born: "update" }));
+  // **A SHAPESHIFT FORM CHANGED IN PLACE** (the rework's Phase 6): `documents/shapes.mjs#takeShape` rewrites the
+  // effect for the new form, which is a taking of that form.
+  const shape = flagsOf(effect).shape ?? null;
+  if (diff.shape && typeof diff.shape === "object" && Object.hasOwn(diff.shape, "kind") && SHAPE_KINDS[shape?.kind]?.feature === "Shapeshift") {
+    out.push(...featureEffectRecords(effect, flagsOf(effect), ["shape"], { born: "update" }));
+  }
   return out;
 }
 
@@ -1234,6 +1371,13 @@ export function stateSnapshot({ resisted = RESISTED_IDENTIFIERS } = {}) {
     // The Soulwarden's Worthy Foe (02 §7), on the creature its flag names, seen by every reader (slice SW-D).
     const foe = worthyFoeRowOf(actor);
     if (foe) marks.push(foe);
+    // The Ranger's Aspects held (02 §7; the rework's Phase 6), each a mark on the Ranger's own token, seen by every
+    // reader, ended by the drop that takes it out of the record (D-729).
+    for (const aspect of aspectMarks(actor.getFlag?.("azeroth-rpg", ASPECT_FLAG) ?? null)) {
+      const tokenId = ownTokenIdsOf(actor)[0] ?? null;
+      const row = markRow("aspect", { tokenId, sceneId, source: aspect.name }, { cast: aspectCastOf(actor.id, aspect.key), owned: true, actorId: actor.id });
+      if (row) marks.push(row);
+    }
     for (const effect of actor.effects ?? []) {
       if (effect.active === false) continue;
       const challenge = markRow("challenge", flagsOf(effect)[CHALLENGE_FLAG] ?? null, { cast: effect.id, owned: true, actorId: actor.id });
@@ -1402,6 +1546,7 @@ export function liveFeatureCasts() {
     if (actor.getFlag?.("azeroth-rpg", WATCH_FLAG)) casts.add(actor.id);
     if (actor.getFlag?.("azeroth-rpg", PREY_FLAG)) casts.add(preyCastOf(actor));
     if (actor.getFlag?.("azeroth-rpg", WORTHY_FOE_FLAG)) casts.add(worthyFoeCastOf(actor.id));
+    for (const aspect of aspectMarks(actor.getFlag?.("azeroth-rpg", ASPECT_FLAG) ?? null)) casts.add(aspectCastOf(actor.id, aspect.key));
     for (const effect of actor.effects ?? []) {
       const flags = flagsOf(effect);
       if (flags[CHALLENGE_FLAG]) casts.add(effect.id);

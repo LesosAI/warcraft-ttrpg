@@ -15,6 +15,10 @@
  * - O-162, *"Different damage types in one attack are possible"*: Arcane Power's
  *   Arcane on a Fire spell, Stormlash's and Stormstrike's Nature on a blow.
  *
+ * - O-974: 07's Soulshield and Aegis - the Ward against every school, the blow the
+ *   Reaction answers, and Aegis's Prismatic Shield - from the sheet's own Cast and
+ *   the cards' own controls.
+ *
  * Written in Phase B1 and NOT run there (the brief: *"Quench: write, don't
  * run"*). Run alone with `QUENCH_BATCH=azeroth-rpg.damage-doors`. Every document
  * a test makes is deleted in `after`, a fight or a scene a test already deleted
@@ -30,6 +34,12 @@ import { layWard } from "../effects/wards.mjs";
 import { SPIRIT_LINK_FLAG } from "../rules/class-talents.mjs";
 import { FLOOR_FLAG } from "../rules/blow-doors.mjs";
 import { TEMP_FLAG } from "../rules/temporary-health.mjs";
+import { AZEROTH } from "../config.mjs";
+import { ANSWERS_BLOW_FLAG } from "../rules/answering-wards.mjs";
+import { SIGNATURE_SHIELD_FLAG } from "../rules/signatures.mjs";
+import { quickWardRow } from "../rules/spellbreaker-spells.mjs";
+import { cardButton, fightWith as boardFight, nextTurnUntil, pressCard, sceneWith as boardWith } from "./quench-chronomancer-common.mjs";
+import { bankMana, castOk, choose, creature } from "./quench-necromancer-spells.mjs";
 
 /** Wait for a condition, or say what was being waited for. */
 async function until(fn, what, ms = 15000) {
@@ -120,6 +130,23 @@ async function setPool(actor, name, value) {
 async function setHealth(actor, value) {
   await actor.update({ "system.health.value": value });
   await until(() => health(actor) === value, `${actor.name} at ${value} Health`);
+}
+
+/** A creature's Ward in each of the seven schools, as its data derives it. */
+const wards = actor => Object.fromEntries(Object.keys(AZEROTH.schools).map(s => [s, actor.system.ward?.[s] ?? 0]));
+/** The same map with `n` more in every school. */
+const raised = (map, n) => Object.fromEntries(Object.entries(map).map(([s, v]) => [s, v + n]));
+/** Press a card's own Apply for a row, as drawn in the log. */
+async function pressRow(card, action, index) {
+  const press = await pressCard(card, `button[data-action="${action}"][data-target-index="${index}"]`);
+  await press.release();
+}
+/** A caster of a class at a level with these spells, its Mana full. */
+async function casterWith(name, cls, level, spells) {
+  const actor = await makeCharacter({ name, classes: [[cls, level]], race: "Human", spells, abilities: { int: 16, cha: 16, con: 12 } });
+  await until(() => spells.every(s => spellNamed(actor, s)), `${name}'s spells`);
+  await bankMana(actor);
+  return actor;
 }
 
 /** Make these the Party, so they count as each other's allies out of a fight (D-755). */
@@ -585,6 +612,110 @@ export function damageDoorsBatch(context) {
       assert.ok(nature, "the Nature is its own amount");
       assert.equal(nature.amount, 2 + shaman.system.tier, "Stormlash's 2 and Stormstrike's tier, one amount of one type");
       assert.equal(nature.damage, nature.amount - 1, "met by the Nature Ward alone");
+    });
+
+    /* ---- O-974: 07's Soulshield and Aegis --------------------------------- */
+
+    it("SOULSHIELD: the Apply lays Ward 4 in all seven schools and 15 temporary Health, and both meet the blow it answers", async function () {
+      this.timeout(240000);
+      const warlock = await casterWith("ZZ Soulshield Warlock", "Warlock", 17, ["Soulshield"]);
+      const foe = await casterWith("ZZ Soulshield Foe", "Mage", 17, ["Fireball"]);
+      await boardWith([{ actor: warlock, x: 1000, y: 1000 }, { actor: foe, x: 1500, y: 1000, side: "hostile" }]);
+      const bare = wards(warlock);
+      const blow = await castOk(foe, "Fireball", { targets: [warlock] });
+      const row = structuredClone(blow.flags["azeroth-rpg"].damageByTarget[0]);
+      assert.isAbove(row.damage, 4, "the Fireball deals more than the Ward");
+      const card = await castOk(warlock, "Soulshield");
+      const self = await pressCard(card, 'button[data-action="applySpellEffect"]');
+      await self.release();
+      await until(() => temp(warlock) === 15, "the 15 temporary Health");
+      assert.deepEqual(wards(warlock), raised(bare, 4), "Ward 4 against every school");
+      const laid = warlock.effects.find(e => e.getFlag("azeroth-rpg", "spellName") === "Soulshield");
+      assert.equal(laid.getFlag("azeroth-rpg", ANSWERS_BLOW_FLAG)?.cards?.[blow.id]?.fire, 4, "the Ward names the card it answers");
+      // A second press lays it again: no second Ward, and the waiting card is still owed the first.
+      await (await pressCard(card, 'button[data-action="applySpellEffect"]')).release();
+      const again = await until(() => warlock.effects.find(e => e.id !== laid.id && e.getFlag("azeroth-rpg", "spellName") === "Soulshield"), "the second press's effect");
+      assert.equal(again.getFlag("azeroth-rpg", ANSWERS_BLOW_FLAG)?.cards?.[blow.id]?.fire, 4);
+      await until(() => temp(warlock) === 15 && warlock.getFlag("azeroth-rpg", TEMP_FLAG)?.effectId === again.id, "the 15 temporary Health riding the second");
+      assert.deepEqual(wards(warlock), raised(bare, 4), "a second press doubles nothing");
+      const expected = quickWardRow(row, { school: "fire", amount: 4 }).damage;
+      assert.equal(expected, row.damage - 4);
+      const before = health(warlock);
+      await pressRow(blow, "applyDamage", 0);
+      const total = 15 - expected;
+      await until(() => temp(warlock) === Math.max(0, total) && health(warlock) === before + Math.min(0, total), "the Fireball met by the Ward and then the temporary Health", 20000);
+      // A card rolled after the Ward stood already counts it, and is not cut twice.
+      await bankMana(foe);
+      const second = await castOk(foe, "Fireball", { targets: [warlock] });
+      const next = second.flags["azeroth-rpg"].damageByTarget[0];
+      assert.equal(next.mitigationSource.input.ward, (row.mitigationSource.input.ward ?? 0) + 4, "the second card met the Ward at its roll");
+      const pool = temp(warlock) + health(warlock);
+      await pressRow(second, "applyDamage", 0);
+      await until(() => temp(warlock) + health(warlock) === pool - next.damage, "the second Fireball at its own number", 20000);
+    });
+
+    it("AEGIS with no Prismatic Shield: the Mana is spent, the card says it does nothing and offers no Apply", async function () {
+      this.timeout(180000);
+      const mage = await casterWith("ZZ Aegis Bare", "Mage", 17, ["Prismatic Shield", "Aegis"]);
+      await boardWith([{ actor: mage, x: 1000, y: 1000 }]);
+      const bare = wards(mage);
+      const mana = poolOf(mage, "mana").value;
+      const card = await castOk(mage, "Aegis", { targets: [mage] });
+      assert.equal(poolOf(mage, "mana").value, mana - spellNamed(mage, "Aegis").system.mana, "07's *the Mana is spent*");
+      assert.isTrue(card.flags["azeroth-rpg"].noEffect);
+      assert.include(parsed(card).body.textContent, "does nothing");
+      await until(() => document.querySelector(`[data-message-id="${card.id}"]`), "the card drawn");
+      assert.notOk(cardButton(card, 'button[data-action="applySpellEffect"]'), "an Aegis that did nothing offers no Apply");
+      assert.deepEqual(wards(mage), bare);
+      assert.isFalse(mage.effects.some(e => e.getFlag("azeroth-rpg", SIGNATURE_SHIELD_FLAG)), "the no-damage turn was given for nothing");
+    });
+
+    it("AEGIS under a Prismatic Shield: the shield ends, caster and ally hold Ward 2, the caster takes nothing this turn and the ally does", async function () {
+      this.timeout(300000);
+      const mage = await casterWith("ZZ Aegis Mage", "Mage", 17, ["Prismatic Shield", "Aegis"]);
+      const foe = await casterWith("ZZ Aegis Foe", "Mage", 17, ["Fireball"]);
+      const ally = await creature("Bandit", "Aegis Ally", { hp: 60 });
+      await boardWith([{ actor: mage, x: 1000, y: 1000 }, { actor: ally, x: 1100, y: 1000 }, { actor: foe, x: 1600, y: 1000, side: "hostile" }]);
+      await castOk(mage, "Prismatic Shield", { steps: [choose("Frost")] });
+      const held = () => (mage.getFlag("azeroth-rpg", "sustaining") ?? []).some(s => s.identifier === "prismatic-shield");
+      await until(held, "the Prismatic Shield sustained");
+      const combat = await boardFight([mage, ally, foe]);
+      await nextTurnUntil(foe, combat);
+      await until(held, "the Prismatic Shield still up on the enemy's turn");
+      await bankMana(mage);
+      const bare = { mage: wards(mage), ally: wards(ally) };
+      const onMage = await castOk(foe, "Fireball", { targets: [mage] });
+      await combat.combatant.resetBudget();
+      await bankMana(foe);
+      const onAlly = await castOk(foe, "Fireball", { targets: [ally] });
+      const row = structuredClone(onAlly.flags["azeroth-rpg"].damageByTarget[0]);
+      const card = await castOk(mage, "Aegis", { targets: [mage, ally] });
+      const seat = actor => card.flags["azeroth-rpg"].targets.findIndex(t => t.name === actor.name);
+      assert.isFalse(held(), "Your Prismatic Shield ends");
+      const wall = mage.effects.find(e => e.getFlag("azeroth-rpg", SIGNATURE_SHIELD_FLAG));
+      assert.ok(wall, "the caster alone takes no damage");
+      assert.equal(wall._source.start?.combatant ?? wall.start?.combatant?.id, combat.combatant.id, "keyed on the turn being played, the enemy's");
+      assert.isFalse(ally.effects.some(e => e.getFlag("azeroth-rpg", SIGNATURE_SHIELD_FLAG)), "no other target gains that");
+      await pressRow(card, "applySpellEffect", seat(mage));
+      await until(() => JSON.stringify(wards(mage)) === JSON.stringify(raised(bare.mage, 2)), "Ward 2 on the mage in every school", 20000);
+      await pressRow(card, "applySpellEffect", seat(ally));
+      await until(() => JSON.stringify(wards(ally)) === JSON.stringify(raised(bare.ally, 2)), "Ward 2 on the ally in every school", 20000);
+      assert.ok(mage.effects.get(wall.id), "the Apply took the caster's no-damage turn away");
+      const was = { mage: health(mage), mana: poolOf(mage, "mana").value, ally: health(ally) };
+      const expected = quickWardRow(row, { school: "fire", amount: 2 }).damage;
+      assert.equal(expected, row.damage - 2);
+      await pressRow(onAlly, "applyDamage", 0);
+      await until(() => health(ally) === was.ally - expected, "the ally's hit met by Ward 2", 20000);
+      await pressRow(onMage, "applyDamage", 0);
+      await new Promise(r => setTimeout(r, 2500));
+      assert.equal(health(mage), was.mage, "the caster takes no damage until the end of the current turn");
+      assert.equal(poolOf(mage, "mana").value, was.mana, "and none off the Mana, for the shield is down");
+      const settled = untilHook("combatTurnChange", 60000, c => c.id === combat.id);
+      await combat.nextTurn();
+      await settled;
+      await until(() => !mage.effects.get(wall.id), "the no-damage turn over as the enemy's turn ends", 20000);
+      await mage.applyDamage(3, { struck: true, attack: false, type: "physical" });
+      await until(() => health(mage) === was.mage - 3, "damage reaches the caster again", 20000);
     });
   });
 }

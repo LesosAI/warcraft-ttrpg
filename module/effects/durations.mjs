@@ -153,6 +153,22 @@ export function untilEndOfNextTurnOrRound(actor) {
 }
 
 /**
+ * *Until the end of the CURRENT turn* (07's Aegis; O-974), whoever's turn it is: a Reaction is cast on somebody else's,
+ * so the span is keyed on the fight's current combatant and never on the caster (`untilEndOfTurn` above, a span of 0
+ * turns). MY READING, for the lead: out of a fight it is one round of the world's clock, D-778's reading.
+ *
+ * @param {Actor} actor  whose fight is asked
+ */
+export function untilEndOfCurrentTurnOrRound(actor, combat = actor?.activeFight?.() ?? game.combat) {
+  const current = combat?.started ? combat.combatant : null;
+  if (!current) return clockRounds(1);
+  return {
+    duration: { value: 0, units: "turns", expiry: "turnEnd" },
+    start: { combat: combat.id, combatant: current.id, round: combat.round, turn: combat.turn, time: game.time.worldTime }
+  };
+}
+
+/**
  * **UNTIL THE END OF THE ROUND** (14's Arcane Breath, Enfeeble, Sell Them Out, Amani Fury;
  * D-809): core's `roundEnd` expiry in the creature's started fight (14.367
  * `Combat#onEndRound` refreshes the registry with `roundEnd`; the shape `useGear` has

@@ -1,0 +1,33 @@
+{{!--
+  The Druid's Forms panel (0.20.0, the Rogue / Druid / Ranger rework; Phase 4). Drawn off
+  `effects/druid-rework.mjs#druidPanelFor` over `rules/druid-rework.mjs#druidPanel`: the forms known against 02's
+  count, the Long Rest trade in words with Trade a form, the travel shapes with the level each needs, Shapeshift's own
+  Use button (the forms and the travel shapes are rows in its one chooser) and the shape worn now. A greyed control
+  carries its reason in words beside it (D5).
+--}}
+<div class="azeroth-druid-panel" data-druid-panel data-item-id="{{panel.itemId}}">
+  {{#if panel.current}}<p class="azeroth-druid-current" data-druid-current><span class="azeroth-feature-chip">{{panel.current}}</span></p>{{/if}}
+  <p class="azeroth-druid-known" data-druid-known>{{panel.knownLine}}</p>
+  {{#if panel.forms.length}}
+  <ul class="azeroth-druid-forms" data-druid-forms>
+    {{#each panel.forms as |name|}}<li class="azeroth-feature-chip">{{name}}</li>{{/each}}
+  </ul>
+  {{else}}
+  <p class="azeroth-signature-why">{{panel.none}}</p>
+  {{/if}}
+  <div class="azeroth-druid-trade" data-druid-trade="{{panel.trade}}">
+    <button type="button" class="azeroth-use" data-action="druidTradeForm"{{#unless panel.canTrade}} disabled{{/unless}}>{{panel.tradeLabel}}</button>
+    <span class="azeroth-signature-why">{{panel.tradeWords}}</span>
+  </div>
+  <h4 class="azeroth-druid-heading">{{localize "AZEROTH.Druid.Travel.Heading"}}</h4>
+  <ul class="azeroth-features azeroth-druid-travel">
+    {{#each panel.travel as |row|}}
+    <li class="azeroth-feature{{#unless row.reached}} is-spent{{/unless}}" data-druid-travel="{{row.kind}}">
+      <span class="azeroth-feature-name">{{row.name}}</span>
+      <span class="azeroth-feature-meta"><span class="azeroth-feature-chip">{{row.tag}}</span></span>
+      <span class="azeroth-signature-why">{{row.gives}}</span>
+    </li>
+    {{/each}}
+  </ul>
+  <button type="button" class="azeroth-use" data-action="useFeature" data-druid-take>{{panel.useLabel}}</button>
+</div>

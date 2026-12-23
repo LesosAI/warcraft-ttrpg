@@ -2129,6 +2129,7 @@
       "BestiaryDemons": "Migration 0.18.5.1 gave {creatures} Doomguard, Infernal, Felguard or Windfury Totem the block the bestiary now prints. {kept} field(s) or row(s) a GM had changed were kept as they are. The console names each one.",
       "BestiaryDemonsPackStale": "Migration 0.18.5.1 found a bestiary pack built before the greater demons and the Windfury Totem changed, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to give the creatures their new blocks.",
       "ClassPassPackStale": "Migration 0.18.5.2 found talents or classes packs built before the class adjustment pass, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to move Blessing to Greater Blessing and give the held classes their new features.",
+      "RdrPackStale": "Migration 0.20.0 found talents, classes or gear packs built before the Rogue, Druid and Ranger rework, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to rename Deft Hands and Perfect Timing, give the three classes their new features and move the poisons to their new DCs.",
       "PaladinSpellsPackStale": "Migration 0.18.6.1 found a spells pack built before Resistance Aura and Hand of Protection replaced Blessing of Kings and Blessing of Might, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to remove the retired spells.",
       "PaladinSpellsDeleted": "Migration 0.18.6.1 removed {spells} from {name}. Resistance Aura and Hand of Protection replace the retired Blessing of Kings and Blessing of Might, and a Paladin learns them as any other spell.",
       "PaladinSpellsSwapped": "Migration 0.18.6.1: the Spells line of {name} names {successors} in place of the retired {spells}.",
@@ -4471,6 +4472,8 @@
       "TalentMana": "{name}: +{n} Mana",
       "InscribeOpen": "Your runes are refilled, and you may inscribe them anew.",
       "BrewOpen": "You may brew {n} doses with Field Brews and choose your Studied types: press Prepare on the Combat tab.",
+      "PoisonCraftOpen": "Poison Craft: you may make one poison you know.",
+      "FormTradeOpen": "You may trade one form you know for another from the Forms panel on the Combat tab.",
       "TomeLearnOpen": "You may make the Investigation Test the Tome of Silver and Ash gives you to learn a type.",
       "NeedsNoFood": "Does not eat or drink: recovered without either.",
       "NotBloodFed": "{name} does not rest on blood. Rest on food and drink.",
@@ -4718,6 +4721,7 @@
         "HardyCompanion": "Hardy Companion",
         "BestialWrath": "Bestial Wrath",
         "WildBond": "Wild Bond",
+        "AspectBeast": "Aspect of the Beast",
         "MasterOfWilds": "Master of Wilds",
         "DemonicEmbrace": "Demonic Embrace",
         "DemonicAegis": "Demonic Aegis",
@@ -5621,7 +5625,8 @@
       "Grant": "What you wear",
       "Waived": "Encumbering waived (talent)",
       "Scales": "Encumbering waived (Scales)",
-      "Stride": "Hunter's Stride"
+      "Stride": "Hunter's Stride",
+      "Aspect": "Aspect of the Cheetah"
     },
     "Feature": {
       "Kind": {
@@ -5663,11 +5668,19 @@
         "ManaRend": "A line on the attack's dialog: spend 3 Energy; a hit takes Power off the target, and Fel damage for each point it could not lose.",
         "WardingTattoos": "At a rest, 3 of the Hatred you hold are left out of the count.",
         "TableForNow": "The table applies this feature by hand.",
-        "WildBond": "The touch restores Health equal to your tier to your companion.",
+        "WildBond": "The touch restores Health equal to your tier to your companion. You may hold two Aspects at once.",
         "LifeTap": "Spend any Health; gain twice that much Mana.",
         "Polymorph": "Some targets are immune to Polymorph, and which ones is the GM's call. A creature that fails becomes a Rabbit until it takes damage: its Speed is 10 feet and it cannot attack, cast, use a feature or take a Reaction (Hex's limits, the tool's reading); whether it can speak is the table's call.",
         "Charge": "Your first Overbear or Sunder this encounter costs no Rage and grants 1. To move first, press Charge on the Combat tab on your turn: one Move costs no Half-Action, and that turn's next Overbear or Sunder is the free one.",
-        "Finisher": "Tick it on an attack's roll dialog: on a hit, every Combo Point is spent and each adds 1 damage. A miss keeps them.",
+        "Finisher": "Pick one finisher you know on an attack's roll dialog: on a hit, every Combo Point is spent on it. A miss keeps them.",
+        "PoisonCraft": "At the end of a Short or Long Rest with a Poisoner's kit, make one poison you know. The rest opens the window; Use opens it again until you make your poison.",
+        "SliceAndDice": "A finisher you know: pick it on an attack's roll dialog. For X rounds your weapon attacks deal 1 more damage and Extra Attack's second roll builds Combo Points.",
+        "KidneyShot": "A finisher you know: pick it on an attack's roll dialog. The target makes a Body Resilience Test against your Spell DC from the hit's card.",
+        "ExposeArmor": "A finisher you know: pick it on an attack's roll dialog. For 1 minute the target has half of X, rounded up, fewer Armor Points at every location.",
+        "TricksOfTheTrade": "Once a round on a hit, press the card's button and spend 2 Energy: an ally you can see gains a Boon on its next attack against that creature.",
+        "Aspects": "Take or drop an Aspect once a turn, using no action, from the Aspects panel on the Combat tab.",
+        "AspectLearned": "You learn the Aspects this feature names. Take one through Aspects.",
+        "Disengage": "Spend 1 Focus as a Reaction to Disengage. The first in an encounter is free, and you gain 1 Focus if you are Engaged.",
         "Sprint": "Your first Move of a fight costs no Half-Action.",
         "Scales": "In Mail or Plate, the suit's Encumbering costs you no Speed and puts no Bane on Stealth.",
         "ChromaticBlood": "Your race is the Chromatic Outcast, wearing a guise. You took this class at creation and take no second class.",
@@ -5733,7 +5746,7 @@
         "Quarry": "Quarry builds against your one marked target; marking another empties it.",
         "WildBond": "You may use your companion's Resilience ratings for this Test.",
         "Opening": "Against a target that has not yet acted. On a hit, 2 Energy buys 1 Combo Point.",
-        "Finisher": "On a hit, spend all your Combo Points: add that many to this attack's damage.",
+        "Finisher": "On a hit, spend all your Combo Points on one finisher you know.",
         "Evasion": "On a success against an attack or spell, you take no damage at all.",
         "Poisoner": "A poison may be applied as part of this attack, and the weapon may carry two poisons at once.",
         "Assassinate": "Against a target under your Opening, a Critical Injury on 18 to 20.",
@@ -5825,6 +5838,7 @@
       "Reminders": "From your features and talents",
       "DC": {
         "Label": "DC",
+        "DefenseAspect": "the target's Defense, 1 higher against melee (Aspect of the Monkey)",
         "Given": "as the rule names it",
         "Ruled": "set by the item's quality; it cannot be changed",
         "Work": "set by the rule for this work; it cannot be changed",
@@ -5849,7 +5863,6 @@
       "TalentDamage": "Damage modifiers",
       "NpcBackstab": "when flanking the target or unseen by it",
       "NpcArmamentUnavailable": "{name}: its linked weapon is missing, ambiguous or unequipped. Equip that weapon before attacking.",
-      "Finisher": "Finisher: spend {n} Combo Points for +{n} damage",
       "DamageWhen": {
         "always": "always",
         "damagedTarget": "against a target you have already damaged",
@@ -5893,12 +5906,7 @@
       "Circumstance": "Circumstance",
       "OffHand": "Off-hand",
       "MomentumSpent": "Momentum spent",
-      "NoMomentum": "Not enough Momentum to pay for that.",
-      "FinisherBleeding": "{talent}: Bleeding in place of the added damage",
-      "FinisherDamage": "The points added to the damage",
-      "FinisherFree": "Finisher against {talent}'s target: spend no Combo Points, count {n}",
-      "FinisherMode": "Finisher",
-      "FinisherShackle": "{talent}: Entangled in place of the added damage"
+      "NoMomentum": "Not enough Momentum to pay for that."
     },
     "Tick": {
       "Label": "Each turn",
@@ -6782,6 +6790,196 @@
       "SustainPaidPool": "{name} pays {amount} {pool} in upkeep on a spell a talent pays for in {pool}.",
       "PoisonedPromptDc": "{name} is Poisoned {stacks}: a Body Resilience Test against DC {dc} ({source}) sheds a stack."
     },
+    "PoisonCraft": {
+      "Refuse": {
+        "NoKit": "You need a Poisoner's kit to make a poison.",
+        "NotKnown": "You do not know that poison.",
+        "Materials": "You do not carry the venom sac that batch takes.",
+        "NoSecond": "Only Poisoner makes a second batch.",
+        "SecondTier": "The second batch is of the first poison's recipe tier or lower.",
+        "NoRoom": "Your bags have no room for the doses this batch can make."
+      },
+      "Closed": "{name} has no Poison Craft window open. Finish a Short or Long Rest first.",
+      "Stalled": "A Poison Craft write for {name} had no answer for ten seconds, so the next one went ahead.",
+      "Tier": "Tier {n}",
+      "Title": "Poison Test: {name}",
+      "MasterPoisoner": "Master Poisoner",
+      "Made": "{n} doses of {name}.",
+      "MadeOne": "1 dose of {name}.",
+      "MadeBatches": "{n} doses of {name}, in two batches.",
+      "Part": {
+        "ability": "Intelligence",
+        "tier": "Tier",
+        "tool": "Poisoner's kit"
+      },
+      "Card": {
+        "Result": "{total} against DC {dc}: {verdict}, SL {sl}.",
+        "None": "Nothing was made."
+      },
+      "Window": {
+        "Title": "Poison Craft",
+        "Named": "Poison Craft: {name}",
+        "Known": "Poisons you know",
+        "Dc": "DC {dc}",
+        "NoneKnown": "You know no poisons yet. Learn them first.",
+        "Pick": "Choose a poison to make.",
+        "Make": "Make poison"
+      },
+      "Learn": {
+        "Open": "Learn poisons ({n} to choose)",
+        "Button": "Learn",
+        "Note": "Choose up to {n}, of your tier or lower.",
+        "NoneOpen": "{name} has no poisons left to learn at this tier.",
+        "Row": {
+          "open": "Poison Test DC {dc}.",
+          "known": "Known.",
+          "tooHigh": "Above your tier."
+        },
+        "Refuse": {
+          "none": "Choose a poison to learn.",
+          "unknown": "That is not a poison from 08.",
+          "known": "You already know that poison.",
+          "tooMany": "That is more poisons than your tier gives.",
+          "tooHigh": "A poison above your tier cannot be learned yet."
+        }
+      },
+      "Second": {
+        "Prompt": "Poisoner: make a second batch of {n} doses.",
+        "Button": "Make the second batch",
+        "Row": "{n} doses."
+      }
+    },
+    "Aspect": {
+      "Refuse": {
+        "Unknown": "You do not know that Aspect.",
+        "OncePerTurn": "You have already taken or dropped an Aspect this turn.",
+        "AlreadyHeld": "You already hold that Aspect.",
+        "NotOwner": "Only the Ranger's owner may change the Aspect.",
+        "NoFeature": "You do not have the Aspects feature."
+      },
+      "Name": {
+        "hawk": "Aspect of the Hawk",
+        "monkey": "Aspect of the Monkey",
+        "cheetah": "Aspect of the Cheetah",
+        "beast": "Aspect of the Beast",
+        "pack": "Aspect of the Pack",
+        "wild": "Aspect of the Wild"
+      },
+      "Effect": {
+        "hawk": "Your ranged weapon attacks deal 1 more damage.",
+        "monkey": "While you wield a melee weapon, your Defense rises by 1 against melee attacks, and a successful Parry gives you 1 Focus.",
+        "cheetah": "Your Speed rises by 10 feet. At the start of your turn you gain your Focus even if you moved during your last turn, if you were not Engaged. When you take damage, you lose this Aspect's benefits until the start of your next turn.",
+        "beast": "Your companion's attacks deal 1 more damage, and you have a Boon on Tests to follow a trail while it is within 30 feet.",
+        "pack": "You, your companion and each ally within 30 feet of you have 10 feet more Speed.",
+        "wild": "You, your companion and each ally within 30 feet of you have Ward 2 against Nature and a Boon on Body Resilience Tests against poison and disease."
+      },
+      "Drop": "Drop",
+      "AskDrop": "You hold two Aspects. Which do you drop to take the {name}?",
+      "Panel": {
+        "Heading": "Aspects",
+        "Count": "Aspects held: {n} of {max}. Take or drop one once a turn, using no action.",
+        "Held": "Held",
+        "Take": "Take",
+        "Drop": "Drop",
+        "Lost": "Lost until the start of your next turn: you took damage",
+        "NotYet": "You learn this Aspect at level {level}."
+      },
+      "Chip": {
+        "Lost": "{name} (lost)",
+        "Title": "Aspects held: {names}"
+      },
+      "Line": {
+        "Trail": "Aspect of the Beast: following a trail with your companion within 30 feet",
+        "SteadyAim": "Steady Aim: the Boon from Steady this turn",
+        "Longshot": "Longshot: no Bane for long range",
+        "Wild": "Aspect of the Wild: against poison or disease"
+      },
+      "Clause": {
+        "SicEm": "Sic 'Em costs {n} Focus while you hold the {aspect}.",
+        "Deterrence": "{name} gains 1 Focus: a melee attack missed while Deterrence lasts ({aspect})."
+      }
+    },
+    "Ranger": {
+      "Disengage": {
+        "NoFight": "{name}: you are not in a fight, so there is nothing to Disengage from.",
+        "NoReaction": "{name}: your Reaction is already spent this round.",
+        "Free": "{name} Disengages: the first this encounter costs no Focus.",
+        "FreeTaken": "{name}: the encounter's free Disengage was taken by another press. Nothing was spent; press again to pay 1 Focus.",
+        "Paid": "{name} Disengages.",
+        "Engaged": "{name} was Engaged and gains 1 Focus."
+      }
+    },
+    "Druid": {
+      "Typhoon": {
+        "FailPush": "A creature that fails its Body Test is pushed {feet} feet ({talent}).",
+        "NoSource": "{name} failed the Test, but nothing on the board says where {talent} pushes from, so it is not moved."
+      },
+      "Travel": {
+        "Heading": "Travel shapes",
+        "Name": {
+          "stag": "Stag",
+          "reefShark": "Reef shark",
+          "strigidOwl": "Strigid owl"
+        },
+        "Gives": {
+          "stag": "Speed 70 feet.",
+          "reefShark": "You swim 70 feet, move only by swimming, and breathe water.",
+          "strigidOwl": "You fly at the flying pace of your tier plus 30 feet."
+        },
+        "Tag": "Travel shape",
+        "LevelTag": "From level {level}",
+        "FightTag": "Not during a fight",
+        "Alone": "{name}: take a travel shape on its own, never with a form.",
+        "Take": "Take a travel shape",
+        "Current": "In {form}"
+      },
+      "Forms": {
+        "Heading": "Forms",
+        "Known": "Forms known: {n} of {max}",
+        "None": "You know no form yet. Take one through Shapeshift.",
+        "Trade": "Trade a form",
+        "TradeOpen": "You may trade one form for another after this Long Rest.",
+        "TradeUsed": "You have traded a form after this Long Rest.",
+        "TradeClosed": "You trade a form when you finish a Long Rest."
+      },
+      "Trade": {
+        "NoShapeshift": "{name} holds no Shapeshift feature.",
+        "GivePrompt": "Choose the form you give up.",
+        "TakePrompt": "Choose the form you learn in its place.",
+        "GivesUp": "You give up {form}.",
+        "Next": "Next",
+        "Confirm": "Trade",
+        "Done": "{name} trades the {give} form for the {take} form.",
+        "Failed": "{name}'s trade of a form could not be written, so the trade at the end of this Long Rest is still open.",
+        "Stalled": "A form-trade write for {name} had no answer for ten seconds, so the next one went ahead."
+      },
+      "Oakskin": {
+        "Button": "{feature}: take {n} off this blow on {name}",
+        "FromCard": "Oakskin answers an attack or a spell that deals you damage: press it on that card.",
+        "NotDamage": "Oakskin answers only an attack or a spell.",
+        "NotYours": "That blow did not strike {name}.",
+        "NoDamage": "That row deals {name} no damage.",
+        "Answered": "A Reaction already answers that blow on {name}.",
+        "Applied": "That blow has already landed on {name}.",
+        "Effect": "Oakskin: 1 more Armor Point at every location until the start of your next turn.",
+        "Landed": "{name} takes {n} off the blow from {source} and has 1 more Armor Point at every location until the start of their next turn."
+      },
+      "SecondSpring": {
+        "One": "{feature} calls back one ally: target exactly one.",
+        "Self": "{feature} calls back an ally, never yourself.",
+        "NotAlly": "{target} is not your ally.",
+        "NotDead": "{target} is not dead.",
+        "Late": "{target} died more than a minute ago.",
+        "Unrecorded": "No time of death was recorded for {target} (the death watch runs on an active GM's client), so Second Spring cannot tell whether it died within the last minute.",
+        "Far": "{target} is more than {feet} feet away.",
+        "Failed": "The Casting Test failed: {target} does not return.",
+        "Risen": "{target} returns to life at {n} Health, keeping its Critical Injuries.",
+        "NotRisen": "{target} did not return."
+      },
+      "Tranquillity": {
+        "Ended": "{conditions} ended on {name}."
+      }
+    },
     "Shape": {
       "Heading": "Shape",
       "Kind": {
@@ -6794,7 +6992,26 @@
         "Drake": "Drake form",
         "BloodQueen": "Blood Monarch form",
         "Unleashed": "Demon Unleashed",
-        "Skull": "Gift of the Skull"
+        "Skull": "Gift of the Skull",
+        "Stag": "Stag (travel shape)",
+        "ReefShark": "Reef shark (travel shape)",
+        "StrigidOwl": "Strigid owl (travel shape)"
+      },
+      "Travel": {
+        "InFight": "You cannot take a travel shape during a fight.",
+        "Level": "That travel shape opens at a higher Druid level.",
+        "NoAttack": "{name} makes no attack in a travel shape.",
+        "NoCast": "{name} casts no spell in a travel shape.",
+        "NoSignature": "{name} uses no Signature in a travel shape."
+      },
+      "Trade": {
+        "NotRest": "You trade a form only when you finish a Long Rest.",
+        "Used": "You have already traded a form at the end of this Long Rest.",
+        "NotKnown": "You do not know the form you would give up.",
+        "Known": "You already know that form.",
+        "Tier": "That form is above your Druid tier.",
+        "Boss": "A Boss is never a form a character takes.",
+        "NotForm": "That creature is not a form: a form is a Beast at Chaff or Standard weight, or the Mountain Lion."
       },
       "EffectName": {
         "shapeshift": "{name} form",
@@ -6805,10 +7022,14 @@
         "polymorphed": "{name} (Polymorph)",
         "drake": "{name} form",
         "unleashed": "{name}",
-        "skull": "{name}"
+        "skull": "{name}",
+        "stag": "{name} (travel shape)",
+        "reefShark": "{name} (travel shape)",
+        "strigidOwl": "{name} (travel shape)"
       },
       "EffectTextUnleashed": "{name}: you add 2 to your Damage Rating, you gain 2 Armor Points on every location, you have Ward 2 against Fel, and you cannot be Frightened or Charmed. Fel Lash costs no Hatred and takes Fel Corruption off you only once a turn, and you gain no Hatred. At 10 Fel Corruption or more you fly at 240 feet; at 15 or more your Energy refills 5 a turn. Your own statistics, weapons and armor stay yours.",
       "EffectTextSkull": "{name}: you add 1 to your Damage Rating and you gain 1 Armor Point on every location. Your own statistics, weapons and armor stay yours.",
+      "EffectTextTravel": "{name}: a travel shape. You keep your own statistics apart from what its row gives, and your token wears the beast. You make no attack, cast no spell and build no Ferocity, and what you wear melds into it. It ends when you take damage or when a fight you are in begins.",
       "EffectTextOverlay": "{name}: you are Large and fly at the drake's flying pace. What you wear and carry melds into the form, and the Signatures on it still work. You fight with the drake's bite, claws and tail in place of your weapons, at your own Strength modifier and Proficiency Bonus. Your Defense and your Armor Points at each location are the drake's or your own, whichever is higher. Your Health, attributes, ground Speed, Tests, Spell DC, features, talents and branch spells stay yours. Only you end it, as a Half-Action, from the character sheet.",
       "EffectText": "{name}: Strength, Dexterity, Constitution, Defense, Armor Points, Speed, size and attacks are the block's. Health and carrying stay the character's own. What is worn melds into the shape, and its Signatures and affixes still count. Leave it from the character sheet.",
       "InForm": "In {form}",
@@ -8941,7 +9162,83 @@
       "Line": "{target}'s next attack against {name} takes {n} Bane."
     },
     "Finisher": {
-      "MarkGone": "{talent} no longer names this target, so the Finisher would cost its Combo Points. Nothing was spent."
+      "MarkGone": "{talent} no longer names this target, so the Finisher would cost its Combo Points. Nothing was spent.",
+      "Legend": "Finisher: {n} of {max} Combo Points",
+      "None": "No finisher",
+      "Free": "{talent}: no Combo Points, counts {n}",
+      "Spends": "spends {n}",
+      "Name": {
+        "eviscerate": "Eviscerate",
+        "sliceAndDice": "Slice and Dice",
+        "kidneyShot": "Kidney Shot",
+        "exposeArmor": "Expose Armor",
+        "rupture": "Rupture",
+        "shackle": "Shackle"
+      },
+      "Effect": {
+        "eviscerate": "The attack deals X more damage.",
+        "sliceAndDice": "For X rounds your weapon attacks deal 1 more damage, and Extra Attack's second roll builds Combo Points.",
+        "kidneyShot": "Body Resilience Test against your Spell DC: on a failure, no Reaction and Slowed, or Stunned at X 4 or more.",
+        "exposeArmor": "For 1 minute the target has half of X, rounded up, fewer Armor Points at every location.",
+        "rupture": "Bleeding in place of added damage.",
+        "shackle": "Entangled for one round a point, in place of added damage."
+      },
+      "Line": {
+        "unknown": "You do not know this finisher.",
+        "noPoints": "You have no Combo Points to spend."
+      },
+      "Refuse": {
+        "unknown": "You do not know that finisher. Nothing was spent.",
+        "markOnly": "Death Mark frees only Eviscerate and Rupture. Nothing was spent."
+      }
+    },
+    "Rogue": {
+      "Evasion": {
+        "None": "Evasion: {name} succeeded on the Reflex Test and takes no damage.",
+        "Card": "takes no damage (Evasion)"
+      },
+      "Slice": {
+        "Description": "For {n} rounds your weapon attacks deal 1 more damage, and the second roll of your Extra Attack builds Combo Points.",
+        "Laid": "{name}: Slice and Dice for {n} rounds.",
+        "NotLaid": "{name}: Slice and Dice was not laid; this client does not own the Rogue."
+      },
+      "Kidney": {
+        "Card": "Kidney Shot ({n}): Body Resilience Test against DC {dc}. A failure loses the Reaction and is Slowed, or Stunned at 4 or more.",
+        "Ghostly": "{talent}: the Test takes a Bane.",
+        "Failed": "{name} loses its Reaction and is {condition} until the end of its next turn."
+      },
+      "Expose": {
+        "Card": "Expose Armor: {n} fewer Armor Points at every location for 1 minute.",
+        "Laid": "{name} has {n} fewer Armor Points at every location for 1 minute.",
+        "NotLaid": "{name}: Expose Armor was not laid.",
+        "Description": "{n} fewer Armor Points at every location. It does not add to Sunder."
+      },
+      "Tricks": {
+        "Card": "Tricks of the Trade: spend {n} Energy, and an ally you can see gains a Boon on its next attack against {name}.",
+        "Press": "Tricks of the Trade",
+        "Cost": "{n} Energy",
+        "Choose": "Which ally gains the Boon against {target}?",
+        "AllyLine": "{name} gains a Boon on its next attack against {target} before the start of your next turn.",
+        "Refunded": "{name}: the Boon was not laid, so {rogue} gets back the {n} Energy and this round's use of Tricks of the Trade.",
+        "Given": "{rogue} spends {n} Energy: {ally} gains a Boon on its next attack against {target}.",
+        "Refuse": {
+          "notHeld": "{name} does not hold Tricks of the Trade.",
+          "noHit": "Tricks of the Trade needs a hit.",
+          "noFight": "Tricks of the Trade is pressed in the round of the hit, in a started fight.",
+          "once": "{name} has used Tricks of the Trade this round.",
+          "energy": "{name} needs {n} Energy for Tricks of the Trade.",
+          "noAlly": "{name} can see no ally to give the Boon to.",
+          "noGM": "The ally is another player's, and no GM is online to lay the Boon. Nothing was spent."
+        }
+      },
+      "Panel": {
+        "Title": "Finishers",
+        "Points": "Combo Points {n} / {max}",
+        "Slicing": "Slice and Dice",
+        "NotKnown": "Not known: {source}.",
+        "Level": "learned at level {n}",
+        "Talent": "learned with the {name} talent"
+      }
     },
     "FleetFooted": {
       "Name": "{name}: Defense +{n}"
@@ -9486,6 +9783,15 @@
         "unclaimed": "{talent}: the hold could not be recorded on {name}'s fight, so it does not hold. Nothing was spent."
       }
     },
+    "MageAegis": {
+      "NoShield": "{name} is under no Prismatic Shield of their own, so {spell} does nothing. The Mana is spent.",
+      "Ended": "{name}'s {shield} ends.",
+      "NoDamage": "{name} takes no damage from any source until the end of the current turn.",
+      "EffectName": "{spell}: no damage"
+    },
+    "AnswerWard": {
+      "Applied": "{spells}: the Ward takes {n} damage off this hit on {name}."
+    },
     "AegisLight": {
       "Label": "Floor",
       "CardLine": "Until the end of your next turn no target the Apply reaches is reduced below {n} Health by any source.",
@@ -9660,11 +9966,13 @@
     },
     "SnakeTrap": {
       "CatchRefused": "This trap cannot confirm a poison exposure for that creature. It may not have triggered, the creature may not have been caught, or the exposure is already answered or awaiting GM review. No poison was applied by this attempt.",
-      "DoseRefused": "The poison dose or Snake Trap ability is unavailable or changed, or no active GM can record the dose. Choose again before setting the Snare.",
-      "DoseUncertain": "Snake Trap could not confirm its poison expenditure. The attempted action remains spent. Do not retry or restore the dose until the GM checks the poison item; no trap card was posted.",
-      "Prompt": "{talent}: which poison does the Snare carry?",
-      "NoPoison": "{talent}: no poison is carried, so the Snare sets with none.",
-      "Line": "{talent}: the creatures caught resist {poison}.",
+      "Prompt": "{talent}: spend Focus to poison the Snare?",
+      "Spend": "{talent}: spend {n} Focus",
+      "SpendText": "{reach} makes a Body Resilience Test against your Spell DC or is Poisoned {value}.",
+      "Short": "You need {n} Focus.",
+      "Plain": "Set the Snare without poison",
+      "CostClash": "{talent}: the Snare already costs a different pool, so the Focus cannot be added.",
+      "Line": "{talent}: {n} Focus spent. The creatures caught resist the poison.",
       "Button": "{name} resists {poison}: {resilience} DC {dc}",
       "First": "the first creature caught",
       "Everyone": "each creature in the radius"

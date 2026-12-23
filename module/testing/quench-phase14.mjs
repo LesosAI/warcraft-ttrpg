@@ -208,12 +208,13 @@ export function consumableBatch(context) {
       const actor = await makeCharacter({ name: "ZZ Poisoner", classes: [["Rogue", 3]], weapons: ["Dagger"] });
       const dagger = actor.items.find(i => i.name === "Dagger");
       const kiss = await give(actor, "Spider's kiss");
-      assert.deepEqual(kiss.system.use.resist, { resilience: "body", dc: 12 });
+      // 08 §12 prints Spider's kiss at tier 2, DC 13 (the Rogue rework, 0.20.0: a poison's DC is its tier's).
+      assert.deepEqual(kiss.system.use.resist, { resilience: "body", dc: 13 });
       await use(actor, kiss);
       const coating = dagger.getFlag("azeroth-rpg", "coating");
       assert.ok(coating, "the poison did not land");
       assert.deepEqual(coating.statuses, ["numbed"]);
-      assert.equal(coating.resist.dc, 12);
+      assert.equal(coating.resist.dc, 13);
     });
 
     it("an explosive posts its damage, its radius and its Test, and applies nothing on its own", async function () {
@@ -440,7 +441,8 @@ export function consumableBatch(context) {
     // Spell DC in place of its own when yours is higher*, and the free coating is Coated Blades' (*You may
     // apply a poison you carry without spending an action*), which `useGear` reads through
     // `coatingTalentsFor`. The case pressed a Rogue's Deft Hands and was refused off its turn; it presses a
-    // Ranger's Coated Blades.
+    // Ranger's Coated Blades. 0.20.0 retired Deft Hands (Master Poisoner holds its place in 04), and
+    // a made dose carries the Rogue's Spell DC from Poison Craft (`azeroth-rpg.rogue-rework`).
     it("makes COATED BLADES apply a poison for no action at all (04; the lead's 27, moved by D-773)", async function () {
       this.timeout(180000);
       const plain = await makeCharacter({ name: "ZZ Slow Hands", classes: [["Rogue", 3]], weapons: ["Dagger"] });
@@ -461,7 +463,7 @@ export function consumableBatch(context) {
       await until(() => combat.combatants.every(c => c.getFlag("azeroth-rpg", "budget") !== undefined),
         "every combatant's budget landing");
       // The plain hand's own turn: its coating takes a Half-Action of it (the lead: *"Refuse
-      // off-turn Half-Actions"*). Deft Hands' takes none, so it is made off its turn.
+      // off-turn Half-Actions"*). Coated Blades' takes none, so it is made off its turn.
       await giveTurn(combat, plain);
 
       await use(plain, await give(plain, "Spider's kiss"));

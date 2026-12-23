@@ -381,9 +381,12 @@ export const TALENT_FEATURE_DEPENDS = Object.freeze({
     "soul-hunger": standsAlone("devours souls on its own; its patch on Devour Soul is only the extra Health")
   }),
   druid: Object.freeze({
-    // *You begin each Shapeshift form with Ferocity equal to your tier*: works from level 17, and it is what the
-    // Avatar of the Wild needs (`shapes.mjs#shapeRefusal`), so greying it would steer a Druid away from the Avatar.
-    "heart-of-the-wild": standsAlone("its Ferocity in every Shapeshift form works without the Avatar of the Wild, which needs it")
+    // *You begin each Shapeshift form with Ferocity equal to your tier*: works without the Avatar of the Wild, whose
+    // patch only makes it a Half-Action. The Avatar no longer needs this talent (0.20.0, D-2569).
+    "heart-of-the-wild": standsAlone("its Ferocity in every Shapeshift form works without the Avatar of the Wild; the patch only makes the Avatar a Half-Action"),
+    // 0.20.0: Typhoon is a Use of its own (a 30-foot cone); its patch on Hurricane is only the push and the Prone
+    // Hurricane takes once the feature arrives.
+    typhoon: standsAlone("its own Use works without Hurricane; the patch only gives Hurricane the same push and Prone")
   }),
   necromancer: Object.freeze({
     "grim-sacrament": needs(["Dark Ritual"])

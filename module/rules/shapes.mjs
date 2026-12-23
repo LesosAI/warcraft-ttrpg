@@ -35,7 +35,7 @@
  * reader.
  */
 
-import { DEFAULT_SIZE, isSize, rung, tokenSize } from "./size.mjs";
+import { DEFAULT_SIZE, flyingPace, isSize, rung, tokenSize } from "./size.mjs";
 // A Boss is never a form a character takes (D-1804).
 import { isBossEntry } from "./boss-entries.mjs";
 
@@ -59,13 +59,23 @@ const LOCATIONS = Object.freeze(["body", "head", "limb"]);
  *   in a Shapeshift form*). D-251 keeps the Avatar out of every Feral talent,
  *   and so out of Ferocity.
  * - `barsMana`: Mana cannot be spent in it, and is paid in Ferocity instead
- *   (02: *You are unable to spend Mana while in a Shapeshift form*; 07, *The
+ *   (02: *You cannot spend Mana while in a Shapeshift form*; 07, *The
  *   Druid in a form*). The bar names a Shapeshift form, and the Avatar is not
  *   barred (the lead: *"Avatar form uses casters Mana and spells to cast"*). It
  *   bars NEW spending only: a Sustain's upkeep is still Mana (*"Upkeep
  *   unchanged"*), and `rules/turn-effects.mjs#upkeep` reads no shape at all.
- * - `requires`: the talent without which the shape cannot be taken at all
- *   (the lead, 2026-10-03: *"No Avatar without it"* - 04's Heart of the Wild).
+ * - `requires`: the talent without which the shape cannot be taken at all.
+ *   The Avatar's Heart of the Wild gate (the lead, 2026-10-03: *"No Avatar
+ *   without it"*) is LIFTED by the Rogue, Druid and Ranger rework (D-2569: 02
+ *   prints no such sentence), so no kind requires one today; the machinery
+ *   (`shapeRefusal`, its door and the sheet's grey) stands for the next.
+ * - `travel` (D-2566, the three travel shapes): not a form - it counts toward
+ *   no form known, keeps the character's own statistics apart from its
+ *   `movement`, makes no attack (`noAttack`), casts no spell (`noCast`),
+ *   builds no Ferocity, melds what is worn, is never taken in a started fight
+ *   (`travelRefusal`), and ends on damage (`endsOnDamage`) and at the start of
+ *   a fight (`endsAt: fightStart`). `level` is the Druid level 02's travel
+ *   shapes table opens it at, and `entry` the 14 block worn for its look.
  * - `endsAt`: what ends it beside the owner leaving it. The Avatar lasts
  *   *until your next Short Rest or Long Rest*, and reaching 0 Health in it ends
  *   it (the brief's reading of *you take an additional Critical Injury and start
@@ -81,7 +91,8 @@ export const SHAPE_KINDS = Object.freeze({
   }),
   avatar: Object.freeze({
     feature: "Avatar of the Wild", choice: "avatar",
-    ferocity: false, barsMana: false, melds: true, requires: "Heart of the Wild",
+    // No talent gate since D-2569 (02 prints none; the lead lifted D-769's *"No Avatar without it"*).
+    ferocity: false, barsMana: false, melds: true, requires: null,
     endsAt: Object.freeze(["short", "long", "zeroHealth"])
   }),
   metamorphosis: Object.freeze({
@@ -205,8 +216,157 @@ export const SHAPE_KINDS = Object.freeze({
     ferocity: false, barsMana: false, melds: false, requires: null, overlay: true,
     endsAt: Object.freeze(["short", "long"]),
     damageRating: 1, apBonus: 1
+  }),
+  // **02's TRAVEL SHAPES** (the Druid's Forms; D-2566 to D-2568; the lead: *"Make a
+  // specific shape have slightly improved run, swim, or fly speed than base bestiary
+  // entry."*): taken through Shapeshift, and not forms. An overlay with no score
+  // overridden: `movement` is all the row gives (`travelMovement`). Taken by
+  // Shapeshift's own menu in Phase 4, never by `shapeKindOf`.
+  stag: Object.freeze({
+    feature: "Shapeshift", choice: null, travel: true, level: 1,
+    ferocity: false, barsMana: false, melds: true, requires: null, overlay: true,
+    noAttack: true, noCast: true, endsOnDamage: true,
+    endsAt: Object.freeze(["fightStart"]),
+    entry: "Stag",
+    movement: Object.freeze({ speed: 70 })
+  }),
+  reefShark: Object.freeze({
+    feature: "Shapeshift", choice: null, travel: true, level: 3,
+    ferocity: false, barsMana: false, melds: true, requires: null, overlay: true,
+    noAttack: true, noCast: true, endsOnDamage: true,
+    endsAt: Object.freeze(["fightStart"]),
+    entry: "Reef Shark",
+    movement: Object.freeze({ swim: 70, swimOnly: true, breathesWater: true })
+  }),
+  strigidOwl: Object.freeze({
+    feature: "Shapeshift", choice: null, travel: true, level: 7,
+    ferocity: false, barsMana: false, melds: true, requires: null, overlay: true,
+    noAttack: true, noCast: true, endsOnDamage: true,
+    endsAt: Object.freeze(["fightStart"]),
+    entry: "Strigid Owl",
+    // *the flying pace of your tier from 09-EXPLORATION-AND-HAZARDS, Flight, plus 30 feet*.
+    movement: Object.freeze({ flyOver: 30 })
   })
 });
+
+/** The three travel shapes, in 02's table's order. */
+export const TRAVEL_KINDS = Object.freeze(Object.keys(SHAPE_KINDS).filter(kind => SHAPE_KINDS[kind].travel === true));
+
+/** Whether a kind is one of 02's travel shapes. */
+export function isTravelKind(kind) {
+  return SHAPE_KINDS[kind]?.travel === true;
+}
+
+/** The travel shapes a Druid of this (Druid) level may take: 02's *From level* column. */
+export function travelKindsAt(druidLevel) {
+  const lv = Math.trunc(Number(druidLevel)) || 0;
+  return TRAVEL_KINDS.filter(kind => SHAPE_KINDS[kind].level <= lv);
+}
+
+/**
+ * **WHAT A TRAVEL SHAPE GIVES**, at the character's tier: the Stag's Speed 70, the
+ * Reef shark's swim 70 (moving only by swimming, breathing water), the Strigid
+ * owl's flight at `size.mjs#flyingPace(tier)` plus 30 (150, or 270 from tier 3).
+ *
+ * @param {string} kind
+ * @param {{tier?: number}} [o]
+ * @returns {{speed?: number, swim?: number, swimOnly?: boolean, breathesWater?: boolean, fly?: number}|null}
+ */
+export function travelMovement(kind, { tier = 1 } = {}) {
+  const m = SHAPE_KINDS[kind]?.travel ? SHAPE_KINDS[kind].movement : null;
+  if (!m) return null;
+  const { flyOver, ...rest } = m;
+  return flyOver ? { ...rest, fly: flyingPace(tier) + flyOver } : { ...rest };
+}
+
+/** The refusals a travel shape is judged by, lang keys under `AZEROTH.Shape.Travel`. */
+export const TRAVEL_REFUSALS = Object.freeze({
+  inFight: "AZEROTH.Shape.Travel.InFight",
+  level: "AZEROTH.Shape.Travel.Level"
+});
+
+/**
+ * **WHY A TRAVEL SHAPE CANNOT BE TAKEN NOW** (02: *You cannot take a travel shape
+ * during a fight*): a STARTED fight the character is in, or a Druid level below the
+ * shape's row. Asked before anything is paid. Null where it may be taken.
+ *
+ * @param {string} kind
+ * @param {{inFight?: boolean, druidLevel?: number}} o  `inFight`: a started fight the creature is in
+ */
+export function travelRefusal(kind, { inFight = false, druidLevel = 0 } = {}) {
+  if (!isTravelKind(kind)) return null;
+  if (inFight) return TRAVEL_REFUSALS.inFight;
+  if ((Math.trunc(Number(druidLevel)) || 0) < SHAPE_KINDS[kind].level) return TRAVEL_REFUSALS.level;
+  return null;
+}
+
+/**
+ * **WHAT A TRAVEL SHAPE SHUTS** (02: *you make no attack, cast no spell and build no Ferocity*): the attack door
+ * (the Opportunity Attack and the Parry go through it, and `readyWeapons` answers nothing) and the spell's cast
+ * door. A feature's Use stays open - Shapeshift's own leave and change among them; a feature that makes a Casting
+ * Test is not a spell (MY READING). An item's spell is a spell and asks `cast`; a Signature's Use strikes or casts, so
+ * it is shut whole (the final review; MY READING). Ferocity is built by a hit, so no attack builds none.
+ */
+export const TRAVEL_DOORS = Object.freeze({
+  attack: "AZEROTH.Shape.Travel.NoAttack",
+  cast: "AZEROTH.Shape.Travel.NoCast",
+  signature: "AZEROTH.Shape.Travel.NoSignature"
+});
+
+/**
+ * Whether a held shape ends because a fight the creature is in has begun (02:
+ * *It ends when you take damage or when a fight you are in begins*). The damage
+ * half is `endsOnDamage`, which every kind's damage door already asks.
+ */
+export function endsAtFightStart(shape) {
+  return Boolean(shape && SHAPE_KINDS[shape.kind]?.endsAt?.includes("fightStart"));
+}
+
+/** The refusals the Long Rest trade is judged by, lang keys under `AZEROTH.Shape.Trade`. */
+export const TRADE_REFUSALS = Object.freeze({
+  notRest: "AZEROTH.Shape.Trade.NotRest",
+  used: "AZEROTH.Shape.Trade.Used",
+  notKnown: "AZEROTH.Shape.Trade.NotKnown",
+  known: "AZEROTH.Shape.Trade.Known",
+  tier: "AZEROTH.Shape.Trade.Tier",
+  boss: "AZEROTH.Shape.Trade.Boss",
+  notForm: "AZEROTH.Shape.Trade.NotForm"
+});
+
+/**
+ * **THE LONG REST TRADE** (02's Shapeshift: *you may trade one for another when you
+ * finish a Long Rest*): one form known given up for one not known, of a tier no
+ * higher than the Druid's (`formOverTier`'s rule) and never a Boss, once at the end
+ * of each Long Rest. `give` and `take` are form names; `takeTier` the new form's
+ * block tier. Answers null or a refusal, and judges before anything is written.
+ *
+ * **AND THE NEW FORM IS A FORM** (the architect's review of Phase 3; 02: *a Beast at Chaff or
+ * Standard weight, or the Mountain Lion*): where the new form's block is handed in
+ * (`takeEntry`, a bestiary row with `creatureType` and `weightClass`), it is judged by
+ * `isShapeshiftForm`, the chooser's own filter, so a trade judged again on the GM's client
+ * refuses an Elite beast however the request was made.
+ *
+ * @param {{known?: string[], give?: string, take?: string, takeTier?: number, druidTier?: number,
+ *   takeBoss?: boolean, takeEntry?: object|null, atLongRest?: boolean, tradedThisRest?: boolean}} o
+ */
+export function formTradeRefusal({
+  known = [], give = null, take = null, takeTier = 1, druidTier = 1, takeBoss = false, takeEntry = null,
+  atLongRest = false, tradedThisRest = false
+} = {}) {
+  if (!atLongRest) return TRADE_REFUSALS.notRest;
+  if (tradedThisRest) return TRADE_REFUSALS.used;
+  if (!give || !known.includes(give)) return TRADE_REFUSALS.notKnown;
+  if (!take || known.includes(take)) return TRADE_REFUSALS.known;
+  if (takeBoss || (takeEntry && isBossEntry(takeEntry))) return TRADE_REFUSALS.boss;
+  if (takeEntry && !isShapeshiftForm({ ...takeEntry, name: takeEntry.name ?? take })) return TRADE_REFUSALS.notForm;
+  if ((Number(takeTier) || 1) > (Number(druidTier) || 1)) return TRADE_REFUSALS.tier;
+  return null;
+}
+
+/** The forms known after a judged trade, the new form where the old one stood. */
+export function tradedForms(known = [], give, take) {
+  return known.map(name => (name === give ? take : name));
+}
 
 /**
  * Whether a kind of shape stands BESIDE the character (the drake form): no score
@@ -286,6 +446,9 @@ export const FORCED_REFUSALS = Object.freeze({
  * @returns {string|null}
  */
 export function forcedShapeRefusal(shape, door, { gm = false } = {}) {
+  // **02's TRAVEL SHAPES SHUT THREE DOORS** (0.20.0: *you make no attack, cast no spell*): the same question every
+  // attack, cast and Signature door already asks, answered in the travel shape's own words (`TRAVEL_DOORS`).
+  if (shape && isTravelKind(shape.kind)) return TRAVEL_DOORS[door] ?? null;
   if (!shape || !isForcedKind(shape.kind)) return null;
   if (door === "leave" && gm === true) return null;
   return FORCED_REFUSALS[door] ?? null;
@@ -464,6 +627,8 @@ export function shapeKindOf({ name = "", choice = null } = {}) {
     // A forced shape is laid by somebody else's failed Test (D-808): no feature
     // of the creature's own takes one, Polymorph's Use included.
     if (k.forced) continue;
+    // A travel shape is taken through Shapeshift's own menu (D-2566), never as a feature's kind.
+    if (k.travel) continue;
     if (k.feature === name && k.choice === choice) return kind;
     // A kind several features take, by name alone (the drake form's four capstones).
     if (Array.isArray(k.features) && k.features.includes(name) && !choice) return kind;

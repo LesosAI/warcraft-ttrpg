@@ -4,6 +4,7 @@ import { damageTransferCandidates, refreshDamageTransferChoice } from "./damage-
 import { TRANSFER_DELIVERIES } from "../rules/damage-transfer-review.mjs";
 import { halvesFor } from "../rules/resisted.mjs";
 import { signatureApplyRows } from "../rules/signature-apply.mjs";
+import { answeredRow } from "../rules/answering-wards.mjs";
 export { TRANSFER_DELIVERIES };
 
 const SCOPE = "azeroth-rpg";
@@ -18,7 +19,9 @@ export async function prepareAttackTransfer({ target, message, index, by = null 
     const flags = message.flags[SCOPE], effective = signatureApplyRows(flags, index);
     requireTrue(Boolean(effective));
     const base = effective.row;
-    const row = halvesFor(flags, flags.targets?.[index]) ? effective.passedRow ?? base : base;
+    const landing = halvesFor(flags, flags.targets?.[index]) ? effective.passedRow ?? base : base;
+    // The Ward laid to answer this card (O-974), as `applyDamageToTargets` lands it, so a shared or moved part agrees.
+    const row = answeredRow(landing, target.effects, message.id)?.row ?? landing;
     return readDamageTransferInput({ target, row, messageId: message.id,
       type: flags.damageType ?? base.type ?? null, attack: flags.notAttack !== true,
       spell: flags.kind === "spell", by });

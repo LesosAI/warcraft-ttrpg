@@ -128,6 +128,8 @@ import { SHADOWFORM_FLAG, SHADOWFORM_ROUND, featureAims, roundMarksLeft, shadowf
 // Parry that holds builds, an attack from hiding nobody may answer, Longshot's
 // maximum, and Pack Tactics' flanking.
 import { asksFact, flankingFor, freeReactionRowsFor, packFlanks, parryGainsFor, rangeStretchFor, unanswerableWith } from "../rules/class-talents.mjs";
+// 02's Aspect of the Monkey: *a successful Parry gives you 1 Focus* (the Ranger rework).
+import { monkeyParryGains } from "../effects/ranger-aspects.mjs";
 // D-779: the lead's class answers - a Parry of a ranged blow, Main Gauche's turn, and
 // what a Parry takes back off (O-166, O-180).
 import { blademasterFor, flametongueFor, rangedParryFor } from "../rules/class-talents.mjs";
@@ -1250,6 +1252,14 @@ async function parryNow(actor, weaponName, { attackTotal, messageId, targetIndex
     // is one that reduces the attack to 0. Never past the pool's cap.
     // A gain whose gate reads what is worn and held (04's Read the Blade; door 15).
     for (const gain of parryGainsFor(actor.takenTalents?.() ?? [], { facts: actor.gateFacts?.() ?? null })) {
+      const pool = (actor.poolSnapshot?.() ?? []).find(p => p.name === gain.pool) ?? null;
+      if (!pool) continue;
+      const value = Math.min(pool.max, pool.value + gain.amount);
+      if (value > pool.value) await actor.updatePool({ itemId: pool.itemId, kind: pool.kind, value });
+      built += ` ${game.i18n.format("AZEROTH.Reaction.ParryBuilt", { talent: gain.name, n: value - pool.value, pool: game.i18n.localize(AZEROTH.poolTypes[pool.name] ?? pool.name) })}`;
+    }
+    // 02's Aspect of the Monkey: *a successful Parry gives you 1 Focus* (the Ranger rework), the same gain's shape.
+    for (const gain of monkeyParryGains(actor)) {
       const pool = (actor.poolSnapshot?.() ?? []).find(p => p.name === gain.pool) ?? null;
       if (!pool) continue;
       const value = Math.min(pool.max, pool.value + gain.amount);

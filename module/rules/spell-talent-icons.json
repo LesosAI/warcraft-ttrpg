@@ -8068,14 +8068,14 @@
     ],
     "reason": "Replace: the assigned Bloodlust artwork depicts aggression. Crossed blades explicitly depict the Parry and Block defenses this talent improves."
   },
-  "talent:deft-hands": {
-    "name": "Deft Hands",
+  "talent:master-poisoner": {
+    "name": "Master Poisoner",
     "source": "04-TALENTS",
     "icon": "ability_rogue_deadlybrew",
     "previousIcons": [
-      "ability_rogue_combatreadiness"
+      "ability_rogue_deadlybrew"
     ],
-    "reason": "Replace: Combat Readiness depicts a combat stance. The poison vial image matches applying a carried poison during an attack."
+    "reason": "Keep: the talent replaced Deft Hands by identifier (0.20.0). The brewing vial depicts making doses with Poison Craft, which this talent improves."
   },
   "talent:demonic-aegis": {
     "name": "Demonic Aegis",
@@ -10549,14 +10549,14 @@
     ],
     "reason": "Replace: The proposed magenta skull is a death cue rather than poison that removes Reactions and Entangles. Green venom dripping from a blade depicts the disabling poison."
   },
-  "talent:perfect-timing": {
-    "name": "Perfect Timing",
+  "talent:ambidexterity": {
+    "name": "Ambidexterity",
     "source": "04-TALENTS",
-    "icon": "ability_parry",
+    "icon": "ability_rogue_dualweild",
     "previousIcons": [
-      "ability_rogue_deviouspoisons"
+      "ability_parry"
     ],
-    "reason": "Replace: Devious Poisons depicts poison vials. Crossed blades depict the Parry that triggers this Combo Point."
+    "reason": "Replace: the talent replaced Perfect Timing by identifier (0.20.0). The two blades depict the Off-Hand Attack that builds Combo Points."
   },
   "talent:permafrost": {
     "name": "Permafrost",

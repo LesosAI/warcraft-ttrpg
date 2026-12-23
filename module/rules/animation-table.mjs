@@ -168,6 +168,8 @@ import { SW_FEATURE_ANIMATIONS } from "./soulwarden-feature-animations.mjs";
 import { FORCED_MOVE_KEY } from "./animation-records.mjs";
 // Every item and consumable use with something to see (the Epic riders and items plan, Phase 13).
 import { ITEM_ANIMATIONS } from "./item-use-animations.mjs";
+// The Rogue, Druid and Ranger rework's pictures (Phase 6): `rules/rdr-feature-animations.mjs`.
+import { RDR_FEATURE_ANIMATIONS, RDR_FILTERS } from "./rdr-feature-animations.mjs";
 
 /* ------------------------------------------------------------------ */
 /*  Where a step can go                                                */
@@ -350,7 +352,9 @@ export const FILTERS = Object.freeze({
   // The Voidcaller's void purple and the deep under the ground (`rules/voidcaller-animations.mjs`).
   ...VC_FILTERS,
   // The Spellbreaker's seven school washes for its Spellcharge (`rules/spellbreaker-feature-animations.mjs`).
-  ...SB_FILTERS
+  ...SB_FILTERS,
+  // The Rogue's poison families, the Druid's bark and leaf, the Ranger's six Aspects (`rules/rdr-feature-animations.mjs`).
+  ...RDR_FILTERS
 });
 
 /* ------------------------------------------------------------------ */
@@ -4164,7 +4168,10 @@ export const FEATURE_ANIMATIONS = Object.freeze({
   ...CLASS_PASS_CREATURE_ANIMATIONS,
   // Every item and consumable use with something to see: a drink, a meal, a coating, a thrown explosive, a
   // cure, each Device's mode and each Epic provision rider (`rules/item-use-animations.mjs`; Phase 13).
-  ...ITEM_ANIMATIONS
+  ...ITEM_ANIMATIONS,
+  // The Rogue's, the Druid's and the Ranger's features, talents, finishers, poison families, Aspects and shapes
+  // (`rules/rdr-feature-animations.mjs`; the rework's Phase 6).
+  ...RDR_FEATURE_ANIMATIONS
 });
 
 /* ------------------------------------------------------------------ */

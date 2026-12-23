@@ -503,7 +503,8 @@ export function ridersTicksBatch(context) {
       assert.isNotOk(poison.tick, "a carried poison also stamped the old tick");
       const button = parsed(card).querySelector('[data-action="resistTest"][data-purpose="poison"]');
       assert.ok(button, "the card offers no Test for the poison");
-      assert.equal(button.dataset.dc, "13");
+      // 08 §12 prints Serpent's tears at tier 3, DC 15 (the Rogue rework, 0.20.0).
+      assert.equal(button.dataset.dc, "15");
       const fail = pinDie(1);
       try {
         await CARD_ACTIONS.resistTest(button, card);

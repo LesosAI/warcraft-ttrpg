@@ -34,6 +34,8 @@ import { THRALL_FLAG, isThrallBond } from "../rules/legacy-uses.mjs";
 import { commandDemonReturn } from "../rules/command-demon-return.mjs";
 import { commandDemonRangeRefusal } from "../effects/command-demon-range.mjs";
 import { verifyCommandDemonSight } from "../effects/command-demon-sight-query.mjs";
+// 02's Aspect of the Beast (the Ranger rework): the companion's damage while the owner holds it.
+import { beastDamageOf } from "../effects/ranger-aspects.mjs";
 
 export const BIND_QUERY = "azeroth-rpg.bind";
 export const UNBIND_QUERY = "azeroth-rpg.unbind";
@@ -1039,6 +1041,8 @@ export async function syncBoundFor(owner, { encounter } = {}) {
     healthMax: owner.system.health?.max ?? 0,
     tier: owner.system.tier ?? 1,
     wildBond: owner.items.some(i => i.type === "feature" && i.name === "Wild Bond"),
+    // 02's Aspect of the Beast: *Your companion's attacks deal 1 more damage* (Master of Wilds: the tier).
+    beastDamage: beastDamageOf(owner),
     // Whether the owner wears Metamorphosis (02 §7, D-769): Demonic
     // Ascendance's *While you hold that form, your Bound Demons add your tier to
     // their damage*. It was `false` and nothing set it.

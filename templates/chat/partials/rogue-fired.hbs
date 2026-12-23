@@ -1,0 +1,21 @@
+{{!--
+  The Rogue's rows on a hit's card (02 Rogue; the rework's Phase 4), drawn from `roll-card.hbs`'s fired row.
+
+  Kidney Shot: one Resist a creature struck, at the Rogue's Spell DC, shown to that creature's owner and the GM
+  (`data-resist-owner`, D-616); `data-against=""` because it resists no condition the creature may be immune to.
+  Tricks of the Trade: the Rogue's own paid button (`data-action="rogueCard"`), judged at the press.
+--}}
+{{#if rogue.kidney}}
+{{#each rogue.kidney.rows as |k|}}
+<div class="azeroth-card-actions" data-resist-owner="{{k.actorUuid}}">
+  <button type="button" data-action="resistTest" data-purpose="kidney" data-kidney-index="{{../rogue.kidney.index}}" data-target-index="{{k.index}}" data-resilience="{{../rogue.kidney.resilience}}" data-dc="{{../rogue.kidney.dc}}" data-against="">
+    {{localize "AZEROTH.Card.ResistFor" name=k.name resilience=(localize ../rogue.kidney.label) dc=(azerothDash ../rogue.kidney.dc)}}
+  </button>
+</div>
+{{/each}}
+{{/if}}
+{{#if rogue.tricks}}
+<div class="azeroth-card-actions">
+  <button type="button" data-action="rogueCard" data-rogue="tricks">{{localize "AZEROTH.Rogue.Tricks.Press"}} ({{localize "AZEROTH.Rogue.Tricks.Cost" n=rogue.tricks.energy}})</button>
+</div>
+{{/if}}
