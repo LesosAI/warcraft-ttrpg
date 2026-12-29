@@ -2,6 +2,7 @@ import { enrich } from "../helpers/enrich.mjs";
 import { excerpt, handbookSearch, normalize } from "../rules/handbook.mjs";
 import { buildHandbook, documentsFor, indexLinks, readable } from "./handbook-index.mjs";
 import { canPost, postHandbookEntry } from "./handbook-chat.mjs";
+import { playUI, playWindow } from "../helpers/ui-sound.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const SYSTEM = "azeroth-rpg";
@@ -155,6 +156,7 @@ export class PlayersHandbook extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.#lastQuery && term) {
       this.#history.splice(++this.#position, Infinity, { id: this.#id, search: this.#lastQuery });
     }
+    if (this.rendered && id !== this.#id) playUI("page-turn");
     if (id !== this.#id || this.#history[this.#position].search) {
       this.#history.splice(++this.#position, Infinity, { id, term });
     }
@@ -170,6 +172,7 @@ export class PlayersHandbook extends HandlebarsApplicationMixin(ApplicationV2) {
   #travel(step) {
     const to = this.#history[this.#position + step];
     if (!to) return;
+    if (to.id !== this.#id) playUI("page-turn");
     this.#position += step;
     this.#id = to.id;
     this.#term = to.term;
@@ -379,9 +382,19 @@ export class PlayersHandbook extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
+  async _onFirstRender(context, options) {
+    await super._onFirstRender(context, options);
+    playWindow("book-open", { opens: true });
+  }
+
   _onClose(options) {
     clearTimeout(this.#timer);
     reader = undefined;
     super._onClose(options);
+  }
+
+  async _preClose(options) {
+    playWindow("book-close");
+    await super._preClose(options);
   }
 }

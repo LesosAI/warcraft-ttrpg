@@ -38,6 +38,7 @@ import { coins } from "../helpers/coins.mjs";
 import { rarityClass } from "../helpers/rarity.mjs";
 // 08 §4: an Uncommon+ find under offer is named by its kind to a player (D-1435).
 import { shownName } from "../helpers/identify-words.mjs";
+import { playUI } from "../helpers/ui-sound.mjs";
 
 const TEMPLATE = "systems/azeroth-rpg/templates/dialog/loot-offer.hbs";
 
@@ -456,6 +457,8 @@ function onOfferChanged(offer, options = {}) {
   if (options?.azerothLoot === "claim") win?.forgetRefusals();
   if (options?.azerothLoot === "present" && !opened.has(offer.id)) {
     opened.add(offer.id);
+    // The players it is offered to hear it arrive; a GM either laid it out or is watching.
+    if (!game.user.isGM) playUI("offer");
     return windowFor().render({ force: true });
   }
   win?.render();

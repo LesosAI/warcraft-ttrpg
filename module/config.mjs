@@ -587,6 +587,36 @@ AZEROTH.lootScenarios = {
   boss:       "AZEROTH.Loot.Scenario.Boss"
 };
 
+// The auction house: 08 SS2's five places, its shelves and the lots a roll
+// makes. Each place's price is in `rules/auction.mjs`, held to the chapter.
+AZEROTH.auctionPlaces = {
+  alliance:    "AZEROTH.Auction.Place.Alliance",
+  horde:       "AZEROTH.Auction.Place.Horde",
+  goblin:      "AZEROTH.Auction.Place.Goblin",
+  frontier:    "AZEROTH.Auction.Place.Frontier",
+  plaguelands: "AZEROTH.Auction.Place.Plaguelands"
+};
+AZEROTH.auctionCategories = {
+  weapons:     "AZEROTH.Auction.Category.Weapons",
+  ammunition:  "AZEROTH.Auction.Category.Ammunition",
+  armor:       "AZEROTH.Auction.Category.Armor",
+  shields:     "AZEROTH.Auction.Category.Shields",
+  worn:        "AZEROTH.Auction.Category.Worn",
+  augments:    "AZEROTH.Auction.Category.Augments",
+  consumables: "AZEROTH.Auction.Category.Consumables",
+  provisions:  "AZEROTH.Auction.Category.Provisions",
+  tools:       "AZEROTH.Auction.Category.Tools",
+  containers:  "AZEROTH.Auction.Category.Containers",
+  writings:    "AZEROTH.Auction.Category.Writings",
+  materials:   "AZEROTH.Auction.Category.Materials",
+  mounts:      "AZEROTH.Auction.Category.Mounts"
+};
+AZEROTH.auctionSizes = {
+  12: "AZEROTH.Auction.Size.Small",
+  24: "AZEROTH.Auction.Size.Medium",
+  40: "AZEROTH.Auction.Size.Large"
+};
+
 // The action ladder (D-255). Each rung costs strictly more than the last.
 // A turn is two Half-Actions plus one Reaction (D-012).
 AZEROTH.actions = {
@@ -1581,4 +1611,72 @@ AZEROTH.animationStates = {
   stopped: "AZEROTH.Animation.State.Stopped",
   hidden: "AZEROTH.Animation.State.Hidden",
   off: "AZEROTH.Animation.State.NotDrawn"
+};
+
+// The parts of the day (D-2589): `rules/daylight.mjs#PHASES` answers the key, the dial prints the word.
+AZEROTH.dayPhases = {
+  dawn: "AZEROTH.Daylight.Phase.Dawn",
+  day: "AZEROTH.Daylight.Phase.Day",
+  dusk: "AZEROTH.Daylight.Phase.Dusk",
+  night: "AZEROTH.Daylight.Phase.Night"
+};
+
+// The looks a scene may take from a region (D-2595), and how strongly: `rules/scene-moods.mjs` holds the numbers.
+AZEROTH.sceneMoods = {
+  goldenWoods: "AZEROTH.Mood.Preset.GoldenWoods",
+  snowAndPine: "AZEROTH.Mood.Preset.SnowAndPine",
+  hauntedWood: "AZEROTH.Mood.Preset.HauntedWood",
+  plaguedLand: "AZEROTH.Mood.Preset.PlaguedLand",
+  deepJungle: "AZEROTH.Mood.Preset.DeepJungle",
+  redDust: "AZEROTH.Mood.Preset.RedDust",
+  desertGlare: "AZEROTH.Mood.Preset.DesertGlare",
+  ashAndEmber: "AZEROTH.Mood.Preset.AshAndEmber",
+  moonlitForest: "AZEROTH.Mood.Preset.MoonlitForest",
+  felTouched: "AZEROTH.Mood.Preset.FelTouched",
+  drownedMarsh: "AZEROTH.Mood.Preset.DrownedMarsh",
+  underTheMountain: "AZEROTH.Mood.Preset.UnderTheMountain"
+};
+AZEROTH.moodStrengths = {
+  light: "AZEROTH.Mood.Strength.Light",
+  medium: "AZEROTH.Mood.Strength.Medium",
+  strong: "AZEROTH.Mood.Strength.Strong"
+};
+
+// What lives and drifts on a scene, by family: `rules/living-scenes.mjs` holds the numbers. A `group` is the menu's heading.
+AZEROTH.livingFamilies = {
+  critters: "AZEROTH.LivingScene.Family.Critters",
+  wild: "AZEROTH.LivingScene.Family.Wild",
+  corrupted: "AZEROTH.LivingScene.Family.Corrupted"
+};
+AZEROTH.livingSets = {
+  crow: { label: "AZEROTH.LivingScene.Set.Crow", group: AZEROTH.livingFamilies.critters },
+  gull: { label: "AZEROTH.LivingScene.Set.Gull", group: AZEROTH.livingFamilies.critters },
+  parrot: { label: "AZEROTH.LivingScene.Set.Parrot", group: AZEROTH.livingFamilies.critters },
+  rat: { label: "AZEROTH.LivingScene.Set.Rat", group: AZEROTH.livingFamilies.critters },
+  rabbit: { label: "AZEROTH.LivingScene.Set.Rabbit", group: AZEROTH.livingFamilies.critters },
+  frog: { label: "AZEROTH.LivingScene.Set.Frog", group: AZEROTH.livingFamilies.critters },
+  leafAutumn: { label: "AZEROTH.LivingScene.Set.LeafAutumn", group: AZEROTH.livingFamilies.wild },
+  leafJungle: { label: "AZEROTH.LivingScene.Set.LeafJungle", group: AZEROTH.livingFamilies.wild },
+  leafViolet: { label: "AZEROTH.LivingScene.Set.LeafViolet", group: AZEROTH.livingFamilies.wild },
+  pollen: { label: "AZEROTH.LivingScene.Set.Pollen", group: AZEROTH.livingFamilies.wild },
+  ember: { label: "AZEROTH.LivingScene.Set.Ember", group: AZEROTH.livingFamilies.wild },
+  snow: { label: "AZEROTH.LivingScene.Set.Snow", group: AZEROTH.livingFamilies.wild },
+  mist: { label: "AZEROTH.LivingScene.Set.Mist", group: AZEROTH.livingFamilies.wild },
+  firefly: { label: "AZEROTH.LivingScene.Set.Firefly", group: AZEROTH.livingFamilies.wild },
+  spore: { label: "AZEROTH.LivingScene.Set.Spore", group: AZEROTH.livingFamilies.corrupted },
+  emberFel: { label: "AZEROTH.LivingScene.Set.EmberFel", group: AZEROTH.livingFamilies.corrupted },
+  moteVoid: { label: "AZEROTH.LivingScene.Set.MoteVoid", group: AZEROTH.livingFamilies.corrupted },
+  wisp: { label: "AZEROTH.LivingScene.Set.Wisp", group: AZEROTH.livingFamilies.corrupted },
+  fly: { label: "AZEROTH.LivingScene.Set.Fly", group: AZEROTH.livingFamilies.corrupted }
+};
+AZEROTH.livingDensities = {
+  light: "AZEROTH.LivingScene.Density.Light",
+  medium: "AZEROTH.LivingScene.Density.Medium",
+  heavy: "AZEROTH.LivingScene.Density.Heavy"
+};
+// How much of it one player's screen draws.
+AZEROTH.livingLevels = {
+  full: "AZEROTH.LivingScene.Level.Full",
+  reduced: "AZEROTH.LivingScene.Level.Reduced",
+  off: "AZEROTH.LivingScene.Level.Off"
 };

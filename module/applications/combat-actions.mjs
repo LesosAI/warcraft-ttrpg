@@ -35,6 +35,7 @@ import { ATTACKS_PER_TURN, readiedAttackRefusal } from "../rules/initiative.mjs"
 // 02's Warrior Charge pressed before the blow (D-2540).
 import { CHARGE_FEATURE, CHARGE_PRIMED_FLAG, CHARGE_REFUSALS, CHARGE_TURN_MARK, chargeJudgement, chargeMoment } from "../rules/warrior-charge.mjs";
 import { turnMark } from "../rules/class-answers.mjs";
+import { refuseFalseHold } from "../effects/perceptions.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -366,7 +367,7 @@ export async function takeReadied(actor, { messageId = null } = {}) {
   // Wind Walk or Bladestorm holds): the trigger is the table's to name, so the readied
   // action answers the creature the user has targeted, and is refused against one the
   // state holds - a creature this client counts as the user's ally is answered FOR.
-  const aimed = [...(game.user?.targets ?? [])][0]?.actor ?? null;
+  const aimed = [...(game.user?.targets ?? [])].find(t => t.actor)?.actor ?? null;
   const against = aimed && aimed.uuid !== actor.uuid && !allyOf(actor, aimed) ? aimed : null;
   const may = canReact("readied", reactionStateOf(actor, { messageId, against }));
   if (!may.ok) {
@@ -416,6 +417,7 @@ export async function markQuarry(actor) {
   const quarry = (actor.poolSnapshot?.() ?? []).find(p => p.kind === "momentum" && p.name === "quarry") ?? null;
   if (!quarry) return null;
   if (realmBars(actor)) return null;
+  if (refuseFalseHold(actor, game.i18n.localize("AZEROTH.Combat.Mark"))) return null;
   const token = [...(game.user?.targets ?? [])][0] ?? null;
   if (!token) {
     ui.notifications?.warn(game.i18n.localize("AZEROTH.Card.NoTargets"));

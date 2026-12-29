@@ -27,6 +27,8 @@ export const USER_QUERY_EVENT = "userQuery";
 const WATCHED = Symbol("azeroth-rpg.playerRequestWatch");
 let inFlight = 0;
 let standing = false;
+/** When each player's request being answered now arrived, on `performance.now()`. */
+const starts = [];
 
 /**
  * Whether a non-GM user's query is being answered on this client right now. **CLOSED BY DEFAULT:** where
@@ -36,6 +38,17 @@ let standing = false;
  */
 export function answeringPlayerRequest() {
   return inFlight > 0 || !standing;
+}
+
+/**
+ * When the newest player's request being answered now arrived, or null where there is none. For a reader
+ * that asks whether this user has done something of their own since: a request may wait minutes on a
+ * dialog, and `answeringPlayerRequest` is true for all of it. Until the watch stands it answers
+ * Infinity: nothing here is known to be the GM's own.
+ */
+export function newestPlayerRequestAt() {
+  if (!standing) return Infinity;
+  return starts.length ? Math.max(...starts) : null;
 }
 
 /** Whether the watch is installed on this client, for the ready hook's warning and the tests. */
@@ -66,14 +79,15 @@ export function watchPlayerRequests(socket, users) {
     // A user the world does not know is counted as a player: closed by default.
     const asker = users?.()?.get?.(userId) ?? null;
     const player = asker?.isGM !== true;
-    if (player) inFlight += 1;
+    const at = performance.now();
+    if (player) { inFlight += 1; starts.push(at); }
     try {
       const results = await Promise.allSettled(listeners.map(listener => listener.call(this, userId, ...rest)));
       const failed = results.find(r => r.status === "rejected");
       // Core's own refusal (an unknown query or user) surfaces as it did without the watch.
       if (failed) throw failed.reason;
     } finally {
-      if (player) inFlight = Math.max(0, inFlight - 1);
+      if (player) { inFlight = Math.max(0, inFlight - 1); starts.splice(starts.indexOf(at), 1); }
     }
   };
   watched[WATCHED] = true;

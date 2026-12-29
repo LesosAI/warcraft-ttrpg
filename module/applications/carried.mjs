@@ -25,6 +25,7 @@ import { augmentAtTier } from "../rules/augments.mjs";
 import { rarityClass } from "../helpers/rarity.mjs";
 import { reloadStatus } from "./reload.mjs";
 import { dispersionRefusal } from "../rules/dispersion.mjs";
+import { lightRow } from "../effects/light-sources.mjs";
 // 08 §4: a thing the viewer is kept from is named by its kind and shows none of its numbers (D-1435).
 import { hiddenToViewer, shownName } from "../helpers/identify-words.mjs";
 
@@ -73,6 +74,8 @@ export function carriedRows(actor) {
       // What Use does, where 08 gives the thing one (D-668).
       usable: hasUse(item.system.use),
       useRefusal,
+      // 08 §11's Light shelf: lit, put out, or why it cannot be lit (D-2591).
+      light: lightRow(actor, item),
       quantity: item.type === "gear" ? (item.system.quantity ?? null) : null,
       // A stone, an oil or a poison laid on this thing, while it lasts (D-670).
       coating: hidden ? null : coatingName(item.getFlag("azeroth-rpg", "coating") ?? null),

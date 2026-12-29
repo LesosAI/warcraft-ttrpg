@@ -165,7 +165,7 @@ import { VC_TALENT_ANIMATIONS } from "./voidcaller-talent-animations.mjs";
 import { VC_FEATURE_ANIMATIONS } from "./voidcaller-feature-animations.mjs";
 import { SW_TALENT_ANIMATIONS } from "./soulwarden-talent-animations.mjs";
 import { SW_FEATURE_ANIMATIONS } from "./soulwarden-feature-animations.mjs";
-import { FORCED_MOVE_KEY } from "./animation-records.mjs";
+import { FORCED_MOVE_KEY, LEVEL_UP_KEY } from "./animation-records.mjs";
 // Every item and consumable use with something to see (the Epic riders and items plan, Phase 13).
 import { ITEM_ANIMATIONS } from "./item-use-animations.mjs";
 // The Rogue, Druid and Ranger rework's pictures (Phase 6): `rules/rdr-feature-animations.mjs`.
@@ -1710,6 +1710,17 @@ export const FEATURE_ANIMATIONS = Object.freeze({
       fx("jb2a.energy_strands.range.standard.purple.03", { place: "step", travel: "stretch", movers: ["push", "pull"], filter: "DESATURATE", opacity: 0.8 }),
       fx("jb2a.smoke.puff.side.grey", { place: "step-to", movers: ["push", "pull"], scale: 0.8, delay: 250 }),
       snd("psfx.cantrips.gust.v1", { volume: 0.4 })
+    ])]
+  },
+  /* ---- The party levels ---- */
+  // Gold light on the ground about each character, a column of it falling on them, and a burst of gold
+  // over their head. The fanfare is the interface's own sound, once for the whole party
+  // (`applications/level-banner.mjs`), so the picture carries none.
+  [LEVEL_UP_KEY]: {
+    cues: [cue("use", [
+      fx("jb2a.bless.400px.intro.yellow", { place: "targets", scale: 2.6, stagger: 140, below: true, fadeOut: 900 }),
+      fx("jb2a.divine_smite.caster.blueyellow", { place: "targets", scale: 2.2, stagger: 140, delay: 250 }),
+      fx("jb2a.firework.02.yellow.02", { place: "targets", scale: 3, stagger: 140, delay: 1500 })
     ])]
   },
   /* ---- 02 §7's Mage ---- */

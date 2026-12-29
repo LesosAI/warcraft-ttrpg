@@ -13,6 +13,7 @@ import {
 } from "../rules/thematic-fel.mjs";
 import { feetApart } from "../canvas/footprints.mjs";
 import { worldActorOf, bondOf, boundOf } from "../documents/bound.mjs";
+import { refuseFalseHold } from "./perceptions.mjs";
 import { createPrivateSpellMessage, privateSpellMessage, privateSpellMessages,
   withPrivateSpellMessage, loadAuthorizedPrivateSpellMessages } from "./private-spell-records.mjs";
 
@@ -549,6 +550,8 @@ async function issueCommandFromCard(ticket) {
     if (!order) return refuse("cancelled");
     return request({phase: "issueOrder", ...base, order: order.order, commandId: foundry.utils.randomID()});
   }
+  // Unlike an order in words, a named ability is aimed at whatever the asker has targeted.
+  if (refuseFalseHold(requester, options.abilities.find(row => String(row.index) === abilityPick.ability)?.name ?? "")) return refuse("cancelled");
   const targets = [...(game.user?.targets ?? [])].map(token => token.document ?? token);
   return request({phase: "issueCommand", ...base, index: Number(abilityPick.ability), targets: targets.map(tokenRef)});
 }

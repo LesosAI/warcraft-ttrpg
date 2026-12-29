@@ -6552,6 +6552,10 @@
         "Name": "Corruption voices after a rest",
         "Hint": "When a Short or Long Rest is done, a player character who has crossed a corruption threshold says one line from that track's table. This works whatever the setting above says, and while the game is paused."
       },
+      "FalsePerceptions": {
+        "Name": "False perceptions",
+        "Hint": "When you activate a scene, each player character who has crossed a corruption threshold may see one thing that is not there. Only that character's player and the GM see it. A box on each scene's Misc tab turns it off for that scene."
+      },
       "CraftingDowntime": {
         "Name": "Crafting only in downtime",
         "Hint": "With this on, the GM opens and closes downtime from the Actor directory, and a craft or a project's Test outside it is refused. Gathering is never held to downtime."
@@ -7952,6 +7956,144 @@
         "dungeonUnnamed": "No dungeon named: the tier is yours."
       }
     },
+    "Auction": {
+      "Title": "Auction house",
+      "Place": {
+        "Alliance": "An Alliance capital",
+        "Horde": "A Horde capital",
+        "Goblin": "A goblin port",
+        "Frontier": "A frontier town",
+        "Plaguelands": "The Plaguelands"
+      },
+      "Category": {
+        "Weapons": "Weapons",
+        "Ammunition": "Ammunition",
+        "Armor": "Armor",
+        "Shields": "Shields",
+        "Augments": "Augments",
+        "Worn": "Worn things",
+        "Containers": "Containers",
+        "Tools": "Tools and gear",
+        "Writings": "Writings",
+        "Consumables": "Consumables",
+        "Provisions": "Food and drink",
+        "Materials": "Materials",
+        "Mounts": "Mounts"
+      },
+      "Size": {
+        "Small": "Small, 12 lots",
+        "Medium": "Medium, 24 lots",
+        "Large": "Large, 40 lots"
+      },
+      "HouseNote": "The auction house here is open.",
+      "SellerNote": "A travelling seller. There is no auction house here.",
+      "Purse": "{name} has {coins}.",
+      "Asking": "Requests waiting: {n}",
+      "NoGM": "No GM is online, so nothing can be sold right now.",
+      "NoCharacters": "There is no player character to sell this to.",
+      "Search": "Search by name",
+      "Shelf": "Kind",
+      "AllShelves": "Every kind",
+      "AllRarities": "Every rarity",
+      "Sort": {
+        "Label": "Sort by",
+        "Rarity": "Best rarity first",
+        "Name": "Name",
+        "PriceUp": "Cheapest first",
+        "PriceDown": "Dearest first"
+      },
+      "Afford": "Only what I can afford",
+      "NoneMatch": "No lot matches.",
+      "PriceOf": "Price of {name}",
+      "State": {
+        "Open": "For sale",
+        "Asked": "You asked to buy it for {coins}",
+        "Selling": "Being sold to {name}",
+        "Sold": "Sold to {name} for {coins}",
+        "Gone": "No longer here"
+      },
+      "Short": "You are {coins} short.",
+      "Ask": "Ask to buy",
+      "Withdraw": "Take back my request",
+      "Assign": "Sell to…",
+      "Remove": "Take off the list",
+      "Request": "{who} ({player}) asks to buy it for {asked}. They have {purse}.",
+      "RequestMoved": "{who} ({player}) asked at {asked}. The price is now {now}. They have {purse}.",
+      "Confirm": "Sell",
+      "Decline": "Turn down",
+      "TurnedDown": "Your request for {name} was turned down.",
+      "Stalled": "This sale stopped halfway. Finish it to take the coin, or undo it to take the item back.",
+      "FinishSale": "Finish the sale",
+      "UndoSale": "Undo the sale",
+      "AssignNote": "{name} costs {coins}. Selling it takes the coin and gives the item at once.",
+      "AssignPick": "Character",
+      "AssignPrompt": "Sell",
+      "Note": "Asking costs nothing. The GM confirms each sale, and you pay the price shown then.",
+      "GMNote": "Selling a lot takes the price from the character's coin and puts the item in their bags.",
+      "NewStock": "New stock",
+      "CloseHouse": "Close the auction house",
+      "CloseAsk": "Close it for everyone? Every unsold lot and every request is removed.",
+      "UpForSale": "{name} is for sale at the auction house. Ask to buy it there.",
+      "Card": {
+        "Open": "The auction house is open",
+        "Stock": "New stock at the auction house",
+        "Sold": "Sold at auction",
+        "OpenText": "Lots for sale: {n}",
+        "SellerText": "A travelling seller has goods for sale. Lots: {n}",
+        "SoldText": "{who} bought {name} for {coins}.",
+        "OpenButton": "See what is for sale"
+      },
+      "Setup": {
+        "Title": "Stock the auction house",
+        "Where": "Where it is",
+        "Place": "Place",
+        "Size": "Size",
+        "HouseNote": "This place keeps an auction house.",
+        "SellerNote": "This place has no auction house, so the players see a travelling seller.",
+        "Kinds": "What it sells",
+        "KindsNote": "Tick the kinds you want. With none ticked, it sells every kind.",
+        "Epic": "Allow Epic items",
+        "Stock": "Stock",
+        "TypePrice": "This item has no price. Type one, such as 2g 40s.",
+        "Empty": "No stock yet. Roll some, or add an item.",
+        "Add": "Add an item",
+        "AddTitle": "Choose an item to sell",
+        "Roll": "Roll the stock",
+        "Running": "Lots: {n}",
+        "Priceless": "Lots that still need a price: {n}",
+        "Short": "Only {n} lots fit those choices.",
+        "Changed": "These items have changed in the compendium and must be drawn again: {names}",
+        "Note": "Rolling again replaces every lot except the ones you keep. Players see nothing until you open it.",
+        "Open": "Open to players",
+        "Restock": "Put up the new stock"
+      },
+      "Refuse": {
+        "Closed": "The auction house is closed.",
+        "NotGM": "Only a GM who can change the world's settings can do that.",
+        "NoLot": "That lot is no longer listed.",
+        "Sold": "{name} is already sold.",
+        "Selling": "A sale is still being made. Finish or undo it first.",
+        "Gone": "{name} is no longer here to sell.",
+        "NoCharacter": "You have no character to buy with. Ask the GM to assign you one.",
+        "NoBuyer": "That character is not in this world any more.",
+        "PriceMoved": "The price of {name} has changed. Look at it again.",
+        "TooDear": "{who} does not have enough coin for {name}.",
+        "NoRoom": "{who} has no room in their bags for {name}.",
+        "NoPrice": "{name} needs a price of at least 1 copper.",
+        "NoStock": "There is nothing to sell yet.",
+        "NotGiven": "{name} could not be given to {who}. No coin was taken.",
+        "Halfway": "{who} received {name}, but the payment was not confirmed. Finish or undo the sale in the auction house."
+      },
+      "NotSold": {
+        "NotAThing": "Only an item from the compendium can be sold here.",
+        "Service": "{name} is a service. An auction house does not sell services.",
+        "Brew": "{name} is a Witch Hunter's brew. Nobody sells one.",
+        "Legendary": "{name} is Legendary. An auction house never sells a Legendary item.",
+        "Provision": "{name} is Rare or Epic food or drink. An auction house does not sell it.",
+        "Greater": "{name} has a Greater enchantment. An auction house does not sell one.",
+        "Epic": "{name} is Epic. Tick Allow Epic items first."
+      }
+    },
     "LootOffer": {
       "Title": "Loot on offer",
       "Present": "Offer {n} to players…",
@@ -8321,6 +8463,239 @@
       "ReactText": "Spend one Reaction to impose one Bane on this Casting Test.",
       "Prompt": "GM: Does {name} use Axe Toss against {caster}?",
       "Where": "Axe Toss is offered to the GM when a creature within 30 feet makes a Casting Test. Choose it in that reaction window; this button spends nothing."
+    },
+    "Daylight": {
+      "Legend": "Azeroth",
+      "Follows": {
+        "Label": "Follows the clock",
+        "Hint": "Tick this for an outdoor scene. The light fades from 19:00 to 21:00 and returns from 05:00 to 07:00 of the world's clock. The first tick turns Global Illumination on and sets its darkness limit to 0.5."
+      },
+      "Held": {
+        "Label": "Darkness set by hand",
+        "Resume": "Resume the clock",
+        "Hint": "This scene keeps the darkness you set until you resume the clock."
+      },
+      "Phase": {
+        "Dawn": "Dawn",
+        "Day": "Day",
+        "Dusk": "Dusk",
+        "Night": "Night"
+      },
+      "Dial": {
+        "Tip": "The time of day here.",
+        "Held": "The time of day here. The darkness was set by hand. To hand it back, open the scene's configuration, Misc tab, and press Resume the clock."
+      }
+    },
+    "InterfaceSounds": {
+      "Name": "Interface sounds",
+      "Hint": "Play a short sound when you open a window, move a thing between bags, put it on, or gain or spend coin. Yours only. Foundry's Interface volume sets how loud."
+    },
+    "LevelUp": {
+      "Title": "Level up the party",
+      "Intro": "Everyone ticked gains one level.",
+      "EmptyParty": "Nobody is in the Party yet. Right-click a character in the Actors tab and choose {mark}.",
+      "NoneTicked": "Tick at least one character.",
+      "Working": "Raising each character.",
+      "StillWorking": "The last press is still raising characters. Wait for it to finish.",
+      "NoCard": "The characters went up a level, but the card could not be posted.",
+      "Confirm": "Level up {n} characters",
+      "ConfirmOne": "Level up 1 character",
+      "Skipped": "{name} did not level. {reason}",
+      "Reason": {
+        "Classless": "No class yet.",
+        "Top": "Already at the highest level.",
+        "Moved": "The level changed while this window was open.",
+        "Failed": "Something went wrong. Check the sheet, then try again.",
+        "Gone": "The character was deleted."
+      },
+      "Speaker": "The party",
+      "CardTitle": "The party levels up",
+      "Level": "Level {n}",
+      "Tier": "Tier",
+      "Proficiency": "Proficiency",
+      "TalentPoint": "1 talent point",
+      "TalentPoints": "{n} talent points",
+      "RacialTalent": "1 racial talent",
+      "RacialTalents": "{n} racial talents",
+      "NewFeatures": "New:",
+      "FeatureOf": "{name} ({by})",
+      "Incomplete": "Some features could not be added. Reload the world to add them.",
+      "Reached": "You have reached level {n}",
+      "ReachedOther": "{name} has reached level {n}",
+      "OpenProgress": "Open Progress"
+    },
+    "Perception": {
+      "OnlySees": "Only {name} sees this",
+      "NoHold": "You cannot get a clear hold on your target.",
+      "NoFight": "This is a false perception. It cannot join a fight.",
+      "Attacked": "{name} attacked something that is not there.",
+      "Tried": "{name} tried to use {use} on something that is not there. Nothing was spent.",
+      "Clear": "Clear false perceptions",
+      "Piece": {
+        "villager": "Villager",
+        "guard": "Town Guard",
+        "hoofprints": "Hoofprints",
+        "stranger": "Stranger",
+        "strangerHorned": "Stranger",
+        "bird": "Carrion Bird",
+        "bowl": "Bowl",
+        "greyVillager": "Villager",
+        "grave": "Grave",
+        "voidwalker": "Voidwalker",
+        "shade": "Shade",
+        "acolyte": "Twilight Acolyte",
+        "mindslayer": "Qiraji Mindslayer",
+        "brainwasher": "Qiraji Brainwasher"
+      },
+      "Pick": {
+        "villager": "Villager",
+        "guard": "Town guard",
+        "hoofprints": "Hoofprints",
+        "stranger": "Hooded stranger",
+        "strangerHorned": "Hooded stranger with a horned shadow",
+        "ownDouble": "The character's own double",
+        "bird": "Carrion bird",
+        "bowl": "Bowl of spoiled food",
+        "greyVillager": "Villager, slightly grey",
+        "grave": "Fresh grave",
+        "greyDouble": "An ally's double, slightly grey",
+        "headstone": "Grave with the character's own name",
+        "voidwalker": "Voidwalker",
+        "shade": "Shade",
+        "acolyte": "Twilight Acolyte",
+        "allyDouble": "An ally's double",
+        "mindslayer": "Qiraji Mindslayer",
+        "brainwasher": "Qiraji Brainwasher"
+      },
+      "Scene": {
+        "Label": "False perceptions may appear here",
+        "Hint": "When this scene is activated, a character past a corruption threshold may see something that is not there. Untick this and none appears here by itself. You can still give one by hand."
+      },
+      "Give": {
+        "Title": "Give a false perception",
+        "TitleFor": "Give a false perception to {name}",
+        "Intro": "Only the player of {name} and the GM see it. It goes when another scene is activated.",
+        "NoAlly": "There is no other player character to copy.",
+        "AnyCreature": "Any creature",
+        "ChooseCreature": "Choose from the bestiary",
+        "Whose": "Whose double",
+        "ChooseFirst": "Choose what is seen.",
+        "PressTheMap": "Click the map where it should stand. Escape cancels.",
+        "PlaceForMe": "Place it for me",
+        "PlaceOnMap": "Place on the map",
+        "Clear": "Clear all on this scene ({n})",
+        "Reason": {
+          "Gone": "The character or the picture is gone.",
+          "NoToken": "{name} has no token on this scene. Place it on the map yourself.",
+          "NoSpot": "No free square that {name} can see is the right distance away. Place it on the map yourself.",
+          "NoScene": "No scene is open."
+        }
+      }
+    },
+    "LivingScene": {
+      "Label": "Living scene",
+      "Hint": "Animals, or leaves, snow and the like, over the whole scene. It is scenery only: nothing in it can be targeted. For one roof or one body, draw a Region and give it the Living Scene behavior.",
+      "None": "None",
+      "DensityLabel": "Density",
+      "DensityHint": "How many there are.",
+      "RegionHint": "Animals, or leaves, snow and the like, inside this Region only. If you hide the Region, they go for everybody. To put crows on a roof, set the Region's bottom elevation to the height of the roof.",
+      "Family": {
+        "Critters": "Birds and critters",
+        "Wild": "Wild and weather",
+        "Corrupted": "Corrupted lands"
+      },
+      "Set": {
+        "Crow": "Crows",
+        "Gull": "Gulls",
+        "Parrot": "Parrots",
+        "Rat": "Rats",
+        "Rabbit": "Rabbits",
+        "Frog": "Frogs",
+        "LeafAutumn": "Autumn leaves",
+        "LeafJungle": "Jungle leaves",
+        "LeafViolet": "Violet leaves",
+        "Pollen": "Pollen",
+        "Ember": "Embers",
+        "Snow": "Snow",
+        "Mist": "Ground mist",
+        "Firefly": "Fireflies (only when dark)",
+        "Spore": "Plague spores",
+        "EmberFel": "Fel embers",
+        "MoteVoid": "Void motes",
+        "Wisp": "Ghostly wisps",
+        "Fly": "Flies"
+      },
+      "Density": {
+        "Light": "Light",
+        "Medium": "Medium",
+        "Heavy": "Heavy"
+      },
+      "Level": {
+        "Full": "Full",
+        "Reduced": "Reduced",
+        "Off": "Off"
+      },
+      "Setting": {
+        "Name": "Living scenes",
+        "Hint": "The animals, leaves, snow and the like that a GM adds to a scene. Reduced draws a third as many at most. Off draws none. This changes your screen only."
+      },
+      "FIELDS": {
+        "set": {
+          "label": "What lives here",
+          "hint": "Birds and critters run from a token within 15 feet and come back after about a minute."
+        },
+        "density": {
+          "label": "Density",
+          "hint": "How many there are."
+        }
+      }
+    },
+    "Mood": {
+      "Label": "Regional colour",
+      "Hint": "Fills the colours on the Environment tab, for day and for dark, with the look of a region. Change them there afterwards as you like: they are kept until you choose here again. None puts back the colours the scene had before its first region. If you saved after Reset, choose any region and then None to get them back.",
+      "None": "None",
+      "StrengthLabel": "Strength",
+      "StrengthHint": "Choosing a strength fills the colours again and replaces any you tuned by hand.",
+      "Preset": {
+        "GoldenWoods": "Golden woods (Elwynn, Westfall)",
+        "SnowAndPine": "Snow and pine (Dun Morogh, Winterspring)",
+        "HauntedWood": "Haunted wood (Duskwood, Silverpine)",
+        "PlaguedLand": "Plagued land (the Plaguelands)",
+        "DeepJungle": "Deep jungle (Stranglethorn, Un'Goro)",
+        "RedDust": "Red dust (Durotar, the Barrens)",
+        "DesertGlare": "Desert glare (Tanaris, Silithus)",
+        "AshAndEmber": "Ash and ember (Burning Steppes, Searing Gorge)",
+        "MoonlitForest": "Moonlit forest (Ashenvale, Teldrassil)",
+        "FelTouched": "Fel-touched (Felwood, Blasted Lands)",
+        "DrownedMarsh": "Drowned marsh (Wetlands, Swamp of Sorrows)",
+        "UnderTheMountain": "Under the mountain (Ironforge, Blackrock)"
+      },
+      "Strength": {
+        "Light": "Light",
+        "Medium": "Medium",
+        "Strong": "Strong"
+      }
+    },
+    "Light": {
+      "Light": "Light",
+      "PutOut": "Put out",
+      "Shutter": "Shutter",
+      "Unshutter": "Open the shutter",
+      "EffectName": "{name} (lit)",
+      "Failed": "{name} was not lit: its fuel could not be marked off.",
+      "Status": {
+        "Lit": "Lit.",
+        "LitUntil": "Lit until {time}.",
+        "Oil": "Holds {span} of oil.",
+        "Candles": "{n} candles left in the open bundle."
+      },
+      "Refuse": {
+        "NotALight": "{name} gives no light.",
+        "AlreadyLit": "{name} is already lit.",
+        "NoneLeft": "You have no {name} left to light.",
+        "NoOil": "{name} is empty and you carry no flask of oil.",
+        "BurntDown": "{name} is burning and there is none left to hand over."
+      }
     },
     "Time": {
       "GmOnly": "Only a GM can move the world's clock.",
@@ -11562,7 +11937,8 @@
       "trait": "Trait"
     },
     "RegionBehavior": {
-      "difficultFor": "Difficult Ground (by creature)"
+      "difficultFor": "Difficult Ground (by creature)",
+      "livingScene": "Living Scene"
     }
   }
 }

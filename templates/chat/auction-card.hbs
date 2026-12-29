@@ -1,0 +1,13 @@
+{{!-- The auction house, said to the table: it is open, or a lot was sold. The sold line carries a link core
+      writes, so it is printed raw; its names are escaped in `documents/auction.mjs`. The Open button is
+      everybody's, so it stands outside the block that is stripped from all but the card's author. --}}
+<div class="azeroth azeroth-card azeroth-card-loot" data-message-kind="{{kind}}">
+  {{> systems/azeroth-rpg/templates/chat/partials/card-header.hbs title=title subtitle=subtitle}}
+  <div class="azeroth-card-body">
+    {{#if text}}<p class="azeroth-card-line azeroth-loot-offered">{{text}}</p>{{/if}}
+    {{#if line}}<p class="azeroth-card-line azeroth-loot-gave">{{{line}}}</p>{{/if}}
+    {{#if open}}
+    <div class="azeroth-card-open"><button type="button" data-action="openAuctionHouse">{{localize "AZEROTH.Auction.Card.OpenButton"}}</button></div>
+    {{/if}}
+  </div>
+</div>

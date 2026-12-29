@@ -44,13 +44,15 @@ import {
   // The Death Knight's rune flare (run F5).
   RUNE_PREFIX, RUNE_SPEND_OPTION, cleanRuneSpend,
   // Corpse Burst's corpse and Death Grip's pull (D-1014, D-1015).
-  FORCED_MOVE_OPTION, cleanCorpse, cleanForcedMoveCue, attackPrivacyKey, FLARE_CARD_WAIT_MS
+  FORCED_MOVE_OPTION, cleanCorpse, cleanForcedMoveCue, attackPrivacyKey, FLARE_CARD_WAIT_MS,
+  LEVEL_UP_KEY
 } from "../rules/animation-records.mjs";
 import { CHALLENGE_FLAG, WATCH_FLAG } from "../rules/marks.mjs";
 import { TRAP_FLAG } from "../rules/traps.mjs";
 import { FLOOR_FLAG } from "../rules/blow-doors.mjs";
 import { CUTTING_GEAR } from "../rules/escapes.mjs";
-import { librariesOn, soundsOn } from "./availability.mjs";
+import { librariesOn, soundsOn, stillMotion } from "./availability.mjs";
+import { LEVEL_UP_CARD, levelUpRows } from "../rules/level-gains.mjs";
 import { reflectionPaths } from "../rules/reflection.mjs";
 // The Sovereign's claws coming out (02 §7; D-1168).
 import { CLAWS_EQUIP_CUE, clawsEquipCue } from "../rules/claws.mjs";
@@ -396,6 +398,15 @@ export function cardRecord(message) {
       source,
       targets
     });
+  }
+  // **THE PARTY LEVELS** (`effects/level-up.mjs`): a column of light on each character standing on the
+  // scene this client is viewing, and none for a user who asked for stillness.
+  if (flags.kind === LEVEL_UP_CARD) {
+    if (stillMotion()) return null;
+    const targets = levelUpRows(message).map(r => tokenOfUuid(r.uuid)).filter(Boolean);
+    return targets.length ? featureRecord({
+      trigger: "use", contentVisible, sceneId: targets[0].sceneId, identifier: LEVEL_UP_KEY, targets
+    }) : null;
   }
   // **A DEATH STEP HELD BACK** (04's Hold the Thread; `AzerothActor#takeDeathStep`):
   // the holder who answered and the creature it spared.

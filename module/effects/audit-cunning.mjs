@@ -22,6 +22,7 @@ import { EYE_OF_THE_STORM, HERALD_OF_THE_VOID, TIDE_OF_THE_ANCESTORS, eyeStrikeA
 import { bondOf, boundOf } from "../documents/bound.mjs";
 import { minuteSpan, untilNextTurnOrRound } from "./durations.mjs";
 import { layWard } from "./wards.mjs";
+import { refuseFalseHold } from "./perceptions.mjs";
 
 /** The flags a minute's state may stand under, and what each says (`AZEROTH.Audit.*`). */
 const STATE_WORDS = Object.freeze({
@@ -369,6 +370,7 @@ async function eyeStrikeHere(message, target) {
  * creature and the card, else on the active GM's client. A refusal is said in words.
  */
 export async function eyeApply(message) {
+  if (refuseFalseHold(ChatMessage.getSpeakerActor(message.speaker), message.flags?.["azeroth-rpg"]?.title ?? "")) return null;
   const picks = game.user?.targets?.size ? [...game.user.targets] : (canvas.tokens?.controlled ?? []);
   const flags = message?.flags?.["azeroth-rpg"] ?? {};
   const refusedNow = eyeStrikeRefusal({ named: picks.length, struck: flags.eyeStruck === true });
@@ -455,6 +457,7 @@ async function heraldStrikeHere(message, target) {
  * creature and the card, else on the active GM's client. A refusal is said in words.
  */
 export async function heraldApply(message) {
+  if (refuseFalseHold(ChatMessage.getSpeakerActor(message.speaker), message.flags?.["azeroth-rpg"]?.title ?? "")) return null;
   const picks = game.user?.targets?.size ? [...game.user.targets] : (canvas.tokens?.controlled ?? []);
   const flags = message?.flags?.["azeroth-rpg"] ?? {};
   const words = reason => game.i18n.format(HERALD_REFUSALS[reason] ?? HERALD_REFUSALS.one, { feet: HERALD_OF_THE_VOID.feet });

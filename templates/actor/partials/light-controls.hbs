@@ -1,0 +1,15 @@
+{{!--
+  Light, Put out and Shutter (08 §11, D-2591), on every row that lists a carried thing. `light` is
+  `effects/light-sources.mjs#lightRow`, or null for a thing that gives no light. The refusal is the
+  row's to print in words beside this; the tooltip repeats it on the greyed button.
+--}}
+{{#if light}}
+{{#if light.lit}}
+<button type="button" class="azeroth-use" data-action="putOutItem">{{localize "AZEROTH.Light.PutOut"}}</button>
+{{#if light.shutter}}
+<button type="button" class="azeroth-use" data-action="shutterItem">{{#if light.shutter.closed}}{{localize "AZEROTH.Light.Unshutter"}}{{else}}{{localize "AZEROTH.Light.Shutter"}}{{/if}}</button>
+{{/if}}
+{{else}}
+<button type="button" class="azeroth-use" data-action="lightItem"{{#if light.refusal}} disabled data-tooltip="{{light.refusal}}"{{/if}}>{{localize "AZEROTH.Light.Light"}}</button>
+{{/if}}
+{{/if}}

@@ -39,6 +39,7 @@ import { gmAbsentFor } from "../rules/gm-writes.mjs";
 import { compassOf } from "../rules/demon-hunter-spells.mjs";
 import { MEDALLION_WARN_KEY } from "../rules/witch-hunter-animations.mjs";
 import { AZEROTH } from "../config.mjs";
+import { refuseFalseHold } from "./perceptions.mjs";
 
 const SCOPE = "azeroth-rpg";
 const t = (key, data = {}) => game.i18n.format(key, data);
@@ -390,6 +391,7 @@ async function warnFromCard(message) {
   const sense = message?.flags?.[SCOPE]?.sense ?? null;
   const hunter = sense?.by ? await fromUuid(sense.by) : null;
   if (!hunter || hunter.documentName !== "Actor" || !hunter.isOwner) return refuse("AZEROTH.Card.NotYours");
+  if (refuseFalseHold(hunter, message.flags[SCOPE].title ?? "")) return null;
   const aimed = [...(game.user?.targets ?? [])].filter(tk => tk.actor);
   const ally = aimed.length === 1 ? aimed[0].actor : null;
   const { allyOf } = await import("../canvas/engaged.mjs");

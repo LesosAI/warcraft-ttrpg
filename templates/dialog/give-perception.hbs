@@ -1,0 +1,48 @@
+{{!-- Give a false perception (`applications/give-perception.mjs`). The radios and the select carry a `data-*`
+      hook and no `data-action`, because they emit `change`. A greyed button has its reason in words above it. --}}
+<div class="azeroth-dialog azeroth-perception-body">
+  <p class="azeroth-dialog-note">{{localize "AZEROTH.Perception.Give.Intro" name=name}}</p>
+  <div class="azeroth-perception-tracks">
+    {{#each tracks as |row|}}
+    <fieldset data-perception-track="{{row.track}}">
+      <legend>{{row.label}}</legend>
+      <div class="azeroth-perception-tiles">
+        {{#each row.pieces as |p|}}
+        <label class="azeroth-perception-tile{{#if p.barred}} is-barred{{/if}}">
+          <input type="radio" name="perception" id="{{p.fieldId}}" value="{{p.key}}" data-perception-pick{{#if p.checked}} checked{{/if}}{{#if p.barred}} disabled{{/if}}>
+          <img class="{{#if p.grey}}is-grey{{/if}}" src="{{p.img}}" alt="">
+          <span>{{p.label}}{{#if p.barred}} <em>{{localize "AZEROTH.Perception.Give.NoAlly"}}</em>{{/if}}</span>
+        </label>
+        {{/each}}
+      </div>
+    </fieldset>
+    {{/each}}
+    <fieldset data-perception-track="bestiary">
+      <legend>{{localize "AZEROTH.Perception.Give.AnyCreature"}}</legend>
+      <div class="azeroth-perception-tiles">
+        {{#if creature}}
+        <label class="azeroth-perception-tile">
+          <input type="radio" name="perception" id="azeroth-give-perception-creature" value="creature" data-perception-pick{{#if creatureChecked}} checked{{/if}}>
+          <img src="{{creature.img}}" alt="">
+          <span>{{creature.name}}</span>
+        </label>
+        {{/if}}
+        <button type="button" data-action="chooseCreature"><i class="fa-solid fa-book-open" inert></i> {{localize "AZEROTH.Perception.Give.ChooseCreature"}}</button>
+      </div>
+    </fieldset>
+  </div>
+  {{#if whose}}
+  <label class="azeroth-perception-whose">
+    <span>{{localize "AZEROTH.Perception.Give.Whose"}}</span>
+    <select id="azeroth-give-perception-double" data-perception-double>
+      {{#each whose as |a|}}<option value="{{a.id}}"{{#if a.selected}} selected{{/if}}>{{a.name}}</option>{{/each}}
+    </select>
+  </label>
+  {{/if}}
+  <p class="azeroth-dialog-note" data-perception-reason>{{reason}}</p>
+  <footer class="azeroth-dialog-buttons">
+    {{#if standing}}<button type="button" data-action="clearPerceptions"><i class="fa-solid fa-eye-slash" inert></i> {{clear}}</button>{{/if}}
+    <button type="button" data-action="placeForMe"{{#unless readyForMe}} disabled{{/unless}}><i class="fa-solid fa-dice" inert></i> {{localize "AZEROTH.Perception.Give.PlaceForMe"}}</button>
+    <button type="submit"{{#unless ready}} disabled{{/unless}}><i class="fa-solid fa-location-crosshairs" inert></i> {{localize "AZEROTH.Perception.Give.PlaceOnMap"}}</button>
+  </footer>
+</div>

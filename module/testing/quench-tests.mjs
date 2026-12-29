@@ -145,6 +145,13 @@ import { gearDevicesBatch } from "./quench-gear-devices.mjs";
 // An item's and a consumable's use, animated through the real doors (Phase 13).
 import { itemAnimationsBatch } from "./quench-item-animations.mjs";
 import { restClockBatch } from "./quench-rest-clock.mjs";
+import { dayNightBatch } from "./quench-day-night.mjs";
+import { uiSoundsBatch } from "./quench-ui-sounds.mjs";
+import { levelUpBatch } from "./quench-level-up.mjs";
+import { auctionBatch } from "./quench-auction.mjs";
+import { perceptionsBatch } from "./quench-perceptions.mjs";
+import { livingScenesBatch } from "./quench-living-scenes.mjs";
+import { lightSourcesBatch } from "./quench-light-sources.mjs";
 // A corrupted player character says a line from its track's table, and after a rest (D-2541).
 import { corruptionVoicesBatch } from "./quench-corruption-voices.mjs";
 // 0.19.4's weapon training (D-2543 to D-2545): the sheet's mark, the dialog's Bane, the migration.
@@ -733,6 +740,27 @@ export function registerQuenchTests() {
     });
     quench.registerBatch("azeroth-rpg.rest-clock", restClockBatch, {
       displayName: "AZEROTH: A rest takes its hour, and the GM moves the clock"
+    });
+    quench.registerBatch("azeroth-rpg.day-night", dayNightBatch, {
+      displayName: "AZEROTH: Day and night on a scene that follows the clock (D-2590)"
+    });
+    quench.registerBatch("azeroth-rpg.light-sources", lightSourcesBatch, {
+      displayName: "AZEROTH: Torches, lamps and lanterns, lit and put out (D-2591)"
+    });
+    quench.registerBatch("azeroth-rpg.ui-sounds", uiSoundsBatch, {
+      displayName: "AZEROTH: One interface sound for each thing you do (D-2600)"
+    });
+    quench.registerBatch("azeroth-rpg.level-up", levelUpBatch, {
+      displayName: "AZEROTH: The party levels up"
+    });
+    quench.registerBatch("azeroth-rpg.perceptions", perceptionsBatch, {
+      displayName: "AZEROTH: False perceptions, shown to one player"
+    });
+    quench.registerBatch("azeroth-rpg.living-scenes", livingScenesBatch, {
+      displayName: "AZEROTH: Living scenes, over a map and in a Region"
+    });
+    quench.registerBatch("azeroth-rpg.auction", auctionBatch, {
+      displayName: "AZEROTH: The auction house, stocked, asked for and sold"
     });
     quench.registerBatch("azeroth-rpg.corruption-voices", corruptionVoicesBatch, {
       displayName: "AZEROTH: A corrupted character speaks (D-2541)"
@@ -2316,11 +2344,12 @@ function packBatch(context) {
       assert.equal(g.tier, 1);
       assert.equal(g.corruption, "undeath");
       // 14's numbers moved under D4's example in 0.16.2 (`c442c505c`): Health rose a quarter (D-1900,
-      // floor((5 x 12 + 2) / 4) = 15) and the bestiary audit stored Initiative 12. The pins follow the pack.
-      assert.equal(g.health.max, 15);
+      // floor((5 x 12 + 2) / 4) = 15), the bestiary audit stored Initiative 12, and the role pass of 0.18.9
+      // (D-2235) made it 18 Health and Ward 4. The pins follow 14's block and the pack.
+      assert.equal(g.health.max, 18);
       assert.equal(g.defense, 12);
       assert.deepEqual(g.ap, { body: 2, head: 1, limb: 1 });
-      assert.deepEqual(g.ward, { shadow: 2 }, "the pack's Ward is not the map (D-644)");
+      assert.deepEqual(g.ward, { shadow: 4 }, "the pack's Ward is not the map (D-644)");
       assert.equal(g.speed, 30);
       assert.equal(g.initiative, 12);
       // Str 14 (+2) ... Int — ... Cha —: D4 §10.2's example is Mindless now
@@ -4699,7 +4728,9 @@ function migrationBatch(context) {
       // third arrived (D-697). `walk.mjs` reads each pack once for the run
       // rather than once per migration; this is the headroom above that, not
       // instead of it.
-      this.timeout(120000);
+      // Measured again at 0.21.0: 124 steps take 53 to 88 s on the old PC
+      // and past 120 s on a loaded one, so the limit is 300 s.
+      this.timeout(300000);
       const { runMigrations, SETTING_KEY, pending } = await import(
         "/systems/azeroth-rpg/module/migrations/index.mjs"
       );
@@ -4723,7 +4754,7 @@ function migrationBatch(context) {
 
     it("leaves every actor's data intact after a full chain run", async function () {
       // The same whole chain, and the same reason as the test above (D-697).
-      this.timeout(120000);
+      this.timeout(300000);
       const actor = await legacyActor({ momentum: 5, resource: { value: 3 } },
         "ZZ Survives Migration");
       const { runMigrations, SETTING_KEY } = await import(

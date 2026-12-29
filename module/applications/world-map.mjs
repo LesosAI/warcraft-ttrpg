@@ -52,6 +52,7 @@ import {
   setHideByDefault, setLink, setNote, setParty, setRegionVisible,
   setAllSettlementsVisible, setSettlementLink, setSettlementVisible, settlementLink, tally
 } from "../rules/regions.mjs";
+import { playWindow } from "../helpers/ui-sound.mjs";
 
 const TEMPLATE = "systems/azeroth-rpg/templates/map/world-map.hbs";
 
@@ -642,6 +643,11 @@ export class AzerothWorldMap extends HandlebarsApplicationMixin(ApplicationV2) {
   /* -------------------------------------------- */
   /*  Render                                       */
   /* -------------------------------------------- */
+
+  async _onFirstRender(context, options) {
+    await super._onFirstRender(context, options);
+    playWindow("map-open", { opens: true });
+  }
 
   _onRender(context, options) {
     super._onRender(context, options);

@@ -9494,6 +9494,493 @@
     border-color: var(--azeroth-temp-health-text);
     font-weight: 700;
   }
+  #azeroth-daylight-dial {
+    --azeroth-temp-health-text: #6fb2f0;
+    --azeroth-page: var(--azeroth-parchment);
+    --azeroth-page-ink: var(--azeroth-ink);
+    --azeroth-page-ink-soft: var(--azeroth-ink-soft);
+    --azeroth-page-heading: var(--azeroth-alliance-blue);
+    --azeroth-page-accent: var(--azeroth-alliance-blue);
+    --azeroth-page-alarm: var(--azeroth-horde-red);
+    --azeroth-page-panel: var(--azeroth-parchment);
+    --azeroth-page-edge: var(--azeroth-ink-soft);
+    --azeroth-page-rule: var(--azeroth-iron);
+    --azeroth-page-hairline: rgb(0 0 0 / 15%);
+    --azeroth-page-field: rgb(255 255 255 / 45%);
+    --azeroth-page-well: rgb(255 255 255 / 35%);
+    --azeroth-page-well-lit: rgb(255 255 255 / 55%);
+    --azeroth-page-quote: rgb(255 255 255 / 30%);
+    --azeroth-page-row: rgb(0 0 0 / 4%);
+    --azeroth-page-hover: rgb(0 0 0 / 8%);
+    --azeroth-page-chip: rgb(169 116 58 / 18%);
+    --azeroth-parchment: #e8dcc0;
+    --azeroth-iron: #3a3f44;
+    --azeroth-ink: #1c1a17;
+    --azeroth-ink-soft: #4a443a;
+    --azeroth-ink-light: #f2ece0;
+    --azeroth-rarity-uncommon: #155c31;
+    --azeroth-rarity-rare: #1b4fa8;
+    --azeroth-rarity-epic: #6a2a9e;
+    --azeroth-rarity-legendary: #853f00;
+    --azeroth-alliance-blue: #1c4587;
+    --azeroth-alliance-gold: #c9a227;
+    --azeroth-horde-red: #8b1a1a;
+    --azeroth-horde-bronze: #a9743a;
+    --azeroth-fel: #6dbf2e;
+    --azeroth-void: #6b3fa0;
+    --azeroth-undeath: #8a9a3b;
+    --azeroth-critical: #5c1010;
+    --azeroth-titlebar: #211d18;
+    --azeroth-creator-charcoal: #11181b;
+    --azeroth-creator-well: #0c1114;
+    --azeroth-creator-gold: #e5c47a;
+    --azeroth-creator-brass: #958052;
+    --azeroth-creator-selected: #30291b;
+    --azeroth-creator-blue: #172b40;
+    --azeroth-tab: #17140f;
+    --azeroth-tab-hover: #2a241c;
+    --azeroth-tab-active: #362b1c;
+    --azeroth-gold-text: #ffd100;
+    --azeroth-green-text: #1aff1a;
+    --azeroth-stone: #7a746a;
+    --azeroth-stone-light: #b0aa9e;
+    --azeroth-stone-dark: #1b1917;
+    --azeroth-panel-dark: #211f1b;
+    --azeroth-slot: #14130f;
+    --azeroth-slot-edge: #746e63;
+    --azeroth-slot-ring: #7a8088;
+    --azeroth-ink-light-soft: #bdb6a8;
+    --azeroth-close-red: #cc2f21;
+    --azeroth-rarity-uncommon-dark: #4bbf6b;
+    --azeroth-rarity-rare-dark: #5aa9ff;
+    --azeroth-rarity-epic-dark: #c07fee;
+    --azeroth-rarity-legendary-dark: #ff9d3d;
+    --azeroth-alliance-blue-dark: #6fb2f0;
+    --azeroth-horde-red-dark: #e8604f;
+    --azeroth-void-dark: #a678e0;
+    --azeroth-rune-blood: #e5483e;
+    --azeroth-rune-frost: #2f6fe0;
+    --azeroth-rune-spent: #8e877b;
+    --azeroth-rune-strike: #f2ece0;
+    --azeroth-runic-power: #8fd3ff;
+    --azeroth-essence: #b9e4c0;
+    --azeroth-bone-edge: #e6dbc0;
+    --azeroth-flesh-edge: #e8604f;
+    --azeroth-health-fill: #6fd36a;
+    --azeroth-vitae: #d13a5c;
+    --azeroth-tribute: #e3b34a;
+    flex: none;
+    align-self: flex-start;
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    column-gap: 6px;
+    min-width: 72px;
+    padding: 4px 7px;
+    pointer-events: auto;
+    cursor: default;
+    background: var(--azeroth-iron);
+    border: 1px solid var(--azeroth-stone);
+    border-radius: 4px;
+    color: var(--azeroth-ink-light);
+    font-size: 13px;
+    line-height: 1.25;
+    text-shadow: none;
+  }
+  #azeroth-daylight-dial i {
+    grid-row: 1/span 2;
+    font-size: 18px;
+    color: var(--azeroth-gold-text);
+  }
+  #azeroth-daylight-dial.is-night i {
+    color: var(--azeroth-ink-light-soft);
+  }
+  #azeroth-daylight-dial .azeroth-dial-time {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .azeroth.azeroth-party-level .azeroth-party-level-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+  }
+  .azeroth.azeroth-party-level .azeroth-party-level-rows li {
+    margin: 0;
+    background: rgba(0, 0, 0, 0.04);
+  }
+  .azeroth.azeroth-party-level .azeroth-party-level-rows label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    cursor: pointer;
+  }
+  .azeroth.azeroth-party-level .azeroth-party-level-rows li.is-barred label {
+    cursor: default;
+  }
+  .azeroth.azeroth-party-level .azeroth-party-level-rows img {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    object-fit: cover;
+    object-position: top;
+    border: 1px solid var(--azeroth-ink-soft);
+  }
+  .azeroth.azeroth-party-level .azeroth-party-level-who {
+    flex: 1 1 0;
+    min-width: 0;
+    display: grid;
+    line-height: 1.3;
+  }
+  .azeroth.azeroth-party-level .azeroth-party-level-classes, .azeroth.azeroth-party-level .azeroth-party-level-reason {
+    color: var(--azeroth-ink-soft);
+    font-weight: 400;
+  }
+  .azeroth.azeroth-party-level .azeroth-party-level-note {
+    color: var(--azeroth-ink);
+    font-weight: 400;
+  }
+  .azeroth.azeroth-party-level .is-barred strong {
+    color: var(--azeroth-ink-soft);
+  }
+  .azeroth.azeroth-party-level .is-barred img {
+    filter: grayscale(1);
+  }
+  .azeroth.azeroth-party-level .azeroth-party-level-reason {
+    flex: 0 1 45%;
+    text-align: right;
+  }
+  .azeroth.azeroth-party-level .azeroth-party-level-step {
+    flex: none;
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  .azeroth.azeroth-party-level [data-level-reason]:empty {
+    display: none;
+  }
+  .azeroth.azeroth-card.azeroth-card-level {
+    --card-accent: var(--azeroth-alliance-gold);
+  }
+  .azeroth.azeroth-card.azeroth-card-level .azeroth-level-row {
+    padding: 6px 0;
+  }
+  .azeroth.azeroth-card.azeroth-card-level .azeroth-level-row + .azeroth-level-row {
+    border-top: 1px solid rgba(0, 0, 0, 0.12);
+  }
+  .azeroth.azeroth-card.azeroth-card-level .azeroth-level-row > header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .azeroth.azeroth-card.azeroth-card-level .azeroth-level-row > header img {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    object-fit: cover;
+    object-position: top;
+    border: 1px solid var(--azeroth-ink-soft);
+  }
+  .azeroth.azeroth-card.azeroth-card-level .azeroth-level-name {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .azeroth.azeroth-card.azeroth-card-level .azeroth-level-to {
+    flex: none;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .azeroth.azeroth-card.azeroth-card-level .azeroth-level-gains {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1px 12px;
+  }
+  .azeroth.azeroth-card.azeroth-card-level .azeroth-level-gains li {
+    margin: 0;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .azeroth.azeroth-card.azeroth-card-level .azeroth-level-features {
+    margin: 3px 0 0;
+  }
+  #azeroth-level-banner {
+    --azeroth-temp-health-text: #6fb2f0;
+    --azeroth-page: var(--azeroth-parchment);
+    --azeroth-page-ink: var(--azeroth-ink);
+    --azeroth-page-ink-soft: var(--azeroth-ink-soft);
+    --azeroth-page-heading: var(--azeroth-alliance-blue);
+    --azeroth-page-accent: var(--azeroth-alliance-blue);
+    --azeroth-page-alarm: var(--azeroth-horde-red);
+    --azeroth-page-panel: var(--azeroth-parchment);
+    --azeroth-page-edge: var(--azeroth-ink-soft);
+    --azeroth-page-rule: var(--azeroth-iron);
+    --azeroth-page-hairline: rgb(0 0 0 / 15%);
+    --azeroth-page-field: rgb(255 255 255 / 45%);
+    --azeroth-page-well: rgb(255 255 255 / 35%);
+    --azeroth-page-well-lit: rgb(255 255 255 / 55%);
+    --azeroth-page-quote: rgb(255 255 255 / 30%);
+    --azeroth-page-row: rgb(0 0 0 / 4%);
+    --azeroth-page-hover: rgb(0 0 0 / 8%);
+    --azeroth-page-chip: rgb(169 116 58 / 18%);
+    --azeroth-parchment: #e8dcc0;
+    --azeroth-iron: #3a3f44;
+    --azeroth-ink: #1c1a17;
+    --azeroth-ink-soft: #4a443a;
+    --azeroth-ink-light: #f2ece0;
+    --azeroth-rarity-uncommon: #155c31;
+    --azeroth-rarity-rare: #1b4fa8;
+    --azeroth-rarity-epic: #6a2a9e;
+    --azeroth-rarity-legendary: #853f00;
+    --azeroth-alliance-blue: #1c4587;
+    --azeroth-alliance-gold: #c9a227;
+    --azeroth-horde-red: #8b1a1a;
+    --azeroth-horde-bronze: #a9743a;
+    --azeroth-fel: #6dbf2e;
+    --azeroth-void: #6b3fa0;
+    --azeroth-undeath: #8a9a3b;
+    --azeroth-critical: #5c1010;
+    --azeroth-titlebar: #211d18;
+    --azeroth-creator-charcoal: #11181b;
+    --azeroth-creator-well: #0c1114;
+    --azeroth-creator-gold: #e5c47a;
+    --azeroth-creator-brass: #958052;
+    --azeroth-creator-selected: #30291b;
+    --azeroth-creator-blue: #172b40;
+    --azeroth-tab: #17140f;
+    --azeroth-tab-hover: #2a241c;
+    --azeroth-tab-active: #362b1c;
+    --azeroth-gold-text: #ffd100;
+    --azeroth-green-text: #1aff1a;
+    --azeroth-stone: #7a746a;
+    --azeroth-stone-light: #b0aa9e;
+    --azeroth-stone-dark: #1b1917;
+    --azeroth-panel-dark: #211f1b;
+    --azeroth-slot: #14130f;
+    --azeroth-slot-edge: #746e63;
+    --azeroth-slot-ring: #7a8088;
+    --azeroth-ink-light-soft: #bdb6a8;
+    --azeroth-close-red: #cc2f21;
+    --azeroth-rarity-uncommon-dark: #4bbf6b;
+    --azeroth-rarity-rare-dark: #5aa9ff;
+    --azeroth-rarity-epic-dark: #c07fee;
+    --azeroth-rarity-legendary-dark: #ff9d3d;
+    --azeroth-alliance-blue-dark: #6fb2f0;
+    --azeroth-horde-red-dark: #e8604f;
+    --azeroth-void-dark: #a678e0;
+    --azeroth-rune-blood: #e5483e;
+    --azeroth-rune-frost: #2f6fe0;
+    --azeroth-rune-spent: #8e877b;
+    --azeroth-rune-strike: #f2ece0;
+    --azeroth-runic-power: #8fd3ff;
+    --azeroth-essence: #b9e4c0;
+    --azeroth-bone-edge: #e6dbc0;
+    --azeroth-flesh-edge: #e8604f;
+    --azeroth-health-fill: #6fd36a;
+    --azeroth-vitae: #d13a5c;
+    --azeroth-tribute: #e3b34a;
+    position: fixed;
+    z-index: calc(var(--z-index-tooltip) - 1);
+    top: 12vh;
+    left: 50%;
+    translate: -50% 0;
+    box-sizing: border-box;
+    width: min(480px, 100vw - 32px);
+    max-height: 76vh;
+    overflow-y: auto;
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding: 20px 28px 18px;
+    cursor: pointer;
+    text-align: center;
+    text-shadow: none;
+    font-size: 15px;
+    line-height: 1.45;
+    color: var(--azeroth-ink-light);
+    background: var(--azeroth-panel-dark);
+    border: 1px solid var(--azeroth-stone);
+    border-block: 3px solid var(--azeroth-alliance-gold);
+    border-radius: 3px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65);
+    animation: azeroth-level-rise 480ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  #azeroth-level-banner p, #azeroth-level-banner ul {
+    margin: 0;
+  }
+  #azeroth-level-banner .azeroth-level-banner-portrait {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: top;
+    border: 3px solid var(--azeroth-alliance-gold);
+  }
+  #azeroth-level-banner .azeroth-level-banner-heading {
+    font-family: "Modesto Condensed", "Signika", serif;
+    font-size: 34px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--azeroth-gold-text);
+    text-wrap: balance;
+  }
+  #azeroth-level-banner .azeroth-level-banner-gains {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 18px;
+  }
+  #azeroth-level-banner .azeroth-level-banner-gains li {
+    margin: 0;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  #azeroth-level-banner .azeroth-level-banner-features {
+    text-wrap: balance;
+  }
+  #azeroth-level-banner .azeroth-level-banner-features strong {
+    display: inline-block;
+  }
+  #azeroth-level-banner .azeroth-level-banner-open {
+    width: auto;
+    height: auto;
+    margin-top: 4px;
+    padding: 5px 16px;
+    font-size: 14px;
+    color: var(--azeroth-ink-light);
+    background: var(--azeroth-iron);
+    border: 1px solid var(--azeroth-stone);
+  }
+  #azeroth-level-banner .azeroth-level-banner-open:hover, #azeroth-level-banner .azeroth-level-banner-open:focus-visible {
+    border-color: var(--azeroth-gold-text);
+    color: var(--azeroth-gold-text);
+  }
+  #azeroth-level-banner.is-still {
+    animation: none;
+  }
+  @keyframes azeroth-level-rise {
+    from {
+      opacity: 0;
+      translate: -50% -24px;
+    }
+    to {
+      opacity: 1;
+      translate: -50% 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #azeroth-level-banner {
+      animation: none;
+    }
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-tracks {
+    display: grid;
+    gap: 8px;
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+  .azeroth.azeroth-give-perception fieldset {
+    margin: 0;
+    padding: 6px 8px 8px;
+    border: 1px solid var(--azeroth-ink-soft);
+  }
+  .azeroth.azeroth-give-perception legend {
+    padding: 0 6px;
+    color: var(--azeroth-ink);
+    font-weight: 700;
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 4px;
+    align-items: center;
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-tile {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+    line-height: 1.25;
+    color: var(--azeroth-ink);
+    background: rgba(0, 0, 0, 0.04);
+    cursor: pointer;
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-tile {
+    position: relative;
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-tile input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-tile:has(:checked) {
+    outline: 2px solid var(--azeroth-ink);
+    outline-offset: -2px;
+    background: rgba(0, 0, 0, 0.14);
+    font-weight: 700;
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-tile:has(:focus-visible) {
+    box-shadow: 0 0 0 3px var(--azeroth-ink-soft);
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-tile img {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    object-fit: contain;
+    border: 0;
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-tile img.is-grey {
+    filter: grayscale(0.5);
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-tile span {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-tile.is-barred {
+    color: var(--azeroth-ink-soft);
+    cursor: default;
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-tile em {
+    display: block;
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-whose {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    color: var(--azeroth-ink);
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-whose select {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .azeroth.azeroth-give-perception .azeroth-perception-tiles > button {
+    grid-column: 1/-1;
+    justify-self: start;
+    width: auto;
+  }
+  .azeroth.azeroth-give-perception .azeroth-dialog-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .azeroth.azeroth-give-perception .azeroth-dialog-buttons > button {
+    flex: 1 1 0;
+    min-width: max-content;
+  }
+  .azeroth.azeroth-give-perception [data-perception-reason]:empty {
+    display: none;
+  }
   .azeroth-world-map .window-content {
     padding: 0;
     overflow: hidden;
@@ -10926,6 +11413,77 @@
     cursor: default;
   }
   :where(.azeroth) .azeroth-loot-offer-rows li button {
+    color: var(--azeroth-ink);
+  }
+  .azeroth-auction .azeroth-auction-price,
+  .azeroth-auction-setup .azeroth-auction-price {
+    flex: none;
+    width: 116px;
+    height: 24px;
+    font-size: 13px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .azeroth-auction-setup .azeroth-forge-buttons button:disabled {
+    border-color: var(--azeroth-ink-soft);
+    background: var(--azeroth-parchment);
+    color: var(--azeroth-ink-soft);
+    cursor: default;
+  }
+  .azeroth-auction-setup .azeroth-auction-kinds {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 2px 10px;
+    margin-bottom: 6px;
+  }
+  .azeroth-auction .azeroth-auction-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 0;
+  }
+  .azeroth-auction .azeroth-auction-filters input[type=text] {
+    flex: 1 1 0;
+    min-width: 140px;
+  }
+  .azeroth-auction .azeroth-auction-filters select {
+    flex: none;
+    width: auto;
+    max-width: 170px;
+  }
+  .azeroth-auction .azeroth-auction-rows li {
+    flex-wrap: wrap;
+  }
+  .azeroth-auction .azeroth-auction-rows li[hidden],
+  .azeroth-auction .azeroth-auction-none[hidden] {
+    display: none;
+  }
+  .azeroth-auction .azeroth-auction-cost {
+    flex: none;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--azeroth-ink);
+  }
+  .azeroth-auction .azeroth-auction-line {
+    flex: 1 1 100%;
+    font-size: 13px;
+  }
+  .azeroth-auction .azeroth-auction-request {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    padding: 3px 6px;
+    border-left: 3px solid var(--azeroth-alliance-gold);
+    background: rgba(0, 0, 0, 0.05);
+  }
+  .azeroth-auction .azeroth-auction-who {
+    flex: 1 1 0;
+    min-width: 180px;
+    font-size: 13px;
     color: var(--azeroth-ink);
   }
   .azeroth-animations .azeroth-dialog {

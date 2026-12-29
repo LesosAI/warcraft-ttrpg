@@ -9,6 +9,7 @@ import {
 } from "../rules/school-expansion.mjs";
 import { feetApart } from "../canvas/footprints.mjs";
 import { willingOf } from "../canvas/range.mjs";
+import { refuseFalseHold } from "./perceptions.mjs";
 
 const NS = "azeroth-rpg";
 const QUERY = NS + ".schoolExpansion";
@@ -137,6 +138,7 @@ export async function prepare({ actor, spell, list, source, trigger }) {
   }
   if (!gm()) return refuse("GM");
   if (id === "pack-trail") {
+    if (refuseFalseHold(actor, spell.name)) return false;
     const companions = [...game.user.targets].map((x) => x.document).filter((x) => x.actor && x.actor !== actor);
     if (!companions.length || companions.length > 5 || companions.some((x) => x.hidden || !friends(caster, x)))
       return refuse("Trail");

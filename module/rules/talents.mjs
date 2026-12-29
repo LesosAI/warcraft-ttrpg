@@ -106,6 +106,11 @@ export function talentPointsFor(level = 1) {
   return Math.max(0, Math.min(POINTS_AVAILABLE, Math.trunc(Number(level)) || 0));
 }
 
+/** The points a character has in all: the GM's own number where one is set, else the level's. */
+export function talentPointsHeld(level = 1, override = null) {
+  return Number(override) || talentPointsFor(level);
+}
+
 /** The gate for a tier, or `Infinity` for a tier that does not exist. */
 export function gateFor(tier) {
   const gate = BRANCH_GATES[tier - 1];

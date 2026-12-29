@@ -45,6 +45,8 @@ import { iceBlockFor } from "../rules/ice-block.mjs";
 import { refuseDispersion } from "../effects/dispersion-protection.mjs";
 // 07 §14's N'Zoth's Maw (*no creature can see, target or affect it*; VC-C3): the one reader of the doors that name creatures.
 import { refuseMawTargets } from "../effects/maw-shield.mjs";
+import { refuseFalseHold } from "../effects/perceptions.mjs";
+import { spellNamesCreature, textNamesCreature } from "../rules/perceptions.mjs";
 import { seductionRefusal } from "../effects/seduction-refusal.mjs";
 import { despairRefusal } from "../rules/ancient-despair.mjs";
 import { sleepRefusal } from "../rules/dreadlord-sleep.mjs";
@@ -4456,6 +4458,8 @@ export async function castSpell({
   const writtenEntry = viaCarrier && isScroll(viaCarrier) ? (viaCarrier.system?.spells?.[viaItem.index] ?? null) : null;
   const writtenTotal = Number.isInteger(writtenEntry?.writerTotal) ? writtenEntry.writerTotal : null;
   if (refuseDispersion(actor, "cast")) return null;
+  // Nobody casts at a false perception (`effects/perceptions.mjs#refuseFalseHold`), before anything is spent.
+  if (refuseFalseHold(actor, spell?.name ?? "", { needs: spellNamesCreature(spell?.system?.target), targets })) return null;
   if (refuseDispersedTargets(targets)) return null;
   // **07 §9's RANGE AND THE TARGET LINE, BEFORE ANYTHING IS PAID** (O-288, O-293, D-893; the
   // lead: *"it should be stopped before resources are spent"*): every creature named inside the
@@ -9358,6 +9362,11 @@ export async function useFeature({
   const first = list[0] ?? null;
   // **NO USE NAMES A CREATURE UNDER N'ZOTH'S MAW** (07 §14; VC-C3), refused in words before anything is paid.
   if (refuseMawTargets(list)) return null;
+  // Nor a false perception. A feature with no Casting Test is handed targets only where it aims at them
+  // (`featureAims`); one with a Test lands on them where it harms, heals or asks for a Resilience Test in no area.
+  if (refuseFalseHold(actor, item?.name ?? "", { targets,
+    needs: (sys?.casting ? !sys.area && Boolean(sys.damage?.amount || sys.resist || sys.heal) : Array.isArray(targets))
+      || textNamesCreature(useTextOf(item, actor)) })) return null;
   // **THE USE'S REACH AND WHOM IT NAMES, BEFORE ANYTHING IS PAID** (O-288, O-293, D-893): the
   // first *within N feet* that names its creatures, and a Reaction pressed from a card judged
   // by its trigger's distance (Interposed Moment: *an ally within 10 feet of you*).
@@ -14260,6 +14269,8 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
   // 30 feet* refuses a creature 40 feet off in words, before a Boss point, a use or the turn.
   {
     const row = actor?.system?.[list]?.[index] ?? null;
+    // And a false perception, where the words name the creature.
+    if (row && refuseFalseHold(actor, row.name ?? "", { needs: textNamesCreature(useTextOf(row)), targets })) return null;
     if (row && refuseOutOfRange(useRangeRefusal({ actor, name: row.name ?? "", text: useTextOf(row), targets: targets ?? [] }))) return null;
   }
   if (list === "creatureAbilities" && actor?.system?.creatureAbilities?.[index]?.name === "Arrival") {
@@ -15965,6 +15976,7 @@ export async function useSignature({ actor, item, targets = null, approved = nul
   // **THE PRESSED RUN'S OWN REACH** (D-913, F7): a Legendary's press is judged against its
   // own run's words, never the whole item's - Atiesh's aura says nothing of Starfall Volley.
   const rangeText = item && press ? runProse(signatureProse(item), pressesOf(signatureEffectOf(item)).find(p => p.key === press)?.press?.label ?? "") : null;
+  if (item && refuseFalseHold(actor, shownName(item), { needs: textNamesCreature(rangeText ?? useTextOf(item, actor, { signature: true })), targets })) return null;
   if (item && refuseOutOfRange(useRangeRefusal({ actor, name: shownName(item), text: rangeText ?? useTextOf(item, actor, { signature: true }), targets: targets ?? [] }))) return null;
   if(approvedRestSignature(item?.system?.identifier)&&approved?.authority!==SIGNATURE_USE_AUTHORITY)
     return requestApprovedSignatureUse(actor,item,targets??[]);

@@ -6,6 +6,7 @@ import {realmRefusalFor} from "./spirit-realm.mjs";
 import {dispersionRefusal} from "../rules/dispersion.mjs";
 import {refuseAncientDespair} from "./ancient-despair-refusal.mjs";
 import {ETHEREAL_FLAG,SPIRIT_FLAG} from "../rules/spirit-realm.mjs";
+import { refuseFalseHold } from "./perceptions.mjs";
 export const HEALER_KIT_QUERY="azeroth-rpg.healerKit";
 const NS="azeroth-rpg",RECEIPT="healerKitReceipt",busy=new Set();
 const writer=()=>game.user?.isGM===true&&game.users?.activeGM?.id===game.user.id;
@@ -24,6 +25,7 @@ const physical=target=>![...(target.effects??[])].some(e=>e.active!==false&&!e.d
   &&e.duration?.expired!==true&&(e.flags?.[NS]?.[ETHEREAL_FLAG]||e.flags?.[NS]?.[SPIRIT_FLAG]));
 export async function useHealerKit({actor,item,targets=null}={}){
   if(!actor||!item)return null;
+  if(refuseFalseHold(actor,item.name,{targets}))return null;
   const chosen=targets??[...(game.user.targets??[])].map(t=>({actorUuid:t.actor?.uuid}));
   if(chosen.length!==1){ui.notifications?.warn(words("ChooseTarget"));return null;}
   const row=chosen[0],target=row.actorUuid?await fromUuid(row.actorUuid)

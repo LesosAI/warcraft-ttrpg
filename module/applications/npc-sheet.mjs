@@ -66,10 +66,12 @@ import { npcArmamentFor } from "../rules/npc-armament.mjs";
 import { guard } from "./combat-actions.mjs";
 import { bearerParryOf, blockOf, reactWithDialog } from "./actions.mjs";
 import { handLay } from "../effects/bare-afflictions.mjs";
+import { lightItem, putOut, shutterLight } from "../effects/light-sources.mjs";
 import { bareKind } from "../rules/bare-afflictions.mjs";
 // Skin, Butcher and Salvage on a defeated creature's banner (D-1915, D-1955): the law and the one door.
 import { harvestOn } from "../rules/gathering.mjs";
 import { harvest, harvestSnapshotOf, refusalWords } from "../dice/profession-workflows.mjs";
+import { itemSound, playPickUp } from "../helpers/ui-sound.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -170,6 +172,9 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       // no-op - `module/actions.test.mjs` fails the build on one, because
       // `attributes.hbs` did exactly this to this sheet once already.
       useGear: AzerothNpcSheet.#onUseGear,
+      lightItem: AzerothNpcSheet.#onLight,
+      putOutItem: AzerothNpcSheet.#onLight,
+      shutterItem: AzerothNpcSheet.#onLight,
       spendCharge: AzerothNpcSheet.#onSpendCharge,
       fillCharges: AzerothNpcSheet.#onFillCharges,
       toggleEquipped: AzerothNpcSheet.#onToggleEquipped,
@@ -954,11 +959,29 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     return created;
   }
 
+  /** A thing dragged off the tab is picked up. @inheritDoc */
+  _onDragStart(event) {
+    playPickUp(this.actor.items.get(event.currentTarget?.dataset?.itemId));
+    return super._onDragStart(event);
+  }
+
+  /** And one dropped here is put down, where the drop changed something. @inheritDoc */
+  async _onDropDocument(event, document) {
+    return itemSound(document, "down", () => super._onDropDocument(event, document));
+  }
+
   /** 08 SS12 and SS13's Use (D-668): drink it, lay it on a thing, throw it. */
   static async #onUseGear(event, target) {
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
     if (!item) return;
     return useGearWithDialog(this.actor, item);
+  }
+
+  /** Light, Put out and Shutter (08 §11, D-2591): one door a button, off `light-controls.hbs`. */
+  static async #onLight(event, target) {
+    const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    const door = { lightItem, putOutItem: putOut, shutterItem: shutterLight }[target.dataset.action];
+    if (item && door) await door({ actor: this.actor, item });
   }
 
   /** Fill a thing that holds charges (08 SS11's waterskin, D-671). */
@@ -1071,7 +1094,7 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         updates.push({ _id: other.id, "system.equipped": false });
       }
     }
-    return this.actor.updateEmbeddedDocuments("Item", updates);
+    return itemSound(item, equipping ? "down" : "up", () => this.actor.updateEmbeddedDocuments("Item", updates));
   }
 
   /**

@@ -73,6 +73,153 @@ function shareChoices(selected) {
   });
 }
 
+/**
+ * What the packs hold for a draw: the dungeons, the pools and the counts of Classic finds. This window's,
+ * and the auction house's, whose stock is drawn off the same shelves.
+ */
+export async function loadLootData() {
+  // `flags` rides alongside `system`, because `classicBoss` reads the
+  // conversion's own record off `flags.azeroth-rpg.classic.boss` (D-703).
+  // Core's server builds the projection with `setProperty(proj, path, 1)`
+  // over whatever paths it is handed and denies `password`/`passwordSalt`
+  // alone, so a `flags.` path indexes - but nothing in this system had ever
+  // asked for one, so `system.provenance` is indexed beside it and
+  // `classicBoss` falls back to reading the boss out of that.
+  const index = async (id, fields) => {
+    const pack = game.packs.get(id);
+    if (!pack) return [];
+    const entries = await pack.getIndex({ fields });
+    return entries.map(e => ({
+      uuid: `Compendium.${id}.${pack.documentName}.${e._id}`,
+      name: e.name, img: e.img, type: e.type,
+      flags: e.flags ?? null,
+      ...(e.system ?? {})
+    }));
+  };
+  const affixes = async () => {
+    const pack = game.packs.get(PACKS.affixes);
+    const docs = pack ? await pack.getDocuments() : [];
+    return docs.map(affixOf).filter(a => a.kind === "prefix" || a.kind === "suffix");
+  };
+  // `classic.how` and `base` say what an Epic was made from, which is what the auction house prices one off.
+  const BOSS_FIELDS = ["system.provenance", "flags.azeroth-rpg.classic.boss", "flags.azeroth-rpg.classic.how", "flags.azeroth-rpg.base"];
+  const [weapons, armor, gear, affixList, bestiary] = await Promise.all([
+    index(PACKS.weapons, ["system.identifier", "system.cost", "system.rarity", "system.rating", "system.range", "system.traits", "system.quantity", "system.fits", "system.budget", "system.source", ...BOSS_FIELDS]),
+    index(PACKS.armor, ["system.cost", "system.rarity", "system.category", "system.shield", "system.apBonus", "system.traits", "system.budget", "system.source", ...BOSS_FIELDS]),
+    // **`system.use` IS INDEXED, AND THE WINDOW WAS BLIND WITHOUT IT**
+    // (D-677's rule, found 2026-09-14). `rules/affixes.mjs#canGoOn` refuses
+    // an affix on a thing that is USED UP - *a draught, a poison and a manual
+    // are spent*, the lead's own call - and it reads `system.use`, which this
+    // projection did not ask for. So `poolsFrom` listed every Manual as
+    // affixable, the draw offered one, `pairs()` found a legal prefix and
+    // suffix for it, and `itemDataFor` then refused the row at `plan()` with
+    // *Sturdy does not go on Lost codex*: the generator reported `rowIllegal`
+    // on a find it had chosen itself. **A filter reading an UNINDEXED field
+    // matches nothing and says nothing**, and the Node model could not see it
+    // — `rules/loot.test.mjs` spreads the WHOLE stored `system`, so its pools
+    // were right and only the live window's were wrong.
+    //
+    // **`loot-generator.test.mjs` BESIDE THIS FILE IS THE ASSERTION THAT THE
+    // CONSUMER MOVED** (D-681, 2026-09-15). It reads all four of these field
+    // lists out of this source, projects the packs down to exactly them, and fails
+    // on a pool that differs from the same rules handed everything, on a row
+    // the whole document would refuse, and on a path `canGoOn` reads that a
+    // pack carries and a list here does not name. **Add a field to a list
+    // here and nothing needs adding there**; take one away that is read and
+    // it says which, in Node.
+    index(PACKS.gear, ["system.cost", "system.rarity", "system.quantity", "system.traits", "system.budget", "system.source", "system.identifier", "system.use", "system.provision", "system.slot", ...BOSS_FIELDS]),
+    affixes(),
+    index(PACKS.bestiary, ["system.weightClass", "system.tier", "system.dungeon"])
+  ]);
+  // 14 §14's index, read off the pack: every Boss holds somewhere (D-528).
+  // The pack carries no Province, so the list is grouped by party level, and
+  // a dungeon of many Bosses is one row (D-1823).
+  const dungeons = dungeonRoster(bestiary);
+  // D-702: the Classic zones, bound to those dungeons and to their tiers.
+  // An unresolved zone takes its whole shelf of finds out of the generator,
+  // so it is SAID rather than dropped in silence.
+  const { zones, unresolved } = zoneTiers(dungeons);
+  if (unresolved.length) {
+    console.warn(`azeroth-rpg | loot: ${unresolved.length} Classic zone(s) resolve to no tier: ${unresolved.join(", ")}`);
+  }
+  const pools = poolsFrom({ weapons, armor, gear, affixes: affixList, zones });
+  // THE INTAKE SAYS WHAT IT LEFT OUT. The packs are read fresh on every open,
+  // so a thing a system update adds is drawn with no code change - unless it
+  // sits where no rule files it (a section number 08 gained after `kindOf`
+  // was written, none at all, a Classic zone `ZONES` lacks). Those used to
+  // drop out of every draw in silence; they are said here the way an
+  // unresolved zone is, and `loot.test.mjs` fails on them at build time.
+  const faults = pools.unplaced.filter(u => UNPLACED_FAULTS.includes(u.reason));
+  if (faults.length) {
+    const shown = faults.slice(0, 12).map(u => `${u.name} [${u.reason}${u.section ? `: ${u.section}` : ""}]`).join(", ");
+    console.warn(`azeroth-rpg | loot: ${faults.length} item(s) in the weapons, armor and gear packs are on no loot shelf `
+      + `and no rule says why: ${shown}${faults.length > 12 ? ", ..." : ""}`);
+  }
+  const found = foundCounts(pools);
+  // NEITHER READING REACHED THE BOSS, which would leave the Boss select
+  // empty on every dungeon with no word about why (D-703, D-681). Say it.
+  if (found.total && !found.withBoss) {
+    console.warn(`azeroth-rpg | loot: ${found.total} Classic finds and not one names a boss; `
+      + "neither flags.azeroth-rpg.classic.boss nor system.provenance reached the index.");
+  }
+  return { dungeons, pools, found };
+}
+
+/** How many Classic finds each dungeon holds, and how many each tier does (D-702). */
+function foundCounts(pools) {
+  const byDungeon = new Map();
+  const byTier = new Map();
+  let total = 0;
+  let withBoss = 0;
+  for (const rarity of ["rare", "epic"]) {
+    for (const kind of ["combat", "noncombat"]) {
+      for (const base of pools.found?.[rarity]?.[kind] ?? []) {
+        const { dungeon, tier, boss, wings } = base.found ?? {};
+        total++;
+        if (boss) withBoss++;
+        // A find counts for every wing its zone covers, as naming any wing draws it (D-1823).
+        for (const place of (Array.isArray(wings) && wings.length ? wings : (dungeon ? [dungeon] : []))) {
+          byDungeon.set(place, (byDungeon.get(place) ?? 0) + 1);
+        }
+        if (tier) byTier.set(tier, (byTier.get(tier) ?? 0) + 1);
+      }
+    }
+  }
+  return { byDungeon, byTier, total, withBoss };
+}
+
+/**
+ * The item data one row becomes, or why it cannot. The generator's and the auction house's, so a rolled
+ * thing is the same thing whichever window made it.
+ *
+ * @param {object} row
+ * @param {{plain?: boolean}} [options]  `plain`: a Common row is the pack's own item and carries no
+ *   `generated` record, so a bought torch pours into the torches already carried
+ * @returns {Promise<{data?: object, refused?: {code: string, params: object}}>}
+ */
+export async function rowItemData(row, { plain = false } = {}) {
+  const doc = await fromUuid(row.base.uuid);
+  if (!doc) return { refused: { code: "rowIllegal", params: { name: row.name ?? "", why: row.base.name } } };
+  if (row.fixedUuid || (plain && row.rarity === "common")) {
+    // A named thing out of the pack, as it stands (08 §20).
+    const data = row.catalogue ? catalogueItemData(row, doc.toObject(), {
+      blueprint: {
+        notice: game.i18n.localize("AZEROTH.Loot.BlueprintNotice"),
+        requirements: game.i18n.localize("AZEROTH.Loot.BlueprintRequirements"),
+        reference: game.i18n.localize("AZEROTH.Loot.BlueprintReference"),
+        provenance: game.i18n.format("AZEROTH.Loot.BlueprintProvenance", { name: doc.name })
+      }
+    }) : doc.toObject();
+    if (!data) return { refused: { code: "catalogueChanged", params: { name: row.name ?? doc.name } } };
+    delete data._id;
+    if (plain && row.quantity && data.system?.quantity !== undefined) data.system.quantity = row.quantity;
+    return { data };
+  }
+  const made = itemDataFor(row, { name: doc.name, type: doc.type, system: doc.system.toObject() });
+  if (!made) return { refused: { code: "rowIllegal", params: { name: row.name ?? doc.name, why: doc.name } } };
+  return { data: { ...made, img: doc.img } };
+}
+
 export class AzerothLootGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "azeroth-loot-generator",
@@ -147,114 +294,7 @@ export class AzerothLootGenerator extends HandlebarsApplicationMixin(Application
   /* -------------------------------------------- */
 
   async #load() {
-    if (this.#data) return;
-    // `flags` rides alongside `system`, because `classicBoss` reads the
-    // conversion's own record off `flags.azeroth-rpg.classic.boss` (D-703).
-    // Core's server builds the projection with `setProperty(proj, path, 1)`
-    // over whatever paths it is handed and denies `password`/`passwordSalt`
-    // alone, so a `flags.` path indexes - but nothing in this system had ever
-    // asked for one, so `system.provenance` is indexed beside it and
-    // `classicBoss` falls back to reading the boss out of that.
-    const index = async (id, fields) => {
-      const pack = game.packs.get(id);
-      if (!pack) return [];
-      const entries = await pack.getIndex({ fields });
-      return entries.map(e => ({
-        uuid: `Compendium.${id}.${pack.documentName}.${e._id}`,
-        name: e.name, img: e.img, type: e.type,
-        flags: e.flags ?? null,
-        ...(e.system ?? {})
-      }));
-    };
-    const affixes = async () => {
-      const pack = game.packs.get(PACKS.affixes);
-      const docs = pack ? await pack.getDocuments() : [];
-      return docs.map(affixOf).filter(a => a.kind === "prefix" || a.kind === "suffix");
-    };
-    const BOSS_FIELDS = ["system.provenance", "flags.azeroth-rpg.classic.boss"];
-    const [weapons, armor, gear, affixList, bestiary] = await Promise.all([
-      index(PACKS.weapons, ["system.identifier", "system.cost", "system.rarity", "system.rating", "system.range", "system.traits", "system.quantity", "system.fits", "system.budget", "system.source", ...BOSS_FIELDS]),
-      index(PACKS.armor, ["system.cost", "system.rarity", "system.category", "system.shield", "system.apBonus", "system.traits", "system.budget", "system.source", ...BOSS_FIELDS]),
-      // **`system.use` IS INDEXED, AND THE WINDOW WAS BLIND WITHOUT IT**
-      // (D-677's rule, found 2026-09-14). `rules/affixes.mjs#canGoOn` refuses
-      // an affix on a thing that is USED UP - *a draught, a poison and a manual
-      // are spent*, the lead's own call - and it reads `system.use`, which this
-      // projection did not ask for. So `poolsFrom` listed every Manual as
-      // affixable, the draw offered one, `pairs()` found a legal prefix and
-      // suffix for it, and `itemDataFor` then refused the row at `plan()` with
-      // *Sturdy does not go on Lost codex*: the generator reported `rowIllegal`
-      // on a find it had chosen itself. **A filter reading an UNINDEXED field
-      // matches nothing and says nothing**, and the Node model could not see it
-      // — `rules/loot.test.mjs` spreads the WHOLE stored `system`, so its pools
-      // were right and only the live window's were wrong.
-      //
-      // **`loot-generator.test.mjs` BESIDE THIS FILE IS THE ASSERTION THAT THE
-      // CONSUMER MOVED** (D-681, 2026-09-15). It reads all four of these field
-      // lists out of this source, projects the packs down to exactly them, and fails
-      // on a pool that differs from the same rules handed everything, on a row
-      // the whole document would refuse, and on a path `canGoOn` reads that a
-      // pack carries and a list here does not name. **Add a field to a list
-      // here and nothing needs adding there**; take one away that is read and
-      // it says which, in Node.
-      index(PACKS.gear, ["system.cost", "system.rarity", "system.quantity", "system.traits", "system.budget", "system.source", "system.use", "system.provision", ...BOSS_FIELDS]),
-      affixes(),
-      index(PACKS.bestiary, ["system.weightClass", "system.tier", "system.dungeon"])
-    ]);
-    // 14 §14's index, read off the pack: every Boss holds somewhere (D-528).
-    // The pack carries no Province, so the list is grouped by party level, and
-    // a dungeon of many Bosses is one row (D-1823).
-    const dungeons = dungeonRoster(bestiary);
-    // D-702: the Classic zones, bound to those dungeons and to their tiers.
-    // An unresolved zone takes its whole shelf of finds out of the generator,
-    // so it is SAID rather than dropped in silence.
-    const { zones, unresolved } = zoneTiers(dungeons);
-    if (unresolved.length) {
-      console.warn(`azeroth-rpg | loot: ${unresolved.length} Classic zone(s) resolve to no tier: ${unresolved.join(", ")}`);
-    }
-    const pools = poolsFrom({ weapons, armor, gear, affixes: affixList, zones });
-    // THE INTAKE SAYS WHAT IT LEFT OUT. The packs are read fresh on every open,
-    // so a thing a system update adds is drawn with no code change - unless it
-    // sits where no rule files it (a section number 08 gained after `kindOf`
-    // was written, none at all, a Classic zone `ZONES` lacks). Those used to
-    // drop out of every draw in silence; they are said here the way an
-    // unresolved zone is, and `loot.test.mjs` fails on them at build time.
-    const faults = pools.unplaced.filter(u => UNPLACED_FAULTS.includes(u.reason));
-    if (faults.length) {
-      const shown = faults.slice(0, 12).map(u => `${u.name} [${u.reason}${u.section ? `: ${u.section}` : ""}]`).join(", ");
-      console.warn(`azeroth-rpg | loot: ${faults.length} item(s) in the weapons, armor and gear packs are on no loot shelf `
-        + `and no rule says why: ${shown}${faults.length > 12 ? ", ..." : ""}`);
-    }
-    const found = AzerothLootGenerator.#foundCounts(pools);
-    // NEITHER READING REACHED THE BOSS, which would leave the Boss select
-    // empty on every dungeon with no word about why (D-703, D-681). Say it.
-    if (found.total && !found.withBoss) {
-      console.warn(`azeroth-rpg | loot: ${found.total} Classic finds and not one names a boss; `
-        + "neither flags.azeroth-rpg.classic.boss nor system.provenance reached the index.");
-    }
-    this.#data = { dungeons, pools, found };
-  }
-
-  /** How many Classic finds each dungeon holds, and how many each tier does (D-702). */
-  static #foundCounts(pools) {
-    const byDungeon = new Map();
-    const byTier = new Map();
-    let total = 0;
-    let withBoss = 0;
-    for (const rarity of ["rare", "epic"]) {
-      for (const kind of ["combat", "noncombat"]) {
-        for (const base of pools.found?.[rarity]?.[kind] ?? []) {
-          const { dungeon, tier, boss, wings } = base.found ?? {};
-          total++;
-          if (boss) withBoss++;
-          // A find counts for every wing its zone covers, as naming any wing draws it (D-1823).
-          for (const place of (Array.isArray(wings) && wings.length ? wings : (dungeon ? [dungeon] : []))) {
-            byDungeon.set(place, (byDungeon.get(place) ?? 0) + 1);
-          }
-          if (tier) byTier.set(tier, (byTier.get(tier) ?? 0) + 1);
-        }
-      }
-    }
-    return { byDungeon, byTier, total, withBoss };
+    this.#data ??= await loadLootData();
   }
 
   /**
@@ -684,41 +724,12 @@ export class AzerothLootGenerator extends HandlebarsApplicationMixin(Application
     const payloads = [];
     const refused = [];
     for (const row of s.rows.filter(r => r.accepted)) {
-      const doc = await fromUuid(row.base.uuid);
-      if (!doc) {
-        refused.push({ code: "rowIllegal", params: { name: row.name ?? "", why: row.base.name } });
-        continue;
-      }
-      if (row.fixedUuid) {
-        // A named thing out of the pack, as it stands (08 §20).
-        const data = row.catalogue ? catalogueItemData(row, doc.toObject(), {
-          blueprint: {
-            notice: game.i18n.localize("AZEROTH.Loot.BlueprintNotice"),
-            requirements: game.i18n.localize("AZEROTH.Loot.BlueprintRequirements"),
-            reference: game.i18n.localize("AZEROTH.Loot.BlueprintReference"),
-            provenance: game.i18n.format("AZEROTH.Loot.BlueprintProvenance", { name: doc.name })
-          }
-        }) : doc.toObject();
-        if (!data) {
-          refused.push({ code: "catalogueChanged", params: { name: row.name ?? doc.name } });
-          continue;
-        }
-        delete data._id;
-        data.folder = folder?.id ?? null;
-        foundry.utils.setProperty(data, "flags.azeroth-rpg.loot", { ...stamp, rarity: row.rarity });
-        payloads.push(data);
-        continue;
-      }
-      const base = { name: doc.name, type: doc.type, system: doc.system.toObject() };
-      const made = itemDataFor(row, base);
-      if (!made) {
-        refused.push({ code: "rowIllegal", params: { name: row.name ?? doc.name, why: doc.name } });
-        continue;
-      }
-      payloads.push({
-        ...made, img: doc.img, folder: folder?.id ?? null,
-        flags: { "azeroth-rpg": { ...made.flags["azeroth-rpg"], loot: { ...stamp, rarity: row.rarity } } }
-      });
+      const made = await rowItemData(row);
+      if (made.refused) { refused.push(made.refused); continue; }
+      const data = made.data;
+      data.folder = folder?.id ?? null;
+      foundry.utils.setProperty(data, "flags.azeroth-rpg.loot", { ...stamp, rarity: row.rarity });
+      payloads.push(data);
     }
     if (refused.length) {
       const reasons = refused.map(r => game.i18n.format(`AZEROTH.Loot.Reason.${r.code}`, this.#say(r.params ?? {})));

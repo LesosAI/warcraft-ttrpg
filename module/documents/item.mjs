@@ -48,7 +48,7 @@ import { wornXorKept } from "../rules/containers.mjs";
 import { BASE_SLOTS, REFUSALS, admit, bagSlotsEachRefusal, judge, judgeDelete } from "../rules/slots.mjs";
 import { SORT_STEP, nextSort } from "../rules/bags.mjs";
 // A find still on offer is taken from the loot window, never dragged (D-721).
-import { underOffer } from "../rules/loot-offer.mjs";
+import { isAuctionLot, isLotOf, spokenFor } from "../rules/auction.mjs";
 import { isHourglass } from "../rules/sand.mjs";
 import { multiclassRefusal } from "../rules/multiclass.mjs";
 // A Gadgets-compendium entry is a reference, never a sheet's (the lead, 2026-10-24).
@@ -274,14 +274,20 @@ export class AzerothItem extends Item {
     // `item.toObject()` (14.367), so the offer's flag arrives here. The
     // settle's own embed carries `azerothLootSettle` and is the one exception.
     //
-    // **`underOffer` IS THE ONE READER OF THE MARK** (`rules/loot-offer.mjs`),
+    // **`spokenFor` IS THE ONE READER OF THE MARK**, the offer's and the
+    // auction house's alike (`rules/auction.mjs`),
     // because the character sheet has to ask the same question before it moves
     // anything: a drop on the paper doll puts away what the newcomer displaces
     // and THEN creates it, so an offered ring took the character's own ring off
     // and had nothing created in its place.
-    if (actor?.documentName === "Actor" && underOffer(data) && options?.azerothLootSettle !== true) {
-      ui.notifications?.warn(game.i18n.format("AZEROTH.LootOffer.UnderOffer", { name: shownName(data) }));
+    if (actor?.documentName === "Actor" && spokenFor(data) && options?.azerothLootSettle !== true) {
+      ui.notifications?.warn(game.i18n.format(isAuctionLot(data) ? "AZEROTH.Auction.UpForSale" : "AZEROTH.LootOffer.UnderOffer", { name: shownName(data) }));
       return false;
+    }
+    // A GM's duplicate of a lot is an ordinary thing: the mark names the one Item the house sells, and
+    // left on a copy it would refuse that copy to every sheet for good.
+    if (!actor && isAuctionLot(data) && !isLotOf(this, this.flags["azeroth-rpg"].auction.auctionId)) {
+      this.updateSource({ "flags.azeroth-rpg.auction": null });
     }
     // **A GADGETS-COMPENDIUM ENTRY IS NEVER A SHEET'S** (the lead, 2026-10-24). A gadget a
     // character knows is the feature the sync grants for Gadgeteer's pick or Mekkatorque's

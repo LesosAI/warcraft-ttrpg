@@ -37,7 +37,10 @@
   <p class="azeroth-bag-inspect-line">{{localize "AZEROTH.Container.Charges" value=row.charges.value max=row.charges.max unit=row.charges.unit}}</p>
   {{/if}}
 
+  {{#if row.light.status}}<p class="azeroth-bag-inspect-line">{{row.light.status}}</p>{{/if}}
+
   <div class="azeroth-bag-inspect-controls">
+    {{> systems/azeroth-rpg/templates/actor/partials/light-controls.hbs light=row.light}}
     {{#if row.usable}}
     <button type="button" class="azeroth-use" data-action="useGear"{{#if row.useRefusal}} disabled data-tooltip="{{localize row.useRefusal}}"{{/if}}>{{localize "AZEROTH.Feature.Use"}}{{#if row.quantity}} <span class="azeroth-bag-inspect-count">{{row.quantity}}</span>{{/if}}</button>
     {{/if}}
@@ -65,6 +68,7 @@
     <button type="button" class="azeroth-forge-quiet" data-action="openItem">{{localize "AZEROTH.Sheet.Open"}}</button>
     <button type="button" class="azeroth-delete" data-action="deleteItem" data-tooltip="{{localize "AZEROTH.Sheet.Delete"}}" aria-label="{{localize "AZEROTH.Sheet.Delete"}}">&times;</button>
   </div>
+  {{#if row.light.refusal}}<p class="azeroth-bag-inspect-refusal">{{row.light.refusal}}</p>{{/if}}
   {{#if row.takeOutRefusal}}<p class="azeroth-bag-inspect-refusal">{{row.takeOutRefusal}}</p>{{/if}}
 
   {{#if row.description}}<div class="azeroth-item-prose">{{{row.description}}}</div>{{/if}}

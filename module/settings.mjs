@@ -8,8 +8,11 @@
 import { SETTING_KEY as MIGRATION_KEY } from "./migrations/index.mjs";
 import { cleanState, emptyState } from "./rules/regions.mjs";
 import { cleanOffer } from "./rules/loot-offer.mjs";
+import { cleanAuction } from "./rules/auction.mjs";
 import { cleanKeyMap } from "./rules/animation.mjs";
 import { BLOOD_LONG_REST_DEFAULT } from "./rules/rest.mjs";
+import { UI_SOUNDS_SETTING } from "./helpers/ui-sound.mjs";
+import { AZEROTH } from "./config.mjs";
 
 /** How many units of blood a San'layn's Long Rest takes, the GM's number (D-1145). */
 export const BLOOD_LONG_REST_SETTING = "bloodLongRest";
@@ -33,10 +36,16 @@ export const REST_CLOCK_SETTING = "restAdvancesClock";
 export const CORRUPTION_VOICES_SETTING = "corruptionVoices";
 /** Whether a corrupted character says a line when a rest is done (D-2541). */
 export const CORRUPTION_VOICES_REST_SETTING = "corruptionVoicesAtRest";
+/** Whether activating a scene may show a corrupted character something that is not there. */
+export const FALSE_PERCEPTIONS_SETTING = "falsePerceptions";
+/** How much of a living scene this client draws: full, reduced or off. */
+export const LIVING_SETTING = "livingScenes";
 /** The rest the clock was last moved for, so a party's rest is one rest (D-2241). */
 export const REST_WINDOW_SETTING = "restWindow";
 /** The find the players are being offered, one at a time or none (D-721). */
 export const LOOT_OFFER_SETTING = "lootOffer";
+/** The auction house as the world holds it: its lots and who asked for them. World scope, GM-written. */
+export const AUCTION_SETTING = "auctionHouse";
 /** Whether this screen plays cues and loops at all (D-729). */
 export const ANIMATIONS_SETTING = "animations";
 /** Whether a cue's sounds are heard on this screen (D-729). */
@@ -108,6 +117,21 @@ export function lootOffer() {
  */
 export async function setLootOffer(offer, tag = "claim") {
   return game.settings.set("azeroth-rpg", LOOT_OFFER_SETTING, cleanOffer(offer), { azerothLoot: tag });
+}
+
+/** The auction house, or null: cloned before it is cleaned, as `lootOffer` is. */
+export function auctionHouse() {
+  let stored = null;
+  try { stored = game.settings.get("azeroth-rpg", AUCTION_SETTING); } catch { stored = null; }
+  return stored ? cleanAuction(foundry.utils.deepClone(stored)) : null;
+}
+
+/**
+ * Write the house, whole, with what moved it: `open` (opened, or new stock), `act`, `sold` or `close`.
+ * The tag reaches every client's `azerothAuctionHouse` hook. GM only, as every world setting is.
+ */
+export async function setAuctionHouse(auction, tag = "act") {
+  return game.settings.set("azeroth-rpg", AUCTION_SETTING, cleanAuction(auction), { azerothAuction: tag });
 }
 
 /* -------------------------------------------- */
@@ -316,6 +340,14 @@ export function registerSettings() {
     type: Boolean,
     default: true
   });
+  game.settings.register("azeroth-rpg", FALSE_PERCEPTIONS_SETTING, {
+    name: "AZEROTH.Setting.FalsePerceptions.Name",
+    hint: "AZEROTH.Setting.FalsePerceptions.Hint",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true
+  });
   // The window of the last rest that moved the clock (`rules/world-time.mjs`): a record the GM's client
   // keeps, never shown.
   game.settings.register("azeroth-rpg", REST_WINDOW_SETTING, {
@@ -345,6 +377,16 @@ export function registerSettings() {
     onChange: (value, options, userId) => Hooks.callAll("azerothLootOffer", cleanOffer(value), options, userId)
   });
 
+  // The auction house, one for the whole table, drawn and synchronised as the offer is.
+  game.settings.register("azeroth-rpg", AUCTION_SETTING, {
+    name: "The auction house",
+    scope: "world",
+    config: false,
+    type: Object,
+    default: null,
+    onChange: (value, options, userId) => Hooks.callAll("azerothAuctionHouse", value ? cleanAuction(foundry.utils.deepClone(value)) : null, options, userId)
+  });
+
   // THE ANIMATION LAYER (D-729, D-730). Three switches a reader owns and two
   // silent maps.
   //
@@ -372,6 +414,28 @@ export function registerSettings() {
     type: Boolean,
     default: true,
     onChange: () => Hooks.callAll("azerothAnimationSettings")
+  });
+
+  // CLIENT: the sounds the windows, bags and coin make (the immersion plan's Phase 3), read at each play.
+  game.settings.register("azeroth-rpg", UI_SOUNDS_SETTING, {
+    name: "AZEROTH.InterfaceSounds.Name",
+    hint: "AZEROTH.InterfaceSounds.Hint",
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: true
+  });
+
+  // CLIENT: how much of a living scene this screen draws (the immersion plan's Phase 6).
+  game.settings.register("azeroth-rpg", LIVING_SETTING, {
+    name: "AZEROTH.LivingScene.Setting.Name",
+    hint: "AZEROTH.LivingScene.Setting.Hint",
+    scope: "client",
+    config: true,
+    type: String,
+    choices: AZEROTH.livingLevels,
+    default: "full",
+    onChange: () => Hooks.callAll("azerothLivingScenes")
   });
 
   game.settings.register("azeroth-rpg", ANIMATION_LOOPS_SETTING, {
@@ -538,6 +602,15 @@ export function corruptionVoicesFrequency() {
 export function corruptionVoicesAtRest() {
   try {
     return game.settings.get("azeroth-rpg", CORRUPTION_VOICES_REST_SETTING) !== false;
+  } catch {
+    return true;
+  }
+}
+
+/** Whether a scene's activation rolls for false perceptions. On where the setting is not registered yet. */
+export function falsePerceptions() {
+  try {
+    return game.settings.get("azeroth-rpg", FALSE_PERCEPTIONS_SETTING) !== false;
   } catch {
     return true;
   }

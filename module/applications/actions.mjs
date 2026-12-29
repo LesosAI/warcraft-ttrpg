@@ -34,6 +34,8 @@ import { claimedParryBonus, hasParrySignature, requestStandaloneParry, parryComm
 import { ghoulEnrageDamage } from "../rules/ghoul-enrage.mjs";
 import { isSearingAttack } from "../rules/searing-totem.mjs";
 import { searingAttackRange } from "../effects/searing-totem-range.mjs";
+import { refuseFalseHold, strikeOrNothing } from "../effects/perceptions.mjs";
+import { spellNamesCreature } from "../rules/perceptions.mjs";
 import { runSearingAttack } from "../effects/searing-totem-use.mjs";
 import { prepareVoidwalkerInterception, refreshVoidwalkerInterception } from "../effects/voidwalker-sacrifice-targets.mjs";
 // 02's The Voices Turn (FIX-2 M3): a turned attack's target, picked at both attack doors before anything is spent.
@@ -196,6 +198,7 @@ import { ironWillLineOffer } from "../effects/demon-hunter-talents.mjs";
 import { sanctifiedTraits, unbreakableName } from "../rules/audit-martial.mjs";
 import { creatureSnapshot, kindsOf } from "../rules/creature-kinds.mjs";
 import { overpowerAnswered } from "../effects/audit-martial.mjs";
+import { itemSound } from "../helpers/ui-sound.mjs";
 
 /** The name of the Unbreakable effect standing on this creature, or null. */
 function unbreakableStanding(actor) {
@@ -1833,6 +1836,8 @@ export async function castWithDialog(actor, spell, event = null, { targets = nul
     return null;
   }
   const sys = spell.system;
+  // Nobody casts at a false perception (`castSpell` asks again): before the dialog opens.
+  if (refuseFalseHold(actor, spell.name, { needs: spellNamesCreature(sys.target), targets })) return null;
   const classes = (actor.classItems ?? []).map(c => ({
     itemId: c.id, name: c.name, schools: c.system?.schools ?? [], castingAbility: c.system?.castingAbility ?? null
   }));
@@ -2102,6 +2107,7 @@ export async function castItemSpell(actor, item, index, event = null) {
     return null;
   }
   const sys = spell.system;
+  if (refuseFalseHold(actor, spell.name, { needs: spellNamesCreature(sys.target) })) return null;
   // **A WRITTEN SCROLL IS READ, NOT ROLLED** (08 §14: *A scroll casts at the writer's Casting
   // Test, not yours*; D-1436). No dialog: no Boon, Bane, Engaged Bane, Overchannel or talent
   // line is the reader's to add. `castSpell` reads the writer's total off the scroll's own entry
@@ -2469,7 +2475,7 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
   // waiting on the roll. A launcher fires its shot's traits as well as its own.
   // **SANCTIFIED WEAPON AGAINST AN UNDEAD OR A DEMON ALONE** (the class talent audit's A5, D-1874): the
   // Greater grade the talent gives reads as the Lesser at any other target (`audit-martial.mjs#sanctifiedTraits`).
-  const sanctifiedAt = (targets ? game.scenes?.get(targets[0]?.sceneId)?.tokens?.get(targets[0]?.tokenId)?.actor : [...(game.user?.targets ?? [])][0]?.actor) ?? null;
+  const sanctifiedAt = (targets ? game.scenes?.get(targets[0]?.sceneId)?.tokens?.get(targets[0]?.tokenId)?.actor : [...(game.user?.targets ?? [])].find(t => t.actor)?.actor) ?? null;
   const traitNames = [...sanctifiedTraits(sys.traits ?? [], {
     consecrated: Boolean(weapon.flags?.["azeroth-rpg"]?.consecrated), stored: weapon._source?.system?.traits ?? [],
     kinds: sanctifiedAt ? kindsOf(creatureSnapshot({ type: sanctifiedAt.type, system: sanctifiedAt.system, race: sanctifiedAt.raceItem?.name ?? null })) : null
@@ -2566,7 +2572,8 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
     : actor.type === "character" && !sys.isLauncher ? throwAsOffer(actor.riderLines?.({ weapon: "thrown" }) ?? []) : null;
   const struckShape = throwAs ? throwAsWeapon({ ...shape, weaponType: sys.weaponType ?? null }, throwAs) : shape;
   const targetToken = targets ? game.scenes?.get(targets[0]?.sceneId)?.tokens.get(targets[0]?.tokenId) ?? null
-    : [...(game.user.targets ?? [])][0] ?? null;
+    // The first that is there: a false perception held beside it (`rules/perceptions.mjs`) must not waive its range.
+    : [...(game.user.targets ?? [])].find(t => t.actor) ?? null;
   const targetActor = targetToken?.actor ?? null;
   // The spell retains its own range and does not fire ammunition. Only the
   // chosen attack's Test calculation is borrowed by Elemental Blademaster.
@@ -2929,7 +2936,7 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
     // (D-406), and a null here is not a zero.
     damage: damage ? damageSpec : null
   };
-  return prepareOnly ? rollSpec : rollWithDialog(actor, rollSpec, event);
+  return prepareOnly ? rollSpec : strikeOrNothing(actor, targets, () => rollWithDialog(actor, rollSpec, event));
 }
 
 /**
@@ -2962,7 +2969,7 @@ export async function npcAttackWithDialog(actor, index, event = null, { title = 
       if (!prepared) return null;
       prepared.title = title ?? attack.name;
       if (singleAttack) { delete prepared.rolls; delete prepared.extraWeapons; delete prepared.rebuildSecond; }
-      return prepareOnly ? prepared : rollWithDialog(actor, prepared, event);
+      return prepareOnly ? prepared : strikeOrNothing(actor, targets, () => rollWithDialog(actor, prepared, event));
     }
   }
   // A hexed creature's own block attacks no more than a character does (D-808).
@@ -3163,7 +3170,7 @@ export async function npcAttackWithDialog(actor, index, event = null, { title = 
     // measured as the character's attack measures it.
     ...((pack => (pack ? { packFlank: pack } : {}))(packFlankOf(actor, sacrifice.interceptions.length
       ? game.scenes?.get(struck?.sceneId)?.tokens.get(struck?.tokenId) ?? null
-      : [...(game.user.targets ?? [])][0] ?? null))),
+      : [...(game.user.targets ?? [])].find(t => t.actor) ?? null))),
     heavyBane: weaponEffects.heavyBane,
     damage: damage ? { rating: rating + ghoulBonus, kind: spec.kind, school: spec.school, penetration: spec.penetration, ...(weaponEffects.damageMultiplier ? { multiplier: weaponEffects.damageMultiplier } : {}) } : null,
     // A maneuver may fix the DC - Disarm's Opposed Test at 12 (D-626).
@@ -3182,7 +3189,7 @@ export async function npcAttackWithDialog(actor, index, event = null, { title = 
     ...(targets ? { targets } : {}),
     ...(provenanceExtra.length ? { provenanceExtra } : {})
   };
-  return prepareOnly ? rollSpec : rollWithDialog(actor, rollSpec, event);
+  return prepareOnly ? rollSpec : strikeOrNothing(actor, targets, () => rollWithDialog(actor, rollSpec, event));
 }
 
 /** The traits pack's documents, read once (D-649). */
@@ -4448,7 +4455,7 @@ export async function putInContainer(actor, item) {
     prompt: game.i18n.format("AZEROTH.Container.Where", { name: shownName(item) })
   });
   if (!chosen) return null;
-  return item.update({ "system.container": chosen.key || null });
+  return itemSound(item, "down", () => item.update({ "system.container": chosen.key || null }));
 }
 
 /**
@@ -4521,7 +4528,10 @@ export function itemContextMenu(sheet) {
       onClick: (event, target) => { const item = itemOf(target); return item ? putInContainer(actor, item) : null; } },
     { label: "AZEROTH.Container.TakeOut", icon: "fa-solid fa-hand",
       visible: target => !!itemOf(target)?.system?.container,
-      onClick: (event, target) => itemOf(target)?.update({ "system.container": null }) },
+      onClick: (event, target) => {
+        const item = itemOf(target);
+        return item ? itemSound(item, "down", () => item.update({ "system.container": null })) : null;
+      } },
     // **FILL WITH BLOOD...** (08 §12: *A Vial, empty filled from a source the GM approves becomes a
     // Blood vial*; D-1150): a San'layn's carried Vial, empty, filled on the GM's word. A menu entry
     // with a direct call, as the hotbar's is; the door is `effects/blood.mjs#fillWithBlood`.

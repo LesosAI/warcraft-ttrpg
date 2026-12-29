@@ -1,0 +1,68 @@
+{{!-- The auction house before it opens: the GM's dials, and the stock lot by lot. Every bounded choice is
+      a select and a price is typed as it is printed (`2s 40c`). --}}
+<div class="azeroth-dialog azeroth-generator-frame">
+  <div class="azeroth-generator-pane">
+    <h3 class="azeroth-forge-heading">{{localize "AZEROTH.Auction.Setup.Where"}}</h3>
+    <div class="azeroth-forge-row">
+      <label for="azeroth-auction-place">{{localize "AZEROTH.Auction.Setup.Place"}}</label>
+      <span class="azeroth-forge-control">
+        <select id="azeroth-auction-place" name="place" data-auction="place">
+          {{#each places}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+        </select>
+        <label class="azeroth-forge-check">{{localize "AZEROTH.Sheet.Tier"}}
+          <select name="tier" data-auction="tier">
+            {{#each tiers}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.value}}</option>{{/each}}
+          </select>
+        </label>
+        <label class="azeroth-forge-check">{{localize "AZEROTH.Auction.Setup.Size"}}
+          <select name="size" data-auction="size">
+            {{#each sizes}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+          </select>
+        </label>
+        <span class="azeroth-loot-found">{{placeNote}}</span>
+      </span>
+    </div>
+
+    <h3 class="azeroth-forge-heading">{{localize "AZEROTH.Auction.Setup.Kinds"}}</h3>
+    <p class="azeroth-dialog-note">{{localize "AZEROTH.Auction.Setup.KindsNote"}}</p>
+    <div class="azeroth-auction-kinds">
+      {{#each kinds}}
+      <label class="azeroth-forge-check"><input type="checkbox" name="kind-{{this.key}}" value="{{this.key}}" data-auction="kind" {{#if this.checked}}checked{{/if}}>{{this.label}}</label>
+      {{/each}}
+    </div>
+    <label class="azeroth-forge-check"><input type="checkbox" name="epic" data-auction="epic" {{#if epic}}checked{{/if}}>{{localize "AZEROTH.Auction.Setup.Epic"}}</label>
+
+    <h3 class="azeroth-forge-heading">{{localize "AZEROTH.Auction.Setup.Stock"}}</h3>
+    <ol class="azeroth-forge-list azeroth-loot-rows azeroth-auction-lots">
+      {{#each lots}}
+      <li data-index="{{this.index}}">
+        {{> systems/azeroth-rpg/templates/actor/partials/item-icon.hbs img=this.img rarityClass=this.rarityClass}}
+        <span class="azeroth-forge-name {{this.rarityClass}}">{{this.name}}{{#if this.quantity}} <span class="azeroth-forge-cost">{{this.quantity}}</span>{{/if}}</span>
+        <input type="text" id="azeroth-auction-price-{{this.index}}" class="azeroth-auction-price" name="price-{{this.index}}" value="{{this.price}}" data-auction="price" data-index="{{this.index}}" aria-label="{{this.priceLabel}}">
+        <button type="button" class="azeroth-forge-quiet" data-action="auctionReroll">{{localize "AZEROTH.Loot.Reroll"}}</button>
+        <button type="button" class="azeroth-forge-quiet" data-action="auctionLock" aria-pressed="{{this.locked}}">{{#if this.locked}}{{localize "AZEROTH.Loot.Unlock"}}{{else}}{{localize "AZEROTH.Loot.Lock"}}{{/if}}</button>
+        <button type="button" class="azeroth-forge-quiet azeroth-auction-remove" data-action="auctionDrop" data-tooltip="{{localize "AZEROTH.Auction.Remove"}}" aria-label="{{localize "AZEROTH.Auction.Remove"}}">&times;</button>
+        <span class="azeroth-loot-detail">{{this.detail}}</span>
+        {{#if this.noPrice}}<span class="azeroth-loot-grants">{{localize "AZEROTH.Auction.Setup.TypePrice"}}</span>{{/if}}
+      </li>
+      {{else}}
+      <li class="azeroth-forge-none">{{localize "AZEROTH.Auction.Setup.Empty"}}</li>
+      {{/each}}
+    </ol>
+    <div class="azeroth-forge-add">
+      <button type="button" class="azeroth-forge-quiet" data-action="auctionAdd">{{localize "AZEROTH.Auction.Setup.Add"}}</button>
+    </div>
+  </div>
+
+  <div class="azeroth-forge-summary" aria-live="polite">
+    <span>{{line}}</span>
+    <span>{{localize "AZEROTH.Auction.Setup.Note"}}</span>
+    {{#if reasons.length}}<ul class="azeroth-forge-reasons">{{#each reasons}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+  </div>
+
+  <div class="azeroth-forge-buttons">
+    <button type="button" class="azeroth-forge-quiet" data-action="auctionCancel">{{localize "AZEROTH.Creator.Cancel"}}</button>
+    <button type="button" class="azeroth-forge-quiet" data-action="auctionRoll">{{localize "AZEROTH.Auction.Setup.Roll"}}</button>
+    <button type="submit" {{#unless ok}}disabled{{/unless}}>{{openLabel}}</button>
+  </div>
+</div>

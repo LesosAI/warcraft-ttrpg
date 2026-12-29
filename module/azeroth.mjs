@@ -77,6 +77,18 @@ import { registerHunterSight } from "./effects/demon-hunter-sight.mjs";
 import { registerTokenShrinkHooks } from "./canvas/token-shrink.mjs";
 import { registerElunesLightHooks } from "./canvas/elunes-light.mjs";
 import { registerCorpseCandle } from "./canvas/corpse-candle.mjs";
+import { registerTokenLightHooks } from "./canvas/token-light.mjs";
+import { registerDaylightHooks, resumeClock } from "./effects/daylight.mjs";
+import { lightItem, putOut, registerLightSourceHooks, shutterLight } from "./effects/light-sources.mjs";
+import { registerDaylightDial } from "./applications/daylight-dial.mjs";
+import { registerLevelBanner } from "./applications/level-banner.mjs";
+import { registerPartyLevelButton } from "./applications/party-level.mjs";
+import { registerSceneSettings } from "./applications/scene-settings.mjs";
+import { openGivePerception, registerGivePerception } from "./applications/give-perception.mjs";
+import { registerPerceptionTokens } from "./canvas/perceptions.mjs";
+import { livingReport, registerLivingScenes } from "./canvas/living-scenes.mjs";
+import { clearPerceptions, givePerception, registerPerceptions } from "./effects/perceptions.mjs";
+import { playUI, registerUISounds, setSounder } from "./helpers/ui-sound.mjs";
 import { registerTempHealthHud } from "./canvas/hud-temp.mjs";
 import { registerSentinelPackHooks } from "./effects/anubisath-pack-hooks.mjs";
 import { registerSentinelStrikeHooks } from "./effects/sentinel-mortal-strike.mjs";
@@ -164,6 +176,9 @@ import * as loot from "./rules/loot.mjs";
 import * as lootOffer from "./documents/loot-offer.mjs";
 import { AzerothLootOffer, registerLootOfferHooks } from "./applications/loot-offer.mjs";
 import { registerLootOfferFolderDoor } from "./applications/loot-offer-folder.mjs";
+import * as auction from "./documents/auction.mjs";
+import { AzerothAuctionHouse, registerAuctionHouseHooks } from "./applications/auction-house.mjs";
+import { AzerothAuctionSetup } from "./applications/auction-setup.mjs";
 import { registerGeneratorButton } from "./applications/npc-generator-button.mjs";
 // The GM's downtime toggle, drawn only while crafting is held to downtime (D-1914).
 import { registerDowntimeButton } from "./applications/downtime-button.mjs";
@@ -333,6 +348,20 @@ Hooks.once("init", () => {
   registerTokenShrinkHooks();
   registerElunesLightHooks();
   registerCorpseCandle();
+  // Day and night, and what a character carries to see by (D-2589 to D-2594).
+  registerTokenLightHooks();
+  registerLightSourceHooks();
+  registerDaylightHooks();
+  registerDaylightDial();
+  registerSceneSettings();
+  // The animals and the drifting things of a scene or a Region (the immersion plan's Phase 6).
+  registerLivingScenes();
+  // What a corrupted character sees that is not there (the immersion plan's Phase 5).
+  registerPerceptionTokens();
+  registerPerceptions();
+  registerGivePerception();
+  // The interface's own sounds. At init: core builds its notifier from CONFIG at setup.
+  registerUISounds();
   registerTempHealthHud();
   registerSentinelPackHooks();
   registerSentinelStrikeHooks();
@@ -374,6 +403,10 @@ Hooks.once("init", () => {
     // And the window itself, as `loot` is the generator's class: the batch
     // reads its rendered rows, and a macro may raise it.
     lootOfferWindow: AzerothLootOffer,
+    // The auction house: its doors, the window everybody reads and the GM's own.
+    auction,
+    auctionWindow: AzerothAuctionHouse,
+    auctionSetup: AzerothAuctionSetup,
     // The bound-creature door (D-643): bind, release, sync, for the batches and a macro.
     bound,
     // The shape door (D-769): take, leave and the token reconciler, for the
@@ -414,10 +447,20 @@ Hooks.once("init", () => {
     // The GM's time macro (`tools/macros/advance-time.js`, D-2241): move the world's clock by a span either
     // way, read a typed span, say one in words. A rest moves it through `effects/world-clock.mjs#passRestTime`.
     time: { advance: advanceClock, parse: parseSpan, words: spanWords },
+    // Hand a scene whose darkness was set by hand back to the clock (D-2590).
+    daylight: { resume: resumeClock },
+    // Light a carried thing, put it out, or close its hood (08 §11): the Gear row's own doors, for a macro.
+    lights: { light: lightItem, putOut, shutter: shutterLight },
+    // False perceptions: the GM's window for a character, one placed by a macro, and all of a scene's taken down.
+    perceptions: { open: openGivePerception, give: givePerception, clear: clearPerceptions },
+    // Living scenes: what this screen is drawing now, and why a set shows nothing.
+    livingScenes: { report: livingReport },
     // The animation layer (D-729): the law, the tables, the records, the
     // reconciler and the stop door. `director.setPlayer` is how a batch swaps
     // the real Sequencer player for `testing/animation-recorder.mjs`.
     animations,
+    // The interface's sounds: `play(key)` for this user, and the seam a batch swaps a recorder into.
+    sounds: { play: playUI, setSounder },
     // False until the ready hook's migrations and feature sync have finished
     // (set in that hook's `finally`), for the e2e harness and a macro that must
     // not write while a migration is walking the world (B8b).
@@ -524,6 +567,9 @@ Hooks.once("init", () => {
   registerBrowserButton();
   // The character creator's sidebar door (D-636); a blank sheet is the other.
   registerCreatorButton();
+  // Level up the party, beside New character, and the moment it plays on each player's screen.
+  registerPartyLevelButton();
+  registerLevelBanner();
   // The NPC generator's (D-637); an NPC's banner carries Rework.
   registerGeneratorButton();
   // The GM's downtime toggle (D-1914), only while the world enforces it.
@@ -537,6 +583,8 @@ Hooks.once("init", () => {
   // generator's own button and the offered card's are registered with them.
   registerLootOfferHooks();
   registerLootOfferFolderDoor();
+  // The auction house: its window, its button in the Item directory, and what a closed browser left half sold.
+  registerAuctionHouseHooks();
   // The world map's (D-680), in the JOURNAL directory beside the book's own
   // door (the lead, 2026-09-13), and the login opener.
   registerWorldMapButton();

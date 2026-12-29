@@ -74,6 +74,7 @@ import { takeReadied } from "../applications/combat-actions.mjs";
 import { forcedShapeFromTest, forcedShapeUnwritable } from "../documents/shapes.mjs";
 import { SHAPE_KINDS, forcedKindForCard, meldsGear } from "../rules/shapes.mjs";
 import { openLootOffer } from "../applications/loot-offer.mjs";
+import { openAuctionHouse } from "../applications/auction-house.mjs";
 import { layBane } from "../effects/banes.mjs";
 import { conditionValues } from "../effects/conditions.mjs";
 // The once-a-round mark an extra attack off a card spends (04's Flurry and
@@ -256,6 +257,7 @@ import { prismaticRefuses } from "../effects/named-school.mjs";
 import { sbAnchorPick, sbCircleTalents, sbWardRaise } from "../effects/spellbreaker-talents.mjs";
 // 02's Aspect of the Wild: the Boon on a Body Resilience Test against poison and disease (the Ranger rework).
 import { wildBoonOn } from "../effects/ranger-aspects.mjs";
+import { refuseFalseHold } from "../effects/perceptions.mjs";
 
 /**
  * Whether the card's row this button names was turned into a miss (the Legacy
@@ -969,6 +971,7 @@ export const CARD_ACTIONS = {
   // offer, so the door says *that offer has been settled* rather than raising
   // an empty frame.
   openLootOffer: button => openLootOffer(button.dataset.offerId),
+  openAuctionHouse: () => openAuctionHouse(),
   // **THE PRIEST'S AND THE SHAMAN'S** (D-774): what a talent offers on a spell's
   // card after the die (Overload's second firing, Ancestral Knowledge's Mana
   // back), and Ancestral Guidance's heal on a friend beside the shaman.
@@ -3538,7 +3541,7 @@ async function attackFromCardNow(button, message, actor, flags0) {
     // creature already wounded (the target's Health below its maximum, read as the
     // attack is made) and its *Bleeding 2* landing with the hit.
     const bossAttack = flags0.bossAttack ?? null;
-    const aimed = [...(game.user?.targets ?? [])][0]?.actor ?? null;
+    const aimed = [...(game.user?.targets ?? [])].find(t => t.actor)?.actor ?? null;
     const gateHolds = !bossAttack?.boonGate || (bossAttack.boonGate === "wounded" && aimed
       && (aimed.system?.health?.value ?? 0) < (aimed.system?.health?.max ?? 0));
     const boons = bossAttack && gateHolds ? (bossAttack.boons ?? 0) : 0;
@@ -3575,6 +3578,7 @@ async function attackFromCardNow(button, message, actor, flags0) {
   if (flags0.kind === "feature" && flags0.gadgetAttack) {
     const g = flags0.gadgetAttack;
     if (flags0.gadgetTarget) {
+      if (refuseFalseHold(actor, g.name)) return null;
       const aimed = [...(game.user.targets ?? [])].filter(t => t.actor);
       if (aimed.length !== 1) {
         ui.notifications?.warn(game.i18n.format("AZEROTH.Laid.OneTarget", { name: g.name }));
@@ -3979,6 +3983,7 @@ async function blowShareFromCard(button, message) {
     ui.notifications?.warn(game.i18n.format("AZEROTH.ExtraStrike.Gone", { name: offer?.name ?? "" }));
     return null;
   }
+  if (refuseFalseHold(striker, offer.name)) return null;
   const aimed = [...(game.user.targets ?? [])];
   const struck = flags.targets?.[0] ?? null;
   const second = aimed.filter(t => !namesTarget(struck, { tokenId: t.id, actorId: t.actor?.id ?? null }));
@@ -4799,6 +4804,7 @@ async function guidanceHealFromCard(button, message) {
     ui.notifications?.warn(game.i18n.format(refused, { name: g.name, n: g.count }));
     return null;
   }
+  if (refuseFalseHold(shaman, g.name)) return null;
   const token = [...(game.user?.targets ?? [])][0] ?? (canvas.tokens?.controlled ?? [])[0] ?? null;
   const friend = token?.actor ?? null;
   if (!friend || friend.uuid === shaman.uuid || worldActorOf(friend)?.uuid === worldActorOf(shaman)?.uuid) {

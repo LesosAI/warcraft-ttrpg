@@ -7,6 +7,7 @@ import { realmRefusalFor } from "./spirit-realm.mjs";
 import { projectionRefusal } from "../rules/image-projection.mjs";
 import { sleepRefusal } from "../rules/dreadlord-sleep.mjs";
 import { despairRefusal } from "../rules/ancient-despair.mjs";
+import { refuseFalseHold } from "./perceptions.mjs";
 
 export const FIREGUARD_QUERY = "azeroth-rpg.fireguardCast";
 const busy = new Set();
@@ -15,6 +16,7 @@ const flag = message => message?.flags?.["azeroth-rpg"]?.fireguardCast;
 const warning = () => ui.notifications?.warn(game.i18n.localize("AZEROTH.Fireguard.CastInterrupted"));
 
 export async function requestFireguardCast(actor, index, key) {
+  if (refuseFalseHold(actor, actor.system?.creatureAbilities?.[index]?.name ?? "")) return null;
   const { sourceOf } = await import("../applications/roll-dialog.mjs");
   const targets = [...(game.user.targets ?? [])].map(token => ({
     sceneId: token.document?.parent?.id, tokenId: token.id, actorUuid: token.actor?.uuid

@@ -23,6 +23,7 @@
   {{#if row.usable}}
   <button type="button" class="azeroth-use" data-action="useGear"{{#if row.useRefusal}} disabled data-tooltip="{{localize row.useRefusal}}"{{/if}}>{{localize "AZEROTH.Feature.Use"}}{{#if row.quantity}} <span class="azeroth-carried-count">{{row.quantity}}</span>{{/if}}</button>
   {{/if}}
+  {{> systems/azeroth-rpg/templates/actor/partials/light-controls.hbs light=row.light}}
   {{#if row.charges}}
   {{!-- A waterskin holds a day, and is filled again (08 SS11, 09 SS5). --}}
   <span class="azeroth-carried-charges">{{localize "AZEROTH.Container.Charges" value=row.charges.value max=row.charges.max unit=row.charges.unit}}</span>
@@ -40,6 +41,8 @@
   </button>
   {{else}}<span></span>{{/if}}
   <button type="button" class="azeroth-delete" data-action="deleteItem" data-tooltip="{{localize "AZEROTH.Sheet.Delete"}}" aria-label="{{localize "AZEROTH.Sheet.Delete"}}">&times;</button>
+  {{#if row.light.status}}<span class="azeroth-carried-coating">{{row.light.status}}</span>{{/if}}
+  {{#if row.light.refusal}}<span class="azeroth-carried-coating">{{row.light.refusal}}</span>{{/if}}
   {{#if row.coating}}
   <span class="azeroth-carried-coating">{{localize "AZEROTH.Use.CoatedWith" name=row.coating}}
     <button type="button" class="azeroth-chip-x" data-action="clearCoating" data-tooltip="{{localize "AZEROTH.Use.Wipe"}}" aria-label="{{localize "AZEROTH.Use.Wipe"}}">&times;</button></span>

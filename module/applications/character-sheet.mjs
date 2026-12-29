@@ -68,7 +68,7 @@ import { freeOffHand } from "../rules/initiative.mjs";
 import { CLAWS_EQUIP_OPTION } from "../rules/claws.mjs";
 // Whether the character is out of sight, for the Combat tab's chip (D-717).
 import { isHidden } from "../effects/stealth.mjs";
-import { POINTS_AVAILABLE, buildTree, canTake, canTakeRacial, canUntake, canUntakeRacial, racialPicksFor, pointsSpent, talentPointsFor, tileState } from "../rules/talents.mjs";
+import { POINTS_AVAILABLE, buildTree, canTake, canTakeRacial, canUntake, canUntakeRacial, racialPicksFor, pointsSpent, talentPointsHeld, tileState } from "../rules/talents.mjs";
 // Where a Legacy branch sits on its class's frame (04 §1, D-781).
 import { branchRank } from "../rules/legacy-branches.mjs";
 // The class's crest behind its tree, or null where there is no file (D-758).
@@ -94,7 +94,7 @@ import { BASE_SLOTS, MAX_CONTAINERS, REFUSALS, UNWORN_REASONS, areTwins, arrange
 import { BLURB_KINDS, TILE_KINDS, TILE_PLACES, badgeOf, buildPanels, gridStep, kindOf, nextSort, primaryAction, slotOrder, tidyBags, tipModel } from "../rules/bags.mjs";
 // A find still under offer is taken from the loot window, never dragged
 // (D-721). The sheet asks the document's own question before it writes.
-import { underOffer } from "../rules/loot-offer.mjs";
+import { spokenFor } from "../rules/auction.mjs";
 // And a Gadgets-compendium entry is never a sheet's (the lead, 2026-10-24): the
 // same question, asked the same way, before any drop zone writes.
 import { isGadgetEntry } from "../rules/gadgets.mjs";
@@ -165,6 +165,7 @@ import { capacityOf, collapseHordeMember, enslavedOf, essenceOf, hordeActorsOf, 
 import { RUNES, RUNIC_POWER, poolLabelKey, spendRefusal as runeSpendRefusal } from "../rules/runes.mjs";
 import { inscriptionRefusalFor, spendRuneBare, useInscription } from "../effects/death-knight.mjs";
 import { spectralMove } from "../effects/mount-works.mjs";
+import { lightItem, lightRow, putOut, shutterLight } from "../effects/light-sources.mjs";
 // 02 §7's *Latched*: the latch a Sovereign holds, read for the Combat tab's Let go (the review's S7).
 import { latchesOn } from "../rules/latch.mjs";
 // The Witch Hunter's full Hunter panel, as a view (D11; the Witch Hunter plan's wave 3, D-2100).
@@ -177,6 +178,9 @@ import { FOREWARNED } from "../rules/tome.mjs";
 import { brewOf } from "../rules/witch-hunter-brews.mjs";
 // The Ranger's Aspects (the Rogue, Druid and Ranger rework): the Combat tab's control, the banner chip, the door.
 import { aspectChipOf, aspectPanelOf, changeAspectAction } from "../effects/ranger-aspects.mjs";
+import { itemSound, playPickUp, playUI, playWindow } from "../helpers/ui-sound.mjs";
+import { changed } from "../rules/ui-sounds.mjs";
+import { refuseFalseHold } from "../effects/perceptions.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -473,6 +477,9 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       // The Druid's Forms panel: trade one form for another after a Long Rest (0.20.0).
       druidTradeForm: AzerothCharacterSheet.#onDruidTradeForm,
       useGear: AzerothCharacterSheet.#onUseGear,
+      lightItem: AzerothCharacterSheet.#onLight,
+      putOutItem: AzerothCharacterSheet.#onLight,
+      shutterItem: AzerothCharacterSheet.#onLight,
       // An item's Signature pressed (08 §20, S3; D-692), from the Combat tab's
       // panel and from the Overview tab's In-force column.
       useSignature: AzerothCharacterSheet.#onUseSignature,
@@ -1018,6 +1025,18 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     return out;
   }
 
+  /** @inheritDoc */
+  async _onFirstRender(context, options) {
+    await super._onFirstRender(context, options);
+    playWindow("sheet-open", { opens: true });
+  }
+
+  /** @inheritDoc The sound goes with the press: `_onClose` comes after core's closing animation. */
+  async _preClose(options) {
+    playWindow("sheet-close");
+    await super._preClose(options);
+  }
+
   /**
    * @inheritDoc
    *
@@ -1291,7 +1310,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     // to `STACK_IGNORES_DOC` would remove in silence, and a lock on the door
     // itself costs one condition. `slots.test.mjs` holds the incidental half.
     const NEWCOMER = "azerothnewcomer";
-    if (stackKey(data) !== null && !underOffer(data)) {
+    if (stackKey(data) !== null && !spokenFor(data)) {
       const rows = this.#rows();
       const twin = rows.find(held => areTwins(held, data)) ?? null;
       if (twin) {
@@ -1617,8 +1636,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       return owned ? null : super._onDropItem(event, item);
     }
     if (!owned) return this.#wearNew(item, { slot, index });
-    await this.#equipInSlot(item, slot, index);
-    return item;
+    // What it wrote is the answer: a refused equip is a drop that changed nothing.
+    return changed(await this.#equipInSlot(item, slot, index)) ? item : null;
   }
 
   /**
@@ -1654,7 +1673,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     // all. The veto is read before any write, through the document's own
     // reader, and the ordinary create is what says no: a refusal restated at
     // the sheet is a second copy of a rule, and the wrong copy goes quiet.
-    if (underOffer(item)) return this.#dropForeign(item, { kind: "equipped" });
+    if (spokenFor(item)) return this.#dropForeign(item, { kind: "equipped" });
     if (!item || !wearable(item)) {
       ui.notifications?.warn(game.i18n.format("AZEROTH.Bags.Refused.NotWorn", { name: item ? shownName(item) : "" }));
       return null;
@@ -1834,6 +1853,11 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     return super._onDropActiveEffect(event, effect);
   }
 
+  /** A dropped thing is put down, once, where the drop changed something. @inheritDoc */
+  async _onDropDocument(event, document) {
+    return itemSound(document, "down", () => super._onDropDocument(event, document));
+  }
+
   /** @inheritDoc */
   async _onDrop(event) {
     this.#litZone?.classList.remove("azeroth-drop-into");
@@ -1882,6 +1906,14 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
   static async #onSelectItem(event, target) {
     const id = target.closest("[data-item-id]")?.dataset.itemId ?? null;
     if (!id) return;
+    const bagOf = key => {
+      const item = key ? this.actor.items.get(key) : null;
+      return Boolean(item && !isMount(item) && isContainer(item.system?.capacity));
+    };
+    if (id !== this.#selected) {
+      if (bagOf(id)) playUI("bag-open");
+      else if (bagOf(this.#selected)) playUI("bag-close");
+    }
     // ALWAYS SELECTS, never toggles (D-738): the double-click's first half
     // would otherwise undo the pick its second half acts on.
     this.#selected = id;
@@ -2089,6 +2121,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
    */
   _onDragStart(event) {
     game.tooltip?.deactivate?.();
+    playPickUp(this.actor.items.get(event.currentTarget?.dataset?.itemId));
     return super._onDragStart(event);
   }
 
@@ -2106,8 +2139,11 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
   changeTab(tab, group, options) {
     // A tab the map left out (Spells on a non-caster, D-639) is a no-op, not an error.
     if (group === "primary" && !this._getTabsConfig(group)?.tabs.some(t => t.id === tab)) return;
+    const from = this.tabGroups[group];
     super.changeTab(tab, group, options);
     if (group !== "primary") return;
+    // Core hands its click on as `event`; a tab changed by code carries none and is silent.
+    if (options?.event && from !== tab) playUI("tab");
     this.#applyWideLayout(AzerothCharacterSheet.WIDE_TABS.includes(tab));
     // `changeTab` moves `.active` and nothing else, so the ARIA state it
     // leaves behind would say the old tab is the selected one.
@@ -2750,8 +2786,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
 
   #talentPoints() {
     // 02 SS9: one a level. The flag is a GM override, never the rule.
-    const total = Number(this.actor.getFlag("azeroth-rpg", "talentPoints"))
-      || talentPointsFor(this.actor.system.level ?? 1);
+    const total = talentPointsHeld(this.actor.system.level ?? 1, this.actor.getFlag("azeroth-rpg", "talentPoints"));
     const spent = pointsSpent(
       this.actor.items.filter(i => i.type === "talent" && !i.system.race).map(i => i.system)
     );
@@ -2927,7 +2962,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
         ui.notifications?.warn(game.i18n.localize(`AZEROTH.Talent.Locked.${state.reason}`));
         return;
       }
-      await item.update({ "system.taken": 1 });
+      if (await item.update({ "system.taken": 1 })) playUI("talent-learn");
       await this.render({ parts: ["progress"] });
       this.#refocusSocket(event, item.id);
       return;
@@ -2954,7 +2989,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       return;
     }
 
-    await item.update({ "system.taken": (Number(item.system.taken) || 0) + 1 });
+    if (await item.update({ "system.taken": (Number(item.system.taken) || 0) + 1 })) playUI("talent-learn");
     await this.render({ parts: ["progress"] });
     this.#refocusSocket(event, item.id);
   }
@@ -3861,6 +3896,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       charges: !hidden && hasCharges(sys.charges) ? { ...sys.charges } : null,
       usable: hasUse(sys.use),
       useRefusal: dispersionRefusal(this.actor, "gear"),
+      light: lightRow(this.actor, item),
       quantity: sys.quantity ?? null,
       // A container and a mount are put on from this tab now (D-736), so the
       // row's own answer is `actions.mjs#wearable` rather than the narrower
@@ -4470,6 +4506,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
         attackable: item.type === "weapon",
         usable: hasUse(item.system.use),
         useRefusal: dispersionRefusal(this.actor, "gear"),
+        light: lightRow(this.actor, item),
         equipped: item.system?.equipped === true,
         meta: item.type === "spell" ? `T${item.system.tier}` : (item.type === "weapon" && !hidden ? (item.system.rating ?? null) : null),
         favorite: true,
@@ -4524,6 +4561,13 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     return useGearWithDialog(this.actor, item);
   }
 
+  /** Light, Put out and Shutter (08 §11, D-2591): one door a button, off `light-controls.hbs`. */
+  static async #onLight(event, target) {
+    const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    const door = { lightItem, putOutItem: putOut, shutterItem: shutterLight }[target.dataset.action];
+    if (item && door) await door({ actor: this.actor, item });
+  }
+
   static async #onUseFeature(event, target) {
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
     if (!item || item.type !== "feature") return;
@@ -4561,6 +4605,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
    * (`effects/sovereign-core.mjs#markPrey`) - once a turn in a fight, within 60 feet.
    */
   static async #onMarkPrey() {
+    if (refuseFalseHold(this.actor, game.i18n.localize("AZEROTH.Prey.Mark"))) return null;
     const targets = [...(game.user?.targets ?? [])];
     if (targets.length !== 1) {
       ui.notifications?.warn(game.i18n.format("AZEROTH.Prey.Refuse.target", { name: this.actor.name }));
@@ -4707,7 +4752,9 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       ui.notifications?.info(game.i18n.localize("AZEROTH.Bags.TidyNothing"));
       return null;
     }
-    return this.actor.updateEmbeddedDocuments("Item", writes);
+    const tidied = await this.actor.updateEmbeddedDocuments("Item", writes);
+    if (changed(tidied)) playUI("tidy");
+    return tidied;
   }
 
   /**
@@ -4757,7 +4804,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
   static async #onTakeOutItem(event, target) {
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
     if (!item || !containerOf(item)) return null;
-    return item.update({ "system.container": null });
+    return itemSound(item, "down", () => item.update({ "system.container": null }));
   }
 
   /**
@@ -5176,7 +5223,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     });
     if (!chosen) return null;
     if (!chosen.key) {
-      return worn ? this.actor.updateEmbeddedDocuments("Item", [{ _id: worn.id, "system.equipped": false }]) : null;
+      if (!worn) return null;
+      return itemSound(worn, "up", () => this.actor.updateEmbeddedDocuments("Item", [{ _id: worn.id, "system.equipped": false }]));
     }
     const item = this.actor.items.get(chosen.key);
     if (!item) return null;
@@ -5185,7 +5233,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       ui.notifications?.warn(refusal);
       return null;
     }
-    return this.#equipInSlot(item, slot, index);
+    return itemSound(item, "down", () => this.#equipInSlot(item, slot, index));
   }
 
   /**
@@ -5219,7 +5267,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       prompt: game.i18n.format("AZEROTH.Overview.PickFor", { slot: label })
     });
     if (!chosen) return null;
-    return launcher.update({ "system.ammunition": chosen.key });
+    return itemSound(this.actor.items.get(chosen.key), "down", () => launcher.update({ "system.ammunition": chosen.key }));
   }
 
   /** The creator on this sheet's own actor (D-636): fills it on Finish. */
@@ -5435,9 +5483,9 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     // Taking a thing OFF is refused by the document door where there is no
     // bag slot to put it in (D-737), which says so in words.
     if (item.system?.equipped === true) {
-      return this.actor.updateEmbeddedDocuments("Item", [{ _id: item.id, "system.equipped": false }]);
+      return itemSound(item, "up", () => this.actor.updateEmbeddedDocuments("Item", [{ _id: item.id, "system.equipped": false }]));
     }
-    return this.#wear(item);
+    return itemSound(item, "down", () => this.#wear(item));
   }
 
   /* -------------------------------------------- */
@@ -5672,7 +5720,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     const words = this.#harvestWords(id);
     if (!words) return null;
     const tool = this.actor.professionTool();
-    const creatures = [...(game.user?.targets ?? [])].map(token => ({
+    // A token with no creature (`rules/perceptions.mjs`) would read as one at 0 Health.
+    const creatures = [...(game.user?.targets ?? [])].filter(token => token.actor).map(token => ({
       ...harvestSnapshotOf(token),
       id: token.document?.uuid ?? token.id,
       name: token.document?.name ?? token.name ?? ""

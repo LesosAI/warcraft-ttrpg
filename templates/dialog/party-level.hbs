@@ -1,0 +1,33 @@
+{{!-- Level up the party (`applications/party-level.mjs`). The checkboxes carry a `data-*` hook and no
+      `data-action`, because they emit `change`. A character who cannot level says why in words. --}}
+<div class="azeroth-dialog azeroth-party-level-body">
+  {{#if rows.length}}
+  <p class="azeroth-dialog-note">{{localize "AZEROTH.LevelUp.Intro"}}</p>
+  <ul class="azeroth-party-level-rows">
+    {{#each rows as |r|}}
+    <li class="{{#if r.reason}}is-barred{{/if}}" data-level-row="{{r.id}}">
+      <label>
+        <input type="checkbox" id="{{r.fieldId}}" data-level-pick="{{r.id}}"{{#if r.checked}} checked{{/if}}{{#if r.reason}} disabled{{/if}}>
+        <img src="{{r.img}}" alt="">
+        <span class="azeroth-party-level-who">
+          <strong>{{r.name}}</strong>
+          <span class="azeroth-party-level-classes">{{r.classes}}</span>
+          {{#if r.note}}<span class="azeroth-party-level-note">{{r.note}}</span>{{/if}}
+        </span>
+        {{#if r.reason}}
+        <span class="azeroth-party-level-reason">{{r.reason}}</span>
+        {{else}}
+        <span class="azeroth-party-level-step">{{r.level}} <span aria-hidden="true">&rarr;</span> <strong>{{r.next}}</strong></span>
+        {{/if}}
+      </label>
+    </li>
+    {{/each}}
+  </ul>
+  {{else}}
+  <p class="azeroth-dialog-note">{{localize "AZEROTH.LevelUp.EmptyParty" mark=(localize "AZEROTH.Party.Mark")}}</p>
+  {{/if}}
+  <p class="azeroth-dialog-note" data-level-reason>{{reason}}</p>
+  <footer class="azeroth-dialog-buttons">
+    <button type="submit"{{#unless ready}} disabled{{/unless}}><i class="fa-solid fa-angles-up" inert></i> {{confirm}}</button>
+  </footer>
+</div>

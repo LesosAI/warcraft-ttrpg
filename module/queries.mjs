@@ -8,6 +8,7 @@ import { ADOPT_QUERY, BIND_QUERY, DISMISS_QUERY, UNBIND_QUERY, RELEASE_COMMAND_Q
 import { SUMMON_QUERY, summonQueryHandler } from "./documents/summon.mjs";
 import { MARTIAL_ASK_QUERY, MARTIAL_QUERY, martialAskHandler, martialQueryHandler } from "./effects/audit-martial.mjs";
 import { BLESSING_QUERY, blessingQueryHandler } from "./effects/class-pass.mjs";
+import { PERCEPTION_QUERY, perceptionQueryHandler } from "./effects/perceptions.mjs";
 import { BLOOD_FILL_QUERY, BLOOD_UNIT_QUERY, bloodFillQueryHandler, bloodUnitQueryHandler } from "./effects/blood.mjs";
 import { ROCKET_JUMP_QUERY, rocketJumpHandler } from "./effects/rocket-jump-use.mjs";
 import { SEARING_USE_QUERY, searingUseHandler } from "./effects/searing-totem-use.mjs";
@@ -308,6 +309,7 @@ import { HIBERNATE_QUERY, hibernateQueryHandler } from "./effects/hibernate.mjs"
 import { REST_CLOCK_QUERY, restClockHandler } from "./effects/world-clock.mjs";
 // A player's rest asks the active GM to say its corruption voice, since the pack is GM-only (D-2541).
 import { VOICE_QUERY, voiceQueryHandler } from "./effects/corruption-voices.mjs";
+import { AUCTION_QUERY, auctionQueryHandler } from "./documents/auction.mjs";
 
 /** Register at init. */
 export function registerQueries() {
@@ -767,4 +769,8 @@ export function registerQueries() {
   // 02's Blessing (the class adjustment pass, D-2227): a blessing on a creature the Paladin's client does not
   // own, judged again here against the Use's record, and the Paladin's Long Rest's sweep.
   CONFIG.queries[BLESSING_QUERY] = blessingQueryHandler;
+  // A player who tried something on a false perception: the GM alone is told, by a card made here.
+  CONFIG.queries[PERCEPTION_QUERY] = perceptionQueryHandler;
+  // The auction house: a player's ask, and every act of a GM whose client does not run it.
+  CONFIG.queries[AUCTION_QUERY] = auctionQueryHandler;
 }

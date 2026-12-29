@@ -44,6 +44,8 @@ const TEMPLATES = [
   "systems/azeroth-rpg/templates/chat/critical-card.hbs",
   // The offer of loot, offered and settled (D-721).
   "systems/azeroth-rpg/templates/chat/loot-card.hbs",
+  // The auction house: open, and a lot sold.
+  "systems/azeroth-rpg/templates/chat/auction-card.hbs",
   "systems/azeroth-rpg/templates/actor/npc-banner.hbs",
   "systems/azeroth-rpg/templates/actor/npc-statistics.hbs",
   "systems/azeroth-rpg/templates/actor/npc-traits.hbs",
@@ -56,6 +58,7 @@ const TEMPLATES = [
   "systems/azeroth-rpg/templates/dialog/affix.hbs",
   "systems/azeroth-rpg/templates/dialog/partials/ability-automation.hbs",
   "systems/azeroth-rpg/templates/actor/partials/item-detail.hbs",
+  "systems/azeroth-rpg/templates/actor/partials/light-controls.hbs",
   "systems/azeroth-rpg/templates/actor/partials/carried-row.hbs",
   "systems/azeroth-rpg/templates/actor/partials/star.hbs",
   "systems/azeroth-rpg/templates/actor/partials/item-icon.hbs",
@@ -115,6 +118,7 @@ const TEMPLATES = [
   "systems/azeroth-rpg/templates/chat/craft-card.hbs",
   "systems/azeroth-rpg/templates/chat/rest-card.hbs",
   "systems/azeroth-rpg/templates/chat/time-card.hbs",
+  "systems/azeroth-rpg/templates/chat/level-card.hbs",
   "systems/azeroth-rpg/templates/chat/maneuver-card.hbs",
   "systems/azeroth-rpg/templates/chat/prompt-card.hbs",
   // The character creator's ten panes (D-636), one partial a step.

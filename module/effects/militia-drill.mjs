@@ -1,5 +1,6 @@
 import { MILITIA_DRILL_FLAG as flag, militiaDrillChoice, militiaDrillGroups, militiaDrillSelection } from '../rules/militia-drill.mjs';
 import { talentEffect } from '../rules/talent-effects.mjs';
+import { refuseFalseHold } from './perceptions.mjs';
 const scope = 'azeroth-rpg', busy = new Set();
 export const MILITIA_CLAIM_QUERY = 'azeroth-rpg.militiaClaim';
 export const MILITIA_TRAIN_QUERY = 'azeroth-rpg.militiaTrain';
@@ -34,6 +35,7 @@ export async function militiaTrainHandler({ actorUuid, itemId, representativeUui
 }
 
 export async function useMilitiaDrill(actor, item) {
+  if (refuseFalseHold(actor, item?.name ?? words('Title'))) return null;
   const targets = Array.from(game.user.targets ?? []), representative = targets.length === 1 ? targets[0].actor : null;
   if (!representative || !actor.isOwner) { ui.notifications.warn(words('Target')); return null; }
   const accepted = await foundry.applications.api.DialogV2.confirm({

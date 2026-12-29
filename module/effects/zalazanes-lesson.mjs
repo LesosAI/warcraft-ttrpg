@@ -3,6 +3,7 @@ import { talentEffect } from '../rules/talent-effects.mjs';
 import { refuseAncientDespair } from './ancient-despair-refusal.mjs';
 import { sustainedSpellLive, reconcileSustainedSpells } from './sustained-spells.mjs';
 import { isThrallBond } from '../rules/legacy-uses.mjs';
+import { refuseFalseHold } from './perceptions.mjs';
 export const ZALAZANE_QUERY = 'azeroth-rpg.zalazane';
 const scope = 'azeroth-rpg', flag = 'zalazaneUse', busy = new Set();
 const words = key => game.i18n.localize(`AZEROTH.Zalazane.${key}`);
@@ -129,6 +130,7 @@ export async function zalazaneHandler({ actorUuid, itemId, targetUuid, expected,
 }
 
 export async function useZalazane(actor, item) {
+  if (refuseFalseHold(actor, item?.name ?? words('Title'))) return null;
   const targets = Array.from(game.user.targets ?? []);
   const target = targets.length === 1 ? targets[0].actor : null;
   const expected = snapshot(target);

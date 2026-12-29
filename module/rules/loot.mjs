@@ -544,7 +544,9 @@ export function poolsFrom({ weapons = [], armor = [], gear = [], affixes = [], z
       continue;
     }
     if (rarity === "rare" || rarity === "epic") {
-      fixed[rarity][kind].push(base);
+      // No such thing stands at Rare or Epic today; the refusal is asked at every rarity all the same.
+      if (neverFound(base)) leave(base, "held");
+      else fixed[rarity][kind].push(base);
       continue;
     }
     // A NAMED UNCOMMON (08 §11's Fine trade kits) is the book's own, drawn as a

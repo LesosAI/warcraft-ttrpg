@@ -37,6 +37,7 @@ import { poolWrite } from "../documents/pool-writes.mjs";
 import { FEEDING_CUE_OPTION, TRIBUTE_CUE_OPTION, poolCue } from "../rules/sovereign-core-animations.mjs";
 // The prey mark's cue, on the flag write that marks it (the plan's C14; ANIM).
 import { PREY_CUE_OPTION, preyCue } from "../rules/sovereign-animations.mjs";
+import { refuseFalseHold } from "./perceptions.mjs";
 
 /** The query every write on the Sovereign or its prey is asked through. */
 export const SOVEREIGN_QUERY = "azeroth-rpg.sovereign";
@@ -689,6 +690,7 @@ export async function drinkVial(sovereign, vial) {
  * how - and then the feeding door.
  */
 export async function feedWithDialog(sovereign, { targets = null } = {}) {
+  if (refuseFalseHold(sovereign, BLOOD_ROYAL, { targets })) return { ok: false, reason: "noTarget" };
   const list = targets ?? [...(game.user?.targets ?? [])];
   if (list.length !== 1) {
     ui.notifications?.warn(game.i18n.format(FEED_REFUSAL_WORDS.noTarget, { name: sovereign?.name ?? "" }));

@@ -110,6 +110,11 @@ function photosensitive() {
   }
 }
 
+/** Whether this user asked for stillness: core's photosensitive mode, or the system's reduced motion. */
+export function stillMotion() {
+  return photosensitive() || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+}
+
 /**
  * Whether this user may create an effect at all.
  *

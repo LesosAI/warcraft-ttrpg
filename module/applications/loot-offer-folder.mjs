@@ -25,6 +25,7 @@
  */
 
 import { presentLoot } from "../documents/loot-offer.mjs";
+import { isAuctionLot } from "../rules/auction.mjs";
 import { lootOffer } from "../settings.mjs";
 import { pickLootPlayers } from "./loot-offer.mjs";
 
@@ -61,6 +62,8 @@ export function offerableIn(folder) {
     .filter(item => OFFERABLE.has(item?.type))
     .filter(item => !item.getFlag?.("azeroth-rpg", "loot")?.given)
     .filter(item => !item.getFlag?.("azeroth-rpg", "offer")?.id)
+    // A lot of the auction house is the house's to sell.
+    .filter(item => !isAuctionLot(item))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

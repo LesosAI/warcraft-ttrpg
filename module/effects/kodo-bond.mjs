@@ -1,5 +1,6 @@
 import { talentEffect } from '../rules/talent-effects.mjs';
 import { mindControlCombatLinks } from './mind-control-combat.mjs';
+import { refuseFalseHold } from './perceptions.mjs';
 
 export const KODO_BOND_QUERY = 'azeroth-rpg.kodoBond';
 const scope = 'azeroth-rpg', flag = 'kodoBond', busy = new Set();
@@ -71,6 +72,7 @@ export async function kodoBondHandler({ actorUuid, itemId, beastUuid, confirmed,
 }
 
 export async function useKodoBond(actor, item) {
+  if (refuseFalseHold(actor, item?.name ?? words('Title'))) return null;
   const targets = Array.from(game.user.targets ?? []);
   const beast = targets.length === 1 ? targets[0].actor : null;
   if (!beast || !actor.isOwner || !beast.isOwner || beast.system?.creatureType !== 'beast') {

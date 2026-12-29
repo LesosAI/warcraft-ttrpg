@@ -363,6 +363,9 @@ export const FORCED_MOVE_OPTION = "azerothForcedMove";
  */
 export const FORCED_MOVE_KEY = "move:forced";
 
+/** The key the party's level is filed under: one card, one record, every character on it a target. */
+export const LEVEL_UP_KEY = "party:level";
+
 /** The two kinds of forced move a record keeps: toward the cause, and away from it. */
 export const FORCED_KINDS = Object.freeze(["pull", "push"]);
 

@@ -1557,8 +1557,8 @@ const STACK_IGNORES_SYSTEM = Object.freeze(["quantity", "container", "equipped",
 /** The document keys that are never part of what a thing IS. */
 const STACK_IGNORES_DOC = Object.freeze(["_id", "id", "sort", "folder", "ownership", "_stats", "effects"]);
 
-/** Flags that make a thing its own: a coating laid on it, a find the Forge built. */
-const STACK_REFUSING_FLAGS = Object.freeze(["coating", "generated"]);
+/** Flags that make a thing its own: a coating laid on it, a find the Forge built, a light with fuel of its own (D-2592). */
+const STACK_REFUSING_FLAGS = Object.freeze(["coating", "generated", "light"]);
 
 /** A stable JSON of a value, with object keys sorted, so two twins hash alike whatever order they were built in. */
 function canonical(value) {

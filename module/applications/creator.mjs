@@ -51,6 +51,7 @@ import { startingTalents, startingSpell, startingRacialState, draftTree, invalid
 import { crestPath } from "../rules/crests.mjs";
 import { racialTalentIcon } from "../rules/icons.mjs";
 import { SKILL_TEXT } from "../rules/skill-text.mjs";
+import { QUIET_COIN } from "../helpers/ui-sound.mjs";
 // The Profession step (D-1903, D-1930): the seven in 03's order, the rung a new character starts on, the tool's price.
 import { PROFESSIONS, STARTING_RANK, rungFor, toolPrice } from "../rules/professions.mjs";
 
@@ -1117,7 +1118,7 @@ export class AzerothCharacterCreator extends HandlebarsApplicationMixin(Applicat
           ...foundry.utils.flattenObject({ prototypeToken: p.create.prototypeToken })
         });
       }
-      await actor.update(update);
+      await actor.update(update, { [QUIET_COIN]: true });
     } catch (err) {
       console.error("azeroth-rpg | the creator could not finish", err);
       if (created) await actor?.delete().catch(() => {});

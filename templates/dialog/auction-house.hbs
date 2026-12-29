@@ -1,0 +1,82 @@
+{{!-- The auction house as the table reads it. Every state is in words and a control that is off has its
+      reason beside it. What a row draws is spread onto the row (`auction-house.mjs#lotContext`). --}}
+<div class="azeroth-dialog azeroth-generator-frame">
+  {{#if empty}}
+  <p class="azeroth-forge-none">{{empty}}</p>
+  {{else}}
+  <div class="azeroth-loot-offer-head">
+    <span class="azeroth-loot-offer-label">{{place}}</span>
+    <span class="azeroth-loot-offer-invited">{{placeNote}}</span>
+    {{#if purse}}<span class="azeroth-loot-offer-progress">{{purse}}</span>{{/if}}
+    {{#if asking}}<span class="azeroth-loot-offer-progress">{{asking}}</span>{{/if}}
+    {{#if noGM}}<p class="azeroth-loot-offer-banner">{{noGM}}</p>{{/if}}
+  </div>
+
+  <div class="azeroth-auction-filters">
+    <input type="text" id="azeroth-auction-search" value="{{search}}" data-filter="search" placeholder="{{localize "AZEROTH.Auction.Search"}}" aria-label="{{localize "AZEROTH.Auction.Search"}}" autocomplete="off">
+    <select id="azeroth-auction-category" data-filter="category" aria-label="{{localize "AZEROTH.Auction.Shelf"}}">
+      {{#each categories}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+    </select>
+    <select id="azeroth-auction-rarity" data-filter="rarity" aria-label="{{localize "AZEROTH.Item.Rarity"}}">
+      {{#each rarities}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+    </select>
+    <select id="azeroth-auction-sort" data-filter="sort" aria-label="{{localize "AZEROTH.Auction.Sort.Label"}}">
+      {{#each sorts}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+    </select>
+    {{#if canAfford}}<label class="azeroth-forge-check"><input type="checkbox" id="azeroth-auction-afford" data-filter="afford" {{#if afford}}checked{{/if}}>{{localize "AZEROTH.Auction.Afford"}}</label>{{/if}}
+  </div>
+
+  <div class="azeroth-generator-pane">
+    <ol class="azeroth-forge-list azeroth-loot-offer-rows azeroth-auction-rows">
+      {{#each lots}}
+      <li data-lot-id="{{this.id}}" data-lot-name="{{this.name}}"{{#if this.over}} class="is-unavailable"{{/if}}{{#if this.hidden}} hidden{{/if}}>
+        {{> systems/azeroth-rpg/templates/actor/partials/item-icon.hbs img=this.img rarityClass=this.rarityClass}}
+        {{#if this.canView}}
+        <button type="button" class="azeroth-loot-offer-name {{this.rarityClass}}" data-tooltip="{{this.viewLabel}}" data-uuid="{{this.uuid}}" data-action="auctionView">{{this.name}}</button>
+        {{else}}
+        <span class="azeroth-forge-name {{this.rarityClass}}">{{this.name}}</span>
+        {{/if}}
+        {{#if this.quantity}}<span class="azeroth-forge-cost">{{this.quantity}}</span>{{/if}}
+        {{#if this.runs}}
+        <input type="text" id="azeroth-auction-lot-{{this.id}}" class="azeroth-auction-price" value="{{this.price}}" data-price-of="{{this.id}}" aria-label="{{this.priceLabel}}"{{#if this.off}} disabled{{/if}}>
+        {{else}}
+        <span class="azeroth-auction-cost">{{this.price}}</span>
+        {{/if}}
+        {{#if this.canAsk}}<button type="button" class="azeroth-forge-quiet"{{#if this.askOff}} disabled{{/if}} data-action="auctionAsk">{{localize "AZEROTH.Auction.Ask"}}</button>{{/if}}
+        {{#if this.canWithdraw}}<button type="button" class="azeroth-forge-quiet"{{#if this.off}} disabled{{/if}} data-action="auctionWithdraw">{{localize "AZEROTH.Auction.Withdraw"}}</button>{{/if}}
+        {{#if this.runs}}<button type="button" class="azeroth-forge-quiet"{{#if this.off}} disabled{{/if}} data-action="auctionAssign">{{localize "AZEROTH.Auction.Assign"}}</button>{{/if}}
+        {{#if this.canRemove}}<button type="button" class="azeroth-forge-quiet azeroth-auction-remove"{{#if this.off}} disabled{{/if}} data-action="auctionRemove" data-tooltip="{{localize "AZEROTH.Auction.Remove"}}" aria-label="{{localize "AZEROTH.Auction.Remove"}}">&times;</button>{{/if}}
+        <span class="azeroth-auction-line"><span class="azeroth-loot-offer-state">{{this.state}}</span> <span class="azeroth-forge-cost">&middot; {{this.detail}}</span></span>
+        {{#if this.stalled}}
+        <span class="azeroth-auction-request">
+          <span class="azeroth-auction-who">{{localize "AZEROTH.Auction.Stalled"}}</span>
+          <button type="button" class="azeroth-forge-quiet" data-action="auctionFinishSale">{{localize "AZEROTH.Auction.FinishSale"}}</button>
+          <button type="button" class="azeroth-forge-quiet" data-action="auctionUndoSale">{{localize "AZEROTH.Auction.UndoSale"}}</button>
+        </span>
+        {{/if}}
+        {{#each this.requests}}
+        <span class="azeroth-auction-request" data-user-id="{{this.userId}}">
+          <span class="azeroth-auction-who">{{this.line}}</span>
+          <button type="button"{{#if this.blocked}} disabled{{/if}} class="azeroth-forge-quiet" data-action="auctionConfirm">{{localize "AZEROTH.Auction.Confirm"}}</button>
+          <button type="button"{{#if this.off}} disabled{{/if}} class="azeroth-forge-quiet" data-action="auctionDecline">{{localize "AZEROTH.Auction.Decline"}}</button>
+          {{#if this.why}}<span class="azeroth-loot-offer-note">{{this.why}}</span>{{/if}}
+        </span>
+        {{/each}}
+        {{#if this.note}}<span class="azeroth-loot-offer-note">{{this.note}}</span>{{/if}}
+        {{#if this.refusal}}<span class="azeroth-loot-offer-refusal">{{this.refusal}}</span>{{/if}}
+      </li>
+      {{/each}}
+    </ol>
+    <p class="azeroth-forge-none azeroth-auction-none"{{#unless nothing}} hidden{{/unless}}>{{localize "AZEROTH.Auction.NoneMatch"}}</p>
+  </div>
+
+  <div class="azeroth-forge-summary"><span>{{#if runs}}{{localize "AZEROTH.Auction.GMNote"}}{{else}}{{localize "AZEROTH.Auction.Note"}}{{/if}}</span></div>
+
+  {{#if runs}}
+  <div class="azeroth-forge-buttons">
+    <button type="button" class="azeroth-forge-quiet"{{#unless canClose}} disabled{{/unless}} data-action="auctionClose">{{localize "AZEROTH.Auction.CloseHouse"}}</button>
+    <button type="button"{{#unless canClose}} disabled{{/unless}} data-action="auctionStock">{{localize "AZEROTH.Auction.NewStock"}}</button>
+  </div>
+  {{/if}}
+  {{/if}}
+</div>

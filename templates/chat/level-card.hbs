@@ -1,0 +1,25 @@
+{{!-- The party card (`effects/level-up.mjs`): one for everyone the GM leveled, and what each gained.
+      Accent: gold, as a find's is. --}}
+<div class="azeroth azeroth-card azeroth-card-level" data-message-kind="levelUp">
+  {{> systems/azeroth-rpg/templates/chat/partials/card-header.hbs title=(localize "AZEROTH.LevelUp.CardTitle")}}
+
+  <div class="azeroth-card-body">
+    {{#each rows as |r|}}
+    <section class="azeroth-level-row" data-level-actor="{{r.uuid}}">
+      <header>
+        <img src="{{r.img}}" alt="">
+        <strong class="azeroth-level-name">{{r.name}}</strong>
+        <span class="azeroth-level-to">{{localize "AZEROTH.LevelUp.Level" n=r.level}}</span>
+      </header>
+      <ul class="azeroth-level-gains">
+        {{#each r.numbers as |n|}}<li>{{n.label}} {{n.from}} &rarr; <strong>{{n.to}}</strong></li>{{/each}}
+        {{#each r.picks as |p|}}<li>{{p}}</li>{{/each}}
+      </ul>
+      {{#if r.features.length}}
+      <p class="azeroth-level-features"><span>{{localize "AZEROTH.LevelUp.NewFeatures"}}</span> {{#each r.features as |f|}}<strong>{{f}}</strong>{{#unless @last}}, {{/unless}}{{/each}}</p>
+      {{/if}}
+      {{#if r.incomplete}}<p class="azeroth-flag">{{localize "AZEROTH.LevelUp.Incomplete"}}</p>{{/if}}
+    </section>
+    {{/each}}
+  </div>
+</div>

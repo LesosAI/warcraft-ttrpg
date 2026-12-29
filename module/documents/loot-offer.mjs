@@ -37,11 +37,13 @@ import {
   claim, distribution, eligible, isComplete, offerFrom, pendingTakes, rowOf, rowState
 } from "../rules/loot-offer.mjs";
 import { admit } from "../rules/slots.mjs";
+import { AUCTION_FLAG, isAuctionLot } from "../rules/auction.mjs";
 import { lootOffer, setLootOffer } from "../settings.mjs";
 import { coins } from "../helpers/coins.mjs";
 import { AZEROTH } from "../config.mjs";
 // 08 §4: a card is public, so a hidden find is named by its kind on it (D-1435).
 import { cardName } from "../helpers/identify-words.mjs";
+import { QUIET_COIN } from "../helpers/ui-sound.mjs";
 
 const { renderTemplate } = foundry.applications.handlebars;
 
@@ -238,7 +240,7 @@ export async function presentLoot({ items = [], copper = 0, label = "", stamp = 
   // `Item.createDocuments`, whose order is not promised, so the same find
   // moved up and down the list between one offer and the next.
   const things = handed.filter(i => !i.getFlag?.("azeroth-rpg", "loot")?.given
-    && !i.getFlag?.("azeroth-rpg", "offer")?.id)
+    && !i.getFlag?.("azeroth-rpg", "offer")?.id && !isAuctionLot(i))
     .sort(offerOrder);
   const purse = Math.max(0, Math.trunc(Number(copper)) || 0);
   if (!things.length && (purse <= 0 || handed.length)) return refuse("AZEROTH.LootOffer.NoRows");
@@ -339,18 +341,27 @@ function refusalText(code, { offer = null, row = null } = {}) {
  */
 function noRoomFor(offer, row, user) {
   const { actor } = characterFor(user);
-  if (actor?.type !== "character") return false;
   const taking = [...pendingTakes(offer, user.id).filter(r => r.id !== row.id), row];
-  const newcomers = [];
-  for (const take of taking) {
-    const doc = game.items.get(take.id) ?? null;
-    if (!doc) continue;
-    newcomers.push({ ...carriedCopy(doc), id: doc.id });
-  }
-  if (!newcomers.length) return false;
-  const held = actor.items.map(item => ({ ...item.toObject(), id: item.id }));
-  const verdicts = admit(held, actor.system?.bagSlots?.base ?? 0, newcomers);
-  return verdicts.some(v => v.ok === false);
+  return !hasRoomFor(actor, taking.map(take => game.items.get(take.id)).filter(Boolean));
+}
+
+/**
+ * Whether a character's bags take these world Items, all of them, as they would arrive. `system.augment`
+ * is derived, so it is stamped as the document's own door stamps it. Anything but a character has room.
+ *
+ * @param {Actor|null} actor
+ * @param {Item[]} docs
+ */
+export function hasRoomFor(actor, docs) {
+  if (actor?.type !== "character" || !docs.length) return true;
+  const rowOf = (item, data) => {
+    const row = { ...data, id: item.id };
+    if (item.system?.augment) row.system = { ...row.system, augment: item.system.augment };
+    return row;
+  };
+  const verdicts = admit(actor.items.map(item => rowOf(item, item.toObject())), actor.system?.bagSlots?.base ?? 0,
+    docs.map(doc => rowOf(doc, carriedCopy(doc))));
+  return verdicts.every(v => v.ok !== false);
 }
 
 /**
@@ -685,7 +696,7 @@ export async function settleHere(offer, { reason = "complete", resume = false } 
       ? await actor.createEmbeddedDocuments("Item", payloads, { azerothLootSettle: true, azerothBags: "bypass" })
       : [];
     if (player.copper > 0) {
-      await actor.update({ "system.coin": (actor.system?.coin ?? 0) + player.copper });
+      await actor.update({ "system.coin": (actor.system?.coin ?? 0) + player.copper }, { [QUIET_COIN]: true });
     }
     gave.push(gaveLine({ name: who, made, copper: player.copper }));
 
@@ -718,17 +729,20 @@ export async function settleHere(offer, { reason = "complete", resume = false } 
  * `loot`, `generated` and the Active Effects are KEPT - the Forge re-forges an
  * item from `generated`, so dropping it would make a find cost twice what it
  * was made for. What goes is everything that was true of the WORLD copy alone:
- * its id, its folder, the ownership the offer stamped, the offer's own mark,
- * and any state of being worn or stowed.
+ * its id, its folder, the ownership the offer stamped, the offer's own mark
+ * or the auction house's, and any state of being worn or stowed.
  */
-function carriedCopy(doc) {
+export function carriedCopy(doc) {
   const data = doc.toObject();
   delete data._id;
   delete data.folder;
   delete data.ownership;
   delete data.sort;
   const flags = data.flags?.["azeroth-rpg"];
-  if (flags) delete flags.offer;
+  if (flags) {
+    delete flags.offer;
+    delete flags[AUCTION_FLAG];
+  }
   const system = data.system ?? {};
   if ("equipped" in system) system.equipped = false;
   if ("offHand" in system) system.offHand = false;

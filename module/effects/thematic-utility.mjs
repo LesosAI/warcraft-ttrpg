@@ -2,6 +2,7 @@
  * owns payment and the Test. A receipt can finish only its one recorded cast. */
 import { utilitySpell, utilityChoice, prepareUtilityRecord, utilityEffectData, borrowedLanguages, activeUtilityEffects, underwaterSpeechAllowed } from "../rules/thematic-utility.mjs";
 import { feetApart } from "../canvas/footprints.mjs";
+import { refuseFalseHold } from "./perceptions.mjs";
 import { utilityDialog } from "../applications/thematic-utility-dialog.mjs";
 import { createPrivateSpellMessage, privateSpellMessage, withPrivateSpellMessage,
   loadAuthorizedPrivateSpellMessages } from "./private-spell-records.mjs";
@@ -362,6 +363,7 @@ export function registerUtilityCardHooks() {
           if (action === "underwater") {
             const tokens = globalThis.canvas?.tokens?.controlled ?? [];
             if (tokens.length !== 1) { ui.notifications.warn(words("Unavailable")); return; }
+            if (refuseFalseHold(tokens[0].actor, interactButton.textContent)) return;
             const toRef = token => ({sceneId: token.document.parent.id, tokenId: token.id, actorId: token.actor?.id});
             extra.source = toRef(tokens[0]);
             extra.targets = [...game.user.targets].map(toRef);

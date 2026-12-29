@@ -27,6 +27,7 @@ import { baseTrait } from "../rules/bestiary.mjs";
 import { IDENTIFIABLE_TYPES, IDENTIFY_SCOPE, TRIED_FLAG, UNIDENTIFIED_FLAG, identifiable, isUnidentified } from "../rules/identify.mjs";
 import { inscribeRefusal, inscription, isScroll, scrollDC, writtenDC } from "../rules/scrolls.mjs";
 import { hiddenToViewer, kindNounOf, shownName } from "../helpers/identify-words.mjs";
+import { itemSound } from "../helpers/ui-sound.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -404,6 +405,23 @@ export class AzerothItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       else foundry.utils.setProperty(data, input.name, copper);
     }
     return data;
+  }
+
+  /**
+   * The Equipped box puts an owned thing on or takes it off, and sounds as it does. Every other field
+   * is saved in silence.
+   * @inheritDoc
+   */
+  async _processSubmitData(event, form, submitData, options) {
+    const doc = this.document;
+    const was = doc.system?.equipped;
+    const work = () => super._processSubmitData(event, form, submitData, options);
+    const wants = foundry.utils.getProperty(submitData, "system.equipped");
+    if (!doc.actor || typeof wants !== "boolean" || wants === was) return work();
+    await itemSound(doc, wants ? "down" : "up", async () => {
+      await work();
+      return doc.system?.equipped === wants;
+    });
   }
 
   /**

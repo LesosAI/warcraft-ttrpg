@@ -49,6 +49,9 @@ import { movementFactsFor } from "../rules/talent-effects.mjs";
 // 02's Beyond Limits' free climb and swim (the Demon Hunter plan's Phase 4a).
 import { climbsAndSwimsFree } from "../rules/demon-hunter-features.mjs";
 import { actorOf, casterTokenOn } from "./sustained-areas.mjs";
+import { AZEROTH } from "../config.mjs";
+import { LIVING_BEHAVIOR } from "../rules/living-scenes.mjs";
+import { queueLiving, redrawLiving } from "./living-scenes.mjs";
 import { kindsOfActor, relationTo } from "../effects/area-strikes.mjs";
 
 // The flag lives with the law now (the final review of D-757): `dice/chat.mjs`
@@ -192,7 +195,7 @@ export function groundReaches(system, token) {
   return difficultApplies(spec, { relation, kinds: kindsOfActor(actor), immune: [...(actor.system?.immune ?? [])] });
 }
 
-const { ModifyMovementCostRegionBehaviorType } = foundry.data.regionBehaviors;
+const { ModifyMovementCostRegionBehaviorType, RegionBehaviorType } = foundry.data.regionBehaviors;
 
 /**
  * **DIFFICULT GROUND TO SOME CREATURES AND NOT OTHERS** (D-757): core's own
@@ -254,6 +257,40 @@ export class DifficultForBehaviorType extends ModifyMovementCostRegionBehaviorTy
   }
 }
 
+const { BEHAVIOR_VIEWED, BEHAVIOR_UNVIEWED, REGION_BOUNDARY } = CONST.REGION_EVENTS;
+
+/**
+ * **A LIVING SCENE IN A DRAWN REGION** (the immersion plan's Phase 6): crows on one roof, flies over one body.
+ * `canvas/living-scenes.mjs` draws it; this holds which set and how thick. Core's sheet draws both fields, and
+ * only a GM may add one. A hidden Region has no viewed behavior, so hiding it ends the set for everybody.
+ */
+export class LivingSceneBehaviorType extends RegionBehaviorType {
+  /** `AZEROTH.LivingScene.FIELDS.set.label`, `AZEROTH.LivingScene.FIELDS.set.hint`, `AZEROTH.LivingScene.FIELDS.density.label`, `AZEROTH.LivingScene.FIELDS.density.hint`. */
+  static LOCALIZATION_PREFIXES = ["AZEROTH.LivingScene"];
+
+  /** @override */
+  static defineSchema() {
+    const { StringField } = foundry.data.fields;
+    return {
+      set: new StringField({ required: true, blank: false, initial: "crow", choices: AZEROTH.livingSets }),
+      density: new StringField({ required: true, blank: false, initial: "medium", choices: AZEROTH.livingDensities })
+    };
+  }
+
+  /** @override */
+  static events = {
+    [BEHAVIOR_VIEWED]: queueLiving,
+    [BEHAVIOR_UNVIEWED]: queueLiving,
+    [REGION_BOUNDARY]() { redrawLiving(this.behavior.id); }
+  };
+
+  /** @inheritDoc */
+  _onUpdate(changed, options, userId) {
+    super._onUpdate(changed, options, userId);
+    if ("system" in changed) queueLiving();
+  }
+}
+
 /**
  * Register at `init`: the terrain, the cost of each movement action matched to
  * 05 (`rules/movement.mjs#ACTION_COST`: a swim is two feet a foot where core
@@ -279,4 +316,7 @@ export function registerMovementCosts() {
   }
   CONFIG.RegionBehavior.dataModels[DIFFICULT_BEHAVIOR] = DifficultForBehaviorType;
   CONFIG.RegionBehavior.typeIcons[DIFFICULT_BEHAVIOR] = "fa-solid fa-shoe-prints";
+  CONFIG.RegionBehavior.dataModels[LIVING_BEHAVIOR] = LivingSceneBehaviorType;
+  CONFIG.RegionBehavior.typeIcons[LIVING_BEHAVIOR] = "fa-solid fa-crow";
+  CONFIG.RegionBehavior.typeHints[LIVING_BEHAVIOR] = "AZEROTH.LivingScene.RegionHint";
 }

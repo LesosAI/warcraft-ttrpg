@@ -39,6 +39,7 @@ import { cardName } from "../helpers/identify-words.mjs";
 import { AZEROTH } from "../config.mjs";
 // The pictures a Device plays (Phase 13): the ray's row, an area's shape, the Dragonling's collapse.
 import { ITEM_GUARD_FALL_OPTION, deviceStrikeKey, regionShapeRecord } from "../rules/item-use-animations.mjs";
+import { refuseFalseHold } from "./perceptions.mjs";
 
 export const GEAR_DEVICE_QUERY = "azeroth-rpg.gearDevice";
 const NS = "azeroth-rpg";
@@ -122,7 +123,8 @@ export async function useGearDevice({ actor, item } = {}) {
 }
 
 /** The one creature targeted, or a refusal said in words. */
-function oneTarget(name) {
+function oneTarget(name, actor) {
+  if (refuseFalseHold(actor, name)) return null;
   const aimed = [...(game.user?.targets ?? [])].filter(t => t.actor);
   if (aimed.length !== 1) { warn("OneTarget", { name }); return null; }
   return aimed[0];
@@ -166,7 +168,7 @@ async function payTurnRefundable(actor, action) {
  * the user's own damage door as Shadow (MY READING: *also deals 1 damage to you* is the ray's own damage).
  */
 async function useRay({ actor, item, device, name }) {
-  const target = oneTarget(name);
+  const target = oneTarget(name, actor);
   if (!target) return null;
   const victim = target.actor;
   // A Strength lowered on a creature this client does not own is the GM's write; the Net's Test card is not.
@@ -230,7 +232,7 @@ async function layLowers({ victim, by, item, device }) {
  * judged (MY READING; O-958).
  */
 async function useTestDevice({ actor, item, device, name }) {
-  const target = oneTarget(name);
+  const target = oneTarget(name, actor);
   if (!target) return null;
   const check = deviceCheck(device);
   if (!check) return warn("Unread", { name });
@@ -394,6 +396,7 @@ function tokenRecord(actor) {
  * client), and the Minor's own d20.
  */
 async function useRecombobulator({ actor, item, device, name }) {
+  if (refuseFalseHold(actor, name)) return null;
   const aimed = [...(game.user?.targets ?? [])].filter(t => t.actor);
   if (aimed.length > 1) return warn("OneTarget", { name });
   const token = aimed[0] ?? null;
