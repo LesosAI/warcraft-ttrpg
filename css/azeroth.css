@@ -1686,6 +1686,22 @@
     height: 20px;
     object-fit: contain;
   }
+  .azeroth.sheet.actor .azeroth-spell > button.ph-reference {
+    width: 20px;
+    height: 20px;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    background: none;
+    border: none;
+    box-shadow: none;
+  }
+  .azeroth.sheet.actor .azeroth-spell > button.ph-reference img {
+    width: 20px;
+    height: 20px;
+    max-width: none;
+    object-fit: cover;
+  }
   .azeroth.sheet.actor .azeroth-spell .azeroth-spell-name {
     min-width: 0;
     overflow-wrap: anywhere;
@@ -1793,7 +1809,7 @@
   }
   .azeroth.sheet.actor .azeroth-conditions {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));
     gap: 6px;
     margin: 0;
     padding: 0;
@@ -1834,7 +1850,8 @@
     flex: none;
   }
   .azeroth.sheet.actor .azeroth-condition-toggle span {
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow-wrap: normal;
   }
   .azeroth.sheet.actor .azeroth-condition-toggle:hover, .azeroth.sheet.actor .azeroth-condition-toggle:focus-visible {
     background: var(--azeroth-page-hover);
@@ -2908,7 +2925,7 @@
   .azeroth.sheet.actor.character .azeroth-grant-row button,
   .azeroth.sheet.actor.character .azeroth-carried-item button,
   .azeroth.sheet.actor.character .azeroth-weapon button,
-  .azeroth.sheet.actor.character .azeroth-spell button,
+  .azeroth.sheet.actor.character .azeroth-spell button:not(.ph-reference),
   .azeroth.sheet.actor.character .azeroth-effect button,
   .azeroth.sheet.actor.character .azeroth-threshold-row button,
   .azeroth.sheet.actor.character .azeroth-favorite button,
@@ -2950,8 +2967,8 @@
   .azeroth.sheet.actor.character .azeroth-carried-item button:focus-visible,
   .azeroth.sheet.actor.character .azeroth-weapon button:hover:not(:disabled),
   .azeroth.sheet.actor.character .azeroth-weapon button:focus-visible,
-  .azeroth.sheet.actor.character .azeroth-spell button:hover:not(:disabled),
-  .azeroth.sheet.actor.character .azeroth-spell button:focus-visible,
+  .azeroth.sheet.actor.character .azeroth-spell button:not(.ph-reference):hover:not(:disabled),
+  .azeroth.sheet.actor.character .azeroth-spell button:not(.ph-reference):focus-visible,
   .azeroth.sheet.actor.character .azeroth-effect button:hover:not(:disabled),
   .azeroth.sheet.actor.character .azeroth-effect button:focus-visible,
   .azeroth.sheet.actor.character .azeroth-threshold-row button:hover:not(:disabled),
@@ -2985,7 +3002,7 @@
   .azeroth.sheet.actor.character .azeroth-grant-row button:focus-visible,
   .azeroth.sheet.actor.character .azeroth-carried-item button:focus-visible,
   .azeroth.sheet.actor.character .azeroth-weapon button:focus-visible,
-  .azeroth.sheet.actor.character .azeroth-spell button:focus-visible,
+  .azeroth.sheet.actor.character .azeroth-spell button:not(.ph-reference):focus-visible,
   .azeroth.sheet.actor.character .azeroth-effect button:focus-visible,
   .azeroth.sheet.actor.character .azeroth-threshold-row button:focus-visible,
   .azeroth.sheet.actor.character .azeroth-favorite button:focus-visible,
@@ -3011,7 +3028,7 @@
   .azeroth.sheet.actor.character .azeroth-grant-row button:disabled,
   .azeroth.sheet.actor.character .azeroth-carried-item button:disabled,
   .azeroth.sheet.actor.character .azeroth-weapon button:disabled,
-  .azeroth.sheet.actor.character .azeroth-spell button:disabled,
+  .azeroth.sheet.actor.character .azeroth-spell button:not(.ph-reference):disabled,
   .azeroth.sheet.actor.character .azeroth-effect button:disabled,
   .azeroth.sheet.actor.character .azeroth-threshold-row button:disabled,
   .azeroth.sheet.actor.character .azeroth-favorite button:disabled,
