@@ -107,11 +107,18 @@ function openArt(set) {
     entry = { users: 0, textures: [] };
     entry.ready = Promise.all(livingArt(set).map(async file => {
       const image = new Image();
+      // A host such as The Forge serves a system's files from another origin. Without CORS the image is
+      // tainted, WebGL refuses it in the middle of a frame, and the whole board stops on its grey ground.
+      image.crossOrigin = "anonymous";
       image.src = foundry.utils.getRoute(ART + file);
       await image.decode();
       return image;
     })).then(images => {
       if (!entry.users) return false;
+      if (images.some(isTainted)) {
+        console.warn(`${NS} | the pictures for "${set}" came from another origin without leave to draw them; the living scene is not shown.`);
+        return false;
+      }
       entry.textures = images.map(image => new PIXI.Texture(new PIXI.BaseTexture(image, { mipmap: PIXI.MIPMAP_MODES.ON })));
       return true;
     }).catch(error => { console.warn(`${NS} | the pictures for "${set}" did not load.`, error); return false; });
@@ -119,6 +126,18 @@ function openArt(set) {
   }
   entry.users++;
   return entry;
+}
+
+/** Whether the browser would refuse an image to WebGL: reading one pixel of a tainted image throws. */
+function isTainted(image) {
+  try {
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    context.drawImage(image, 0, 0, 1, 1);
+    context.getImageData(0, 0, 1, 1);
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 function closeArt(set) {
