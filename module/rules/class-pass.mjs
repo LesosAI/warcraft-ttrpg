@@ -176,14 +176,15 @@ export function blessingAmount(kind, { tier = 1, rank = 0 } = {}) {
 
 /**
  * **WISDOM'S MANA AT THE START OF A TURN** (02 §6: *at the start of each of its turns in a fight, the target
- * regains 1 Mana, or 2 from tier 3*; D-2634): the same step Might and Kings take. Greater Blessing raises the
- * Short Rest amount alone, so this takes no rank.
+ * regains 1 Mana*; 04's Greater Blessing: *2 Mana at each turn instead of 1*; D-2641, over D-2634's tier step;
+ * the lead: *"Greater blessing should give 2 mana per round, not 3. Blessing of wisdom should give 1 mana per
+ * round"*). The same at every tier.
  *
- * @param {number} tier  the Paladin's tier
+ * @param {number} rank  Greater Blessing's rank (0 for none)
  * @returns {number}
  */
-export function wisdomTurnMana(tier = 1) {
-  return Math.max(1, whole(tier)) >= 3 ? 2 : 1;
+export function wisdomTurnMana(rank = 0) {
+  return whole(rank) >= 1 ? 2 : 1;
 }
 
 /**

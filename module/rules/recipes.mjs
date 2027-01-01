@@ -124,7 +124,9 @@ function readStamp(craft) {
       ? craft.reagents.filter(r => r && typeof r.identifier === "string" && r.identifier).map(r => ({ identifier: r.identifier, count: Math.max(1, Math.trunc(Number(r.count)) || 1) }))
       : [],
     family: typeof craft.family === "string" && LADDERS[craft.family] ? craft.family : null,
-    sundry: typeof craft.sundry === "string" && craft.sundry ? craft.sundry : null
+    sundry: typeof craft.sundry === "string" && craft.sundry ? craft.sundry : null,
+    // Made only by somebody who has LEARNED it (08 §18's *Recipes*; `learned-recipes.mjs#unlearned`).
+    learned: craft.learned === true
   };
 }
 
@@ -339,15 +341,19 @@ export function categoryOf(item) {
  * @param {string} profession    a key of AZEROTH.professions
  * @param {object[]} items       pack documents or index entries `{name, type, system}`
  * @param {number} tier          the character's tier
+ * @param {{known?: Set<string>}} [o]  the keys learned (`learned-recipes.mjs#knownKeys`): a recipe that has to be
+ *   learned is left out until its key is there. A GM's own learned recipe (`learnedBase`) is handed in `items`.
  * @returns {Array<{key: string, label: string, localize: boolean, recipes: Array<{item: object, craft: object}>}>}
  */
-export function recipesFor(profession, items = [], tier = 1) {
+export function recipesFor(profession, items = [], tier = 1, { known = new Set() } = {}) {
   const t = clampTier(tier);
   const groups = new Map();
   for (const item of items ?? []) {
-    if (isClassicFind(item)) continue;
+    // A find is no recipe, except as what a GM's own learned recipe makes.
+    if (isClassicFind(item) && !item.learnedKey) continue;
     const craft = craftOf(item, profession);
     if (!craft || craft.trade !== profession || craft.tier > t) continue;
+    if (craft.learned && !known.has(item.learnedKey ?? `${profession}:${item.type}:${item.system?.identifier}`)) continue;
     const cat = categoryOf(item);
     if (!groups.has(cat.key)) groups.set(cat.key, { ...cat, recipes: [] });
     groups.get(cat.key).recipes.push({ item, craft });
@@ -775,6 +781,7 @@ export function traitEntry(name, traits = []) {
  * @param {Array} s.reagents      what the craft consumes (`reagentsFor`)
  * @param {object} s.have         identifier -> count in the bags
  * @param {boolean} s.room        the bags can take the result
+ * @param {boolean} [s.known]     the character has learned this recipe (`learned-recipes.mjs`), where it must be
  * @param {string|null} [s.cut]   a Cut asked for (D-2009), one of `craft-cuts.mjs#cutChoices`' or refused (`cut`)
  * @param {boolean} [s.prefixRow] whether the Prefix row is drawn (`craft-cuts.mjs#prefixRowDrawn`); a Cut is never offered beside it
  * @returns {Array<{reason: string}>}
@@ -792,6 +799,9 @@ export function craftRefusals(s = {}) {
   const rarity = fixed ?? asked;
   const signature = signatureOf(s.signature);
   if (craft.trade !== s.profession) out.push({ reason: "trade", trade: craft.trade });
+  // A recipe that has to be learned is made only by somebody who knows it (08 §18). Read closed: a door that does not
+  // say `known` is refused.
+  if (craft.learned && s.known !== true) out.push({ reason: "notLearned" });
   if (craft.tier > tier) out.push({ reason: "tierLocked", tier: craft.tier, level: rungFor(craft.tier).minLevel });
   const closed = downtimeRefusal({ enforced: s.enforced, open: s.open });
   if (closed) out.push(closed);
@@ -857,6 +867,7 @@ export function cleanCraft(source) {
   }
   if ("family" in c && c.family !== null && !LADDERS[c.family]) c.family = null;
   if ("sundry" in c && c.sundry !== null && (typeof c.sundry !== "string" || !c.sundry)) c.sundry = null;
+  if ("learned" in c) c.learned = c.learned === true;
   // The other professions' stamps (O-662, D-1960): each cleaned as the first, and a
   // non-list is no list. Only where present (CLAUDE.md §15).
   if ("alt" in c) {

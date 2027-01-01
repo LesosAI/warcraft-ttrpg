@@ -38,6 +38,7 @@ import { claimCardPress } from "./card-presses.mjs";
 import { minuteSpan, roundsOrClock, untilEndOfNextTurnOrRound } from "./durations.mjs";
 import { adjustPool } from "../documents/pool-writes.mjs";
 import { writeQueue } from "../rules/write-queue.mjs";
+import { temperedHolds } from "./enchantments.mjs";
 
 const SCOPE = "azeroth-rpg";
 const int = v => Math.trunc(Number(v)) || 0;
@@ -166,7 +167,9 @@ async function landExpose(who, n, { list, targetActorOf, fired, recordHit }) {
     if (!victim) continue;
     let effectId = null;
     try {
-      if (victim.isOwner) effectId = (await layExposeHere(victim, { ap, by: who.uuid }))?.id ?? null;
+      // 08 §5's Tempered: the suit's Armor Points cannot be reduced, so the line below says it was not laid.
+      if (temperedHolds(victim)) effectId = null;
+      else if (victim.isOwner) effectId = (await layExposeHere(victim, { ap, by: who.uuid }))?.id ?? null;
       else {
         const gm = game.users?.activeGM ?? null;
         if (gm) effectId = (await gm.query(ROGUE_QUERY, { act: "expose", victimUuid: victim.uuid, ap, byUuid: who.uuid }, { timeout: 15000 }))?.effectId ?? null;

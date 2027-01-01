@@ -14,7 +14,16 @@ export const EXPLOSIVES=Object.freeze({
   "small-seaforium-charge":Object.freeze({placed:true,radius:10}),
   "large-seaforium-charge":Object.freeze({placed:true,radius:10}),
   "powerful-seaforium-charge":Object.freeze({placed:true,radius:15}),
-  "the-big-one":Object.freeze({placed:true,radius:20})
+  "the-big-one":Object.freeze({placed:true,radius:20}),
+  // 08 §18's learned bombs, nets and bolas (0.23.0). `damage` is a blow the Test does not stop; `lasting` a
+  // condition that ends as the condition itself says, so no duration is asked of the GM.
+  "caltrop-bomb":Object.freeze({condition:"slowed"}),
+  "snap-flash":Object.freeze({condition:"blinded",resist:{resilience:"reflex",dc:12},nextTurn:true}),
+  "hide-bolas":Object.freeze({condition:"prone",resist:{resilience:"reflex",dc:12},lasting:true}),
+  "weighted-net":Object.freeze({condition:"entangled",resist:{resilience:"reflex",dc:12},nextTurn:true}),
+  "heavy-woolen-net":Object.freeze({condition:"entangled",resist:{resilience:"reflex",dc:14},nextTurn:true}),
+  "flash-bomb":Object.freeze({condition:"frightened",resist:{resilience:"spirit",dc:14},nextTurn:true}),
+  "mithril-shrapnel-bomb":Object.freeze({condition:"bleeding",value:2,resist:{resilience:"reflex",dc:16},damage:true,lasting:true})
 });
 /**
  * **A WOUND-UP SHEEP RUNS AND GOES OFF** (08 §13's Explosive Sheep: *A wound-up sheep that runs 30 feet and

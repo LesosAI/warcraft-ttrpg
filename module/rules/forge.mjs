@@ -372,8 +372,10 @@ export function build({ base, rarity = "common", prefixes = [], suffix = null, g
       traits.push(withValue(`${affix.name} (${grade})`, resolved[affix.name]));
       // A Greater School enchantment costs the blade 1 Damage Rating; a
       // Legendary pays no Rating for one (08 §5).
-      if (grade === "Greater" && affix.family === "school" && !legendary && typeof system.rating === "number") {
-        system.rating = Math.max(0, system.rating - 1);
+      // **Fel-touched alone ADDS it**: 1 at Lesser and 2 at Greater, in place of the cost.
+      if (typeof system.rating === "number") {
+        if (affix.name === "Fel-touched") system.rating += grade === "Greater" ? 2 : 1;
+        else if (grade === "Greater" && affix.family === "school" && !legendary) system.rating = Math.max(0, system.rating - 1);
       }
       continue;
     }

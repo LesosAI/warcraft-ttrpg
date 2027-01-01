@@ -5,7 +5,7 @@
  *
  * Cost modifiers the book states:
  *  - Sunder Armor (Warrior feature): Sunder costs 3 instead of 4 (the class talent audit, D-1871).
- *  - Deflecting at Greater grade (08 SS6): Riposte costs 2.
+ *  - Balanced at Greater grade (08 §5): Riposte costs 2.
  *  - Return Stroke (talent, the Blademaster's): Riposte costs 2 less per rank.
  *  - Charge (Warrior feature): the first Overbear or Sunder each encounter
  *    costs nothing and grants 1 Rage.
@@ -15,6 +15,7 @@
 import { AZEROTH } from "../config.mjs";
 import { resistsForcedMovement, rung } from "./size.mjs";
 import { maneuverPriceOf } from "./maneuver-pool.mjs";
+import { clausesOf, enchantmentsIn } from "./enchantments.mjs";
 
 const BASE = Object.fromEntries(AZEROTH.maneuvers.map(m => [m.key, m.cost]));
 
@@ -50,9 +51,11 @@ export function maneuverCost(key, { features = [], talents = [], grants = [], ch
     cost = Math.min(cost, SUNDER_ARMOR_COST);
     rows.push({ name: "Sunder Armor", cost });
   }
-  if (key === "riposte" && grants.some(g => /Deflecting \(Greater\)/i.test(String(g)))) {
-    cost = Math.min(cost, 2);
-    rows.push({ name: "Deflecting (Greater)", cost });
+  // 08 §5's Balanced (Greater): *Boon on Parry, and Riposte costs 2 Momentum*.
+  const balanced = key === "riposte" ? enchantmentsIn(grants).find(e => clausesOf(e).riposte) : null;
+  if (balanced) {
+    cost = Math.min(cost, clausesOf(balanced).riposte);
+    rows.push({ name: balanced.name, cost });
   }
   // **04's RETURN STROKE** (the Legacy branches' B6: *Your Riposte costs 2 Rage less per
   // rank*; the lead, phase 0: *"Keep it free"* - rank 2's Riposte costs nothing): off

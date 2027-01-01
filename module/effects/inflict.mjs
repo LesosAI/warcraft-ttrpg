@@ -40,6 +40,7 @@ import { refuseMaw } from "./maw-shield.mjs";
 import { refusePetrified } from "./petrification.mjs";
 import { SB_CONTROL_STATE } from "../rules/spellbreaker-feature-animations.mjs";
 import { VC_FEAR_STATE, VC_STUN_STATE, cleanVcMark } from "../rules/voidcaller-feature-animations.mjs";
+import { anchoredBy } from "../rules/enchantments.mjs";
 // R8: Bleeding by source (the class talent audit; D-1866).
 import { BLEED_SOURCES_FLAG, BLEED_SOURCE_MARK, UNSOURCED, bleedLayered, bleedLayers, bleedReconciled, bleedTotal } from "../rules/bleeding.mjs";
 
@@ -159,6 +160,8 @@ async function inflictHere({ victim, id, value, until = null, marks = {}, byUuid
     // 05's size rule alone: a creature's own *cannot be moved* is a forced move's refusal, and
     // its Prone is refused, where it is, by its own condition immunities.
     if (by && beingMovedBy(victim, by) === "outsized") return landing(victim.name, id, value, false, "outsized");
+    // 08 §5's Anchored (Greater): *nothing knocks you Prone against your will*, whoever else lays it.
+    if (byUuid !== victim.uuid && anchoredBy(victim)?.noProne) return landing(victim.name, id, value, false, "anchored");
   }
   // What stood before is the condition's OWN effect (D-997): a carrier holding the status (Frost
   // Fever's Slowed) is not it, so a hit that lays the condition beside a carrier laid it fresh, and

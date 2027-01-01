@@ -333,7 +333,8 @@ export function recipeCard({
   const refusals = [
     ...(resolved.refusal ? [resolved.refusal] : []),
     ...craftRefusals({
-      profession: trade, base, tier, rarity, affixes: picked, signature: sig,
+      // A recipe drawn is a recipe known: `recipesFor` has left out what is still to be learned.
+      profession: trade, base, tier, rarity, affixes: picked, signature: sig, known: true,
       enforced: downtime?.enforced === true, open: downtime?.open === true,
       toolCarried, reagents, have, room, cut, prefixRow: prefixDrawn
     })

@@ -149,6 +149,8 @@ import { dayNightBatch } from "./quench-day-night.mjs";
 import { uiSoundsBatch } from "./quench-ui-sounds.mjs";
 import { levelUpBatch } from "./quench-level-up.mjs";
 import { auctionBatch } from "./quench-auction.mjs";
+// Recipes found, learned, made, and the GM's own (0.23.0).
+import { recipesBatch } from "./quench-recipes.mjs";
 import { perceptionsBatch } from "./quench-perceptions.mjs";
 import { livingScenesBatch } from "./quench-living-scenes.mjs";
 import { lightSourcesBatch } from "./quench-light-sources.mjs";
@@ -207,6 +209,8 @@ import { rangerReworkBatch } from "./quench-ranger-rework.mjs";
 import { rogueTalentsBatch } from "./quench-rogue-talents.mjs";
 // The Rogue rework (0.20.0): the finisher lines, Kidney Shot, Slice and Dice, Expose Armor, Tricks of the Trade, Poison Craft.
 import { rogueReworkBatch } from "./quench-rogue-rework.mjs";
+// 08 §5's enchantments at their doors (0.23.0).
+import { enchantmentsBatch } from "./quench-enchantments.mjs";
 // The Rogue, Druid and Ranger rework's pictures and sounds (Phase 6), read back live under the recorder.
 import { rdrAnimationsBatch } from "./quench-rdr-animations.mjs";
 // The Priest's and the Shaman's thirty-six (D-774): written in Phases 8 and 9,
@@ -759,6 +763,9 @@ export function registerQuenchTests() {
     quench.registerBatch("azeroth-rpg.living-scenes", livingScenesBatch, {
       displayName: "AZEROTH: Living scenes, over a map and in a Region"
     });
+    quench.registerBatch("azeroth-rpg.recipes", recipesBatch, {
+      displayName: "AZEROTH: Recipes, learned and made, and the GM's own"
+    });
     quench.registerBatch("azeroth-rpg.auction", auctionBatch, {
       displayName: "AZEROTH: The auction house, stocked, asked for and sold"
     });
@@ -842,6 +849,9 @@ export function registerQuenchTests() {
     });
     quench.registerBatch("azeroth-rpg.rogue-rework", rogueReworkBatch, {
       displayName: "AZEROTH: The Rogue rework - finishers, Kidney Shot, Slice and Dice, Expose Armor, Tricks of the Trade, Poison Craft"
+    });
+    quench.registerBatch("azeroth-rpg.enchantments", enchantmentsBatch, {
+      displayName: "AZEROTH: 08's enchantments - what a hit lays, the roll dialog's lines, what is refused, the light, Ward and hunger"
     });
     quench.registerBatch("azeroth-rpg.rdr-animations", rdrAnimationsBatch, {
       displayName: "AZEROTH: The Rogue's, the Druid's and the Ranger's animations and sounds, read back live"

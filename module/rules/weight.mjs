@@ -90,6 +90,10 @@ const GEAR_KIND = Object.freeze({
   "Tomes": "tome",
   "Manuals": "tome",
   "Scrolls": "paper",
+  // 08 §18's recipes: a page (0.23.0), and §12's goods of an enchanter's and field gear.
+  "Recipes": "paper",
+  "Enchanted goods": "flask",
+  "Field gear": "flask",
   "Maps, letters and seals": "paper",
   "Instruments and games": "instrument",
   "Ritual and cultural goods": "ritual",
@@ -166,7 +170,8 @@ export function weightFor(doc, makerOf = () => null) {
   const tail = parts.length > 1 ? parts[parts.length - 1] : parts[0] ?? "";
 
   // A §20 unique prints its own Weight and always has (D-378).
-  if (tail === "Unique") return sys?.weight ?? null;
+  // §18's learned designs print theirs in the same run (0.23.0).
+  if (tail === "Unique" || tail === "Learned designs") return sys?.weight ?? null;
 
   // A Classic find weighs its BASE's row (D-685): its section is
   // `Classic · <Zone>`, which 08 §11 has no row for, so the parser works the

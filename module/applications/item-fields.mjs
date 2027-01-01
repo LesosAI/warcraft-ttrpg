@@ -42,6 +42,7 @@ import { useParts } from "../rules/consumables.mjs";
 import { DISEASES } from "../rules/afflictions.mjs";
 // Every profession that makes an item (O-662, D-1960).
 import { craftsOf } from "../rules/recipes.mjs";
+import { recipeOf } from "../rules/learned-recipes.mjs";
 import { FOOD_KINDS, derivedRestores, qualityMultiplier } from "../rules/provisions.mjs";
 
 /** Fields every imported item carries, shown under the header. */
@@ -358,6 +359,8 @@ export const ITEM_FIELDS = Object.freeze({
   ]),
 
   gear: Object.freeze([
+    // **WHAT A RECIPE TEACHES** (08 §18, 0.23.0): read-only, and drawn on a recipe alone.
+    { path: "recipe", label: "AZEROTH.Item.Teaches", type: "derived" },
     { path: "traits", label: "AZEROTH.Item.Traits", type: "tags" },
     // Which of 08 §11's thirteen slots it is worn in, or none (D-686,
     // D-689). Nullable, as `launcher` is on a weapon: most gear is worn in
@@ -516,6 +519,7 @@ const DERIVED_WORDS = Object.freeze({
   // Who makes it and what it is made of (D-1918, D-1958): the frames and the two enums.
   craftedBy: "Crafted by {trade}, tier {tier}",
   craftedByMore: "{trade}, tier {tier}",
+  teaches: "{name}, by {trade}, tier {tier}",
   materialTier: "{family}, tier {tier}",
   // A named Augment worth the tier's bonus (D-2152): no number until a bearer holds it.
   augmentByTier: "The bonus for your tier",
@@ -685,6 +689,12 @@ export function derivedValue(path, system, labels = null) {
     if (!stamps.length) return null;
     return joinParts(stamps.map((s, i) => fill(i === 0 ? words.craftedBy : words.craftedByMore,
       { trade: words.professions?.[s.trade] ?? s.trade, tier: s.tier })));
+  }
+
+  // **WHAT A RECIPE TEACHES** (08 §18).
+  if (path === "recipe") {
+    const r = recipeOf({ type: "gear", system });
+    return r ? fill(words.teaches, { name: r.name, trade: words.professions?.[r.trade] ?? r.trade, tier: r.tier }) : null;
   }
 
   // **WHAT KIND OF MATERIAL IT IS** (D-1958): *Ore, tier 1*, or the family alone where no tier is stated.

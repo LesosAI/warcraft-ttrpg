@@ -267,6 +267,7 @@
   </div>
 
   <div class="azeroth-forge-buttons">
+    {{#if canRecipe}}<button type="button" class="azeroth-forge-quiet" data-action="forgeMakeRecipe" data-tooltip="{{localize "AZEROTH.Forge.MakeRecipeTip"}}">{{localize "AZEROTH.Forge.MakeRecipe"}}</button>{{/if}}
     <button type="button" class="azeroth-forge-quiet" data-action="forgeReset">{{localize "AZEROTH.Forge.Reset"}}</button>
     <button type="submit" {{#unless summary.ok}}aria-disabled="true"{{/unless}}>{{localize "AZEROTH.Forge.Apply"}}</button>
   </div>

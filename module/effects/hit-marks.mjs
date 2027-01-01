@@ -15,6 +15,7 @@
 
 import { AZEROTH } from "../config.mjs";
 import { cleanHitMark, hitMarkCarries, HIT_MARK_FLAG, momentumLoss } from "../rules/hit-marks.mjs";
+import { temperedHolds } from "./enchantments.mjs";
 
 export const HIT_MARK_QUERY = "azeroth-rpg.hitMark";
 
@@ -98,6 +99,8 @@ export async function layHitMark({ victim = null, mark = null, by = null, span =
   const clean = cleanHitMark(mark);
   const named = row => ({ ...row, name: String(name || row?.name || "") });
   if (!victim || !clean) return named({ name: victim?.name ?? "", landed: false, effectId: null });
+  // 08 §5's Tempered: a spell takes no Armor Point off the suit either.
+  if (clean.kind === "apDrop" && temperedHolds(victim)) return named({ name: victim.name, landed: false, effectId: null });
   const originUuid = by?.uuid ?? null;
   try {
     return named(await ask(victim, { op: "mark", victimUuid: victim.uuid, originUuid, mark: clean, span },

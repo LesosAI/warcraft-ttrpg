@@ -51,6 +51,7 @@ export const REFUSALS = Object.freeze({
   custody: "AZEROTH.Trade.Item.Custody",
   spokenFor: "AZEROTH.Trade.Item.SpokenFor",
   bound: "AZEROTH.Trade.Item.Bound",
+  soulbound: "AZEROTH.Enchantment.Refuse.Trade",
   placed: "AZEROTH.Trade.Item.Placed",
   lit: "AZEROTH.Trade.Item.Lit",
   full: "AZEROTH.Trade.Item.Full",

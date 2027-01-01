@@ -129,7 +129,8 @@ export function identifiable(rarity) {
  * @returns {boolean}
  */
 export function alwaysKnown(item) {
-  return isConsumableGood({ type: item?.type, system: item?.system });
+  // And a recipe (08 §18), which is a page with its name at the head of it.
+  return isConsumableGood({ type: item?.type, system: item?.system }) || Boolean(item?.type === "gear" && item.system?.recipe);
 }
 
 /** The Arcana Test's DC for this quality, or null where it is never unidentified. */

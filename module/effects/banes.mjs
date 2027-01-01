@@ -112,7 +112,7 @@ function laidBaneEffects(actor, kind = null) {
  * which is what lets the query handler and the local path share it. A LASTING
  * one (D-757) keeps its flag and its span, and nothing spends it.
  */
-function baneData({ victim, kind, banes, source, originUuid, lasting = false, except = null, only = null, span = null, stackGroup = null }) {
+function baneData({ victim, kind, banes, source, originUuid, lasting = false, except = null, only = null, span = null, stackGroup = null, resilience = null }) {
   // A span the layer names - Taunt's *until the end of your next turn* is the
   // WARRIOR's, Judgement's *one round per rank* its own count (D-772) - else the
   // victim's own next turn, the backstop it always was.
@@ -140,6 +140,8 @@ function baneData({ victim, kind, banes, source, originUuid, lasting = false, ex
       ...(except ? { except } : {}),
       // And the one creature it bears on (04's Feint, D-773): *against you*.
       ...(only ? { only } : {}),
+      // And the one Resilience (08 §5's Shadowed).
+      ...(resilience ? { resilience } : {}),
       ...(lasting ? { lasting: true } : {})
     } } }
   };
@@ -154,7 +156,7 @@ function baneData({ victim, kind, banes, source, originUuid, lasting = false, ex
  * its own effect (D-657). Two different sources stack, and the dice ceiling
  * takes care of the arithmetic.
  */
-async function layHere({ victim, kind, banes, source, originUuid, lasting = false, except = null, only = null, span = null, stackGroup = null, requiresHearing = false, bellowDelivery = null }) {
+async function layHere({ victim, kind, banes, source, originUuid, lasting = false, except = null, only = null, span = null, stackGroup = null, requiresHearing = false, bellowDelivery = null, resilience = null }) {
   const hearingRefused = () => {
     const reason = bellowDeliveryRefusal(victim, originUuid, bellowDelivery);
     if (reason) throw new Error(game.i18n.format(reason === 'range' ? 'AZEROTH.Laid.TooFar'
@@ -166,7 +168,7 @@ async function layHere({ victim, kind, banes, source, originUuid, lasting = fals
   hearingRefused();
   if (refuseLaidTarget(victim)) return null;
   if (sentinelRejectsTaunt(victim, source)) return null;
-  const row = cleanLaidBane({ kind, banes, source, lasting, except, only, stackGroup });
+  const row = cleanLaidBane({ kind, banes, source, lasting, except, only, stackGroup, resilience });
   if (!row) return null;
   const stale = laidBaneEffects(victim, row.kind).filter(e => {
     const held = e.flags?.["azeroth-rpg"]?.[LAID_BANE_FLAG] ?? {};
@@ -178,7 +180,7 @@ async function layHere({ victim, kind, banes, source, originUuid, lasting = fals
   if (stale.some(id => (victim.effects ?? []).some(effect => effect.id === id)))
     throw new Error(game.i18n.localize('AZEROTH.Laid.ReplacementUnconfirmed'));
   const [made] = await victim.createEmbeddedDocuments("ActiveEffect", [
-    baneData({ victim, kind: row.kind, banes: row.banes, source: row.source, originUuid, lasting: row.lasting === true, except: row.except ?? null, only: row.only ?? null, span, stackGroup: row.stackGroup ?? null })
+    baneData({ victim, kind: row.kind, banes: row.banes, source: row.source, originUuid, lasting: row.lasting === true, except: row.except ?? null, only: row.only ?? null, span, stackGroup: row.stackGroup ?? null, resilience: row.resilience ?? null })
   ]);
   // And the effect it made, so a hit turned into a miss deletes exactly that one
   // (the Legacy branches' door 13, `rules/miss.mjs`).
@@ -231,7 +233,7 @@ export async function endBane({ victim = null, source = "", by = null } = {}) {
  * The GM-side handler. Throws with the reason, which travels back to the
  * caller as the refusal.
  */
-export async function layBaneQueryHandler({ victimUuid, kind, banes, source, originUuid, lasting = false, except = null, only = null, span = null, stackGroup = null, requiresHearing = false, bellowDelivery = null, end = false } = {}, { user = null } = {}) {
+export async function layBaneQueryHandler({ victimUuid, kind, banes, source, originUuid, lasting = false, except = null, only = null, span = null, stackGroup = null, requiresHearing = false, bellowDelivery = null, resilience = null, end = false } = {}, { user = null } = {}) {
   const victim = await fromUuid(victimUuid);
   if (!victim || victim.documentName !== "Actor") throw new Error(game.i18n.localize("AZEROTH.Reaction.Refuse.Gone"));
   // The layer has to own what laid it; the victim is the GM's business.
@@ -249,7 +251,7 @@ export async function layBaneQueryHandler({ victimUuid, kind, banes, source, ori
     if (!originUuid) return { ended: 0 };
     return { ended: await endHere({ victim, source: String(source ?? ""), originUuid }) };
   }
-  const done = await layHere({ victim, kind, banes, source, originUuid, lasting: lasting === true, except, only, span, stackGroup, requiresHearing, bellowDelivery });
+  const done = await layHere({ victim, kind, banes, source, originUuid, lasting: lasting === true, except, only, span, stackGroup, requiresHearing, bellowDelivery, resilience });
   if (!done) throw new Error(game.i18n.localize("AZEROTH.Reaction.Refuse.Unreadable"));
   return done;
 }
@@ -266,6 +268,7 @@ export async function layBaneQueryHandler({ victimUuid, kind, banes, source, ori
  * @param {number} o.banes
  * @param {string} o.source  what laid it, for the dialog's own line
  * @param {Actor|null} [o.by]  who laid it
+ * @param {string|null} [o.resilience]  the one Resilience a Resilience Bane bears on
  * @param {boolean} [o.requiresHearing] refuse a Deafened recipient at delivery
  * @param {boolean} [o.lasting]  a span rather than a count (D-757): every Test
  *   of the kind until the effect's own clock runs out, and never spent
@@ -279,15 +282,15 @@ export async function layBaneQueryHandler({ victimUuid, kind, banes, source, ori
  *   creature the Bane bears on (04's Feint: *the target's next attack against
  *   you*; D-773), spent only by an attack against it
  */
-export async function layBane({ victim, kind, banes, source = "", by = null, lasting = false, except = null, only = null, span = null, stackGroup = null, requiresHearing = false, bellowDelivery = null } = {}) {
+export async function layBane({ victim, kind, banes, source = "", by = null, lasting = false, except = null, only = null, span = null, stackGroup = null, requiresHearing = false, bellowDelivery = null, resilience = null } = {}) {
   if (!victim) {
     ui.notifications?.warn(game.i18n.localize("AZEROTH.Reaction.Refuse.Gone"));
     return null;
   }
   const originUuid = by?.uuid ?? null;
-  const payload = { victimUuid: victim.uuid, kind, banes, source, originUuid, lasting: lasting === true, except, only, span, stackGroup, requiresHearing, bellowDelivery };
+  const payload = { victimUuid: victim.uuid, kind, banes, source, originUuid, lasting: lasting === true, except, only, span, stackGroup, requiresHearing, bellowDelivery, ...(resilience ? { resilience } : {}) };
   try {
-    if (victim.isOwner) return await layHere({ victim, kind, banes, source, originUuid, lasting: lasting === true, except, only, span, stackGroup, requiresHearing, bellowDelivery });
+    if (victim.isOwner) return await layHere({ victim, kind, banes, source, originUuid, lasting: lasting === true, except, only, span, stackGroup, requiresHearing, bellowDelivery, resilience });
     const gm = game.users.activeGM;
     // Its own words (the B1 fix run): it said *Binding needs a GM online*.
     if (!gm) throw new Error(game.i18n.localize("AZEROTH.Laid.BaneNoGM"));
@@ -308,13 +311,13 @@ export async function layBane({ victim, kind, banes, source = "", by = null, las
  *
  * @returns {Promise<string[]>} the sources spent, for the card's own line
  */
-export async function spendLaidBanes(actor, kind, { target = null } = {}) {
+export async function spendLaidBanes(actor, kind, { target = null, resilience = null } = {}) {
   if (!actor?.isOwner) return [];
   // A LASTING Bane is a span and never a count (D-757): it stands until its
   // effect's own clock takes it off, whatever the roll. One laid against one
   // creature alone (04's Feint, D-773) is spent only by a Test against it, and a
   // Bane on every Test by a Test of any kind: `rules/banes.mjs#baneSpentBy`.
-  const effects = (actor?.effects ?? []).filter(e => baneSpentBy(e.flags?.["azeroth-rpg"]?.[LAID_BANE_FLAG] ?? null, kind, target));
+  const effects = (actor?.effects ?? []).filter(e => baneSpentBy(e.flags?.["azeroth-rpg"]?.[LAID_BANE_FLAG] ?? null, kind, target, resilience));
   if (!effects.length) return [];
   const names = effects
     .map(e => String(e.flags?.["azeroth-rpg"]?.[LAID_BANE_FLAG]?.source ?? ""))

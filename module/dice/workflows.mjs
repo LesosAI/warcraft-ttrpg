@@ -163,7 +163,7 @@ import { requestBellowUse, bellowCommitValid, payBellowUse } from "../effects/be
 import { UNANSWERED_FLAG, blockReduction, canReact, meleeInHand, parryHolds, shieldsHeld, standingMarkRefusal, unansweredBy } from "../rules/reactions.mjs";
 import { SHIELD_MOVES, shieldAutomation, shieldDoorOf, shieldDoorRefusal, strikeIsFlexible } from "../rules/blocks.mjs";
 import { POISON_ROUNDS, coatingAction, coatingFired, consumableEnds, consumableImmunities, endsOnHit, flatten, goesOn, hasUse, poisonTick, runAfter, spendOne } from "../rules/consumables.mjs";
-import { coatingAfter, coatingName, coatingWith, coatingsOf, envenomFor } from "../rules/consumables.mjs";
+import { coatingAfter, coatingName, coatingAsksSchool, coatingGrants, coatingWith, coatingsOf, envenomFor } from "../rules/consumables.mjs";
 // 08 section 12's Boon on a named skill and its sense (D-2552): the carrier flags a drink lays.
 import { CONSUMABLE_BOON_FLAG, CONSUMABLE_SIGHT_FLAG, boonCarrierFlag } from "../rules/consumable-boons.mjs";
 import { guardPendingCustodyItem } from "../rules/item-custody-guard.mjs";
@@ -172,7 +172,7 @@ import { thistleTeaRefill, thistleTeaFatigue } from "../rules/thistle-tea.mjs";
 import { WISDOM_FLAG, isDistilledWisdom } from "../rules/distilled-wisdom.mjs";
 import { isCleanse } from "../rules/antivenom.mjs";
 import { isSkillManual, manualKey, manualRefusal, manualWrites, MANUAL_REFUSAL_KEY, MANUALS_READ_FLAG, SKILL_XP_FLAG } from "../rules/manuals.mjs";
-import { xpWrite } from "./profession-workflows.mjs";
+import { learnRecipe, xpWrite } from "./profession-workflows.mjs";
 import { petrifiedRefusal } from "../rules/petrification.mjs";
 import { refusePetrified } from "../effects/petrification.mjs";
 import { isRemedy } from "../rules/cures.mjs";
@@ -301,6 +301,9 @@ import { layWeaponCut, weaponCutWords } from "../effects/weapon-cut.mjs";
 import { drainFrom, tierHealFrom } from "../rules/enchanter-signatures.mjs";
 // 08 §5's Corruption traits (D-911): Fel-touched's natural 1.
 import { traitExposures } from "../rules/trait-corruption.mjs";
+// 08 §5's enchantments at the attack (0.23.0).
+import { anchoredBy, armoredDamage, blessedToll, firedTextKey, impalePull } from "../rules/enchantments.mjs";
+import { ENCHANTMENT_LANDINGS, enchantmentManeuverRefusal, landEnchantment, payBlessedToll } from "../effects/enchantments.mjs";
 import { nameBeacon } from "../effects/beacon.mjs";
 import {
   ALTERNATE_FLAG, alternateCast, alternateFor, castAsFor, damageBuffFor, featureDamageLane, momentumOnHitFor, nextSpellGrants, onUseOf,
@@ -881,7 +884,7 @@ export { identifyTest } from "./identify-workflows.mjs";
 // disenchant and the enchantment laid in place, in a module of their own.
 export {
   craft, workProject, abandonProject, collectProject, gather, harvest, disenchant, enchant,
-  chooseProfession, pickProfessionSkill, raiseProfessionRank,
+  chooseProfession, pickProfessionSkill, raiseProfessionRank, learnRecipe, learnedProducts,
   craftSnapshot, gatherSnapshot, professionMaterials, projectsOf, harvestSnapshotOf, refusalWords,
   CRAFT_PROJECT_FLAG, CRAFTED_FLAG, HARVESTED_FLAG
 } from "./profession-workflows.mjs";
@@ -1406,7 +1409,7 @@ export async function rollTest({
   // target as it stands now, through the one reading the dialog asked.
   const riderLinesNow = riderAttack
     // An unarmed strike carries no Demon Hunter weapon rider (the review's M3; `rules/unarmed.mjs` decides).
-    ? (actor?.riderLines?.({ weapon: strike?.rangeKind ?? null, opening: openingGate(actor?.openingState?.(first, { hidden: hiddenAtRoll }) ?? null, first), target: first, unarmed: isUnarmedStrike(strike) }) ?? [])
+    ? (actor?.riderLines?.({ weapon: strike?.rangeKind ?? null, opening: openingGate(actor?.openingState?.(first, { hidden: hiddenAtRoll }) ?? null, first), target: first, unarmed: isUnarmedStrike(strike), effects: weaponEffects }) ?? [])
     : [];
   const primedLines = riderLinesNow.filter(l => l.primed);
   const primedIds = primedLines.map(l => l.identifier);
@@ -1957,7 +1960,7 @@ export async function rollTest({
   // and whether the roller left the line ticked is not the tool's business.
   // One that bears only on a Test against one creature (04's Feint, D-773) is
   // spent only by a Test at it.
-  const baneSources = await spendLaidBanes(actor, kind, { target: first });
+  const baneSources = await spendLaidBanes(actor, kind, { target: first, resilience });
   if (baneSources.length) {
     roll.options.provenance.push({ label: "AZEROTH.Modifier.LaidBane", value: null, formula: baneSources.join(", ") });
   }
@@ -1981,7 +1984,8 @@ export async function rollTest({
   }
   // The Effect traits the roll fired (08 §5, 2026-09-06): Nick's damage, a
   // condition the card offers, Maim's table, the rest as fired notes.
-  const fired = kind === "attack" ? firedTraits(weaponEffects, outcome) : [];
+  // A graded enchantment's *On SL 2* (`rules/enchantments.mjs`) waits on an attack, and a Parry is not one (06 §6).
+  const fired = kind === "attack" ? firedTraits(weaponEffects, outcome).filter(f => !(parry && f.enchantment === true)) : [];
   // **04's RAKING CLAWS** (the Sovereign: *it is Bleeding 2, in place of the Bleeding 1 your claws' Bleed gives*):
   // the claws' own Bleed withdrawn from the card, Raking Claws' Bleeding laid on the claw-hit hook (D-1229).
   if (clawsBlow && (actor.talentRanks?.("Raking Claws") ?? 0) > 0) {
@@ -2476,6 +2480,8 @@ export async function rollTest({
             const token = tokenDocOfTarget(t);
             const before = token ? { x: token.x, y: token.y } : null;
             const from = strikerDoc && token && strikerDoc.parent === token.parent ? (strikerDoc.getCenterPoint?.() ?? null) : null;
+            // 08 §5's Anchored: *Shove and Hook do not move you*.
+            if (anchoredBy(victim)) { words.push(game.i18n.format("AZEROTH.Enchantment.Anchored.Shove", { name })); continue; }
             const r = from ? await forceMove({ token, from, feet: l.feet, toward: "away", by: actor, name }) : { name, feet: 0, moved: false, reason: "unmeasured" };
             if (r.moved && r.feet > 0 && before) recordHit(ti, { kind: "push", landed: true, from: before });
             words.push(forcedWords(r, { toward: "away", source: f.name }));
@@ -2483,10 +2489,17 @@ export async function rollTest({
             const loss = await loseReaction({ victim, by: actor, name });
             if (loss?.lost) recordHit(ti, { kind: "reaction", lost: true });
             words.push(reactionLossText(loss));
+          } else if (ENCHANTMENT_LANDINGS.includes(l.kind)) {
+            // **WHAT A GRADED SCHOOL ENCHANTMENT LAYS** (08 §5; `effects/enchantments.mjs#landEnchantment`):
+            // Flaming's tick, Frostbound's Speed drop or Slowed, Shadowed's Bane.
+            const laid = await landEnchantment(l, { victim, by: actor, name, source: f.name });
+            if (laid.landing) recordLanding(ti, laid.landing);
+            if (laid.hit) recordHit(ti, laid.hit);
+            words.push(laid.text);
           }
         }
       }
-      f.text = [game.i18n.localize(`AZEROTH.Trait.Fired.${f.key}`), ...words].join(" ");
+      f.text = [game.i18n.localize(firedTextKey(f)), ...words].join(" ");
     }
   }
   // **WHAT A COMPANION'S BLOW DOES BY ITS OWNER'S TALENTS** (D-773): 04's
@@ -2497,6 +2510,20 @@ export async function rollTest({
   const companionOwner = kind === "attack" && !parry ? companionOwnerOf(actor) : null;
   const ownerTalents = companionOwner ? companionOwner.takenTalents() : [];
   const intimidations = [];
+  // **PLAGUEBOUND AT SL 2** (08 §5: *On SL 2, Body Resilience at DC 12 or 1 Fatigue*): a Test button a creature
+  // struck, and a failure gives the Fatigue (`dice/chat.mjs#rollResists`).
+  for (const f of fired) {
+    if (!f.fatigueTest) continue;
+    f.intimidate = { index: intimidations.length, resilience: "body", label: AZEROTH.resiliences.body, dc: f.fatigueTest.dc };
+    intimidations.push({ name: f.name, fatigue: f.fatigueTest.fatigue });
+    for (const ti of list.keys()) recordHit(ti, { kind: "test", name: f.name });
+  }
+  // **WHAT A LODGED WEAPON TAKES TO FREE** (08 §5's Impale, *a Strength Test at DC X, and a failed pull tears the
+  // wound for 1 damage*, and Barbed, which raises both): said on the card that lodges it.
+  for (const f of fired) {
+    const pull = f.key === "impale" ? impalePull(f.name, weaponEffects?.enchantments ?? []) : null;
+    if (pull) f.text = [f.text || game.i18n.localize(firedTextKey(f)), game.i18n.format("AZEROTH.Enchantment.Pull", pull)].join(" ");
+  }
   if (companionOwner) {
     for (const hit of companionHitConditionsFor(ownerTalents, { sl: outcome.sl, hit: outcome.success, tier: companionOwner.system?.tier ?? 1 })) {
       let landed = null;
@@ -3102,6 +3129,7 @@ export async function rollTest({
   });
   if (damage && outcome.success && equipmentDamage)
     roll.options.provenance.push({ label: "Winterfall Firewater", value: equipmentDamage });
+  const stormAt = t => (kind === "attack" && !parry ? armoredDamage(weaponEffects?.enchantments ?? [], t?.apByLocation?.[location ?? "body"] ?? null) : { damage: 0, name: null });
   const mitigate = (t,index=-1) => {
   const bonus=hitBonusDamageForTarget(bonuses,index,blowType);
   // The Witch Hunter's row for this target (`whBlow` above): its Rating, its Pierce and its Ward map less what the
@@ -3114,7 +3142,8 @@ export async function rollTest({
   return resolveDamage({
     ...(equipmentDamage ? { sourceDamageBonus: equipmentDamage } : {}),
     fireTakenBonus: t?.fireTakenBonus ?? 0,
-    rating: ratingWithBonus(bonus.rating + (wh?.rating ?? 0)),
+    // And Storm-called's 1 or 2 where the location struck holds 4 Armor Points or more (08 §5).
+    rating: ratingWithBonus(bonus.rating + (wh?.rating ?? 0) + stormAt(t).damage),
     sl: outcome.sl,
     kind: damage.kind ?? "physical",
     school: damage.school ?? null,
@@ -3151,6 +3180,8 @@ export async function rollTest({
   // The Witch Hunter's rows, named by their source, for the first target the card prints (the Tome's Pierce, Studied's
   // damage, an oil's, the Construct Decoction's).
   if (hit) for (const row of whBlow?.rows?.[0]?.provenance ?? []) roll.options.provenance.push({ label: row.label, value: row.value });
+  const storm = hit ? stormAt(first) : null;
+  if (storm?.damage) roll.options.provenance.push({ label: weaponEffects?.enchantmentName ?? storm.name, value: storm.damage });
   const damageByTarget = list.map((t,index) => (hit ? mitigate(t,index) : null));
   const damageResult = hit ? (damageByTarget[0] ?? mitigate(first)) : null;
   // **08 §18's LIFESTEALING** (*the target takes 2 Shadow damage, and Ward applies. You regain Health
@@ -3505,7 +3536,7 @@ export async function rollTest({
       // different sentences, and `AZEROTH.Trait.Fired.signature` would print
       // the same words under every one of them. `signatureEffects` puts the
       // item's own prose on the row.
-      text: f.text || game.i18n.localize(`AZEROTH.Trait.Fired.${f.key}`),
+      text: f.text || game.i18n.localize(firedTextKey(f)),
       // **A VALUE TAKEN OFF THE DAMAGE** (Sulfuron Hammer's *Scorched equal to
       // half the damage dealt, rounded down*, 08 SS20; D-696). It cannot be
       // known until the mitigation has run, so the DIVISOR travelled on the row
@@ -3812,6 +3843,13 @@ export async function rollTest({
     } catch (err) {
       console.warn("azeroth-rpg | Shield Slam's Sustain or Divine Storm's heal", err);
     }
+  }
+  // **08 §5's BLESSED (GREATER) IN A CORRUPTED HAND** (*A wielder carrying Fel or Undeath Corruption takes 1 damage
+  // per attack made with it*; `rules/enchantments.mjs#blessedToll`): once an Attack, hit or miss, so Extra Attack's
+  // second roll takes none.
+  if (kind === "attack" && !parry && secondRoll !== true && actor?.type === "character") {
+    const toll = blessedToll(weaponEffects?.enchantments ?? [], actor.system?.corruption ?? null);
+    if (toll > 0) await payBlessedToll(actor, toll, weaponEffects?.enchantmentName ?? null);
   }
   // **08 §5's FEL-TOUCHED ON A NATURAL 1** (*On a natural 1, make a Spirit Resilience
   // Test at DC 12 plus twice your tier. On a failure, gain 1 Fel Corruption*; the
@@ -15334,6 +15372,8 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
   if(item?.type==="gear"&&["target-dummy","advanced-target-dummy","masterwork-target-dummy","spring-loaded-grapple"].includes(item.system?.identifier))return usePlacedDevice({actor,item});
   if(ordinaryDrinkOf(item))return useOrdinaryDrink({actor,item});
   const {specialEquipmentOf}=await import("../rules/special-equipment.mjs");
+  // **A RECIPE IS READ ONCE AND KNOWN** (08 §18's *Recipes*): its own door, in the professions' queue.
+  if (actor && item?.system?.use?.kind === "recipe") return learnRecipe(actor, { itemId: item.id });
   if(specialEquipmentOf(item)) {
     const {requestSpecialEquipment}=await import("../effects/special-equipment.mjs");
     return requestSpecialEquipment({actor,item,targets:targets??[]});
@@ -15403,11 +15443,15 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
     return null;
   }
   let wardSchool = warding?.school ?? null;
-  if ((warding || supreme) && !wardSchool) {
+  // A lining's school is chosen as it is laid (08 §13's Warded and Spellwoven linings).
+  const lined = coatingAsksSchool(use);
+  if ((warding || supreme || lined) && !wardSchool) {
     const snapshot = JSON.stringify(use), name = item.name;
     const choice = await chooseOption(item, schools.map(key => ({key, name:game.i18n.localize(AZEROTH.schools[key]), description:""})), null,
-      {prompt:game.i18n.localize(supreme ? "AZEROTH.Use.SpellpowerSchool" : "AZEROTH.Use.WardSchool")});
-    if (!choice || !(supreme ? supremePowerChange(supreme, choice.key, schools) : wardingElixirChange(warding, choice.key, schools))) return null;
+      {prompt:supreme ? game.i18n.format("AZEROTH.Use.SpellpowerSchool", {n:supreme.amount, name:shown})
+        : game.i18n.localize(lined ? "AZEROTH.Use.LiningSchool" : "AZEROTH.Use.WardSchool")});
+    if (!choice || !(supreme ? supremePowerChange(supreme, choice.key, schools) : lined ? schools.includes(choice.key)
+      : wardingElixirChange(warding, choice.key, schools))) return null;
     if (!actor.isOwner || actor.items.get(item.id) !== item || item.parent !== actor || item.name !== name
       || item.system.quantity !== held || JSON.stringify(item.system.use) !== snapshot) {
       ui.notifications?.warn(game.i18n.localize("AZEROTH.Use.Changed"));
@@ -15539,6 +15583,8 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
       name: shown, kind: use.kind, trait: use.trait ?? null, rating: use.rating ?? null,
       // The poison's recipe tier (08 §12's Crafting table; D-2553), carried to the carrier it lays.
       ...(use.kind === "poison" && Number.isInteger(item.system?.craft?.tier) ? { tier: item.system.craft.tier } : {}),
+      // What its wearer is granted while it lasts (`rules/grants.mjs#grantsOn`), the school chosen above in it.
+      ...(use.grants?.length ? { grants: coatingGrants(use, wardSchool) } : {}),
       statuses: [...(use.statuses ?? [])],
       // The dose's own DC (08 §12, set by its tier, D-2573). 04's Deft Hands is gone
       // (D-2579): a dose made with 02's Poison Craft carries the Rogue's Spell DC where
@@ -15666,7 +15712,7 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
     if (powerChange) {
       const data = {name:`${shown} (${game.i18n.localize(AZEROTH.schools[wardSchool])})`, img:item.img, origin:actor.uuid,
         ...timing, disabled:false, system:{changes:[powerChange]},
-        flags:{'azeroth-rpg':{consumable:item.system.identifier || item.name, [SUPREME_POWER_FLAG]:{version:1,school:wardSchool},
+        flags:{'azeroth-rpg':{consumable:item.system.identifier || item.name, ...restFlag, [SUPREME_POWER_FLAG]:{version:1,school:wardSchool},
           [ITEM_USE_FLAG]: carrierItemUse(use, { look: 'power' })}}};
       const existing = [...actor.effects].filter(effect => effect.getFlag('azeroth-rpg', SUPREME_POWER_FLAG)?.version === 1);
       if (existing.length) {
@@ -18723,6 +18769,13 @@ export async function useManeuver({ actor, key, targets = null } = {}) {
   if (!actor || !entry) return null;
   if (key === "disarm" && (targets ?? []).some(target => stonemaulGrip(targetActorOf(target)?.takenTalents?.() ?? []))) {
     ui.notifications?.warn(game.i18n.localize("AZEROTH.StonemaulGrip.Immune"));
+    return null;
+  }
+  // 08 §5's Sure-grip and Soulbound (*Cannot be Disarmed*) and Tempered (*Sundering does not break it*): refused before
+  // the Momentum is spent, where nothing the target holds or wears can be taken or broken.
+  const proof = enchantmentManeuverRefusal(key, (targets ?? []).map(t => targetActorOf(t)).filter(Boolean));
+  if (proof) {
+    ui.notifications?.warn(proof);
     return null;
   }
   // 06 §10 (door 10): a spirit makes no maneuver in the living world.

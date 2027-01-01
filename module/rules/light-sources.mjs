@@ -19,6 +19,8 @@
  * by the candle.
  */
 
+import { enchantmentLights } from "./enchantments.mjs";
+
 const HOUR = 3600;
 
 /** What a light source feeds on. */
@@ -173,8 +175,8 @@ export function radiiOf(source, { shuttered = false } = {}) {
  */
 export function widestLight(lit = []) {
   let best = null;
-  for (const { key, shuttered } of lit) {
-    const source = Object.hasOwn(LIGHT_SOURCES, key ?? "") ? LIGHT_SOURCES[key] : null;
+  for (const { key, shuttered, source: own = null } of lit) {
+    const source = own ?? (Object.hasOwn(LIGHT_SOURCES, key ?? "") ? LIGHT_SOURCES[key] : null);
     if (!source) continue;
     const { bright, dim } = radiiOf(source, { shuttered });
     const wider = !best || dim > best.dim || (dim === best.dim && bright > best.bright)
@@ -201,5 +203,7 @@ export function litLights(actor) {
     if (!item && LIGHT_SOURCES[flag.key]?.fuel !== FUEL.self) continue;
     out.push({ effect, item, key: flag.key, shuttered: flag.shuttered === true, seconds: flag.seconds ?? null });
   }
+  // 08 §5's Everbright and Flaming: an equipped thing that sheds light sheds it for as long as it is out.
+  for (const { item, key, source } of enchantmentLights(actor)) out.push({ effect: null, item, key, source, shuttered: false, seconds: null });
   return out;
 }

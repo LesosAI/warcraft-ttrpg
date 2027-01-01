@@ -69,6 +69,11 @@ export const CORE_FALLBACK = Object.freeze({
   "Utility draughts": "icons/svg/pill.svg",
   Remedies: "icons/svg/pill.svg",
   "Bandages and dressings": "icons/svg/pill.svg",
+  // 08 §12's and §18's shelves 0.23.0 added: what Enchanting, Tailoring and Leatherworking learn, and the recipes.
+  "Enchanted goods": "icons/svg/pill.svg",
+  "Field gear": "icons/svg/item-bag.svg",
+  "Learned designs": "icons/svg/item-bag.svg",
+  Recipes: "icons/svg/book.svg",
   Explosives: "icons/svg/explosion.svg",
   Devices: "icons/svg/clockwork.svg",
   "Stones and oils": "icons/svg/clockwork.svg",

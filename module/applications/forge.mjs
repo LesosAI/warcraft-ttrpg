@@ -24,6 +24,8 @@ import { htmlFromProse, proseFromHtml } from "../rules/prose.mjs";
 import { enchanterForgeState } from "../rules/enchanter-signatures.mjs";
 import { coins } from "../helpers/coins.mjs";
 import { bindPickers } from "./picker.mjs";
+import { openRecipeMaker } from "./recipe-maker.mjs";
+import { productRefusal } from "../rules/recipe-maker.mjs";
 import { sectionTail } from "../rules/icons.mjs";
 import { isScroll } from "../rules/scrolls.mjs";
 // A trait that names a creature type or a school, and its picker (D-2533).
@@ -85,6 +87,7 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
       forgeAddEffect: AzerothForge.#onAddEffect,
       forgeEditEffect: AzerothForge.#onEditEffect,
       forgeRemoveEffect: AzerothForge.#onRemoveEffect,
+      forgeMakeRecipe: AzerothForge.#onMakeRecipe,
       forgeReset: AzerothForge.#onReset
     }
   };
@@ -436,6 +439,7 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
     }));
 
     return Object.assign(context, {
+      canRecipe: !productRefusal(this.item),
       item: { name: this.item.name, img: this.item.img, type: game.i18n.localize(`TYPES.Item.${this.item.type}`) },
       rarityClass: rarityClass(s.rarity),
       rarities: Object.entries(AZEROTH.rarities).map(([value, label]) => ({
@@ -853,6 +857,9 @@ export class AzerothForge extends HandlebarsApplicationMixin(ApplicationV2) {
     await this.item.deleteEmbeddedDocuments("ActiveEffect", [target.dataset.effectId]);
     this.render();
   }
+
+  /** Make a recipe for the item as it stands: what is not applied yet is not in it. */
+  static async #onMakeRecipe() { return openRecipeMaker(this.item); }
 
   /** Back to the base: the name, the numbers, no grants, no stash. */
   static async #onReset() {

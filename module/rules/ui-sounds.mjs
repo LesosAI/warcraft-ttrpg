@@ -126,6 +126,8 @@ const SHELVES = Object.freeze([
   [/· (?:Elixirs|Poisons|Remedies|Restoratives|Utility draughts|Witch hunter's brews)$/, "potion", [["leather", /\b(?:dust|powder)\b/i], ["cloth", /poultice/i]]],
   [/· Special provisions and utility consumables$/, "potion", [["ring", /soul|rune/i]]],
   [/· Bandages and dressings$/, "cloth", []],
+  [/· Enchanted goods$/, "potion", [["ring", /rune|charm/i], ["leather", /dust/i]]],
+  [/· Field gear$/, "cloth", [["leather", /hide|harness/i]]],
   [/· Devices$/, "plate", [["wood", /target dummy/i], ["leather", /goggles|boots/i], ["ring", /spyglass|clockwork eye|gyro-compass/i]]],
   [/· Explosives$/, "plate", [["wood", /dynamite|stick/i], ["leather", /satchel|powder/i], ["potion", /flask/i]]],
   [/· Stones and oils$/, "potion", [["wood", /stone/i], ["leather", /kit/i]]],
@@ -171,6 +173,8 @@ export function materialRule(item) {
     if (PROVISION[sys.provision]) return said(PROVISION[sys.provision], "provision");
   }
 
+  // A recipe is a page, whatever the thing it teaches is called (0.23.0).
+  if (sys.recipe) return said("paper", "a recipe");
   if (READ.test(name)) return said("paper", "a thing to read");
   if (SLOT[sys.slot]) return said(SLOT[sys.slot], "slot");
   const shelf = shelfOf(section);

@@ -31,6 +31,7 @@
 // `baseTrait` strips `(Lesser)`, a rating and an `X` placeholder off a name,
 // and is the normalisation every reader of a pack trait already uses (D-645).
 import { baseTrait } from "./bestiary.mjs";
+import { readEnchantment } from "./enchantments.mjs";
 
 /** 08 §5's two grades of enchantment. */
 export const TRAIT_GRADES = Object.freeze(["lesser", "greater"]);
@@ -75,7 +76,9 @@ export function schoolOfTraits(traits = [], traitSchools = {}, { grade = CONVERT
   for (const raw of traits ?? []) {
     const text = String(raw ?? "").trim();
     if (!text) continue;
-    const school = traitSchools?.[baseTrait(text).toLowerCase()] ?? null;
+    // And 08 §5's Runed (Fire): *The weapon deals that school's damage*, the school in its own name. A creature's
+    // block prints the bare word and names none.
+    const school = traitSchools?.[baseTrait(text).toLowerCase()] ?? readEnchantment(text)?.school ?? null;
     if (!school) continue;
     const written = traitGrade(text);
     // A bare trait is a creature's block (14) and converts; a graded one is an

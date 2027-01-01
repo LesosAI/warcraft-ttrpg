@@ -96,7 +96,9 @@ export function cleanLaidBane(raw) {
   // next attack against you takes a Bane per rank*; D-773): the creature it IS
   // against, in the same shape.
   const only = cleanExcept(raw.only);
-  const kept = { ...row, ...(except ? { except } : {}), ...(only ? { only } : {}) };
+  // **ONE RESILIENCE**, as a laid Boon may name one (D-2552): 08 §5's Shadowed, *their next Spirit Resilience Test*.
+  const resilience = kind === "resilience" && typeof raw.resilience === "string" && AZEROTH.resiliences?.[raw.resilience] ? raw.resilience : null;
+  const kept = { ...row, ...(except ? { except } : {}), ...(only ? { only } : {}), ...(resilience ? { resilience } : {}) };
   if (raw.stackGroup === DEMON_TORMENT_GROUP && kind === "attack" && raw.lasting === true && except && !only) {
     kept.stackGroup = DEMON_TORMENT_GROUP;
     kept.banes = 1;
@@ -214,10 +216,10 @@ function collapseBaneGroups(rows) {
  * @param {{target?: {actorId?: string|null, tokenId?: string|null}|null, targets?: Array<object>|null}} [o]
  * @returns {{banes: number, names: string[], judged: {banes: number, names: string[]}}}
  */
-export function laidBanesOn(rows = [], kind, { target = null, targets = null } = {}) {
+export function laidBanesOn(rows = [], kind, { target = null, targets = null, resilience = null } = {}) {
   // A Bane on every Test (D-773) bears on this one too, and one laid against one
   // creature alone (Feint) only on a Test against it: `baneBears` is the reading.
-  const mine = laidBaneRows(rows).filter(r => r.kind === kind || r.kind === "all");
+  const mine = laidBaneRows(rows).filter(r => (r.kind === kind || r.kind === "all") && (!r.resilience || r.resilience === resilience));
   const bears = [];
   const judged = [];
   for (const r of mine) {
@@ -253,11 +255,13 @@ export function laidBanesOn(rows = [], kind, { target = null, targets = null } =
  * @param {object|null} raw  a stored flag
  * @param {string} kind
  * @param {{actorId?: string|null, tokenId?: string|null}|null} [target]
+ * @param {string|null} [resilience]  the Resilience the Test is of: a Bane naming one waits for it
  */
-export function baneSpentBy(raw, kind, target = null) {
+export function baneSpentBy(raw, kind, target = null, resilience = null) {
   const row = cleanLaidBane(raw);
   if (!row || row.lasting === true) return false;
   if (row.kind !== kind && row.kind !== "all") return false;
+  if (row.resilience && row.resilience !== resilience) return false;
   if (row.only) return baneBears(row, kind, target) === true;
   return true;
 }

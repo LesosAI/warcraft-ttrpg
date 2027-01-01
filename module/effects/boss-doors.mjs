@@ -48,6 +48,7 @@ import { ringSpots } from "../rules/summon-places.mjs";
 import { feetToPoint, feetApart as footprintFeet } from "../canvas/footprints.mjs";
 import { creaturesInArea, reachOfActor } from "../canvas/engaged.mjs";
 import { EXPOSED_FLAG } from "../rules/class-talents.mjs";
+import { temperedSuit } from "../rules/enchantments.mjs";
 
 export const BOSS_DOOR_QUERY = "azeroth-rpg.bossDoor";
 /** On a creature: the next attack against it this round misses (Shadow Step, Step Aside, Gyth). */
@@ -814,7 +815,9 @@ export async function bossFailLands({ actor, message } = {}) {
     const done = await bossWrite("pool", { actorUuid: actor.uuid, kind: rec.poolLoss.pool, delta: -rec.poolLoss.amount }, { by: actor, owned: actor.isOwner });
     say(done ? "AZEROTH.Boss.PoolLost" : "AZEROTH.Boss.NoPool", { n: done ? done.from - done.to : rec.poolLoss.amount, pool: game.i18n.localize(rec.poolLoss.pool === "mana" ? "AZEROTH.Pool.Mana" : "AZEROTH.Sheet.Power") });
   }
-  if (rec.sunder) {
+  // 08 §5's Tempered: the suit's Armor Points cannot be reduced.
+  if (rec.sunder && temperedSuit(actor)) say("AZEROTH.Enchantment.Tempered.Holds");
+  else if (rec.sunder) {
     const changes = [{ key: `system.ap.${rec.sunder.location}`, type: "add", value: -rec.sunder.amount, phase: "final" }];
     await bossWrite("createEffect", { actorUuid: actor.uuid, effect: {
       name: game.i18n.localize("AZEROTH.Effect.Sundered"), img: "icons/svg/hazard.svg", origin: boss?.uuid ?? null,

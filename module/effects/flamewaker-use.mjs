@@ -6,6 +6,7 @@ import { despairRefusal } from "../rules/ancient-despair.mjs";
 import { realmRefusalFor } from "./spirit-realm.mjs";
 import { reviewNearbyEnemies } from "./area-enemies.mjs";
 import { layFlamewakerSunder } from "./flamewaker-sunder.mjs";
+import { temperedSuit } from "../rules/enchantments.mjs";
 import { inflictCondition } from "./inflict.mjs";
 import { untilEndOfNextTurnOrRound } from "./durations.mjs";
 import { strikeFromArea } from "./area-strikes.mjs";
@@ -109,7 +110,9 @@ export async function flamewakerQueryHandler({ actorUuid, index, source } = {}, 
         if (!row.applied) return refuse("damageUncertain");
       } else if (!row.resisted) {
         row.attempted = true;
-        if (spec.kind === "sunder") {
+        // 08 §5's Tempered: the suit's Armor Points cannot be reduced.
+        if (spec.kind === "sunder" && temperedSuit(victim)) row.immune = true;
+        else if (spec.kind === "sunder") {
           const landed = await layFlamewakerSunder({ victim, by: actor, valid: () => validate() === null });
           row.effectId = landed?.effectId ?? null; row.stacks = landed?.stacks ?? null;
           row.applied = landed?.ok === true;

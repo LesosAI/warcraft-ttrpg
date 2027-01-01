@@ -122,7 +122,7 @@ export async function judgeClassPassUse({ actor, item, onUse, list = [] } = {}) 
   const tier = actor.system?.tier ?? 1;
   const choice = await chooseOption(item, BLESSING_OPTIONS.map(o => ({
     key: o.key, name: optionName(o),
-    description: game.i18n.format(o.text, { n: blessingAmount(o.kind, { tier, rank }), turn: wisdomTurnMana(tier) })
+    description: game.i18n.format(o.text, { n: blessingAmount(o.kind, { tier, rank }), turn: wisdomTurnMana(rank) })
   })), null, { prompt: picked.targets.length === 1
     ? game.i18n.format("AZEROTH.Blessing.PromptOne", { name: actor.name })
     : game.i18n.format("AZEROTH.Blessing.Prompt", { name: actor.name, n: picked.targets.length }) });
@@ -161,7 +161,7 @@ export async function landClassPassUse({ actor, item, plan } = {}) {
   const blessed = [];
   for (const target of plan.targets ?? []) {
     let ok = false;
-    if (target.isOwner) ok = await writeBlessing({ by: actor, target, option, amount, img: item.img });
+    if (target.isOwner) ok = await writeBlessing({ by: actor, target, option, amount, rank: plan.rank ?? 0, img: item.img });
     else {
       try {
         const answer = await game.users.activeGM.query(BLESSING_QUERY, {
@@ -194,8 +194,8 @@ export async function landClassPassUse({ actor, item, plan } = {}) {
  * one replaces it*): the new effect created FIRST and this Paladin's earlier blessing on the creature deleted
  * after (D-745's order: a failed create leaves the old one standing). True where it stands.
  */
-export async function writeBlessing({ by, target, option, amount, img = null }) {
-  const turn = wisdomTurnMana(by?.system?.tier ?? 1);
+export async function writeBlessing({ by, target, option, amount, rank = 0, img = null }) {
+  const turn = wisdomTurnMana(rank);
   const flag = blessingFlag({ option: option.key, by: by.uuid, amount, source: BLESSING.feature, turn });
   if (!flag || !target?.isOwner) return false;
   const old = blessingReplaces(blessingEffectsOf([...(target.effects ?? [])]), by.uuid);
@@ -238,7 +238,7 @@ export function blessingMightRow({ actor, weapon = false, hit = false, damage = 
 
 /**
  * **BLESSING OF WISDOM AT THE START OF A TURN** (02: *at the start of each of its turns in a fight, the target
- * regains 1 Mana, or 2 from tier 3*; D-2634): Mana alone, one delta through the pool's queue, so a spend or a
+ * regains 1 Mana*, and 2 with Greater Blessing; D-2641): Mana alone, one delta through the pool's queue, so a spend or a
  * gain landing beside it is never written over. `AzerothCombat#_effectTicks` calls it on the active GM's
  * client, as every turn-start beat runs (D-627). A creature with no Mana gains nothing here. The card's lines,
  * saying what moved.
@@ -374,7 +374,7 @@ export async function blessingQueryHandler(data = {}, { user = null } = {}) {
   }
   await feature.setFlag(SCOPE, BLESSING_USE_FLAG, { ...record, claimed: [...(record.claimed ?? []), target.uuid] });
   const amount = blessingAmount(option.kind, { tier: by.system?.tier ?? 1, rank });
-  return { ok: await writeBlessing({ by, target, option, amount, img: feature.img }) };
+  return { ok: await writeBlessing({ by, target, option, amount, rank, img: feature.img }) };
 }
 
 /* -------------------------------------------- */

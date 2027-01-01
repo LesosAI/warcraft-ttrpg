@@ -140,6 +140,8 @@ import { cutChoices, ownCuts, prefixRowDrawn } from "../rules/craft-cuts.mjs";
 // A Signature row's words clipped on its option, the browser's own clip (D-1990).
 import { clip } from "./browser-categories.mjs";
 import { professionRankCost } from "../rules/xp.mjs";
+// 08 §18's learned recipes (0.23.0).
+import { knownKeys } from "../rules/learned-recipes.mjs";
 import {
   BIOME_FLAG, OPEN_FLAG, VIEW_FLAG, affixChipName, harvestRows, pressGuard, signatureRowOf, signatureRows, disenchantChoices, expectedFor, expectedView, filterRecipes, filtersActive, heldSkillCount,
   kindOptions, ladderRows, mergedPicks, openGroups, pickStrips, projectFill, projectSplit, rankView, recipeCard,
@@ -147,7 +149,7 @@ import {
 } from "../rules/profession-sheet.mjs";
 import {
   abandonProject, chooseProfession, collectProject, craft, craftSnapshot, disenchant, disenchantParts, enchant, gather, gatherSnapshot, harvest,
-  harvestSnapshotOf, pickProfessionSkill, professionAffixPool, professionMaterials, projectsOf, raiseProfessionRank, refusalWords,
+  harvestSnapshotOf, learnedOf, learnedProducts, pickProfessionSkill, professionAffixPool, professionMaterials, projectsOf, raiseProfessionRank, refusalWords,
   workProject, xpWrite
 } from "../dice/profession-workflows.mjs";
 import { downtimeState, shouldPrompt } from "../settings.mjs";
@@ -5816,7 +5818,9 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     const have = materialCounts(actor.items);
     const downtime = downtimeState();
     const fed = isWellFed(actor.effects);
-    const groups = recipesFor(id, bases, tier);
+    // What the character has learned (08 §18): the book's recipes that have to be, and the GM's own.
+    const learned = knownKeys(learnedOf(actor));
+    const groups = recipesFor(id, [...bases, ...await learnedProducts(actor, id)], tier, { known: learned });
     const known = new Set(groups.flatMap(g => g.recipes.map(r => r.item.uuid)));
     if (this.#recipeSel && !known.has(this.#recipeSel)) this.#recipeSel = null;
     if (this.#quality && this.#quality.uuid !== this.#recipeSel) this.#quality = null;
@@ -5829,7 +5833,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       const rows = [];
       for (const { item } of group.recipes) {
         const card = recipeCard({ base: item, trade: id, tier, materials, have, toolCarried: Boolean(tool), downtime, bonus });
-        rows.push({ id: item.uuid, name: item.name, img: item.img, tier: craftsOf(item).find(s => s.trade === id)?.tier ?? 1, makeable: card.makeable });
+        const stamp = craftsOf(item).find(s => s.trade === id);
+        rows.push({ id: item.uuid, name: item.name, img: item.img, tier: stamp?.tier ?? 1, makeable: card.makeable, learned: stamp?.learned === true });
         cards.push({ item, card, label });
       }
       listGroups.push({ key: group.key, label, localize: false, recipes: rows });

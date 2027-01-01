@@ -129,11 +129,11 @@
       {{#if f.condition}}
       <div class="azeroth-card-actions">
         {{#each ../targets}}
-        <button type="button" data-action="applyCondition" data-condition="{{f.condition.id}}" data-target-index="{{this.index}}"{{#if f.condition.value}} data-value="{{f.condition.value}}"{{/if}}>
+        <button type="button" data-action="applyCondition" data-condition="{{f.condition.id}}" data-fired="{{f.key}}" data-target-index="{{this.index}}"{{#if f.condition.value}} data-value="{{f.condition.value}}"{{/if}}>
           {{localize "AZEROTH.Card.InflictOn" condition=f.condition.label name=this.name}}{{#if f.condition.value}} {{f.condition.value}}{{/if}}
         </button>
         {{else}}
-        <button type="button" data-action="applyCondition" data-condition="{{f.condition.id}}"{{#if f.condition.value}} data-value="{{f.condition.value}}"{{/if}}>
+        <button type="button" data-action="applyCondition" data-condition="{{f.condition.id}}" data-fired="{{f.key}}"{{#if f.condition.value}} data-value="{{f.condition.value}}"{{/if}}>
           {{localize "AZEROTH.Card.Inflict" condition=f.condition.label}}{{#if f.condition.value}} {{f.condition.value}}{{/if}}
         </button>
         {{/each}}

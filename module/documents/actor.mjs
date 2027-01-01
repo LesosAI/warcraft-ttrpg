@@ -83,6 +83,7 @@ import { shareBeacon } from "../effects/beacon.mjs";
 // What a talent spends as part of an attack (D-770): the law the dialog's lines
 // and the roll's payment both read through `riderLines`.
 import { riderDiscountsOf, ridersFor } from "../rules/riders.mjs";
+import { arcanumRider, enchantmentsOn, thirstingHeld } from "../rules/enchantments.mjs";
 import { FEEDS_ON_BLOWS_MARK, PRESENCE_ENDS_AT_ZERO, UNHOLY_PRESENCE, featureRiders, featureSpellGrants, holdsPresence, maneuverPriceOf, presenceOf } from "../rules/death-knight.mjs";
 // The Chromatic Champion's branch talents (stage 3A): Void Corruption as a pool a rider
 // pays from, and its write.
@@ -2081,7 +2082,11 @@ export class AzerothActor extends Actor {
     const features = this.items.filter(i => i.type === "feature").map(i => ({ name: i.name, maneuverPrice: i.system?.maneuverPrice ?? null }));
     const talents = this.items.filter(i => i.type === "talent" && (i.system?.taken ?? 0) > 0)
       .map(i => ({ name: i.name, taken: i.system.taken }));
-    const grants = this.items.filter(i => i.system?.equipped === true).flatMap(i => grantsOn(i));
+    // And the enchantments of what is in hand, a coating's included (08 §5's Balanced; `rules/enchantments.mjs`).
+    const grants = [
+      ...this.items.filter(i => i.system?.equipped === true && i.type !== "weapon").flatMap(i => grantsOn(i)),
+      ...(this.readyWeapons?.() ?? []).flatMap(i => [...grantsOn(i), ...enchantmentsOn(i).map(e => e.name)])
+    ];
     // Charge's free Overbear or Sunder is open on a use left, or on a Charge pressed from the
     // Combat tab this turn (D-2540, `chargePrimedLive`).
     const charge = this.items.find(i => i.type === "feature" && i.name === CHARGE_FEATURE);
@@ -3961,7 +3966,8 @@ export class AzerothActor extends Actor {
    */
   riderPools() {
     const pools = this.poolSnapshot();
-    return this.type === "character" ? [...pools, voidPool(this.system)] : pools;
+    // A creature's block names no pool type (D-637), and a line pays a pool by name: its kind is its name here.
+    return this.type === "character" ? [...pools, voidPool(this.system)] : pools.map(p => (p.name ? p : { ...p, name: p.kind }));
   }
 
   /**
@@ -3996,10 +4002,15 @@ export class AzerothActor extends Actor {
    * @param {{weapon?: string|null, opening?: boolean|null}} [o]  the blow's range kind,
    *   for a rider's `weapon` gate, and whether the target is under 02's Opening, for
    *   one that needs it (04's Garrote, D-773) - null where nothing could say
-   * @returns {Array<object>} `rules/riders.mjs#ridersFor`'s lines; none for a creature
+   *   `effects` is the blow's `weaponEffects`, whose enchantments may spend Power
+   * @returns {Array<object>} `rules/riders.mjs#ridersFor`'s lines; a creature draws an enchantment's alone
    */
-  riderLines({ weapon = null, opening = null, target = null, unarmed = false } = {}) {
-    if (this.type !== "character") return [];
+  riderLines({ weapon = null, opening = null, target = null, unarmed = false, effects = null } = {}) {
+    // **08 §5's ARCANUM** (*Spend 1 Power on a hit to add 1 damage*; `rules/enchantments.mjs#arcanumRider`): a line
+    // on a creature's blow as on a character's, off the enchantments the attack is made with (`weaponEffects`).
+    const arcanum = arcanumRider(effects?.enchantments ?? [], this.riderPools(), effects?.enchantmentName ?? null);
+    const arcanumLines = arcanum ? ridersFor([arcanum.talent], { pools: this.riderPools(), weapon, tier: this.system?.tier ?? 1, rowOf: () => arcanum.row }) : [];
+    if (this.type !== "character") return arcanumLines;
     // **WHOSE POOL A RIDER PAYS FROM** (the Demon Hunter review's M2): the class item the row's class names, so a
     // Rogue and a Demon Hunter each pay their own Energy (`riders.mjs#ridersFor`'s `classPool`).
     const classPool = className => (this.classItems ?? []).find(c => c.name === className)?.id ?? null;
@@ -4051,7 +4062,7 @@ export class AzerothActor extends Actor {
       unarmed, againstFoe: Boolean(target) && isWorthyFoe(this.getFlag("azeroth-rpg", WORTHY_FOE_FLAG) ?? null, target)
     });
     const swLines = sw.talents.length ? ridersFor(sw.talents, { ...sharedRiderOptions, rowOf: sw.rowOf }) : [];
-    const featureLines = [...dkLines, ...dhLines, ...rangerLines, ...swLines];
+    const featureLines = [...dkLines, ...dhLines, ...rangerLines, ...swLines, ...arcanumLines];
     return [...ridersFor(this.takenTalents(), {
       pools: this.riderPools(),
       form: this.inShapeshiftForm === true,
@@ -6003,11 +6014,16 @@ export class AzerothActor extends Actor {
     // A killer this client does not own is asked of the GM, whose client re-reads the
     // killer's own weapons (D-913, the review's LOW) - never skipped in silence.
     if (!killer.isOwner) {
-      if (traitExposuresOn(killer, "kill").length) {
+      if (traitExposuresOn(killer, "kill").length || thirstingHeld(killer).length) {
         const { askTraitExposure } = await import("../effects/legendary-doors.mjs");
         await askTraitExposure(killer, "kill", this);
       }
       return;
+    }
+    // 08 §5's Thirsting: *recover Health equal to your tier*.
+    if (thirstingHeld(killer).length) {
+      const { thirstAfterKill } = await import("../effects/enchantments.mjs");
+      await thirstAfterKill(killer, this);
     }
     for (const row of traitExposuresOn(killer, "kill")) {
       await game.system.azeroth.workflows.corruptionExposure({

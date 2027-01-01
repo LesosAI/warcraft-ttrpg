@@ -27,6 +27,8 @@ import { strikeFromArea } from "./area-strikes.mjs";
 import { inflictCondition } from "./inflict.mjs";
 import { gmAbsentFor } from "../rules/gm-writes.mjs";
 import { conditionValues } from "./conditions.mjs";
+import { thirstingHeld } from "../rules/enchantments.mjs";
+import { thirstAfterKill } from "./enchantments.mjs";
 
 /** The one query every Legendary write on another creature goes through. */
 export const LEGENDARY_QUERY = "azeroth-rpg.legendaryDoor";
@@ -135,7 +137,7 @@ export function justifiedAct(payload = {}, { bearer, victim, askerOwnsBearer = t
   // killer's own wielded weapons on this client - and, asked by a client that does not
   // own the killer, only over a creature at 0 Health, once a creature (D-914).
   if (payload.act === "traitExposure") {
-    if (payload.occasion !== "kill" || !(bearer?.traitExposuresFor?.("kill") ?? []).length) refuse();
+    if (payload.occasion !== "kill" || !((bearer?.traitExposuresFor?.("kill") ?? []).length || thirstingHeld(bearer).length)) refuse();
     const marked = (victim?.getFlag?.("azeroth-rpg", KILL_TESTED_FLAG) ?? []).includes(bearer?.uuid);
     if (!legendaryAskTrusted("traitExposure", { askerOwnsBearer, victimHealth: victim?.system?.health?.value ?? null, marked })) refuse();
     return payload;
@@ -212,6 +214,8 @@ export async function legendaryQueryHandler(payload = {}, { user = null } = {}) 
   if (act.act === "traitExposure") {
     // Once a creature: the killer is named on the creature killed before its Test is made.
     if (!askerOwnsBearer) await victim.setFlag("azeroth-rpg", KILL_TESTED_FLAG, [...(victim.getFlag("azeroth-rpg", KILL_TESTED_FLAG) ?? []), bearer.uuid]);
+    // 08 §5's Thirsting drinks by the same ask.
+    await thirstAfterKill(bearer, victim);
     return traitExposureHere(bearer, act.occasion);
   }
   return actHere({ ...act, victim, bearer });

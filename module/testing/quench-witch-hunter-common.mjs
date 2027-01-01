@@ -133,7 +133,7 @@ export async function pressBrewUse(actor, item, { face = 10, targets = [] } = {}
 
 /** Every line a roll dialog draws, read off its own checkboxes: `[{name, checked, disabled, text}]`. */
 export function readLines(dialog) {
-  return [...dialog.element.querySelectorAll('input[type="checkbox"][name^="line-"], input[type="checkbox"][name^="tline-"]')].map(b => ({
+  return [...dialog.element.querySelectorAll('input[type="checkbox"][name^="line-"], input[type="checkbox"][name^="tline-"], input[type="checkbox"][name^="rider-"]')].map(b => ({
     name: b.name, checked: b.checked, disabled: b.disabled, text: (b.closest("label")?.textContent ?? "").replace(/\s+/g, " ").trim()
   }));
 }

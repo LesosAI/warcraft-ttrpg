@@ -257,6 +257,8 @@ import { prismaticRefuses } from "../effects/named-school.mjs";
 import { sbAnchorPick, sbCircleTalents, sbWardRaise } from "../effects/spellbreaker-talents.mjs";
 // 02's Aspect of the Wild: the Boon on a Body Resilience Test against poison and disease (the Ranger rework).
 import { wildBoonOn } from "../effects/ranger-aspects.mjs";
+import { anchoredBy } from "../rules/enchantments.mjs";
+import { plagueboundFailed, temperedHolds } from "../effects/enchantments.mjs";
 import { refuseFalseHold } from "../effects/perceptions.mjs";
 
 /**
@@ -2441,7 +2443,7 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
     for (const k of bindingClaims) BINDING_CLAIMS.add(k);
     let result = null;
     try {
-      result = await resilienceWithDialog(actor, resilience, null, { dc: poisonHeld?.dc ?? dc, link: tie, source, against, ...(talentBanes ? { talentBanes } : {}), ...(talentBoons ? { talentBoons } : {}), ...(talentModifiers.length ? { talentModifiers } : {}) });
+      result = await resilienceWithDialog(actor, resilience, null, { dc: poisonHeld?.dc ?? dc, link: tie, source, against, againstSchool: purpose === "spell" ? (message.flags?.["azeroth-rpg"]?.castSchool ?? null) : null, ...(talentBanes ? { talentBanes } : {}), ...(talentBoons ? { talentBoons } : {}), ...(talentModifiers.length ? { talentModifiers } : {}) });
       // **BINDING IS SPENT BY THE ROLL, RECORDED INSIDE ITS CLAIM** (D-1100; the fix run 4 review):
       // the card's own Resist was this creature's first Test, so every area the card placed records
       // it and the area's Test asks it with no second Bane (02 §7's Binding; O-411); an area Test
@@ -2618,6 +2620,8 @@ async function rollResists(button, message, { resilience, dc, area, gadgetOverri
         const landed = await inflictCondition({ victim: actor, id: row.condition, by: maker, name: actor.name, until: span });
         if (landed.landed) ui.notifications?.info(game.i18n.format("AZEROTH.HitTest.Laid", { name: actor.name, talent: row.name, condition: game.i18n.localize(AZEROTH.conditions[row.condition]), n: rounds }));
       }
+      // 08 §5's Plaguebound: *On SL 2, Body Resilience at DC 12 or 1 Fatigue*.
+      if (row?.fatigue > 0) await plagueboundFailed(actor, row);
       await stampHitResist(actor, message, button, beforeLaid);
     }
     // **02's KIDNEY SHOT** (the Rogue rework, 0.20.0): a failure loses the Reaction and is Slowed, or Stunned at X 4 or
@@ -4934,6 +4938,8 @@ async function applySunderedFromCard(button, message) {
   const amount = Math.max(1, Number(button?.dataset?.sunder) || Number(flags.sunder) || 1);
   const speaker = ChatMessage.getSpeakerActor(message.speaker);
   for (const actor of await movedActorsFor(button, message)) {
+    // 08 §5's Tempered: *Its Armor Points cannot be reduced, and Sundering does not break it.*
+    if (temperedHolds(actor)) continue;
     await actor.createEmbeddedDocuments("ActiveEffect", [{
       name: game.i18n.localize("AZEROTH.Effect.Sundered"),
       img: "icons/svg/hazard.svg",
@@ -5084,6 +5090,15 @@ async function applyConditionFromCard(button, message) {
     if (refusedBy !== null) {
       ui.notifications?.info(game.i18n.format("AZEROTH.Signature.RefusedFrom", { name: actor.name, condition: game.i18n.localize(AZEROTH.conditions[id]), source: refusedBy }));
       continue;
+    }
+    // 08 §5's Anchored: *Shove and Hook do not move you*, and at Greater grade *nothing knocks you Prone against your
+    // will* - never a Prone the creature laid on itself.
+    if (id === "prone" && button.dataset.self === undefined && layer?.uuid !== actor.uuid) {
+      const anchored = anchoredBy(actor);
+      if (anchored && (anchored.noProne || button.dataset.fired === "hook")) {
+        ui.notifications?.info(game.i18n.format(anchored.noProne ? "AZEROTH.Enchantment.Anchored.Prone" : "AZEROTH.Enchantment.Anchored.Hook", { name: actor.name }));
+        continue;
+      }
     }
     // 07's Prismatic Shield: no condition from a spell of the school its caster named (D-2237).
     if (button.dataset.self === undefined && message.flags?.["azeroth-rpg"]?.kind === "spell"

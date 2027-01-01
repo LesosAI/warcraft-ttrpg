@@ -80,6 +80,7 @@ import { resolveAffixTypes } from "./typed-traits.mjs";
 import { tierForLevel } from "./progression.mjs";
 // An unarmed strike is never a find (the San'layn and Sovereign plan, C15, B.12 finding 10; D-1162).
 import { isUnarmed } from "./unarmed.mjs";
+import { isLearnedDesign } from "./learned-recipes.mjs";
 
 /** The five scenarios (D-666), keyed as `config.mjs` names them. */
 export const SCENARIOS = Object.freeze(["wilderness", "site", "outpost", "dungeon", "boss"]);
@@ -291,6 +292,8 @@ export function kindOf(item) {
   const section = item?.system?.source?.section ?? item?.source?.section ?? "";
   const n = sectionNumber(section);
   if (n === 20) return item?.type === "gear" ? "noncombat" : "combat";
+  // 08 §18: a recipe is read at a table and never in a fight; what a Learned design is worn or swung in is.
+  if (n === 18) return recipeTierOf(item) ? "noncombat" : isLearnedDesign({ system: { source: { section } } }) ? "combat" : null;
   if (n === 12) return /·\s*Poisons\s*$/.test(String(section)) ? "combat" : "noncombat";
   if (COMBAT_SECTIONS.has(n)) return "combat";
   if (NONCOMBAT_SECTIONS.has(n)) return "noncombat";
@@ -305,16 +308,24 @@ export function kindOf(item) {
 // so no chest holds one.
 const EXCLUDED = [/·\s*Working animals\s*$/, /·\s*Trained mounts\s*$/, /·\s*War mounts\s*$/, /·\s*Vehicles\s*$/, /·\s*Witch hunter's brews\s*$/];
 
+/** The tier of the recipe a thing teaches (08 §18), or null where it is no recipe. Reads an index entry and a base alike. */
+export function recipeTierOf(item) {
+  const r = item?.system?.recipe ?? item?.recipe ?? null;
+  const tier = Number(r?.tier);
+  return r && Number.isInteger(tier) && tier > 0 ? tier : null;
+}
+
 /**
  * What no chest holds, whatever its rarity: an affix document, an unarmed
- * strike, a living mount, a wagon, a brew. `lootable` and the named Uncommon
+ * strike, a living mount, a wagon, a brew, and 08 §18's Learned designs, which are
+ * made from a recipe and no other way (a chest holds the recipe). `lootable` and the named Uncommon
  * shelf both ask it, so a later system update's Uncommon mount is refused by
  * the rule that refuses the Common one.
  */
 function neverFound(item) {
   if (!item || item.affix) return true;
   // 08 §7's Unarmed and the Sovereign's Claws are never looted or sold (C15; D-1162).
-  if (isUnarmed(item)) return true;
+  if (isUnarmed(item) || isLearnedDesign({ system: { source: item.system?.source ?? item.source } })) return true;
   const section = String(item.system?.source?.section ?? item.source?.section ?? "");
   return EXCLUDED.some(re => re.test(section));
 }
@@ -499,7 +510,7 @@ function emptyNamed(rarities = ["rare", "epic"]) {
  * @param {object[]} p.gear
  * @param {object[]} p.affixes  `affixOf` shapes
  * @param {Map<string, {zone, dungeon, tier}>} [p.zones]  `zoneTiers().zones`
- * @returns {{bases: object, affixable: object, fixed: object, found: object, prefixes: object[], suffixes: object[], unplaced: object[]}}
+ * @returns {{bases: object, affixable: object, fixed: object, found: object, recipes: object[], prefixes: object[], suffixes: object[], unplaced: object[]}}
  */
 export function poolsFrom({ weapons = [], armor = [], gear = [], affixes = [], zones = null } = {}) {
   const prefixes = affixes.filter(a => a?.kind === "prefix");
@@ -517,6 +528,8 @@ export function poolsFrom({ weapons = [], armor = [], gear = [], affixes = [], z
   // anywhere to say so. `UNPLACED_FAULTS` names the reasons that are that
   // fault; the others are rules (08 §20's Legendary, a living mount, a brew).
   const unplaced = [];
+  // 08 §18's recipes, on a shelf of their own: a roll draws one at the party's tier or below.
+  const recipes = [];
   const leave = (base, reason) => unplaced.push({
     uuid: base.uuid, name: base.name, reason,
     rarity: base.system.rarity ?? "common",
@@ -531,6 +544,10 @@ export function poolsFrom({ weapons = [], armor = [], gear = [], affixes = [], z
       continue;
     }
     const rarity = base.system.rarity ?? "common";
+    if (recipeTierOf(base)) {
+      recipes.push(base);
+      continue;
+    }
     if (isClassicFind(base)) {
       // A find is Rare or Epic by construction (`SUPPORTED_QUALITIES`), so a
       // rarity outside the named shelf is a conversion that has changed shape
@@ -577,7 +594,16 @@ export function poolsFrom({ weapons = [], armor = [], gear = [], affixes = [], z
       found[rarity][kind].sort(byName);
     }
   }
-  return { bases, affixable, fixed, found, prefixes, suffixes, unplaced };
+  recipes.sort(byName);
+  return { bases, affixable, fixed, found, recipes, prefixes, suffixes, unplaced };
+}
+
+/** How often a Common find that is not used in a fight is a recipe. The TOOL'S number, as every weight here is (D-552). */
+export const RECIPE_SHARE = 0.2;
+
+/** The recipes a place at this tier may hold: the tier and below (08 §18). */
+export function recipesAt(pools, tier) {
+  return (pools?.recipes ?? []).filter(r => recipeTierOf(r) <= Number(tier));
 }
 
 /**
@@ -867,6 +893,15 @@ export function rollRow({ tier = 1, table, pools, random, rarity = null, kind = 
   }
 
   if (want === "common") {
+    // A recipe (08 §18), half the time one of the party's own tier, so a tier 4 chest is not all tier 1 pages.
+    const pages = asked === "noncombat" ? free(recipesAt(pools, t)) : [];
+    if (pages.length && random() < (table.recipes ?? RECIPE_SHARE)) {
+      const own = pages.filter(r => recipeTierOf(r) === t);
+      const page = pick(own.length && random() < 0.5 ? own : pages, random);
+      // At the page's own rarity, which is its product's; above Common it is the pack's own document, as a named thing is.
+      const rarity = page.system.rarity ?? "common";
+      return row({ rarity, base: page, fixedUuid: rarity === "common" ? null : page.uuid, name: page.name, price: page.system.cost ?? null, spent: 0, quantity: 1 });
+    }
     const base = pick(free(pools.bases[asked]), random);
     if (!base) return null;
     const made = plan({ base, rarity: "common" });

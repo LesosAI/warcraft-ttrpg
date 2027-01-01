@@ -608,6 +608,7 @@ AZEROTH.auctionCategories = {
   tools:       "AZEROTH.Auction.Category.Tools",
   containers:  "AZEROTH.Auction.Category.Containers",
   writings:    "AZEROTH.Auction.Category.Writings",
+  recipes:     "AZEROTH.Auction.Category.Recipes",
   materials:   "AZEROTH.Auction.Category.Materials",
   mounts:      "AZEROTH.Auction.Category.Mounts"
 };
@@ -724,6 +725,8 @@ AZEROTH.consumableKinds = {
   remedy:    "AZEROTH.Consumable.Remedy",
   // 08 §12's Cooked food: eaten, and the eater is Well Fed (D-1922).
   meal:      "AZEROTH.Consumable.Meal",
+  // 08 §18's Recipes: read once, and known.
+  recipe:    "AZEROTH.Consumable.Recipe",
   // 08 §13's attack and area Devices (Phase 10, `rules/gear-devices.mjs`).
   device:    "AZEROTH.Consumable.Device"
 };
@@ -764,7 +767,8 @@ AZEROTH.coatingTargets = {
   twoHanded:  "AZEROTH.Consumable.OnTwoHanded",
   ammunition: "AZEROTH.Consumable.OnAmmunition",
   shield:     "AZEROTH.Consumable.OnShield",
-  armor:      "AZEROTH.Consumable.OnArmor"
+  armor:      "AZEROTH.Consumable.OnArmor",
+  ranged:     "AZEROTH.Consumable.OnRanged"
 };
 
 /** What a container counts, where it counts rather than weighs (08 §11). */
@@ -1344,6 +1348,13 @@ AZEROTH.professionRefusals = {
 AZEROTH.craftRefusals = {
   notRecipe:     "AZEROTH.Profession.Refuse.NotRecipe",
   trade:         "AZEROTH.Profession.Refuse.Trade",
+  // A recipe that has to be learned, and the reasons one cannot be (`rules/learned-recipes.mjs#learnRefusal`).
+  notLearned:    "AZEROTH.Profession.Refuse.NotLearned",
+  recipeEmpty:   "AZEROTH.Profession.Refuse.RecipeEmpty",
+  recipeNotCharacter: "AZEROTH.Profession.Refuse.RecipeNotCharacter",
+  recipeKnown:   "AZEROTH.Profession.Refuse.RecipeKnown",
+  recipeTrade:   "AZEROTH.Profession.Refuse.RecipeTrade",
+  recipeTier:    "AZEROTH.Profession.Refuse.RecipeTierHigh",
   tierLocked:    "AZEROTH.Profession.Refuse.RecipeTier",
   downtime:      "AZEROTH.Profession.Refuse.Downtime",
   rarityCeiling: "AZEROTH.Profession.Refuse.RarityCeiling",

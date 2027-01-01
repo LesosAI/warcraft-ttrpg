@@ -1,0 +1,104 @@
+{{!-- Make a recipe: what it makes, who makes it, from what, and where the page goes. Every bounded choice is a
+      select, and a price is typed as it is printed (`2s 40c`). --}}
+<div class="azeroth-dialog azeroth-generator-frame">
+  <div class="azeroth-generator-pane">
+    <h3 class="azeroth-forge-heading">{{localize "AZEROTH.RecipeMaker.Makes"}}</h3>
+    <section class="azeroth-recipe-drop" data-recipe-drop>
+      {{#if product}}
+      <div class="azeroth-forge-item">
+        {{> systems/azeroth-rpg/templates/actor/partials/item-icon.hbs img=product.img rarityClass=product.rarityClass}}
+        <span class="azeroth-forge-item-name{{#if product.rarityClass}} {{product.rarityClass}}{{/if}}">{{product.name}}</span>
+        <span class="azeroth-forge-item-type">{{product.detail}}</span>
+        <button type="button" class="azeroth-forge-quiet" data-action="recipeClear">{{localize "AZEROTH.RecipeMaker.Change"}}</button>
+      </div>
+      {{#if product.copied}}<p class="azeroth-dialog-note">{{localize "AZEROTH.RecipeMaker.Copied"}}</p>{{/if}}
+      {{else}}
+      <p class="azeroth-dialog-note">{{localize "AZEROTH.RecipeMaker.PickNote"}}</p>
+      <div class="azeroth-forge-add">
+        <button type="button" class="azeroth-forge-quiet" data-action="recipeBrowse" data-category="weapons">{{localize "AZEROTH.RecipeMaker.Browse.Weapons"}}</button>
+        <button type="button" class="azeroth-forge-quiet" data-action="recipeBrowse" data-category="armor">{{localize "AZEROTH.RecipeMaker.Browse.Armor"}}</button>
+        <button type="button" class="azeroth-forge-quiet" data-action="recipeBrowse" data-category="gear">{{localize "AZEROTH.RecipeMaker.Browse.Gear"}}</button>
+      </div>
+      <div class="azeroth-picker">
+        <input type="text" id="azeroth-recipe-product" name="itemSearch" value="{{itemSearch}}" data-picker="products" autocomplete="off" placeholder="{{localize "AZEROTH.RecipeMaker.Search"}}" aria-label="{{localize "AZEROTH.RecipeMaker.Search"}}">
+        <ul class="azeroth-picker-list" data-picker-list="products">
+          {{#each owned}}
+          <li data-search="{{this.search}}">
+            {{> systems/azeroth-rpg/templates/actor/partials/item-icon.hbs img=this.img rarityClass=this.rarityClass}}
+            <span class="azeroth-forge-name {{this.rarityClass}}">{{this.name}}</span>
+            <span class="azeroth-recipe-where">{{this.where}}</span>
+            <button type="button" class="azeroth-forge-quiet" data-action="recipePick" data-uuid="{{this.uuid}}">{{localize "AZEROTH.RecipeMaker.Pick"}}</button>
+          </li>
+          {{/each}}
+          <li class="azeroth-picker-none" hidden>{{localize "AZEROTH.RecipeMaker.NoMatch"}}</li>
+        </ul>
+      </div>
+      {{/if}}
+    </section>
+
+    <h3 class="azeroth-forge-heading">{{localize "AZEROTH.RecipeMaker.Who"}}</h3>
+    <div class="azeroth-forge-row">
+      <label for="azeroth-recipe-trade">{{localize "AZEROTH.RecipeMaker.Profession"}}</label>
+      <span class="azeroth-forge-control">
+        <select id="azeroth-recipe-trade" name="trade" data-recipe="trade">
+          {{#each trades}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+        </select>
+        <label class="azeroth-forge-check">{{localize "AZEROTH.Sheet.Tier"}}
+          <select id="azeroth-recipe-tier" name="tier" data-recipe="tier">
+            {{#each tiers}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.value}}</option>{{/each}}
+          </select>
+        </label>
+      </span>
+    </div>
+
+    <h3 class="azeroth-forge-heading">{{localize "AZEROTH.RecipeMaker.Materials"}}</h3>
+    <ol class="azeroth-forge-list azeroth-recipe-reagents">
+      {{#each reagents}}
+      <li data-index="{{this.index}}">
+        {{> systems/azeroth-rpg/templates/actor/partials/item-icon.hbs img=this.img}}
+        <input type="number" id="azeroth-recipe-count-{{this.index}}" name="count-{{this.index}}" value="{{this.count}}" data-recipe="count" data-index="{{this.index}}" aria-label="{{this.countLabel}}">
+        <span class="azeroth-forge-name">{{this.name}}</span>
+        <button type="button" class="azeroth-forge-quiet" data-action="recipeRemoveReagent" aria-label="{{localize "AZEROTH.RecipeMaker.Remove"}}" data-tooltip="{{localize "AZEROTH.RecipeMaker.Remove"}}">&times;</button>
+      </li>
+      {{else}}
+      <li class="azeroth-forge-none">{{localize "AZEROTH.RecipeMaker.NoMaterials"}}</li>
+      {{/each}}
+    </ol>
+    <div class="azeroth-picker">
+      <span class="azeroth-forge-add">
+        <input type="text" id="azeroth-recipe-material" name="reagentSearch" value="{{reagentSearch}}" data-picker="reagents" autocomplete="off" placeholder="{{localize "AZEROTH.RecipeMaker.AddMaterial"}}" aria-label="{{localize "AZEROTH.RecipeMaker.AddMaterial"}}">
+        {{#if product}}<button type="button" class="azeroth-forge-quiet" data-action="recipeSuggest">{{localize "AZEROTH.RecipeMaker.Suggest"}}</button>{{/if}}
+      </span>
+      <ul class="azeroth-picker-list" data-picker-list="reagents" data-picker-typed>
+        {{#each materials}}
+        <li data-search="{{this.search}}">
+          {{> systems/azeroth-rpg/templates/actor/partials/item-icon.hbs img=this.img}}
+          <span class="azeroth-forge-name">{{this.name}}</span>
+          <button type="button" class="azeroth-forge-quiet" data-action="recipeAddReagent" data-identifier="{{this.id}}">{{localize "AZEROTH.RecipeMaker.Add"}}</button>
+        </li>
+        {{/each}}
+        <li class="azeroth-picker-none" hidden>{{localize "AZEROTH.RecipeMaker.NoMatch"}}</li>
+      </ul>
+    </div>
+
+    <h3 class="azeroth-forge-heading">{{localize "AZEROTH.RecipeMaker.Page"}}</h3>
+    <div class="azeroth-forge-row">
+      <label for="azeroth-recipe-cost">{{localize "AZEROTH.Item.Cost"}}</label>
+      <input type="text" id="azeroth-recipe-cost" name="cost" value="{{cost}}" placeholder="{{costHint}}" data-recipe="cost">
+      <label for="azeroth-recipe-give">{{localize "AZEROTH.RecipeMaker.Give"}}</label>
+      <select id="azeroth-recipe-give" name="give" data-recipe="give">
+        {{#each givers}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+      </select>
+    </div>
+  </div>
+
+  <div class="azeroth-forge-summary" aria-live="polite">
+    {{#each notes}}<span>{{this}}</span>{{/each}}
+    {{#if reasons.length}}<ul class="azeroth-forge-reasons">{{#each reasons}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+  </div>
+
+  <div class="azeroth-forge-buttons">
+    <button type="button" class="azeroth-forge-quiet" data-action="recipeCancel">{{localize "AZEROTH.Creator.Cancel"}}</button>
+    <button type="submit" {{#unless ok}}disabled{{/unless}}>{{localize "AZEROTH.RecipeMaker.Make"}}</button>
+  </div>
+</div>

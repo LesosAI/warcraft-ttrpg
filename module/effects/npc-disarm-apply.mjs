@@ -1,5 +1,6 @@
 import { NPC_DISARM_FLAG, npcDisarmEffect } from "../rules/npc-disarm.mjs";
 import { stonemaulGrip } from "../rules/stonemaul-grip.mjs";
+import { gripOf } from "../rules/enchantments.mjs";
 const busy = new Set();
 const sameWeapon = (a, b) => a?.kind === b?.kind && (a?.kind === "item" ? a.itemId === b.itemId
   : a?.kind === "npcRow" && a.index === b.index && a.name === b.name);
@@ -14,6 +15,8 @@ export async function layNpcDisarm({ victim, by, weapon, castId, valid } = {}) {
     && typeof valid === "function" && valid();
   if (!permitted()) return { ok: false, reason: "authority" };
   if (stonemaulGrip(victim.takenTalents?.() ?? [])) return { ok: false, reason: "immune" };
+  // 08 §5's Sure-grip and Soulbound: *Cannot be Disarmed*.
+  if (weapon?.kind === "item" && gripOf(victim.items?.get?.(weapon.itemId) ?? null)) return { ok: false, reason: "grip" };
   if (busy.has(victim.uuid)) return { ok: false, reason: "busy" };
   busy.add(victim.uuid);
   let effect;

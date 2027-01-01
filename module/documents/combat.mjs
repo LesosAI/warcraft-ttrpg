@@ -3244,7 +3244,7 @@ export class AzerothCombat extends Combat {
     lines.push(...await advanceWildRegeneration(actor, this));
     // 08 §12's Troll's Blood and Mageblood: a restore at the start of each of the drinker's turns (D-1945).
     lines.push(...await import("../effects/consumable-regen.mjs").then(m => m.advanceRegen(actor)).catch(err => { console.warn("azeroth-rpg | a consumable's turn restore", err); return []; }));
-    // 02's Blessing of Wisdom: 1 Mana, or 2 from tier 3, at the start of each of the blessed creature's turns (D-2634).
+    // 02's Blessing of Wisdom: 1 Mana, 2 with Greater Blessing, at the start of each of the blessed creature's turns (D-2634).
     lines.push(...await import("../effects/class-pass.mjs").then(m => m.wisdomAtTurnStart(actor)).catch(err => { console.warn("azeroth-rpg | Blessing of Wisdom at the turn", err); return []; }));
     lines.push(...await advanceSentinelMending(actor, this));
     lines.push(...await advanceMindFlay(actor, this));

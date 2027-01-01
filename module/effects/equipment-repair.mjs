@@ -1,5 +1,6 @@
 import {UNRELIABLE_DAMAGE,unreliableDamage,unreliableWeapon,repairKit,unresolvedUnreliable} from "../rules/equipment-repair.mjs";
 import {guardPendingCustodyItem} from "../rules/item-custody-guard.mjs";
+import {temperedOf} from "../rules/enchantments.mjs";
 import {realmRefusalFor} from "./spirit-realm.mjs";
 import {refuseDispersion} from "./dispersion-protection.mjs";
 import {refuseAncientDespair} from "./ancient-despair-refusal.mjs";
@@ -24,7 +25,8 @@ export function refuseUnreliableWeapon(actor,weaponId) {
  * this durable unavailable marker intact rather than permitting another shot. */
 export async function prepareUnreliableDamage({actor,weaponId,roll}={}) {
   const weapon=actor?.items?.get?.(weaponId);
-  if(Number(roll?.natural)!==1||!unreliableWeapon(weapon))return null;
+  // 08 §5's Tempered: nothing breaks it.
+  if(Number(roll?.natural)!==1||!unreliableWeapon(weapon)||temperedOf(weapon))return null;
   const event=`unpublished:${foundry.utils.randomID(32)}`;
   await weapon.setFlag(NS,UNRELIABLE_DAMAGE,{version:1,event,pending:true,natural:1});
   if(unreliableDamage(weapon)?.event!==event)throw Error("Unreliable damage could not be persisted; GM review required");

@@ -12,6 +12,7 @@
  */
 
 import { lightSourceOf, litLights, widestLight } from "../rules/light-sources.mjs";
+import { shedsLight } from "../rules/enchantments.mjs";
 
 const SCOPE = "azeroth-rpg";
 
@@ -66,9 +67,15 @@ export function registerTokenLightHooks() {
       if (token.actor?.uuid === actor.uuid || (!actor.isToken && token.document.actorId === actor.id)) token.refreshTokenLight?.();
   };
   for (const event of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"])
-    Hooks.on(event, effect => { if (effect.flags?.[SCOPE]?.light) refresh(effect.parent); });
+    // And a shape taken or left, which puts an enchanted weapon out of the hand or back in it.
+    Hooks.on(event, effect => { if (effect.flags?.[SCOPE]?.light || effect.flags?.[SCOPE]?.shape) refresh(effect.parent); });
   for (const event of ["createItem", "deleteItem"])
-    Hooks.on(event, item => { if (lightSourceOf(item)) refresh(item.parent); });
+    Hooks.on(event, item => { if (lightSourceOf(item) || shedsLight(item)) refresh(item.parent); });
+  // 08 §5's Everbright and Flaming: drawn, put away, oiled or wiped clean.
+  Hooks.on("updateItem", (item, changes) => {
+    const sys = changes?.system ?? {};
+    if ("equipped" in sys || "traits" in sys || "grants" in sys || changes?.flags?.[SCOPE]) refresh(item.parent);
+  });
   Hooks.on("updateToken", document => {
     const token = document.object;
     if (!token?.refreshTokenLight) return;

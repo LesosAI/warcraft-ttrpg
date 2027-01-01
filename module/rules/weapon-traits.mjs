@@ -24,6 +24,8 @@
  * - Keen (Craft) widens the Critical Injury: 19 at Lesser, 18 at Greater.
  */
 
+import { enchantmentHitRow, enchantmentLandings, farshot, readEnchantment } from "./enchantments.mjs";
+
 /** Form traits: always on. */
 export const FORM = Object.freeze({
   fast: Object.freeze({ momentum: 1, oncePerRound: true }),
@@ -130,6 +132,14 @@ export function weaponTraitEffects(names = [], { strength = 10 } = {}) {
     if (form?.note) out.notes.push({ key, name: String(name) });
     const effect = EFFECT[key] ?? BOUND[key];
     if (effect) out.effects.push({ key, name: String(name), ...effect });
+    // **WHAT A GRADED ENCHANTMENT WAITS FOR** (08 §5's *On SL 2, ...*; `rules/enchantments.mjs`): its row beside
+    // the Effect traits, and its name for the doors that read it before or after the die. A creature row's bare
+    // word is no enchantment here, so neither is ever there for one.
+    const waits = enchantmentHitRow(name);
+    if (waits) out.effects.push(waits);
+    if (readEnchantment(name)) (out.enchantments ??= []).push(String(name));
+    // Farshot: *No Bane for shooting past this weapon's Range*, by the dialog's own line.
+    if (farshot([name]).noLongBane) out.cancelsBane = ["longRange"];
     const craft = CRAFT[key];
     if (craft?.criticalOn) out.criticalOn = Math.min(out.criticalOn, craft.criticalOn[grade === "greater" ? "greater" : "lesser"]);
   }
@@ -148,19 +158,22 @@ export function firedTraits(effects, { sl = 0, success = false, critical = false
 }
 
 /** What a fired trait row lands on a creature struck, in the order the door lands them. */
-export const TRAIT_LANDING_KINDS = Object.freeze(["momentum", "noOpportunity", "push", "reaction"]);
+export const TRAIT_LANDING_KINDS = Object.freeze(["momentum", "noOpportunity", "push", "reaction", "tick", "speedDrop", "slowed", "bane"]);
 
 /**
  * **WHAT ONE FIRED TRAIT LANDS ON EACH CREATURE STRUCK** (D-812): Rattle's
  * `momentum` (the points lost), Snag's `noOpportunity`, Shove's `push` (the feet,
  * straight away from the striker) and Daze's `reaction`. Empty for any other row -
  * a Signature's `onHit` row rides the same `fired` list and is never read here
- * (its `key` is `signature`).
+ * (its `key` is `signature`). A graded School enchantment's row answers its own
+ * (`enchantments.mjs#enchantmentLandings`): Flaming's `tick`, Frostbound's `speedDrop` or
+ * `slowed`, Shadowed's `bane` and Storm-called's `reaction`.
  *
  * @param {{key?: string, momentumLoss?: number, noOpportunity?: boolean, push?: number, loseReaction?: boolean}|null} row
  * @returns {Array<{kind: string, amount?: number, feet?: number}>}
  */
 export function traitLandings(row) {
+  if (row?.enchantment === true) return enchantmentLandings(row);
   if (!row || !Object.hasOwn(EFFECT, row.key ?? "")) return [];
   const out = [];
   if ((Number(row.momentumLoss) || 0) > 0) out.push({ kind: "momentum", amount: Math.trunc(Number(row.momentumLoss)) });

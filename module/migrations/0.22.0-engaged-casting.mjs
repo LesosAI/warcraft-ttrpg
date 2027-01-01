@@ -28,7 +28,8 @@ export const ENGAGED_TALENTS = Object.freeze({
 
 const sentence = schools => ` Your ${schools} Casting Tests ignore the Bane for being Engaged.`;
 
-const NEW_WISDOM = "at the start of each of its turns in a fight, the target regains 1 Mana, or 2 from tier 3. When the target finishes a Short Rest, it also regains Mana equal to twice your tier,";
+/** The words as they stand now: 0.23.0 took *or 2 from tier 3* out (D-2641), and a world still behind this step takes today's text. */
+const NEW_WISDOM = "at the start of each of its turns in a fight, the target regains 1 Mana. When the target finishes a Short Rest, it also regains Mana equal to twice your tier,";
 const OLD_WISDOM = "when the target finishes a Short Rest, it regains Mana equal to twice your tier,";
 
 /** A talent's new text, or null where it is not one of the seven, is the GM's own, or is already right. */

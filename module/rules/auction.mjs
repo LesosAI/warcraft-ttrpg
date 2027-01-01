@@ -7,14 +7,15 @@
  * (`documents/auction.mjs`). What this module holds is every judgement in that and no write.
  *
  * What is never sold, by a roll or by hand (08 §3, §4, §5, §20): a Legendary, a service, a Greater
- * enchantment, a Rare or Epic food or drink, a Witch Hunter's brew, an unarmed strike; an Epic only
- * where the GM allowed one. **The sizes, the spread and the weights by tier are the TOOL'S**, as the
+ * enchantment, a Rare or Epic food or drink, a Witch Hunter's brew, an unarmed strike, one of 08 §18's Learned
+ * designs (its recipe is sold, at the party's tier or below); an Epic only where the GM allowed one. **The sizes, the spread and the weights by tier are the TOOL'S**, as the
  * loot generator's are (D-552).
  */
 
 import { AZEROTH } from "../config.mjs";
 import { priceFor } from "./affixes.mjs";
-import { gadgetBlueprintOf, namedPool, pick, rollRow, sectionNumber, weighted } from "./loot.mjs";
+import { isLearnedDesign } from "./learned-recipes.mjs";
+import { gadgetBlueprintOf, namedPool, pick, recipeTierOf, recipesAt, rollRow, sectionNumber, weighted } from "./loot.mjs";
 import { underOffer } from "./loot-offer.mjs";
 import { PROVISION_KINDS } from "./provisions.mjs";
 import { isServiceEntry } from "./services.mjs";
@@ -55,7 +56,7 @@ export const WEIGHTS = Object.freeze({
 /** How often a lot comes off each shelf: arms and what is worn or drunk first, as an auction house reads. */
 export const SHELF_WEIGHTS = Object.freeze({
   weapons: 16, ammunition: 5, armor: 12, shields: 4, worn: 14, augments: 3, consumables: 14,
-  provisions: 7, tools: 8, containers: 3, writings: 2, materials: 9, mounts: 3
+  provisions: 7, tools: 8, containers: 3, writings: 2, recipes: 6, materials: 9, mounts: 3
 });
 
 /** How many draws a lot gets before the roll gives it up. */
@@ -81,6 +82,7 @@ export function categoryOf(item) {
   if (n === 9) return "augments";
   if (n === 12 || (n === 13 && !/·\s*Devices\s*$/.test(section))) return "consumables";
   if (n === 14) return "writings";
+  if (recipeTierOf(item)) return "recipes";
   if (n === 15) return "mounts";
   if (n === 17) return "materials";
   if (sys.slot || n === 10 || /·\s*Special designs\s*$/.test(section)) return "worn";
@@ -110,12 +112,14 @@ export function auctionRefusal(item, { epic = false } = {}) {
   if (isServiceEntry(item)) return "service";
   if (isUnarmed(item)) return "notAThing";
   if (isBrew(item)) return "brew";
+  if (isLearnedDesign(item)) return "learned";
   const sys = systemOf(item);
   const rarity = sys.rarity ?? "common";
   if (rarity === "legendary") return "legendary";
   if ((rarity === "rare" || rarity === "epic") && categoryOf(item) === "provisions") return "provision";
   if ((sys.traits ?? []).some(t => GREATER.test(traitName(t)))) return "greater";
-  if (rarity === "epic" && !epic) return "epic";
+  // A page that teaches an Epic is not the Epic: 08 §18 sells every recipe at the party's tier.
+  if (rarity === "epic" && !epic && !recipeTierOf(item)) return "epic";
   return null;
 }
 
@@ -217,16 +221,16 @@ export function weightsFor(tier, { epic = false } = {}) {
  * The loot pools cut into shelves, with everything no auction sells or prices left out.
  *
  * @param {object} pools  `loot.mjs#poolsFrom`, handed `zones` so the Classic finds are on it
- * @param {{kinds?: string[]|null, epic?: boolean}} [options]
+ * @param {{kinds?: string[]|null, epic?: boolean, tier?: number}} [options]
  * @returns {Record<string, object>} pools by category, only the shelves with something on them
  */
-export function shelvesOf(pools, { kinds = null, epic = false } = {}) {
+export function shelvesOf(pools, { kinds = null, epic = false, tier = 4 } = {}) {
   const wanted = new Set(kinds?.length ? kinds : CATEGORIES);
   const commons = commonsOf(pools);
   const shelves = {};
   const shelf = category => (shelves[category] ??= {
     bases: { combat: [], noncombat: [] }, affixable: { combat: [], noncombat: [] },
-    fixed: named(), found: named(), prefixes: pools.prefixes, suffixes: pools.suffixes
+    fixed: named(), found: named(), recipes: [], prefixes: pools.prefixes, suffixes: pools.suffixes
   });
   const put = (entry, into) => {
     const category = categoryOf(entry);
@@ -235,6 +239,8 @@ export function shelvesOf(pools, { kinds = null, epic = false } = {}) {
     if (!cost) return;
     into(shelf(category)).push(cost === entry.system.cost ? entry : { ...entry, system: { ...entry.system, cost } });
   };
+  // A recipe is sold at the party's tier or below it (08 §18), on its own shelf.
+  for (const entry of recipesAt(pools, tier)) put(entry, s => s.recipes);
   for (const kind of ["combat", "noncombat"]) {
     for (const key of ["bases", "affixable"]) for (const entry of pools[key]?.[kind] ?? []) put(entry, s => s[key][kind]);
     for (const key of ["fixed", "found"]) {
@@ -267,7 +273,13 @@ export function lotOf(row, { place, random, spread = null }) {
 /** One lot off one shelf, or null where this draw came to nothing. */
 function drawLot(shelves, { tier, rarity, weights, place, random, taken }) {
   const stocked = Object.fromEntries(Object.keys(shelves).map(k => [k, SHELF_WEIGHTS[k] ?? 1]));
-  const pools = shelves[weighted(stocked, random)];
+  const shelf = weighted(stocked, random);
+  const pools = shelves[shelf];
+  if (shelf === "recipes") {
+    const page = rollRow({ tier, pools, random, rarity: "common", kind: "noncombat", taken, table: { weights, recipes: 1, named: 0, combat: 0 } });
+    const lot = page ? lotOf(page, { place, random }) : null;
+    return lot?.price ? lot : null;
+  }
   const want = rarity ?? weighted(weights, random);
   const kinds = ["combat", "noncombat"].filter(k => pools.bases[k].length || namedPool(pools, { rarity: want, kind: k, tier }).length);
   const kind = pick(kinds, random);
@@ -286,7 +298,7 @@ function drawLot(shelves, { tier, rarity, weights, place, random, taken }) {
  * @returns {object[]} `lotOf` shapes
  */
 export function rollStock({ pools, place = "alliance", tier = 1, size = 24, kinds = null, epic = false, random, locked = [] } = {}) {
-  const shelves = shelvesOf(pools, { kinds, epic });
+  const shelves = shelvesOf(pools, { kinds, epic, tier });
   const lots = [...locked];
   if (!Object.keys(shelves).length) return lots;
   const weights = weightsFor(tier, { epic });

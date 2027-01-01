@@ -185,6 +185,7 @@ import { registerGeneratorButton } from "./applications/npc-generator-button.mjs
 // The GM's downtime toggle, drawn only while crafting is held to downtime (D-1914).
 import { registerDowntimeButton } from "./applications/downtime-button.mjs";
 import { registerLootButton } from "./applications/loot-generator-button.mjs";
+import { AzerothRecipeMaker, openRecipeMaker, registerRecipeButton } from "./applications/recipe-maker.mjs";
 import { registerIdentifyDirectory } from "./applications/identify-directory.mjs";
 import { registerWorldMapButton } from "./applications/world-map-button.mjs";
 import { registerRulesJournalsButton } from "./applications/rules-journals-button.mjs";
@@ -409,6 +410,9 @@ Hooks.once("init", () => {
     auction,
     auctionWindow: AzerothAuctionHouse,
     auctionSetup: AzerothAuctionSetup,
+    // Make a recipe (0.23.0): the window, and the call that opens it on an item.
+    recipeMaker: AzerothRecipeMaker,
+    openRecipeMaker,
     // A trade between two characters: its doors, its window, and the one call that begins it.
     trade: { ...trade, open: openTradeFor, Window: AzerothTradeWindow },
     // The bound-creature door (D-643): bind, release, sync, for the batches and a macro.
@@ -580,6 +584,8 @@ Hooks.once("init", () => {
   registerDowntimeButton();
   // The loot generator's (D-666), in the Item directory.
   registerLootButton();
+  // Make a recipe (0.23.0), in the Item directory; the Forge carries its own button.
+  registerRecipeButton();
   // A hidden thing in the Items sidebar reads by its kind for a player (08 §4; D-1435).
   registerIdentifyDirectory();
   // The offer of loot (D-721): the window that answers the world setting, and

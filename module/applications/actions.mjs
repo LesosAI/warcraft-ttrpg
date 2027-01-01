@@ -6,7 +6,7 @@ import { VIAL_EMPTY } from "../rules/sanlayn.mjs";
 // 08 §4's unidentified items and 08 §14's scrolls (D-1435, D-1436).
 import { isUnidentified } from "../rules/identify.mjs";
 import { isInscribed, isScroll } from "../rules/scrolls.mjs";
-import { cardName, disguisedNameOf, hiddenToViewer, shownName } from "../helpers/identify-words.mjs";
+import { cardName, disguisedNameOf, hiddenToViewer, shownName, unidentifiedSource } from "../helpers/identify-words.mjs";
 import {healingSignatureReviewState} from '../effects/signature-healing-review.mjs';
 import {damageSignatureCards} from '../effects/signature-damage-review.mjs';
 import {orphanDamageCasts} from '../effects/signature-damage-orphans.mjs';
@@ -200,6 +200,7 @@ import { sanctifiedTraits, unbreakableName } from "../rules/audit-martial.mjs";
 import { creatureSnapshot, kindsOf } from "../rules/creature-kinds.mjs";
 import { overpowerAnswered } from "../effects/audit-martial.mjs";
 import { itemSound } from "../helpers/ui-sound.mjs";
+import { farshot, grantedTraitNames } from "../rules/enchantments.mjs";
 
 /** The name of the Unbreakable effect standing on this creature, or null. */
 function unbreakableStanding(actor) {
@@ -1048,6 +1049,7 @@ async function blockNow(actor, shield, messageId, targetIndex = null, { freeBy =
   // Molten Seam's Rage on the blocker, and Neltharion's Heat's Scorched on whoever
   // swung a MELEE blow - the card's own `strike.rangeKind` (D-779), and a blow whose
   // way was never recorded is left to the table and said so.
+  await postSignatureRetorts(actor, messageId);
   for (const line of await signatureOnBlock(actor, messageId)) lines.push(`<p class="azeroth-card-line azeroth-fired">${line}</p>`);
   // **04's OVERPOWER ON A BLOCK** (the class talent audit, D-1870): the attacker's Rage and its promise
   // (`effects/audit-martial.mjs#overpowerAnswered`).
@@ -1112,6 +1114,31 @@ async function signatureOnBlock(actor, messageId) {
 }
 
 /**
+ * **THE DAMAGE A WORN THING SENDS BACK ON A BLOCK** (08 §18's Force Reactive Disk: *when you **Block** an attack, the
+ * attacker takes 2 Nature damage, and Ward applies*): one card an item, each with its own damage type and its own
+ * Apply, mitigated as Holy Shield's blow is. No attack, as no blow back is.
+ */
+async function postSignatureRetorts(actor, messageId) {
+  for (const row of actor?.system?.signatureEffects?.onBlock ?? []) {
+    if (!row.damage?.amount) continue;
+    const retort = retortAgainst(actor, messageId, { name: row.label || row.name, amount: row.damage.amount, type: row.damage.type ?? null });
+    if (!retort) continue;
+    const esc = foundry.utils.escapeHTML;
+    const target = esc(retort.target.name ?? "");
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor }),
+      content: `<div class="azeroth azeroth-card azeroth-card-attack"><div class="azeroth-card-body">`
+        + `<p class="azeroth-card-line azeroth-fired"><span>${esc(retort.name)}</span><em>${game.i18n.format("AZEROTH.Signature.BlockDamage", { target, n: retort.result.damage, type: game.i18n.localize(AZEROTH.damageTypes[retort.type] ?? "AZEROTH.DamageType.Physical") })}</em></p>`
+        + `<div class="azeroth-card-actions"><button type="button" data-action="applyDamage" data-target-index="0" data-damage="${retort.result.damage}">${game.i18n.format("AZEROTH.Card.ApplyTo", { name: target })} <strong>${retort.result.damage}</strong></button></div></div></div>`,
+      flags: { "azeroth-rpg": {
+        kind: "reaction", reaction: "blockDamage",
+        targets: [retort.target], damageByTarget: [retort.result], damageType: retort.type, location: "body", notAttack: true
+      } }
+    });
+  }
+}
+
+/**
  * **THE BLOW HOLY SHIELD SENDS BACK** (D-772): what the blocker's talent deals
  * the attacker of the card being answered, mitigated against the attacker as a
  * target snapshot reads it - Ward, Immune, Vulnerable - or null where the
@@ -1122,6 +1149,11 @@ async function signatureOnBlock(actor, messageId) {
  */
 export function retortOf(actor, messageId) {
   const retort = blockRetortFor(actor?.takenTalents?.() ?? [], undefined, { scope: abilityScope(actor?.system ?? {}) });
+  return retortAgainst(actor, messageId, retort);
+}
+
+/** One blow sent back at the attacker of a card, `{name, amount, type, feet?}`, mitigated against them, or null. */
+function retortAgainst(actor, messageId, retort) {
   if (!retort || !messageId) return null;
   const message = game.messages?.get(messageId) ?? null;
   const speaker = message?.speaker ?? null;
@@ -2250,7 +2282,7 @@ export async function useFeatureWithDialog(actor, item, event = null, { targets 
  * spell card's failure, an area's (D-757) - which is what lets a Boon *against
  * **Frightened** and **Charmed*** reach it; null leaves it the table's line.
  */
-export function resilienceWithDialog(actor, resilience, event = null, { dc = null, link = null, source = null, against = null, talentBanes = null, talentBoons = null, talentModifiers = [] } = {}) {
+export function resilienceWithDialog(actor, resilience, event = null, { dc = null, link = null, source = null, against = null, againstSchool = null, talentBanes = null, talentBoons = null, talentModifiers = [] } = {}) {
   if (!AZEROTH.resiliences[resilience]) return null;
   return rollWithDialog(actor, {
     kind: "resilience",
@@ -2266,6 +2298,8 @@ export function resilienceWithDialog(actor, resilience, event = null, { dc = nul
     ...(link ? { resistOf: link } : {}),
     ...(source ? { source } : {}),
     ...(Array.isArray(against) ? { against } : {}),
+    // The school of the spell this Test resists, where the card records it (08 §5's Quilted reads Frost and Fire).
+    ...(againstSchool ? { againstSchool } : {}),
     // The Banes a talent of whoever forced this Test lays on it (04's Vile
     // Concoction, D-773): an automatic line, named.
     ...(talentBanes?.banes > 0 ? { talentBanes } : {}),
@@ -2477,10 +2511,14 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
   // **SANCTIFIED WEAPON AGAINST AN UNDEAD OR A DEMON ALONE** (the class talent audit's A5, D-1874): the
   // Greater grade the talent gives reads as the Lesser at any other target (`audit-martial.mjs#sanctifiedTraits`).
   const sanctifiedAt = (targets ? game.scenes?.get(targets[0]?.sceneId)?.tokens?.get(targets[0]?.tokenId)?.actor : [...(game.user?.targets ?? [])].find(t => t.actor)?.actor) ?? null;
-  const traitNames = [...sanctifiedTraits(sys.traits ?? [], {
+  const ownTraits = [...sanctifiedTraits(sys.traits ?? [], {
     consecrated: Boolean(weapon.flags?.["azeroth-rpg"]?.consecrated), stored: weapon._source?.system?.traits ?? [],
     kinds: sanctifiedAt ? kindsOf(creatureSnapshot({ type: sanctifiedAt.type, system: sanctifiedAt.system, race: sanctifiedAt.raceItem?.name ?? null })) : null
   }), ...(ammunition ? (actor.items.get(ammunition.itemId)?.system?.traits ?? []) : [])];
+  // And an enchantment an affix or a coating grants the weapon or the nocked bundle beside its traits
+  // (`rules/enchantments.mjs#enchantmentsOn`, the one reading).
+  const nocked = ammunition ? (actor.items.get(ammunition.itemId) ?? null) : null;
+  const traitNames = [...ownTraits, ...grantedTraitNames(weapon, ownTraits), ...(nocked ? grantedTraitNames(nocked, ownTraits) : [])];
   const traitEffects = weaponTraitEffects(traitNames, { strength: system.abilities.str?.total ?? system.abilities.str?.value ?? 10 });
   // **WHAT SCHOOL THIS BLOW IS, AND WHAT IT PIERCES** (08 §7, D-711 phase 2).
   // *A weapon with a Greater School enchantment deals damage of that school
@@ -2563,7 +2601,8 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
   // 04's Longshot (D-773): *Your weapon's maximum Range increases by 25% per
   // rank* - the farthest the band allows, never where its Bane begins.
   // The identifier rides too: the Sovereign's Claws are struck on Dexterity (08 §5's Deft; D-1160).
-  const shape = { launcher: sys.launcher ?? null, range: sys.range ?? null, traits: traitNames, identifier: sys.identifier ?? null, longshot: rangeStretchFor(actor.takenTalents?.() ?? []).percent };
+  // And 08 §5's Farshot (Greater) doubles the Range the shot is measured against.
+  const shape = { launcher: sys.launcher ?? null, range: farshot(traitNames, sys.range ?? null).range, traits: traitNames, identifier: sys.identifier ?? null, longshot: rangeStretchFor(actor.takenTalents?.() ?? []).percent };
   // **A HAMMER OR A MACE THROWN FOR STORM BOLT** (04: *For this attack a weapon of the
   // hammer or mace type counts as Thrown (20 ft), and an attack made with one uses
   // Strength*; the Legacy branches' door 15): the throw is a way of striking this
@@ -2706,6 +2745,12 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
       : {})
   }, { weaponId: weapon.id });
   const weaponEffects = mergeWeaponEffects(traitEffects, signature);
+  // **AN UNIDENTIFIED WEAPON'S ENCHANTMENT WORKS AND IS NOT NAMED** (08 §4; D-1435): the card and the dialog are
+  // public, so its rows say *an unidentified item*.
+  if (weaponEffects.enchantments && cardName(weapon) !== weapon.name) {
+    weaponEffects.enchantmentName = unidentifiedSource();
+    for (const f of weaponEffects.effects) if (f.enchantment === true) f.name = weaponEffects.enchantmentName;
+  }
   // **WHAT A PRESS PUT ON THIS WEAPON** (08 §20's Blood of Mannoroth: *an orc wielding
   // it adds 2 to its Damage Rating until the end of the encounter*; D-911): the
   // press's effect names the item, and only this weapon's blows read it.

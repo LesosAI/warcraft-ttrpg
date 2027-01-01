@@ -238,7 +238,7 @@ export async function explosiveQueryHandler(data={}, {user}={}){
       if(prior)return {ok:false,pending:true};
       await message.setFlag(NS,"equipmentExplosive",{...state,targets:{...state.targets,[index]:{stage:"applying",actorUuid:target.uuid}}});requireWriter();
       if(!current())throw Error("Explosive changed before damage");
-      if(!rule.resist){
+      if(!rule.resist||rule.damage){
         const {applyRecordedExplosiveDamage}=await import("../dice/chat.mjs");
         if(!current())throw Error("Explosive changed before damage adapter");
         const damage=await applyRecordedExplosiveDamage(message,index);requireWriter();
@@ -261,12 +261,12 @@ export async function explosiveQueryHandler(data={}, {user}={}){
       if(!effect)throw Error("Incendiary repeat not confirmed");
     }
     if(rule.condition&&save?.success!==true){
-      if(rule.resist&&!rule.nextTurn){
+      if(rule.resist&&!rule.nextTurn&&!rule.lasting){
         const confirmed=await foundry.applications.api.DialogV2.confirm({window:{title:f.title},content:`<p>${words("UnstatedDuration")}</p>`});
         requireWriter();if(!confirmed||!current())throw Error("Explosive duration awaits GM adjudication");
       }
       const until=rule.condition==="slowed"||rule.nextTurn?untilNextTurnOrRound(target):null;
-      const result=await inflictCondition({victim:target,id:rule.condition,by:actor,until});requireWriter();
+      const result=await inflictCondition({victim:target,id:rule.condition,by:actor,until,...(rule.value?{value:rule.value}:{})});requireWriter();
       if(!result.landed&&result.reason!=="immune")throw Error("Explosive condition not confirmed");
     }
     if(!current())throw Error("Explosive changed after delivery");

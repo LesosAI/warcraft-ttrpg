@@ -53,6 +53,7 @@ export const NOT_SOLD = Object.freeze({
   notAThing: "AZEROTH.Auction.NotSold.NotAThing",
   service: "AZEROTH.Auction.NotSold.Service",
   brew: "AZEROTH.Auction.NotSold.Brew",
+  learned: "AZEROTH.Auction.NotSold.Learned",
   legendary: "AZEROTH.Auction.NotSold.Legendary",
   provision: "AZEROTH.Auction.NotSold.Provision",
   greater: "AZEROTH.Auction.NotSold.Greater",

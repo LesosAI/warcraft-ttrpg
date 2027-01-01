@@ -62,6 +62,7 @@ import { withLaidVulnerable } from "../../rules/laid-vulnerable.mjs";
 import { withoutLaidImmune } from "../../rules/laid-immune.mjs";
 import { veilBanesOn } from "../../rules/sovereign-spells.mjs";
 import { agilityBanesOn } from "../../rules/demon-hunter-spells.mjs";
+import { runedWards } from "../../rules/enchantments.mjs";
 
 /**
  * An ability's automation (D-647), in `rules/class-features`' vocabulary:
@@ -769,6 +770,9 @@ export class NpcData extends foundry.abstract.TypeDataModel {
     for (const [school, n] of Object.entries(wornWard(items, bearer))) {
       if (n) this.ward[school] = (this.ward[school] ?? 0) + n;
     }
+    // And 08 §5's Runed on a weapon it wields: *the wielder gains Ward 2 against it*.
+    const inHand = new Set((this.parent?.readyWeapons?.() ?? []).map(i => i.id));
+    for (const [school, n] of Object.entries(runedWards([...items].filter(i => inHand.has(i.id))))) this.ward[school] = (this.ward[school] ?? 0) + n;
     // **A SCHOOL AN EFFECT NAMES STARTS AT 0, NOT AT NOTHING** (D-755). The map
     // holds only the schools the block prints, and a `final`-phase change on a
     // school it lacks meets `undefined`: an `upgrade` writes nothing over it and

@@ -7,9 +7,13 @@
 
 import { AZEROTH } from "../config.mjs";
 
+/** What a pool with no name of its own is called: its kind. */
+const KIND_LABELS = Object.freeze({ power: "AZEROTH.Enchantment.Power", momentum: "AZEROTH.Momentum.Label" });
+
 /** A pool's name, in words: *Ferocity*, *Rage*, *Combo Points*. */
 export function poolLabel(name) {
-  return game.i18n.localize(AZEROTH.poolTypes[name] ?? name ?? "");
+  // A creature's nameless pools ride under their kind (`AzerothActor#riderPools`), and so does a wielder's want of any Power.
+  return game.i18n.localize(AZEROTH.poolTypes[name] ?? KIND_LABELS[name] ?? name ?? "");
 }
 
 /** A condition's name, in words. */
@@ -116,6 +120,8 @@ export function landedText(row) {
   }
   // 05's *Being moved* refused a Prone (D-913), said as the push's refusal is.
   if (row.reason === "outsized") return game.i18n.format("AZEROTH.Rider.Card.Outsized", { name: row.name, condition });
+  // 08 §5's Anchored (Greater).
+  if (row.reason === "anchored") return game.i18n.format("AZEROTH.Enchantment.Anchored.Prone", { name: row.name });
   return row.reason === "immune"
     ? game.i18n.format("AZEROTH.Rider.Card.Immune", { name: row.name, condition })
     : game.i18n.format("AZEROTH.Rider.Card.NotLanded", { name: row.name, condition });

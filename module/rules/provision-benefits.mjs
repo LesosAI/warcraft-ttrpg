@@ -3,6 +3,7 @@ export const PROVISION_BENEFIT = "provisionBenefit";
 export const DRINK_BENEFITS = Object.freeze({
   "spiced-tea": {name:"Spiced tea", family:"awake", daily:false},
   "orcish-grog": {name:"Orcish grog", family:"spirit", daily:true},
+  "swiftthistle-tea": {name:"Swiftthistle tea", family:"reflex", daily:true},
   "dwarven-stout": {name:"Dwarven stout", family:"spirit", daily:true},
   "frostwolf-marrow-broth": {name:"Frostwolf marrow-broth", family:"body", daily:true}
 });

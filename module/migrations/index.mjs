@@ -131,6 +131,7 @@ import * as v0194w from "./0.19.4-weapon-training.mjs";
 import * as v0195q from "./0.19.5-consumable-quality.mjs";
 import * as v0200r from "./0.20.0-rogue-druid-ranger.mjs";
 import * as v0220e from "./0.22.0-engaged-casting.mjs";
+import * as v0230r from "./0.23.0-recipes.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -424,7 +425,9 @@ const CHAIN = [
   { version: "0.20.0", module: v0200r },
   // Blessing of Wisdom's turn Mana and the seven talents that cast while Engaged: the new words, only where the old
   // pack text stands (D-2634, D-2636). Defers on a stale talents or classes pack.
-  { version: "0.22.0", module: v0220e }
+  { version: "0.22.0", module: v0220e },
+  // Recipes: both stones are Blacksmithing's too, and the blessing that gives Mana reads as it gives (D-2641, D-2642).
+  { version: "0.23.0", module: v0230r }
 ];
 
 /**

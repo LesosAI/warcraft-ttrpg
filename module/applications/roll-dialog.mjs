@@ -101,6 +101,8 @@ import { typeOf } from "../rules/tome.mjs";
 // The Witch Hunter's brews on the dialog (wave 2a-A): overdose's −1 a point and a brew's Boon.
 import { brewLines } from "../rules/witch-hunter-standing.mjs";
 import { DEMONSLAYING, typeBoonLines } from "../rules/type-boons.mjs";
+import { enchantmentLines, equippedEnchantments } from "../rules/enchantments.mjs";
+import { cardName, unidentifiedSource } from "../helpers/identify-words.mjs";
 import { consumableBoonLines } from "../rules/consumable-boons.mjs";
 import { utilityCapability } from "../rules/utility-draughts.mjs";
 import { REFINED_DECOCTIONS, SEASONED_BLOOD } from "../rules/toxicity.mjs";
@@ -466,7 +468,7 @@ function snapshotOf(actor, { kind, skill, targets, resilience = null, ability = 
     // because *the next Casting Test it makes* is a count and not a span.
     // A Bane that spares one creature (04's Taunt and Judgement, D-772) is read
     // against the creature this Test is at.
-    laidBanes: laidBanesOn(s.laidBaneRows ?? [], kind, { target: targets[0] ?? null, targets }),
+    laidBanes: laidBanesOn(s.laidBaneRows ?? [], kind, { target: targets[0] ?? null, targets, resilience: resilience ?? null }),
     // **A BOON SOMEBODY ELSE LAID** (04's Blessing, D-772): the Bane's twin.
     // A Boon naming one Resilience reaches that Resilience's Test alone (08 §12's Chimaerok Heart Roast; D-2552).
     laidBoons: laidBoonsOn(s.laidBoonRows ?? [], kind, { resilience: resilience ?? null }),
@@ -805,6 +807,17 @@ export function prepareRoll(actor, given) {
     draughts: utilityCapability(actor.effects ?? [], DEMONSLAYING, game.time?.worldTime ?? null) ? [DEMONSLAYING] : [],
     target: targets[0] ?? null
   })) (line.checked ? situational.automatic : situational.judgement).push(line);
+  // **WHAT AN ENCHANTMENT GIVES A TEST** (08 §5's Balanced, Hushed, Shadowed, Gleaming, Buoyant and Quilted;
+  // `rules/enchantments.mjs#enchantmentLines`): a Boon each, ticked where the sheet knows it bears. An unidentified
+  // thing's line says so and no more (D-1435).
+  for (const { item, ...line } of enchantmentLines({
+    kind: test.kind, skill: spec.skill ?? null, resilience: spec.resilience ?? null, school: spec.againstSchool ?? null,
+    parry: spec.parry === true, weapon: test.weaponId ? (actor.items?.get?.(test.weaponId) ?? null) : null,
+    equipped: test.kind === "skill" || test.kind === "resilience" ? equippedEnchantments(actor) : []
+  })) {
+    if (item && cardName(item) !== item.name) line.name = unidentifiedSource();
+    (line.checked ? situational.automatic : situational.judgement).push(line);
+  }
   // **A DRINK'S BOON ON A NAMED SKILL** (08 section 12's Catseye Elixir and the three Detect elixirs; D-2552):
   // ticked where the roll's own facts read the gate (the first target's type and distance, its lesser
   // invisibility), unticked where the gate is the table's (D2 section 12), and no line where the facts say
@@ -1016,7 +1029,7 @@ function riderOffer(actor, spec, target = null) {
   // Thrown weapon* rides a throw alone (04's Storm Bolt; the Legacy branches' B1);
   // and the target, for a rider made free against it (Cursed Prey, door 17).
   // An unarmed strike draws no Demon Hunter weapon rider (the review's M3; `rules/unarmed.mjs` decides).
-  return actor?.riderLines?.({ weapon: spec.strike?.rangeKind ?? spec.rangeKind ?? null, opening, target, unarmed: isUnarmedStrike(spec.strike) }) ?? [];
+  return actor?.riderLines?.({ weapon: spec.strike?.rangeKind ?? spec.rangeKind ?? null, opening, target, unarmed: isUnarmedStrike(spec.strike), effects: spec.weaponEffects ?? null }) ?? [];
 }
 
 /**

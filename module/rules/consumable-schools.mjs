@@ -28,8 +28,13 @@ export function schoolSpellpower(amount, duration = {value:1, units:'hours'}) {
 /** Recognizes existing held copies; one chosen-school bonus is refreshed per actor. */
 export function supremePower(use) {
   if (!['draught', 'elixir'].includes(use?.kind)
-    || !/^For one hour, gain 2 Spellpower in one school chosen when you drink it\.$/i.test(String(use.note ?? '').trim())) return null;
-  return schoolSpellpower(2);
+    || typeof use.note !== 'string') return null;
+  const note = use.note.trim();
+  if (/^For one hour, gain 2 Spellpower in one school chosen when you drink it\.$/i.test(note)) return schoolSpellpower(2);
+  // The Enchanter's wizard oils (08 section 13): any amount, for an hour or until a Long Rest.
+  const oil = /^\+(\d+) Spellpower in one school chosen when you use it, (for one hour|until your next Long Rest)\.?$/i.exec(note);
+  if (!oil) return null;
+  return schoolSpellpower(oil[1], /hour/i.test(oil[2]) ? {value:1, units:'hours'} : {value:1, units:'longRest'});
 }
 
 /** The change a chosen-school spec lays, in the `final` phase, on one of the damage schools. */

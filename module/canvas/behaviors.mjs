@@ -53,6 +53,7 @@ import { AZEROTH } from "../config.mjs";
 import { LIVING_BEHAVIOR } from "../rules/living-scenes.mjs";
 import { queueLiving, redrawLiving } from "./living-scenes.mjs";
 import { kindsOfActor, relationTo } from "../effects/area-strikes.mjs";
+import { swimsFreely } from "../rules/enchantments.mjs";
 
 // The flag lives with the law now (the final review of D-757): `dice/chat.mjs`
 // writes it and reads nothing else of this module's.
@@ -104,7 +105,8 @@ export function movementFactsOf(actor) {
   // 02's Beyond Limits: *you climb or swim at full Speed until the end of your turn*, a laid effect's flag (the
   // Demon Hunter plan's Phase 4a).
   const limits = climbsAndSwimsFree((actor.effects ?? []).filter(e => e.active !== false).map(e => e.flags?.["azeroth-rpg"] ?? {}));
-  const swims = Math.max(talents.swimsFree ? 1 : 0, swimMultiplier(actor.system?.senses ?? []));
+  // And 08 §5's Buoyant (Greater): *you swim at full Speed*.
+  const swims = Math.max(talents.swimsFree || swimsFreely(actor) ? 1 : 0, swimMultiplier(actor.system?.senses ?? []));
   const aquaticOnly = new Set(actor.system?.senses ?? []).has("aquaticOnly");
   return { ignoresGround: talents.ignoresGround || laid, climbsFree: talents.climbsFree || limits, swimsFree: swims > 0 || limits, swims: Math.max(swims, limits ? 1 : 0), aquaticOnly };
 }

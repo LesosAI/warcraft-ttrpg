@@ -206,7 +206,7 @@ export function schoolGrants({ flags = {}, school = null } = {}) {
 /**
  * EVERY grant sentence an item carries, and the one door to them (D-681).
  *
- * FOUR sources: the generated item's own list, the affix document's single
+ * FIVE sources since 0.23.0, a laid coating's the last (08 §13's linings and armor kits). The first four: the generated item's own list, the affix document's single
  * grant where the affix is worn as a thing, the school-chosen points above,
  * which `prepareDerivedData` composes onto `system.grants`, and **the
  * Signature's own** (08 §20, D-692). Five call sites each held their own copy
@@ -240,6 +240,8 @@ export function grantsOn(item, state = null) {
     flags.affix?.grants,
     ...(Array.isArray(item?.system?.grants) ? item.system.grants : []),
     ...bonusGrants(item?.system?.bonus),
+    // What is laid on it for the hour (08 §13): *+2 Fortitude*, *A Boon on Stealth*, *+1 Ward in Fire*.
+    ...(Array.isArray(flags.coating?.grants) ? flags.coating.grants : []),
     ...signatureGrantsOn(item, state)
   ].filter(Boolean).map(String);
 }

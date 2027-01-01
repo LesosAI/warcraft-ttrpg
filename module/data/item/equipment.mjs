@@ -40,6 +40,7 @@ import { RESTORE_MAX, cleanProvision, cleanRestore, derivedRestores } from "../.
 import {prostheticWieldAllowed} from "../../rules/prosthetics.mjs";
 // Who makes it and what it is made of (the professions, D-1907, D-1918).
 import { cleanCraft, cleanMaterial } from "../../rules/recipes.mjs";
+import { cleanRecipe } from "../../rules/learned-recipes.mjs";
 // 02 §7's Consecrated and 04's Sanctified Weapon (D-772): the trait a
 // Consecrated weapon carries, derived while the flag stands.
 import { CONSECRATED_FLAG, consecratedTrait } from "../../rules/class-features.mjs";
@@ -280,7 +281,9 @@ const stampFields = () => ({
     count: new fields.NumberField({ required: true, integer: true, initial: 1, min: 1 })
   }), { initial: [] }),
   family: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
-  sundry: new fields.StringField({ required: false, nullable: true, blank: false, initial: null })
+  sundry: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
+  // **MADE ONLY BY SOMEBODY WHO HAS LEARNED IT** (08 §18's *Recipes*; 0.23.0). The parser writes it only where true.
+  learned: new fields.BooleanField({ required: false, initial: false })
 });
 
 const craftField = () => ({
@@ -533,6 +536,22 @@ export class GearData extends foundry.abstract.TypeDataModel {
       material: new fields.SchemaField({
         family: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
         tier: new fields.NumberField({ required: false, nullable: true, integer: true, initial: null, min: 0, max: 4 })
+      }, { required: false, nullable: true, initial: null }),
+      // WHAT A RECIPE TEACHES (08 §18's *Recipes*; `rules/learned-recipes.mjs`): the profession, the tier and the thing
+      // made, by uuid, or whole in `data` where a GM made the recipe from a thing of their own. Null on everything else.
+      recipe: new fields.SchemaField({
+        key: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
+        trade: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
+        tier: new fields.NumberField({ required: true, integer: true, initial: 1, min: 1, max: 4 }),
+        uuid: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
+        name: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
+        img: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
+        type: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
+        data: new fields.ObjectField({ required: false, nullable: true, initial: null }),
+        reagents: new fields.ArrayField(new fields.SchemaField({
+          identifier: new fields.StringField({ required: true, blank: false }),
+          count: new fields.NumberField({ required: true, integer: true, initial: 1, min: 1 })
+        }), { initial: [] })
       }, { required: false, nullable: true, initial: null })
     };
   }
@@ -580,6 +599,7 @@ export class GearData extends foundry.abstract.TypeDataModel {
     cleanBagSlotsEachField(source);
     cleanCraft(source);
     cleanMaterial(source);
+    cleanRecipe(source);
     return super.migrateData(source);
   }
 }
@@ -646,6 +666,9 @@ function useField() {
     }), { initial: [] }),
     trait: new fields.StringField({ required: false, nullable: true, blank: false, initial: null }),
     rating: optionalNumberField({ min: 0 }),
+    // What the thing it is laid on grants its wearer while it lasts, as grant sentences (`rules/grants.mjs`); `{school}`
+    // stands where the chapter says the school is chosen when it is laid. The parser writes it only where it says something.
+    grants: new fields.ArrayField(new fields.StringField({ blank: false }), { initial: [] }),
     damage: new fields.SchemaField({
       amount: optionalNumberField({ min: 0 }),
       type: new fields.StringField({ required: false, nullable: true, blank: false, initial: null })
@@ -1009,7 +1032,11 @@ function standingSignatureFields() {
         value: optionalNumberField({ min: 1 }),
         until: choiceField(AZEROTH.untilKinds)
       }),
-      melee: new fields.BooleanField({ initial: false })
+      melee: new fields.BooleanField({ initial: false }),
+      damage: new fields.SchemaField({
+        amount: optionalNumberField({ min: 1 }),
+        type: choiceField(AZEROTH.damageTypes)
+      })
     }),
     tickHealBonus: optionalNumberField({ min: 1 }),
     refusesFrom: new fields.ArrayField(new fields.SchemaField({
@@ -1512,6 +1539,9 @@ function applyCoating(system, coating) {
   const rating = Number(coating.rating) || 0;
   if (!rating) return;
   if (typeof system.rating === "number") system.rating += rating;
+  // A bow, sling or blowgun carries no Damage Rating of its own (D-406), and what a scope gives it is added to the
+  // shot's exactly as a crossbow's is.
+  else if (system.parent?.type === "weapon") system.rating = rating;
   else if (system.apBonus !== undefined) system.apBonus = (system.apBonus ?? 0) + rating;
 }
 

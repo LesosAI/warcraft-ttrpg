@@ -2,6 +2,7 @@ import { NPC_DISARM_FLAG, npcDisarmBlocks } from "../rules/npc-disarm.mjs";
 import { stonemaulGrip } from "../rules/stonemaul-grip.mjs";
 // An unarmed strike is never disarmed (the San'layn and Sovereign plan, C15; D-1162).
 import { isUnarmed } from "../rules/unarmed.mjs";
+import { gripOf } from "../rules/enchantments.mjs";
 
 /** Use document identities, never the animation's inferred weapon form. */
 export function disarmedAttack(actor, { weaponId = null, strike = null } = {}) {
@@ -12,7 +13,8 @@ export function disarmedAttack(actor, { weaponId = null, strike = null } = {}) {
   const itemId = weaponId ?? strike?.weapon?.id;
   const item = itemId ? actor.items?.get(itemId) : null;
   if (item?.type === "weapon") {
-    if (item.natural || isUnarmed(item)) return false;
+    // Nor one that cannot be taken from the hand (08 §5's Sure-grip and Soulbound), an oil laid since included.
+    if (item.natural || isUnarmed(item) || gripOf(item)) return false;
     weapon = { kind: "item", itemId: item.id };
   } else if (Number.isInteger(strike?.row?.index)) {
     const index = strike.row.index;

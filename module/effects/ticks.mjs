@@ -344,7 +344,7 @@ export async function poisonTakesHold(actor, tick) {
   }
   const timing = rounds ? (spellTiming(actor, { value: rounds, units: "rounds", expiry: "turnEnd" }) ?? {}) : {};
   const made = await layTickOn(actor, { tick, origin: tick.source ?? null, timing });
-  return { landed: Boolean(made), reason: made ? null : "refused" };
+  return { landed: Boolean(made), reason: made ? null : "refused", effectId: made?.id ?? null };
 }
 
 /** The query that lays a poison's tick with no Test, on the GM's client (D-773). */
@@ -383,7 +383,7 @@ export async function layPoison({ victim = null, tick = null } = {}) {
   }
   try {
     const done = await gm.query(LAY_POISON_QUERY, { victimUuid: victim.uuid, tick: foundry.utils.deepClone(tick) }, { timeout: 15000 });
-    return done && typeof done === "object" ? { landed: done.landed === true, reason: done.reason ?? null } : { landed: false, reason: "error" };
+    return done && typeof done === "object" ? { landed: done.landed === true, reason: done.reason ?? null, effectId: done.effectId ?? null } : { landed: false, reason: "error" };
   } catch (err) {
     ui.notifications?.warn(err.message);
     return { landed: false, reason: "error" };

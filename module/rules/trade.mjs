@@ -16,6 +16,7 @@ import { spokenFor } from "./auction.mjs";
 import { isServiceEntry } from "./services.mjs";
 import { CARRIED_TYPES, unitsOf } from "./slots.mjs";
 import { isUnarmed } from "./unarmed.mjs";
+import { isSoulbound } from "./enchantments.mjs";
 
 const SCOPE = "azeroth-rpg";
 
@@ -83,6 +84,8 @@ export function tradeRefusal(item, { items = [], lit = false } = {}) {
   if (spokenFor(item)) return "spokenFor";
   const flags = item.flags?.[SCOPE] ?? {};
   if (flags.phylactery) return "bound";
+  // 08 §5's Soulbound: *You cannot give it away willingly.*
+  if (isSoulbound(item)) return "soulbound";
   if (flags.placedDevice?.placed === true) return "placed";
   if (lit) return "lit";
   const inside = [...items].some(o => containerOf(o) === idOf(item));

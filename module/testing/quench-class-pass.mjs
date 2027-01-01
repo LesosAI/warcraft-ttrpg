@@ -424,6 +424,23 @@ export function classPassBatch(context) {
       await combat.delete();
     });
 
+    it("GREATER BLESSING: Blessing of Wisdom gives 2 Mana at each turn instead of 1 (D-2641)", async function () {
+      this.timeout(300000);
+      const paladin = await characterWith("ZZ CP Greater", "Paladin", { level: 5, abilities: { str: 14, cha: 16 } });
+      const talent = await until(() => talentNamed(paladin, "Greater Blessing"), "Greater Blessing");
+      await talent.update({ "system.taken": 1 });
+      const friend = await makeCharacter({ name: "ZZ CP Greater Mage", classes: [["Mage", 5]] });
+      for (const a of [paladin, friend]) await a.setParty(true);
+      await bless(paladin, "AZEROTH.Blessing.Wisdom", { targets: [rowOf(friend)] });
+      await until(() => blessingsOn(friend).some(f => f.kind === "wisdom" && f.turn === 2), "Wisdom at 2 a turn on the friend");
+      const combat = await fightWith([paladin, friend]);
+      await turnOf(combat, paladin);
+      await setPool(friend, "mana", 2);
+      await turnOf(combat, friend);
+      await until(() => poolOf(friend, "mana").value === 4, "2 Mana at the Mage's turn");
+      await combat.delete();
+    });
+
     it("MATERIALS: three Copper ore take two bag slots, one takes one, and a GM's own number still wins (D-2635)", async function () {
       this.timeout(120000);
       const actor = await makeCharacter({ name: "ZZ CP Miner", classes: [["Warrior", 1]] });

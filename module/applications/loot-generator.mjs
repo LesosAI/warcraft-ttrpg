@@ -38,7 +38,7 @@ import { rarityClass } from "../helpers/rarity.mjs";
 import { withValue } from "../rules/typed-traits.mjs";
 import {
   RARITIES, SCENARIOS, TIERS, UNPLACED_FAULTS,
-  bossesIn, catalogueItemData, catalogueRow, ceilingAt, dungeonRoster, gadgetBlueprintOf, itemDataFor, poolsFrom, purseFor, reviewRows, rollLoot, rollRow, tableFor, tierForPartyLevel, zoneTiers
+  bossesIn, catalogueItemData, catalogueRow, ceilingAt, dungeonRoster, gadgetBlueprintOf, itemDataFor, poolsFrom, purseFor, recipeTierOf, reviewRows, rollLoot, rollRow, tableFor, tierForPartyLevel, zoneTiers
 } from "../rules/loot.mjs";
 
 const TEMPLATE = "systems/azeroth-rpg/templates/dialog/loot-generator.hbs";
@@ -127,7 +127,7 @@ export async function loadLootData() {
     // pack carries and a list here does not name. **Add a field to a list
     // here and nothing needs adding there**; take one away that is read and
     // it says which, in Node.
-    index(PACKS.gear, ["system.cost", "system.rarity", "system.quantity", "system.traits", "system.budget", "system.source", "system.identifier", "system.use", "system.provision", "system.slot", ...BOSS_FIELDS]),
+    index(PACKS.gear, ["system.cost", "system.rarity", "system.quantity", "system.traits", "system.budget", "system.source", "system.identifier", "system.use", "system.provision", "system.slot", "system.recipe.tier", ...BOSS_FIELDS]),
     affixes(),
     index(PACKS.bestiary, ["system.weightClass", "system.tier", "system.dungeon"])
   ]);
@@ -200,7 +200,8 @@ function foundCounts(pools) {
 export async function rowItemData(row, { plain = false } = {}) {
   const doc = await fromUuid(row.base.uuid);
   if (!doc) return { refused: { code: "rowIllegal", params: { name: row.name ?? "", why: row.base.name } } };
-  if (row.fixedUuid || (plain && row.rarity === "common")) {
+  // A recipe page is the pack's own document at any rarity: nothing on it is forged.
+  if (row.fixedUuid || recipeTierOf(row.base) || (plain && row.rarity === "common")) {
     // A named thing out of the pack, as it stands (08 §20).
     const data = row.catalogue ? catalogueItemData(row, doc.toObject(), {
       blueprint: {

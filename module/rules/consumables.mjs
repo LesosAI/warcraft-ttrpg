@@ -29,6 +29,8 @@
 import { readPoisonTick } from "./ticks.mjs";
 // An unarmed strike is never coated (the San'layn and Sovereign plan, C15; D-1162).
 import { isUnarmed } from "./unarmed.mjs";
+import { isTwoHanded } from "./worn.mjs";
+import { DRINK_BENEFITS } from "./provision-benefits.mjs";
 import { DISEASES, REMEDIES, diseaseByName, readCarried } from "./afflictions.mjs";
 import { cleanRider, readRider } from "./provision-riders.mjs";
 import { cleanCleanse, readCleanse } from "./cleanse.mjs";
@@ -52,6 +54,8 @@ const RESILIENCES = Object.freeze(["body", "reflex", "spirit"]);
  */
 export const USABLE_SHELVES = Object.freeze([
   /· Restoratives$/, /· Elixirs$/, /· Utility draughts$/, /· Poisons$/,
+  // The goods an enchanter makes and the gear made for one march (0.23.0), both used up by one Use.
+  /· Enchanted goods$/, /· Field gear$/,
   /· Bandages and dressings$/, /· Explosives$/, /· Stones and oils$/, /^20\b/,
   // 14's Manuals: five of them say **Grants.** N XP toward one skill and not
   // one could be used, so the experience a book gives had to be typed in by
@@ -78,12 +82,14 @@ export const CONSUMABLE_KINDS = Object.freeze([
   "special",
   // 08 §12's Cooked food (D-1919, D-1922): eaten, and its eater is Well Fed (`use.wellFed`).
   "meal",
+  // A recipe read once, and known (08 §18's *Recipes*; `rules/learned-recipes.mjs`).
+  "recipe",
   // 08 §13's attack and area Devices (Phase 10): `use.device`, read by `rules/gear-devices.mjs`.
   DEVICE_KIND
 ]);
 
 /** What a coating may be laid on, as 08 §13's *Goes on* column names it. */
-export const GOES_ON = Object.freeze(["weapon", "melee", "twoHanded", "ammunition", "shield", "armor"]);
+export const GOES_ON = Object.freeze(["weapon", "melee", "twoHanded", "ammunition", "shield", "armor", "ranged"]);
 
 /**
  * **WHAT A BLAST'S ARMOR POINTS TAKE OFF** (06 §4; D-2553, O-680): the Body's Armor Points, up to the
@@ -280,6 +286,7 @@ export function cleanUse(raw, { conditions = [], schools = [], resiliences = [],
   }
   if (has("trait")) out.trait = typeof raw.trait === "string" && raw.trait ? raw.trait : null;
   if (has("rating")) out.rating = num(raw.rating);
+  if (has("grants")) out.grants = Array.isArray(raw.grants) ? raw.grants.filter(g => typeof g === "string" && g) : [];
   if (has("damage")) out.damage = nested(raw.damage, { amount: num, type: v => oneOf(v, ["physical", ...schools]) });
   if (has("resist")) {
     // A Resilience outside the vocabulary refuses the whole descriptor, as it always did; a partial
@@ -529,7 +536,7 @@ export function hasUse(use) {
 /** Exact chapter identity repairs the old no-Use stamp in derived data only. */
 export function compatibleGearUse(system) {
   const old=system?.use;
-  if(["spiced-tea","orcish-grog","dwarven-stout","frostwolf-marrow-broth"].includes(system?.identifier)&&system.source?.document==="08-EQUIPMENT"
+  if(Object.hasOwn(DRINK_BENEFITS,system?.identifier??"")&&system.source?.document==="08-EQUIPMENT"
     &&system.source.section==="12 · Consumables · Food and drink"&&(!old?.kind||old.kind==="none"))
     return {...emptyUse(),kind:"special",action:"half",target:"self",note:system.identifier};
   if(system?.identifier==="healers-kit-10-uses"&&system.source?.document==="08-EQUIPMENT"
@@ -763,9 +770,46 @@ export function goesOnKey(phrase) {
   if (/^a bundle of ammunition$/.test(s)) return "ammunition";
   if (/^shields?$/.test(s)) return "shield";
   if (/^one suit$/.test(s)) return "armor";
+  if (/^ranged weapons?$/.test(s)) return "ranged";
   if (/^weapons?$/.test(s)) return "weapon";
   return null;
 }
+
+/** What a coating's wearer is granted, in the words 08 §13 prints, as `rules/grants.mjs#parseGrant` reads it. */
+const COATING_GRANTS = Object.freeze([
+  [/^\+(\d+) (Fortitude|Defense)$/, m => `+${m[1]} ${m[2]}`],
+  [/^a Boon on ([A-Z][A-Za-z ]*?) Tests$/i, m => `A Boon on ${m[1]}`],
+  [/^Ward (\d+) in one school, chosen when you lay it$/, m => `+${m[1]} Ward in {school}`],
+  [/^\+(\d+) Spellpower in one school, chosen when you lay it$/, m => `+${m[1]} Spellpower in {school}`]
+]);
+
+/**
+ * **THE *APPLIES* COLUMN, READ WHOLE** (08 §13): a Damage Rating or an Armor Point, one trait with its grade or its
+ * number, and what its wearer is granted, in any pairing the chapter prints (*+1 Damage Rating and **Pierce 1***, *+1
+ * Armor Point and a Boon on Stealth Tests*). `unread` is the whole run where any part of it is not read.
+ *
+ * @param {string} applies
+ * @returns {{rating: number|null, trait: string|null, grants: string[], unread: string}}
+ */
+export function readApplies(applies) {
+  const text = String(applies ?? "").trim().replace(/\.$/, "");
+  const out = { rating: null, trait: null, grants: [], unread: "" };
+  for (const part of text.split(/,? and (?=\+\d|a Boon|\*\*|Ward \d)/)) {
+    const number = /^\+(\d+) (?:Damage Rating|Armor Points?)$/.exec(part);
+    const trait = /^\*\*([A-Za-z' -]+?(?: \d+)?)\*\*(?:\s*\((Lesser|Greater)\))?$/.exec(part);
+    const grant = COATING_GRANTS.map(([re, make]) => { const m = re.exec(part); return m ? make(m) : null; }).find(Boolean);
+    if (number && out.rating === null) out.rating = Number(number[1]);
+    else if (trait && out.trait === null) out.trait = trait[2] ? `${trait[1]} (${trait[2]})` : trait[1];
+    else if (grant) out.grants.push(grant);
+    else return { rating: null, trait: null, grants: [], unread: text };
+  }
+  return out;
+}
+
+/** Whether laying this asks for a school, and the grants with the school in them. */
+export const coatingAsksSchool = use => (use?.grants ?? []).some(g => g.includes("{school}"));
+export const coatingGrants = (use, school = null) => (use?.grants ?? [])
+  .map(g => (school ? g.replace("{school}", school.charAt(0).toUpperCase() + school.slice(1)) : g)).filter(g => !g.includes("{school}"));
 
 /**
  * Whether a coating may be laid on an item. The keys are 08 §13's own
@@ -785,7 +829,10 @@ export function goesOn(appliesTo, item) {
   switch (appliesTo) {
     case "weapon": return isWeapon && !isShot;
     case "melee": return isWeapon && !isRanged && !isShot;
-    case "twoHanded": return isWeapon && !isShot && (sys.traits ?? []).some(t => /two-handed|greatsword|maul|polearm/i.test(String(t)));
+    case "ranged": return isRanged && !isShot;
+    // 08 §7's own *Two-handed weapon* table (`worn.mjs#gripOf`). It read a *Two-handed* TRAIT, which no weapon in the
+    // packs carries, so the Weightstone could be laid on nothing at all until 0.23.0.
+    case "twoHanded": return isWeapon && !isRanged && !isShot && isTwoHanded(item);
     case "ammunition": return isShot;
     case "shield": return isShield;
     case "armor": return isArmor;
@@ -803,7 +850,7 @@ export function goesOn(appliesTo, item) {
 export function seedUse({ name = "", section = "", description = "" } = {}, { conditions = [], schools = [] } = {}) {
   const use = emptyUse();
   const shelf = String(section);
-  if(shelf==="12 · Consumables · Food and drink"&&["Spiced tea","Orcish grog","Dwarven stout","Frostwolf marrow-broth"].includes(name))
+  if(shelf==="12 · Consumables · Food and drink"&&Object.values(DRINK_BENEFITS).some(d=>d.name===name))
     return {...use,kind:"special",action:"half",target:"self",note:name};
   if(shelf==="11 · Adventuring gear · Trade kits"&&name==="Healer's kit (10 uses)")
     return {...use,kind:"special",action:"half",target:"creature",note:"Healer's kit"};
@@ -880,13 +927,14 @@ export function seedUse({ name = "", section = "", description = "" } = {}, { co
     use.appliesTo = goesOnKey(on);
     use.duration = { value: 1, units: "hours" };
     if (applies) {
-      const rating = /^\+(\d+) Damage Rating$/.exec(applies);
-      const armor = /^\+(\d+) Armor Point/.exec(applies);
-      const trait = /^\*\*([A-Za-z' -]+)\*\*\s*\((Lesser|Greater)\)$/.exec(applies);
-      if (rating) use.rating = Number(rating[1]);
-      else if (armor) use.rating = Number(armor[1]);
-      else if (trait) use.trait = `${trait[1]} (${trait[2]})`;
-      else use.note = applies;
+      // Read whole or not at all (`readApplies`): a run with a part nobody reads is the table's, in its own words.
+      const read = readApplies(applies);
+      if (read.unread) use.note = applies;
+      else {
+        use.rating = read.rating;
+        use.trait = read.trait;
+        if (read.grants.length) use.grants = read.grants;
+      }
     }
     if (!use.appliesTo) use.note = [use.note, on].filter(Boolean).join(" ");
     return use;

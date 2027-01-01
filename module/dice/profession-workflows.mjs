@@ -38,6 +38,10 @@ import {
 import { cutChoices, deliveredBase, prefixRowDrawn } from "../rules/craft-cuts.mjs";
 import { SIGNATURE_INDEX_FIELDS, SIGNATURE_PACKS, craftCatalogueFor, resolveCraftSignature, signatureCatalogue, signaturesFor } from "../rules/craft-signatures.mjs";
 import { ENCHANTER_FLAG, ENCHANTER_SIGNATURES, enchanterSignatureReagents, enchanterSignatureUpdate, enchanterSignatureVerdict } from "../rules/enchanter-signatures.mjs";
+import {
+  RECIPES_KNOWN_FLAG, isCustomRow, knownKeys, knownRecipes, learnRefusal, learnedBase, learnedRefKey, recipeOf, unlearned, withLearned
+} from "../rules/learned-recipes.mjs";
+import { spendOne } from "../rules/consumables.mjs";
 import { collectable, craftPlan, dropProject, enchantPending, expectedSteps, newProject, stepProject, testRefusal, upsertProject } from "../rules/crafting.mjs";
 import {
   DISENCHANT_SKILL, GATHER_SKILL, HARVEST, disenchantOf, disenchantRefusal, gatherDC, gatherRefusal, harvestCandidates, harvestMaterial,
@@ -175,12 +179,34 @@ async function affixFrom(given) {
   return pool.find(a => a.id === given || a.name === given) ?? null;
 }
 
-/** A recipe item, by uuid, as plain data `{uuid, name, type, img, system}`. */
-async function baseFrom(baseUuid) {
+/** What a character has learned (`rules/learned-recipes.mjs`), as stored. */
+export const learnedOf = actor => actor?.getFlag?.("azeroth-rpg", RECIPES_KNOWN_FLAG) ?? [];
+
+/** A learned recipe's own product as plain data: its stored copy, or the document its uuid still finds. */
+async function learnedProduct(row) {
+  if (!row) return null;
+  if (row.data) return learnedBase(row);
+  const doc = row.uuid ? await fromUuid(row.uuid) : null;
+  return doc ? learnedBase(row, doc.toObject()) : null;
+}
+
+/**
+ * **THE GM's OWN RECIPES A CHARACTER HAS LEARNED FOR ONE TRADE**, as `craft` reads a recipe: made at the Forge from
+ * any item there is, so the product is carried on the character and outlives the original.
+ */
+export async function learnedProducts(actor, trade) {
+  const rows = knownRecipes(learnedOf(actor)).filter(r => r.trade === trade && isCustomRow(r));
+  return (await Promise.all(rows.map(learnedProduct))).filter(Boolean);
+}
+
+/** A recipe, by uuid or by a learned recipe's own reference (`recipe:<key>`), as plain data `{uuid, name, type, img, system}`. */
+async function baseFrom(baseUuid, actor = null) {
+  const key = learnedRefKey(baseUuid);
+  if (key) return learnedProduct(knownRecipes(learnedOf(actor)).find(r => r.key === key) ?? null);
   const doc = baseUuid ? await fromUuid(baseUuid) : null;
   if (!doc || !["weapon", "armor", "gear"].includes(doc.type)) return null;
   const data = doc.toObject();
-  return { uuid: doc.uuid, name: data.name, type: data.type, img: data.img, system: data.system, flags: data.flags ?? {} };
+  return { uuid: doc.uuid, name: data.name, type: data.type, img: data.img, system: data.system, flags: data.flags ?? {}, effects: data.effects ?? [] };
 }
 
 /* -------------------------------------------- */
@@ -373,12 +399,12 @@ async function postTestCard(actor, { title, subtitle, roll, outcome, lines = [],
 }
 
 /** Post a card with no die (a project started, abandoned or collected). */
-async function postNoteCard(actor, { title, lines = [], kind, craft = {} }) {
+async function postNoteCard(actor, { title, lines = [], kind, craft = {}, flags = {} }) {
   const content = await renderTemplate(TEMPLATE.craft, {
     config: AZEROTH, kind, rolled: false, title, subtitle: actor.name,
     notes: lines.filter(Boolean), craft
   });
-  return ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content, flags: { "azeroth-rpg": { kind, craft } } });
+  return ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content, flags: { "azeroth-rpg": { ...flags, kind, craft } } });
 }
 
 /* -------------------------------------------- */
@@ -515,11 +541,13 @@ export async function craftSnapshot(actor, { base, rarity = "common", affixes = 
   }) : [];
   const prefixRow = prefixRowDrawn(rows.prefix, prefixOptions);
   const cuts = cutChoices({ base, prefixRow });
-  const refusals = isClassicFind(base) ? [{ reason: "notRecipe" }] : [
+  // A find is no recipe; what a GM's own learned recipe makes may be a copy of one.
+  const refusals = isClassicFind(base) && !base?.learnedKey ? [{ reason: "notRecipe" }] : [
     ...(chosen.refusal ? [chosen.refusal] : []),
     ...craftRefusals({
       profession: trade, base, tier, rarity, affixes: picked, signature: sig,
-      ...downtimeState(), toolCarried: Boolean(prof.tool), reagents, have, room, cut, prefixRow
+      ...downtimeState(), toolCarried: Boolean(prof.tool), reagents, have, room, cut, prefixRow,
+      known: !unlearned(trade, base, knownKeys(learnedOf(actor)))
     })
   ];
   return {
@@ -603,7 +631,7 @@ async function startProject(actor, project, spend) {
  */
 export async function craft(actor, { baseUuid, rarity = "common", prefixes = [], suffix = null, signature = null, cut = null } = {}) {
   if (actor?.type !== "character" || !actor.isOwner) return null;
-  const base = await baseFrom(baseUuid);
+  const base = await baseFrom(baseUuid, actor);
   if (!base) return warn({ reason: "notRecipe" });
   const affixes = [];
   for (const p of prefixes ?? []) { const a = await affixFrom(p); if (a) affixes.push({ ...a, kind: "prefix" }); }
@@ -813,7 +841,7 @@ export async function abandonProject(actor, { projectId } = {}) {
 async function deliverProject(actor, project) {
   const materials = await professionMaterials();
   if (project.quality?.enchant) return deliverEnchant(actor, project);
-  const recipe = await baseFrom(project.recipe);
+  const recipe = await baseFrom(project.recipe, actor);
   if (!recipe) return { ok: false, words: refusalWords({ reason: "notRecipe" }) };
   // **THE CUT CHOSEN AT THE START IS THE SUIT'S CUT** (D-2009), on both paths: set on the base
   // before it is copied or built, so the Forge's stored base carries it too and an enchantment laid
@@ -836,9 +864,13 @@ async function deliverProject(actor, project) {
     crafted.generated = { base, prefixes: prefixes.map(a => a.id ?? null).filter(Boolean), prefix: prefixes[0]?.id ?? null, suffix: suffix?.id ?? null, greater: [], signatureKind: proposal.signature?.kind ?? null, rarity: project.rarity, types: made.types ?? {} };
     data = { name: made.name, type: base.type, img: base.img, system: made.system, flags: { "azeroth-rpg": { grants: made.grants, generated: crafted.generated } } };
   }
+  // The product's own effects come with it, on both paths: a custom item's whole mechanic may be one.
+  if (recipe.effects?.length) data.effects = foundry.utils.deepClone(recipe.effects);
   data.system = { ...data.system, equipped: false, container: null };
   data.flags = foundry.utils.mergeObject(data.flags ?? {}, { "azeroth-rpg": { [CRAFTED_FLAG]: crafted } }, { inplace: false });
-  data._stats = { compendiumSource: recipe.uuid };
+  // A GM's own recipe names where its product came from only where that is a compendium: nothing else is a source.
+  const source = recipe.learnedKey ? recipe.source : recipe.uuid;
+  if (String(source ?? "").startsWith("Compendium.")) data._stats = { compendiumSource: source };
   if (!roomFor(actor, data)) return { ok: false, words: refusalWords({ reason: "room" }, { materials }) };
   const [item] = await actor.createEmbeddedDocuments("Item", [data], { azerothIdentify: "known" });
   if (!item) return { ok: false, words: refusalWords({ reason: "room" }, { materials }) };
@@ -857,6 +889,54 @@ async function projectSignature(project, base) {
   if (fresh.signature) return { signature: { kind: fresh.signature.kind, text: fresh.signature.text, effect: fresh.signature.effect } };
   if (stored.id && stored.kind && stored.text && stored.effect) return { signature: { kind: stored.kind, text: stored.text, effect: stored.effect } };
   return { refusal: { reason: "signatureUnknown" } };
+}
+
+/* -------------------------------------------- */
+/*  Learn a recipe (08 §18's *Recipes*)          */
+/* -------------------------------------------- */
+
+/**
+ * **READ A RECIPE**: judged whole (`learnRefusal`), then inside the actor's queue judged again, the recipe written on
+ * the character, and only then one copy used up. Written first, because a recipe left over is refused as known the
+ * next time, where one used up and not learned would be lost. It takes no action and nothing is rolled.
+ *
+ * @param {Actor} actor
+ * @param {{itemId: string}} o
+ */
+export async function learnRecipe(actor, { itemId } = {}) {
+  if (!actor?.isOwner) return null;
+  const judge = () => {
+    const item = actor.items.get(itemId) ?? null;
+    const recipe = recipeOf(item);
+    const refusal = learnRefusal({
+      recipe, known: knownKeys(learnedOf(actor)), profession: professionOf(actor).id, tier: actor.professionTier ?? 1,
+      character: actor.type === "character"
+    });
+    return { item, recipe, refusal };
+  };
+  const first = judge();
+  if (first.refusal) return warn(first.refusal);
+  // A book recipe's product has to be there; a GM's own carries it.
+  if (!first.recipe.data && !(await fromUuid(first.recipe.uuid))) return warn({ reason: "recipeEmpty" });
+  const done = await professionWrite(actor, async () => {
+    const { item, recipe, refusal } = judge();
+    if (refusal) return { refusal };
+    await actor.setFlag("azeroth-rpg", RECIPES_KNOWN_FLAG, withLearned(learnedOf(actor), recipe));
+    const spend = spendOne(item.system.quantity);
+    if (spend?.delete) await item.delete();
+    else if (spend) await item.update({ "system.quantity": spend.quantity });
+    return { recipe };
+  });
+  if (done?.refusal) return warn(done.refusal);
+  if (!done?.recipe) return null;
+  const { recipe } = done;
+  return postNoteCard(actor, {
+    title: game.i18n.format("AZEROTH.Profession.Learn.Card", { name: recipe.name }), kind: "recipeLearned",
+    craft: { trade: recipe.trade, recipe: recipe.key, outcome: "learned" }, flags: { cueActor: actor.uuid },
+    lines: [game.i18n.format("AZEROTH.Profession.Learn.Line", {
+      actor: actor.name, name: recipe.name, profession: game.i18n.localize(AZEROTH.professions[recipe.trade] ?? recipe.trade), tier: recipe.tier
+    })]
+  });
 }
 
 /* -------------------------------------------- */

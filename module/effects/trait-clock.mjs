@@ -17,7 +17,8 @@
  */
 
 import { TRAIT_PERIODS, clockTestsDue, traitExposures } from "../rules/trait-corruption.mjs";
-import { chainLightningLiving } from "../rules/chain-lightning.mjs";
+import { DAY_SECONDS, dayEnd, thirstingOf } from "../rules/enchantments.mjs";
+import { lives, thirstUnfed } from "./enchantments.mjs";
 
 /** The weapon flag a trait's clock keeps its stamp in. */
 export const TRAIT_CLOCK_FLAG = "traitClock";
@@ -26,15 +27,6 @@ export const TRAIT_CLOCK_FLAG = "traitClock";
 const CLOCKS = Object.freeze(["month", "week"]);
 
 let running = null;
-
-/** Whether a creature lives, 07's Chain Lightning's own reading. */
-function lives(actor) {
-  return chainLightningLiving({
-    creatureType: actor?.system?.creatureType ?? null,
-    race: actor?.raceItem?.system?.identifier ?? actor?.raceItem?.name ?? actor?.system?.race ?? null,
-    statuses: [...(actor?.statuses ?? [])]
-  });
-}
 
 /**
  * One pass over the world's characters: every equipped weapon whose trait runs a
@@ -78,6 +70,15 @@ export async function advanceTraitClocks({ now = game.time?.worldTime ?? 0 } = {
             made++;
           }
         }
+      }
+      // **08 §5's THIRSTING**: *At the end of any day it has not killed, you take 1 Fatigue*. A kill, and the day it
+      // is first held, settle today (`dayEnd`). However many days one pass of the clock crosses, it takes 1: the
+      // days between were not played (MY READING).
+      if (thirstingOf(item)) {
+        const since = Number.isFinite(stamps.day) ? stamps.day : dayEnd(now);
+        const { due, since: next } = clockTestsDue({ since, now, period: DAY_SECONDS, cap: 1 });
+        if (stamps.day !== next) { stamps.day = next; moved = true; }
+        if (due > 0) await thirstUnfed(actor, item);
       }
       if (moved) await item.setFlag("azeroth-rpg", TRAIT_CLOCK_FLAG, stamps);
     }

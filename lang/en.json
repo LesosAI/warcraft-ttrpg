@@ -1712,6 +1712,11 @@
         "Other": "Other"
       },
       "Stalled": "A profession write for {name} had no answer for ten seconds, so the next one went ahead.",
+      "Learn": {
+        "Card": "Recipe learned: {name}",
+        "Line": "{actor} can now make {name} (tier {tier} {profession}). It is on the Profession tab, marked Learned.",
+        "Mark": "Learned"
+      },
       "Refuse": {
         "NoProfession": "You hold no profession.",
         "PickTier": "Tier {tier} skills open at level {level}.",
@@ -1719,6 +1724,12 @@
         "Held": "That skill is already picked.",
         "Full": "Both tier {tier} skills are already picked.",
         "NotRecipe": "Nothing makes this.",
+        "NotLearned": "You have not learned this recipe.",
+        "RecipeEmpty": "This recipe teaches nothing: what it makes cannot be found. Nothing was used up.",
+        "RecipeNotCharacter": "Only a character learns a recipe. Nothing was used up.",
+        "RecipeKnown": "You know this recipe already. Nothing was used up.",
+        "RecipeTrade": "This is a {trade} recipe, and {trade} is not your profession. Nothing was used up.",
+        "RecipeTierHigh": "This is a tier {tier} recipe: you can learn it at level {level}. Nothing was used up.",
         "Trade": "This is {trade} work.",
         "RecipeTier": "A tier {tier} recipe: it opens at level {level}.",
         "Downtime": "Your GM allows crafting only in downtime.",
@@ -2130,6 +2141,7 @@
       "BestiaryDemons": "Migration 0.18.5.1 gave {creatures} Doomguard, Infernal, Felguard or Windfury Totem the block the bestiary now prints. {kept} field(s) or row(s) a GM had changed were kept as they are. The console names each one.",
       "BestiaryDemonsPackStale": "Migration 0.18.5.1 found a bestiary pack built before the greater demons and the Windfury Totem changed, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to give the creatures their new blocks.",
       "ClassPassPackStale": "Migration 0.18.5.2 found talents or classes packs built before the class adjustment pass, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to move Blessing to Greater Blessing and give the held classes their new features.",
+      "RecipesPackStale": "Migration 0.23.0 found packs built before this release, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to give the two stones and Blessing of Wisdom their new entries.",
       "EngagedPackStale": "Migration 0.22.0 found packs built before this release, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to give Blessing of Wisdom and seven talents their new text.",
       "RdrPackStale": "Migration 0.20.0 found talents, classes or gear packs built before the Rogue, Druid and Ranger rework, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to rename Deft Hands and Perfect Timing, give the three classes their new features and move the poisons to their new DCs.",
       "PaladinSpellsPackStale": "Migration 0.18.6.1 found a spells pack built before Resistance Aura and Hand of Protection replaced Blessing of Kings and Blessing of Might, so it changed nothing and will run again. Rebuild the packs (npm run packs:parse, then npm run packs:build), restart the server and reload the world to remove the retired spells.",
@@ -4030,7 +4042,7 @@
       "None": "None",
       "Restore": "Restorative",
       "Elixir": "Elixir",
-      "Draught": "Utility draught",
+      "Draught": "Draught or charm",
       "Special": "Special equipment or provision",
       "Dressing": "Dressing",
       "Poison": "Poison",
@@ -4038,6 +4050,7 @@
       "Explosive": "Explosive",
       "Remedy": "Remedy",
       "Meal": "Cooked food",
+      "Recipe": "Recipe",
       "Device": "Device",
       "TargetSelf": "Yourself",
       "TargetCreature": "Willing creature within touch reach",
@@ -4048,7 +4061,8 @@
       "OnTwoHanded": "Goes on a two-handed weapon",
       "OnAmmunition": "Goes on ammunition",
       "OnShield": "Goes on a shield",
-      "OnArmor": "Goes on armor"
+      "OnArmor": "Goes on armor",
+      "OnRanged": "Goes on a ranged weapon"
     },
     "Hold": {
       "Arrows": "arrows",
@@ -4323,7 +4337,54 @@
     "Enchantment": {
       "Craft": "Craft",
       "School": "School",
-      "Bound": "Bound"
+      "Bound": "Bound",
+      "Power": "Power",
+      "Pull": "Freeing it takes a Strength Test at DC {dc}, and a failed pull tears the wound for {tear} damage.",
+      "Toll": "{source} burns {name}, who carries Fel or Undeath Corruption, for {n} damage.",
+      "Plagued": "{name} takes {n} Fatigue from {source}.",
+      "NoFatigue": "{name} has no Fatigue track, so {source}'s Fatigue is the table's.",
+      "Fed": "{source} drinks, and {name} recovers {n} Health.",
+      "Unfed": "{source} did not kill today. {name} takes {n} Fatigue.",
+      "Line": {
+        "Balanced": "Parry with this weapon",
+        "Hushed": "Stealth",
+        "Shadowed": "Stealth while it is drawn",
+        "Gleaming": "Worn openly",
+        "Barter": "Where the make is recognized",
+        "Buoyant": "To swim",
+        "Quilted": "Against cold, heat or exposure"
+      },
+      "Landed": {
+        "Tick": "{name} takes {n} Fire damage at the start of its next turn.",
+        "TickNoClock": "{name} is in no fight, so the Fire damage at the start of its next turn is the table's.",
+        "TickNot": "{source} could not be laid on {name}.",
+        "Speed": "{name}'s Speed drops {feet} ft until the end of its next turn.",
+        "SpeedNot": "{name}'s Speed could not be lowered.",
+        "Bane": "{name} takes a Bane on its next Spirit Resilience Test.",
+        "BaneNot": "The Bane could not be laid on {name}."
+      },
+      "Fired": {
+        "flamingLesser": "The target takes 1 Fire damage at the start of its next turn.",
+        "flamingGreater": "The target takes 2 Fire damage at the start of its next turn.",
+        "frostboundLesser": "The target's Speed drops 10 feet.",
+        "frostboundGreater": "The target is Slowed.",
+        "shadowedGreater": "The target takes a Bane on its next Spirit Resilience Test.",
+        "stormcalledGreater": "The target loses its next Reaction.",
+        "plagueboundLesser": "The target makes a Body Resilience Test at DC 12 or takes 1 Fatigue.",
+        "plagueboundGreater": "The target makes a Body Resilience Test at DC 12 or takes 1 Fatigue, which clears only with treatment."
+      },
+      "Anchored": {
+        "Shove": "{name} is Anchored, and Shove does not move it.",
+        "Hook": "{name} is Anchored, and Hook does not move it.",
+        "Prone": "{name} is Anchored and cannot be knocked Prone against its will."
+      },
+      "Tempered": {
+        "Holds": "{name}'s suit is Tempered, and its Armor Points cannot be reduced."
+      },
+      "Refuse": {
+        "Disarm": "That weapon cannot be Disarmed.",
+        "Trade": "{name} is Soulbound and cannot be given away."
+      }
     },
     "Grade": {
       "Lesser": "Lesser",
@@ -5312,6 +5373,8 @@
       "WardAwaiting": "{n} Ward, awaiting a school",
       "Encumbering": "Encumbering",
       "CraftedBy": "Crafted by",
+      "Teaches": "Teaches",
+      "TeachesLine": "{name}, by {trade}, tier {tier}",
       "CraftedByLine": "Crafted by {trade}, tier {tier}",
       "CraftedByMore": "{trade}, tier {tier}",
       "Material": "Material",
@@ -7695,8 +7758,55 @@
         "SchoolWard": "Its Spells and its Behavior are built on {school}, and it holds neither a Ward nor an Immune in {school}."
       }
     },
+    "RecipeMaker": {
+      "Title": "Make a recipe",
+      "New": "New recipe",
+      "Makes": "What it makes",
+      "PickNote": "Pick an item from the compendium or from the list, or drop one here.",
+      "Copied": "The recipe keeps its own copy of this item, so it still works if the original is changed or deleted.",
+      "Browse": { "Weapons": "Weapons…", "Armor": "Armor…", "Gear": "Gear, food and the rest…" },
+      "BrowseTitle": "Pick what the recipe makes",
+      "Search": "Find an item in this world",
+      "InWorld": "In this world",
+      "HeldBy": "Held by {name}",
+      "NoMatch": "Nothing matches.",
+      "Pick": "Pick",
+      "Change": "Change",
+      "Who": "Who makes it",
+      "Profession": "Profession",
+      "Materials": "Materials",
+      "NoMaterials": "No materials yet.",
+      "AddMaterial": "Find a material to add",
+      "CountOf": "How many: {name}",
+      "Add": "Add",
+      "Remove": "Remove",
+      "Suggest": "Suggest materials",
+      "ByHand": "Pick the materials by hand. The book sets no materials for food and drink.",
+      "Page": "The recipe",
+      "Give": "Goes to",
+      "ToWorld": "The Items sidebar",
+      "Make": "Make the recipe",
+      "Made": "{name} is in the Items sidebar.",
+      "Given": "{who} has {name}.",
+      "Refuse": {
+        "noProduct": "Pick what the recipe makes.",
+        "notMade": "{name} cannot be made from a recipe.",
+        "isRecipe": "{name} is a recipe already. Pick what it makes.",
+        "legendary": "{name} is Legendary, and no profession makes a Legendary item.",
+        "noTrade": "Pick a profession.",
+        "tierLow": "{rarity} work needs a recipe of tier {tier} or higher.",
+        "noReagents": "Add at least one material.",
+        "unknownMaterial": "{name} is not a material in the compendium."
+      },
+      "Note": {
+        "knownAlready": "This profession already makes {name} at tier {tier} with no recipe.",
+        "level": "A character learns a tier {tier} recipe from level {level}."
+      }
+    },
     "Forge": {
       "Title": "Forge",
+      "MakeRecipe": "Make a recipe",
+      "MakeRecipeTip": "Make a recipe for this item as it is saved now.",
       "TitleFor": "Forge — {name}",
       "Quality": "Quality",
       "Storage": {
@@ -8044,6 +8154,7 @@
         "Containers": "Containers",
         "Tools": "Tools and gear",
         "Writings": "Writings",
+        "Recipes": "Recipes",
         "Consumables": "Consumables",
         "Provisions": "Food and drink",
         "Materials": "Materials",
@@ -8157,6 +8268,7 @@
         "NotAThing": "Only an item from the compendium can be sold here.",
         "Service": "{name} is a service. An auction house does not sell services.",
         "Brew": "{name} is a Witch Hunter's brew. Nobody sells one.",
+        "Learned": "{name} is made from a recipe and never sold. Sell the recipe instead.",
         "Legendary": "{name} is Legendary. An auction house never sells a Legendary item.",
         "Provision": "{name} is Rare or Epic food or drink. An auction house does not sell it.",
         "Greater": "{name} has a Greater enchantment. An auction house does not sell one.",
@@ -8243,8 +8355,9 @@
       "RegenMana": "{name} restores {n} Mana ({source}).",
       "PoolGain": "{n} {pool} gained",
       "NoPool": "No {pool} to gain: you do not use it.",
+      "LiningSchool": "Choose the school this lining is laid for.",
       "WardSchool": "Choose the school this elixir was brewed for.",
-      "SpellpowerSchool": "Choose the school that gains 2 Spellpower for one hour.",
+      "SpellpowerSchool": "{name}: choose the school that gains {n} Spellpower.",
       "FatigueGained": "{n} Fatigue gained",
       "Busy": "Finish or cancel this character's current consumable use first.",
       "Changed": "The item changed while choosing. Nothing was spent; choose again from its current state.",
@@ -8334,7 +8447,8 @@
         "twoHanded": "a two-handed weapon",
         "ammunition": "a bundle of ammunition",
         "shield": "a shield",
-        "armor": "a suit"
+        "armor": "a suit",
+        "ranged": "a ranged weapon"
       },
       "Wipe": "Wipe it off",
       "Wiped": "{name} wiped off {item}."
@@ -9165,6 +9279,7 @@
         "SandOnFail": "+{n} Sand the first failed Resist each round",
         "PoolOnHurt": "+{n} {pool} the first attack each round that hurts",
         "OnBlockPool": "+{n} {pool} on a Block",
+        "OnBlockDamage": "On a Block, the attacker takes {n} {type} damage",
         "OnBlockCondition": "A Block lays {key} on the attacker",
         "TickHealBonus": "+{n} Health on each heal-over-time landing",
         "RefusesFrom": "Cannot be made {key} by a {creature}",
@@ -9314,6 +9429,7 @@
       "KillerNotYours": "{name}'s {source} is the table's: this client cannot write that creature.",
       "Held": "{name} is held at 1 Health ({source}).",
       "BlockPool": "{source}: {name} gains {n} {pool}.",
+      "BlockDamage": "{target} takes {n} {type} damage.",
       "BlockNotMelee": "{source}: the blow was not a melee attack, so nothing is laid.",
       "BlockUnrecorded": "{source}: the card does not record how the blow was struck; the table decides.",
       "BlockLanded": "{source}: {name} gains {condition}.",

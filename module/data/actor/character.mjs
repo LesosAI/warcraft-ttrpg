@@ -105,6 +105,7 @@ import { hiddenFrom } from "../../rules/identify.mjs";
 // 02's Aspect of the Cheetah (the Ranger rework): its Speed part, and the clock its loss is read on.
 import { ASPECT_FLAG } from "../../rules/aspects.mjs";
 import { aspectClockOf, cheetahSpeedOf } from "../../effects/ranger-aspects.mjs";
+import { runedWards } from "../../rules/enchantments.mjs";
 
 const fields = foundry.data.fields;
 
@@ -911,7 +912,9 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // plan's wave 2b, O-719): the suit's trait waived whole - its Stealth Bane here and its Speed part below - as 02's
     // Scales waives it, and never an Encumbering weapon's.
     const suitWaived = effects.encumbering === true && armorAccessFor(talentRows).waivesSuitEncumbering === true;
-    const suitBanes = encumberingBanes({ encumbering: effects.encumbering === true, grants: grantsOn(suit, bearer), waived: scales || suitWaived });
+    // What the suit's affixes grant and what it carries itself, a lining's Muffled included (08 §5, §13).
+    const suitWords = [...grantsOn(suit, bearer), ...(suit?.system?.traits ?? [])];
+    const suitBanes = encumberingBanes({ encumbering: effects.encumbering === true, grants: suitWords, waived: scales || suitWaived });
     this.armorBanes = [...new Set([...effects.banes, ...suitBanes, ...wornWeapons.banes])];
 
     // Speed (05 §10, D-621): the race's own, the suit's cost or gift, and
@@ -931,7 +934,7 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
         raceSpeed: travelMove?.speed ?? ownSpeed,
         armorSpeed: effects.speed,
         encumbering: effects.encumbering === true,
-        grants: grantsOn(suit, bearer),
+        grants: suitWords,
         load: this.load,
         // 04's Warden's Mail at rank 2 (door 23): the Encumbering trait's Speed back.
         waivesEncumbering: armorAccessFor(talentRows).waivesEncumbering,
@@ -1111,6 +1114,9 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     this.ward = wardFor(usableGear.map(i => ({
       equipped: i.system?.equipped === true, grants: grantsOn(i, bearer)
     })));
+    // **08 §5's RUNED** (*the wielder gains Ward 2 against it*), from every weapon in hand.
+    const inHand = new Set((this.parent?.readyWeapons?.() ?? []).map(i => i.id));
+    for (const [school, n] of Object.entries(runedWards(usableGear.filter(i => inHand.has(i.id))))) this.ward[school] = (this.ward[school] ?? 0) + n;
     // A rung's Ward joins the worn (10 §6's Shadow; §9's Fel and Shadow).
     for (const [school, n] of Object.entries(rungs.ward)) this.ward[school] = (this.ward[school] ?? 0) + n;
     // **THE CHROMATIC OUTCAST'S FLIGHTBLOOD** (02 §5: *Ward equal to your tier against

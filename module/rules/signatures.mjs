@@ -1112,7 +1112,8 @@ function standingCleaners() {
     onBlock: v => nested(v, {
       pool: p => nested(p, { pool: q => oneOf(q, Object.keys(AZEROTH.poolTypes)), amount: a => atLeast(a, 1) }),
       condition: cleanInflicted,
-      melee: m => m === true
+      melee: m => m === true,
+      damage: d => nested(d, { amount: a => atLeast(a, 1), type: t => oneOf(t, damageTypes()) })
     }),
     tickHealBonus: n => atLeast(n, 1),
     // A row naming no condition A1 holds, or no creature type, refuses nothing.
@@ -2440,11 +2441,13 @@ function applyLegendary(out, part, { item, name, label = part.label ?? "" }) {
   out.sandOnFail += part.sandOnFail ?? 0;
   if (part.poolOnHurt?.pool && part.poolOnHurt?.amount) out.poolOnHurt.push({ name, pool: part.poolOnHurt.pool, amount: part.poolOnHurt.amount });
   const block = part.onBlock ?? null;
-  if ((block?.pool?.pool && block?.pool?.amount) || block?.condition?.id) {
+  if ((block?.pool?.pool && block?.pool?.amount) || block?.condition?.id || block?.damage?.amount) {
     out.onBlock.push({
       name, label,
       ...(block.pool?.pool && block.pool?.amount ? { pool: { pool: block.pool.pool, amount: block.pool.amount } } : {}),
       ...(block.condition?.id ? { condition: { id: block.condition.id, value: block.condition.value ?? null, until: block.condition.until ?? null } } : {}),
+      // The Force Reactive Disk (08 §18): the damage the attacker takes, on a card of its own.
+      ...(block.damage?.amount ? { damage: { amount: block.damage.amount, type: block.damage.type ?? null } } : {}),
       melee: block.melee === true
     });
   }
@@ -3984,7 +3987,7 @@ export function signatureSummary(signature) {
     // A Legendary's run names itself first (D-910), so a preview of four runs
     // reads as four things and not as one list.
     if (branch.label) say("Run", { label: branch.label });
-    say("GatedBy", { gates: branch.gates ?? [] });
+    if ((branch.gates ?? []).length) say("GatedBy", { gates: branch.gates });
     lines.push(...partLines(branch));
   }
   return lines;
@@ -4096,6 +4099,7 @@ function partLines(d) {
   if (d.sandOnFail) say("SandOnFail", { n: d.sandOnFail });
   if (d.poolOnHurt?.pool && d.poolOnHurt?.amount) say("PoolOnHurt", { n: d.poolOnHurt.amount, pool: d.poolOnHurt.pool });
   if (d.onBlock?.pool?.pool && d.onBlock?.pool?.amount) say("OnBlockPool", { n: d.onBlock.pool.amount, pool: d.onBlock.pool.pool });
+  if (d.onBlock?.damage?.amount) say("OnBlockDamage", { n: d.onBlock.damage.amount, type: d.onBlock.damage.type ?? "" });
   if (d.onBlock?.condition?.id) say("OnBlockCondition", { key: d.onBlock.condition.id });
   if (d.tickHealBonus) say("TickHealBonus", { n: d.tickHealBonus });
   for (const r of d.refusesFrom ?? []) if (r?.id) say("RefusesFrom", { key: r.id, creature: r.creatureType ?? "" });
@@ -5128,7 +5132,30 @@ export const BOOK_SIGNATURES = Object.freeze({
   // Reaction - and `rules/reactions.mjs#blockReduction` is what adds it to
   // the four. The gate already read: `hasNotMoved` is the feet the turn has
   // spent, which `AzerothCombatant#spendMovement` records (D-659).
-  "drillborer-disk": standing({ gates: [gate("hasNotMoved")], blockBonus: 2 })
+  "drillborer-disk": standing({ gates: [gate("hasNotMoved")], blockBonus: 2 }),
+
+  /* ---- 08 §18's learned designs (0.23.0), in the order the chapter prints them ---- */
+  "moonsteel-broadsword": onHit({ gates: [gate("creatureType", "undead")], onHit: { heal: 2 } }),
+  "frost-tiger-blade": onHit({ onHit: { sl: 2, damage: { amount: 2, type: "frost" } } }),
+  "ornate-mithril-breastplate": standing({ blockBonus: 1 }),
+  // Any creature: an empty list of weight classes is every one (`killTemporaryHealth`).
+  "arcanite-champion": standing({ killTemp: { perTier: 2, weightClasses: [] } }),
+  "arcanite-reaper": onHit({ onHit: { sl: 3, condition: { id: "bleeding", value: 2 } } }),
+  "lionheart-helm": standing({ grants: ["+1 Attack"] }),
+  "big-voodoo-mask": standing({ spellDamage: { school: "nature", amount: 1 } }),
+  "barbaric-belt": onHit({ onHit: { momentum: 1, per: "round" } }),
+  "devilsaur-gauntlets": standing({ grants: ["+1 Damage Rating"] }),
+  "hide-of-the-wild": standing({ healingBonus: 2 }),
+  "shadoweave-mask": standing({ gates: [gate("class", "Priest, Warlock")], spellCost: { school: "shadow", amount: 1, minimum: 1 } }),
+  // Two schools, and a descriptor names one: the second is a branch with no gate, which holds for everybody.
+  "robe-of-power": standing({ spellDamage: { school: "fire", amount: 1 }, gated: [merge(emptyBranch(), { spellDamage: { school: "frost", amount: 1 } })] }),
+  "robe-of-the-archmage": use({ use: { action: "half", uses: once("short"), heal: { mana: 6 } } }),
+  "truefaith-vestments": standing({ spellCost: { school: "holy", amount: 1, minimum: 1 } }),
+  "flarecore-mantle": whenStruck({ whenStruck: { damage: { amount: 2, type: "fire" } } }),
+  "glimmering-arcane-charm": standing({ spellCost: { school: "arcane", amount: 1, minimum: 1 } }),
+  "smoking-heart-of-the-mountain": tick({ tick: { health: 1 } }),
+  // The attacker takes it on the Block itself (`actions.mjs#postSignatureRetorts`).
+  "force-reactive-disk": standing({ onBlock: { damage: { amount: 2, type: "nature" } } })
 });
 
 // 03 §5's fifty-three career Signatures went with careers (D-1903, D-1909).

@@ -1,5 +1,6 @@
 import { NPC_DISARM as SPEC } from "../rules/npc-disarm.mjs";
 import { stonemaulGrip } from "../rules/stonemaul-grip.mjs";
+import { gripOf } from "../rules/enchantments.mjs";
 import { disarmSelectionValid } from "../rules/npc-disarm-options.mjs";
 import { attackModes } from "../rules/ammunition.mjs";
 import { rowAttackModes } from "../rules/strikes.mjs";
@@ -24,7 +25,8 @@ export async function requestNpcDisarm(actor, index) {
     const data = { actorUuid: actor.uuid, index, source: sourceOf(actor), requestId: foundry.utils.randomID(), issuedAt: Date.now() };
     const result = writer() ? await npcDisarmQueryHandler(data, { user: game.user })
       : await game.users?.activeGM?.query(NPC_DISARM_QUERY, data, { timeout: 180000 });
-    if (result?.reason === "immune") ui.notifications?.warn(game.i18n.localize("AZEROTH.StonemaulGrip.Immune"));
+    if (result?.reason === "grip") ui.notifications?.warn(game.i18n.localize("AZEROTH.Enchantment.Refuse.Disarm"));
+    else if (result?.reason === "immune") ui.notifications?.warn(game.i18n.localize("AZEROTH.StonemaulGrip.Immune"));
     else if (!result?.ok && result?.reason !== "cancelled") ui.notifications?.warn("Disarm was not completed. Check its saved attempt and report before trying again.");
     return result;
   } catch (error) {
@@ -33,6 +35,12 @@ export async function requestNpcDisarm(actor, index) {
     return null;
   }
 }
+
+/** The weapon a pick names, or null where it is a row of a creature's block. */
+const heldItem = (actor, picked) => {
+  const ref = picked?.selection?.weapon;
+  return ref?.kind === "item" ? (actor.items.get(ref.itemId) ?? null) : null;
+};
 
 function usable(actor, picked, { defending = false } = {}) {
   if (!picked || !disarmSelectionValid(picked.selection, disarmInventory(actor), { rowConfirmed: picked.rowConfirmed })) return false;
@@ -102,6 +110,8 @@ export async function npcDisarmQueryHandler({ actorUuid, index, source, requestI
     reason = validate(); if (reason) return refuse(reason);
     defenderPick = await pickDisarmWeapon(victim, { choose: chooseOption, valid: () => validate() === null });
     if (!defenderPick) return refuse("cancelled");
+    // 08 §5's Sure-grip and Soulbound: *Cannot be Disarmed*. Refused before the Action is spent.
+    if (gripOf(heldItem(victim, defenderPick))) return refuse("grip");
     reason = validate(); if (reason) return refuse(reason);
     if (!usable(victim, defenderPick, { defending: true })) return refuse("defenderWeapon");
     const confirm = await chooseOption(menu, [{ key: "cancel", name: "Cancel", description: "Keep your Action." },

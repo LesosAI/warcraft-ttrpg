@@ -46,6 +46,7 @@ import { arrange } from "../rules/slots.mjs";
 import { guiseChoices, guiseRequired, guiseSnapshot, settleGuise } from "../rules/guise.mjs";
 // A Legacy's talents come with its people (04 §1, D-781).
 import { keptBy, owedTalents } from "../rules/legacy-branches.mjs";
+import { isLearnedDesign } from "../rules/learned-recipes.mjs";
 import { sectionTail, matchesFilter, sortEntries, facetOptions } from "./browser-categories.mjs";
 import { startingTalents, startingSpell, startingRacialState, draftTree, invalidatedChoices } from "../rules/creator-choices.mjs";
 import { crestPath } from "../rules/crests.mjs";
@@ -212,7 +213,7 @@ export class AzerothCharacterCreator extends HandlebarsApplicationMixin(Applicat
         "system.weight", "system.capacity", "system.slot", "system.identifier", "flags.azeroth-rpg"])
     ]);
     const catalogue = [...weapons, ...armor, ...gear]
-      .filter(i => (i.rarity ?? "common") === "common")
+      .filter(i => (i.rarity ?? "common") === "common" && !isLearnedDesign({ system: i }))
       .sort((a, b) => a.name.localeCompare(b.name));
     // The seven in 03's order (`PROFESSIONS`), whatever order the pack hands them in.
     const order = PROFESSIONS.map(p => p.id);
@@ -733,7 +734,7 @@ export class AzerothCharacterCreator extends HandlebarsApplicationMixin(Applicat
     const type = game.i18n.localize(`TYPES.Item.${item.type}`);
     if (item.type === "weapon") {
       const m = /—\s*(.+)$/.exec(section);
-      const name = m ? m[1].trim() : (/^20\b/.test(section) ? game.i18n.localize("AZEROTH.Creator.Unique") : type);
+      const name = m ? m[1].trim() : (/^20\b/.test(section) ? game.i18n.localize("AZEROTH.Creator.Unique") : (sectionTail(section) || type));
       return { key: `1:${name}`, label: `${type} · ${name}` };
     }
     if (item.type === "armor") {

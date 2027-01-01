@@ -6248,6 +6248,11 @@
     border-radius: 2px;
     color: var(--azeroth-gold-text);
   }
+  .azeroth.sheet.actor.character .azeroth-prof-learned {
+    font-size: 13px;
+    font-style: normal;
+    color: var(--azeroth-ink-light-soft);
+  }
   .azeroth.sheet.actor.character .azeroth-prof-makeable {
     text-align: right;
     color: var(--azeroth-green-text);
@@ -7688,6 +7693,25 @@
   .azeroth-forge .azeroth-picker-none {
     color: var(--azeroth-ink-soft);
     font-style: italic;
+  }
+  .azeroth-forge .azeroth-recipe-drop {
+    border: 1px dashed var(--azeroth-ink-soft);
+    padding: 6px;
+    display: grid;
+    gap: 4px;
+  }
+  .azeroth-forge .azeroth-recipe-drop .azeroth-picker-list {
+    max-height: 190px;
+  }
+  .azeroth-forge .azeroth-recipe-drop li .azeroth-icon img, .azeroth-forge .azeroth-recipe-reagents .azeroth-icon img,
+  .azeroth-forge [data-picker-list=reagents] .azeroth-icon img {
+    width: 28px;
+    height: 28px;
+  }
+  .azeroth-forge .azeroth-recipe-where {
+    flex: none;
+    max-width: 40%;
+    color: var(--azeroth-ink-soft);
   }
   .azeroth-forge .azeroth-forge-preview {
     margin-top: 4px;

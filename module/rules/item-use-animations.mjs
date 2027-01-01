@@ -120,6 +120,8 @@ export function itemUseCardRecord({ use = null, provision = null } = {}) {
     case "coating": return { key: "item-coating", states: ["oil"] };
     case "poison": return { key: "item-coating", states: ["poison"] };
     case "explosive": return { key: "item-explosive", states: ["throw"] };
+    // A recipe is learned at its own door, whose card is `recipeLearned` (`itemCardCue`).
+    case "recipe": return { key: "item-recipe", states: [] };
     default: return null;
   }
 }
@@ -238,6 +240,8 @@ export function itemCardCue(flags = {}, { id = null } = {}) {
   if (kind === "healerKit") return text(flags.targetUuid) ? { key: "item-dressing", trigger: "use", states: ["kit"], targetUuids: [flags.targetUuid] } : null;
   // A special thing's card (`effects/special-equipment.mjs`).
   if (kind === "specialEquipment") return text(flags.key) ? { key: "item-special", trigger: "use", states: [specialState(flags.key)], sourceUuid: text(flags.cueActor) } : null;
+  // A recipe learned (`dice/profession-workflows.mjs#learnRecipe`).
+  if (kind === "recipeLearned") return { key: "item-recipe", trigger: "use", states: [], sourceUuid: text(flags.cueActor) };
   // A Device's card: the tick card every mode posts, and the Salt Shaker's Test card.
   const d = flags[READ_FLAGS.device];
   if (!d || typeof d !== "object") return null;
@@ -401,6 +405,10 @@ const ITEM_ANIMATIONS_BASE = Object.freeze({
   // An ordinary drink (08 §12's water, ale and the rest), whose door posts no card: a sip at the drinker.
   "item-drink": Object.freeze({ cues: Object.freeze([
     cue("use", [fx("jb2a.on_token_buff.001.001.white", { place: "source", scale: 0.6, opacity: 0.6 }), snd(SIP, { volume: 0.55 })], { state: "drink" })
+  ]) }),
+  // A recipe read and learned (08 §18's Recipes).
+  "item-recipe": Object.freeze({ cues: Object.freeze([
+    cue("use", [fx("jb2a.swirling_sparkles.01.blue", { place: "source", scale: 0.7, opacity: 0.8, filter: "WARM" }), snd(BOON, { volume: 0.35 })])
   ]) }),
   // 08 §12's and §11's special things (`rules/special-equipment.mjs`): drunk, eaten, a rune crushed, or worn.
   "item-special": Object.freeze({ cues: Object.freeze([
@@ -584,6 +592,7 @@ export const ITEM_RECORDS = Object.freeze({
   "item-explosive": r(["use"], GEAR, "itemUse: { ...itemCue", { states: ["throw"] }),
   "item-cure": r(["use"], "module/effects/cures.mjs", "cure: { remedy:", { states: ["drink", "apply"] }),
   "item-drink": r(["use"], "module/effects/ordinary-drinks.mjs", "[ITEM_CUE_OPTION]:{key:\"item-drink\"", { states: ["drink"] }),
+  "item-recipe": r(["use"], "module/dice/profession-workflows.mjs", "cueActor: actor.uuid"),
   "item-special": r(["use"], "module/effects/special-equipment.mjs", "cueActor:actor.uuid", { states: ["drink", "eat", "rune", "worn"] }),
   "item-state": r(["effect"], "module/effects/special-equipment.mjs", "{state:entry.state}", { states: SPECIAL_STATES, bindings: ["effect"] }),
   "item-poison": r(["effect"], "module/rules/afflictions.mjs", "[AFFLICTION_FLAG]: structuredClone(aff)", { states: ["poisonLanded"] }),
@@ -656,6 +665,7 @@ export const ITEM_DIRECTIONS = Object.freeze([
   ["item-explosive", "A brief bomb thrown from the user to each creature named, and a burst where it lands."],
   ["item-cure", "A brief green healing glow where a remedy or an Antivenom ended a poison or a disease."],
   ["item-drink", "A brief sip at the drinker of an ordinary drink."],
+  ["item-recipe", "A brief gold sparkle on the reader as a recipe is learned."],
   ["item-special", "A brief glow on the user of a special thing: the cork or the bite, a dark flare for a Demonic Rune, a shimmer for a thing worn."],
   ["item-state", "A shimmer or a grey stone ring as the drink lands, and the refraction or the stone on the drinker for as long as the state lasts."],
   ["item-poison", "A brief green poison mark on the creature a poison lands on."],
