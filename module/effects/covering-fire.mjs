@@ -12,7 +12,7 @@
  * Action card it was made from. Nothing the asker says is believed but which card to read.
  */
 
-import { RELOAD_PAYMENT, withReloadLock } from "./reload-payment.mjs";
+import { RELOAD_PAYMENT, settleReload, withReloadLock } from "./reload-payment.mjs";
 import { RELOAD_FLAG, reloadCarrierFor, reloadRefForRowName, weaponReloadState } from "./reload-state.mjs";
 import { reloadAfterShot } from "../rules/reload.mjs";
 import { coveringFireCardRefusal, firesUnloadedOf, receiptPending } from "../rules/boss-reloads.mjs";
@@ -64,7 +64,11 @@ export async function coveringFireShotHandler({ weaponUuid, messageUuid } = {}, 
       const previous = weapon.getFlag("azeroth-rpg", RELOAD_PAYMENT) ?? null;
       // This very card has marked it already.
       if (previous?.stage === "fired" && previous.messageUuid === message.uuid) return { ok: true, marked: false, again: true };
-      if (receiptPending(previous)) return { ok: false, reason: "pending" };
+      // An earlier shot nobody finished is closed, and this one marks the weapon as fired either way (0.21.3).
+      if (receiptPending(previous)) {
+        const settled = await settleReload(weapon, { game, ...(deps.tell ? { tell: deps.tell } : {}) });
+        if (!settled.ok) return settled;
+      }
       const next = reloadAfterShot(id());
       if (!next) return invalid;
       const completed = {

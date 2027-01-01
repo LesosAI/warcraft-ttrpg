@@ -1,5 +1,7 @@
 /** GM-authorized ordinary drink carriers and independent, durable next-Test claims. */
 import {PROVISION_BENEFIT,DRINK_BENEFITS,drinkBenefitOf,liveDrinkBenefits,drinkTestBenefits} from "../rules/provision-benefits.mjs";
+import {SUPERSEDED,receiptOpen,receiptRunning,sameRecord} from "../rules/use-receipts.mjs";
+import {writeRecord} from "./use-receipts.mjs";
 export const PROVISION_TEST_QUERY="azeroth-rpg.provisionTest";
 export function drinkBenefitReady(entry,actor,now=game.time?.worldTime??0){const last=actor?.getFlag("azeroth-rpg","provisionBenefitLedger")?.daily?.[entry?.key];return !entry?.daily||!Number.isFinite(last)||now-last>=86400;}
 const NS="azeroth-rpg",RECEIPTS="provisionTestReceipts",CLAIM="provisionTestClaim",busy=new Set();
@@ -10,27 +12,36 @@ const receipts=actor=>actor.getFlag(NS,RECEIPTS)??{};
 async function save(actor,id,value){requireWriter();const all={...receipts(actor),[id]:value};
   const pending=Object.entries(all).filter(([,r])=>["claimed","consuming"].includes(r.state));
   const done=Object.entries(all).filter(([,r])=>!["claimed","consuming"].includes(r.state)).slice(-64);
-  const next=Object.fromEntries([...done,...pending]);await actor.setFlag(NS,RECEIPTS,next);requireWriter();
-  if(JSON.stringify(receipts(actor))!==JSON.stringify(next))throw Error("Provision receipt write was not confirmed");}
+  const next=Object.fromEntries([...done,...pending]);await writeRecord(actor,RECEIPTS,next);requireWriter();
+  if(!sameRecord(receipts(actor),next))throw Error("Provision receipt write was not confirmed");}
+/** Whether a Test is being rolled on this claim right now, by this player's other dialog as much as by another's. */
+const claimRunning=r=>receiptRunning(r,{isActive:id=>game.users?.get?.(id)?.active===true});
+/** A Test's claim nobody finished is closed and its drink is gone with it: spent stays spent (`rules/use-receipts.mjs`, 0.21.3). */
+async function closeStaleClaims(actor,ids,user=null){
+  const open=Object.entries(receipts(actor)).filter(([,r])=>receiptOpen(r)&&r.ids?.some(id=>ids.includes(id)));
+  if(open.some(([,r])=>claimRunning(r)))throw Object.assign(Error("A Test is being rolled on this drink"),{reason:"running"});
+  for(const [id,r] of open)await save(actor,id,{...r,state:SUPERSEDED});
+}
 /** Called only after the enclosing rest receipt has confirmed payment. No new portion is spent. */
 export async function grantPaidDrinkBenefit(actor,entry,portionId){
   if(!entry||!DRINK_BENEFITS[entry.key]||typeof portionId!=="string")return;
   requireWriter();if(grantBusy.has(actor.uuid))throw Error("Drink grant already pending");grantBusy.add(actor.uuid);
   try{
-  const now=game.time?.worldTime??0,ledger=actor.getFlag(NS,"provisionBenefitLedger")??{daily:{},portions:{}};
+  const now=game.time?.worldTime??0,ledger=structuredClone(actor.getFlag(NS,"provisionBenefitLedger")??{daily:{},portions:{}});
   const old=ledger.portions?.[portionId];if(old?.state==="complete")return {already:true};if(old)throw Error("Drink grant needs GM review");
-  if(Object.values(ledger.portions??{}).some(p=>p.state==="pending"))throw Error("Previous drink grant needs GM review");
+  // An earlier portion whose grant never finished is closed as it stands, and never stops this one.
+  for(const [id,p] of Object.entries(ledger.portions??{}))if(p.state==="pending")ledger.portions[id]={...p,state:"complete",superseded:true};
   const ready=drinkBenefitReady(entry,actor,now),next={daily:{...(ledger.daily??{})},portions:{...(ledger.portions??{}),[portionId]:{state:"pending",key:entry.key,at:now}}};
   if(ready&&entry.daily)next.daily[entry.key]=now;
-  await actor.setFlag(NS,"provisionBenefitLedger",next);requireWriter();
-  if(JSON.stringify(actor.getFlag(NS,"provisionBenefitLedger"))!==JSON.stringify(next))throw Error("Drink ledger write unconfirmed");
+  await writeRecord(actor,"provisionBenefitLedger",next);requireWriter();
+  if(!sameRecord(actor.getFlag(NS,"provisionBenefitLedger"),next))throw Error("Drink ledger write unconfirmed");
   const complete=async()=>{const portions=Object.fromEntries(Object.entries({...next.portions,[portionId]:{...next.portions[portionId],state:"complete"}}).slice(-128));
-    const done={...next,portions};await actor.setFlag(NS,"provisionBenefitLedger",done);requireWriter();if(JSON.stringify(actor.getFlag(NS,"provisionBenefitLedger"))!==JSON.stringify(done))throw Error("Drink ledger completion unconfirmed");};
+    const done={...next,portions};await writeRecord(actor,"provisionBenefitLedger",done);requireWriter();if(!sameRecord(actor.getFlag(NS,"provisionBenefitLedger"),done))throw Error("Drink ledger completion unconfirmed");};
   if(!ready){await complete();return {cooldown:true};}
   const prior=liveDrinkBenefits(actor.effects,{includeClaimed:true}).find(e=>e.getFlag(NS,PROVISION_BENEFIT)?.portionId===portionId);
   if(prior){await complete();return {already:true};}
   const same=liveDrinkBenefits(actor.effects,{includeClaimed:true}).filter(e=>e.getFlag(NS,PROVISION_BENEFIT).key===entry.key);
-  if(same.some(e=>e.getFlag(NS,CLAIM)||Object.values(receipts(actor)).some(r=>["claimed","consuming"].includes(r.state)&&r.ids.includes(e.id))))throw Error("Drink Test is pending; inspect receipt before replacing its benefit");
+  await closeStaleClaims(actor,same.map(e=>e.id));requireWriter();
   if(same.length)await actor.deleteEmbeddedDocuments("ActiveEffect",same.map(e=>e.id));requireWriter();
   if(same.some(e=>actor.effects.get(e.id)))throw Error("Previous drink carrier deletion was not confirmed");
   const created=await actor.createEmbeddedDocuments("ActiveEffect",[{name:entry.name,img:entry.img??actor.img,system:{changes:[]},
@@ -58,7 +69,7 @@ export async function provisionTestQueryHandler(data={}, {user}={}){
       if(selected.some(e=>e.getFlag(NS,CLAIM)||Object.values(receipts(actor)).some(r=>["claimed","consuming"].includes(r.state)&&r.ids.includes(e.id))))return {ok:false};
       if(!selected.length)return {ok:true,claim:false};
       const ids=selected.map(e=>e.id);
-      await save(actor,data.requestId,{state:"claimed",userId:user.id,ids});
+      await save(actor,data.requestId,{state:"claimed",userId:user.id,at:Date.now(),ids});
       for(const effect of selected){
         requireWriter();if(actor.effects.get(effect.id)!==effect||!liveDrinkBenefits([effect],{includeClaimed:true}).length)throw Error("Drink carrier changed");
         await effect.setFlag(NS,CLAIM,data.requestId);
@@ -125,6 +136,6 @@ export function registerProvisionBenefits(){
       for(const [requestId,receipt] of Object.entries(receipts(actor)))if(["claimed","consuming"].includes(receipt.state))
         await request(actor,{requestId,operation:"retire"});
       const ledger=actor.getFlag(NS,"provisionBenefitLedger");
-      if(writer()&&ledger&&!grantBusy.has(actor.uuid)&&!busy.has(actor.uuid)){const next={...ledger,portions:Object.fromEntries(Object.entries(ledger.portions??{}).map(([id,p])=>[id,p.state==="pending"?{...p,state:"complete",reviewed:true}:p]))};await actor.setFlag(NS,"provisionBenefitLedger",next);}
+      if(writer()&&ledger&&!grantBusy.has(actor.uuid)&&!busy.has(actor.uuid)){const next={...ledger,portions:Object.fromEntries(Object.entries(ledger.portions??{}).map(([id,p])=>[id,p.state==="pending"?{...p,state:"complete",reviewed:true}:p]))};await writeRecord(actor,"provisionBenefitLedger",next);}
     }}));
 }

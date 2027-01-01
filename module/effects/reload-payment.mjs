@@ -1,6 +1,10 @@
 import {weaponReloadState, RELOAD_FLAG} from "./reload-state.mjs";
 import {RELOAD_PAID_BY, reloadAfterBossAction, reloadAfterPayment} from "../rules/reload.mjs";
 import {dispersionRefusal} from "../rules/dispersion.mjs";
+import {reloadAfterShot} from "../rules/reload.mjs";
+import {receiptPending} from "../rules/boss-reloads.mjs";
+import {SUPERSEDED,receiptRunning} from "../rules/use-receipts.mjs";
+import {tellGM} from "./use-receipts.mjs";
 
 export const RELOAD_PAYMENT = "reloadPayment";
 const busy = new Set();
@@ -12,6 +16,29 @@ export async function withReloadLock(weapon, operation) {
   busy.add(weapon.uuid);
   try { return await operation(); }
   finally { busy.delete(weapon.uuid); }
+}
+
+/**
+ * **A SHOT OR A RELOAD NOBODY FINISHED NEVER STOPS THE NEXT ONE** (0.21.3, `rules/use-receipts.mjs`), asked inside the
+ * weapon's lock. An unfinished SHOT counts as fired, so the weapon is reloaded and goes on; an unfinished PAYMENT gives
+ * no reload, and nothing is refunded. Only a shot being rolled right now asks to wait, for a minute at most: its claim
+ * is held while the die is in the air, by this player's other dialog as much as by another client.
+ *
+ * @returns {Promise<{ok: true} | {ok: false, reason: "running"|"pending"}>}
+ */
+export async function settleReload(weapon, {game = globalThis.game, now = Date.now(), tell = tellGM} = {}) {
+  const receipt = weapon.getFlag("azeroth-rpg",RELOAD_PAYMENT) ?? null;
+  if (!receiptPending(receipt)) return {ok:true};
+  if (receipt.stage === "firing" && receiptRunning(receipt,{now,isActive:id => game?.users?.get?.(id)?.active === true}))
+    return {ok:false,reason:"running"};
+  const fired = receipt.stage === "firing" ? reloadAfterShot(receipt.shotId) : null;
+  const closed = {...receipt,version:1,stage:SUPERSEDED,previousStage:receipt.stage ?? null};
+  await weapon.update({...(fired ? {[`flags.azeroth-rpg.${RELOAD_FLAG}`]:fired} : {}),
+    [`flags.azeroth-rpg.${RELOAD_PAYMENT}`]:closed});
+  if (weapon.getFlag("azeroth-rpg",RELOAD_PAYMENT)?.stage !== SUPERSEDED) return {ok:false,reason:"pending"};
+  try { await tell(weapon.parent,{...receipt,itemName:weapon.name}); }
+  catch (error) { console.warn("azeroth-rpg | the GM was not told of a closed weapon use",error); }
+  return {ok:true};
 }
 
 /** Internal until firing and sheet controls share this coordinator. The caller
@@ -26,7 +53,7 @@ export async function withReloadLock(weapon, operation) {
  * The receipt records `by`, so a GM's Review completes what was being paid for.
  */
 export async function payWeaponReload({actor, weaponId, expected, user, by = "half"} = {}, {
-  game = globalThis.game, resolve = globalThis.fromUuidSync, pay, judge = null
+  game = globalThis.game, resolve = globalThis.fromUuidSync, pay, judge = null, now = Date.now, tell = tellGM
 } = {}) {
   const authorized = () => game?.user?.isGM && game.users?.activeGM === game.user
     && user?.active && game.users.get(user.id) === user
@@ -40,13 +67,15 @@ export async function payWeaponReload({actor, weaponId, expected, user, by = "ha
   const weapon = first.weapon;
   return withReloadLock(weapon, async () => {
     if (dispersionRefusal(actor,"gear")) return {ok:false,reason:"dispersion"};
-    const current = weaponReloadState(actor,weaponId);
+    let current = weaponReloadState(actor,weaponId);
     if (!authorized() || current?.weapon !== weapon || !same(current.state,expected))
       return {ok:false,reason:"changed"};
+    const settled = await settleReload(weapon,{game,now:now(),tell});
+    if (!settled.ok) return settled;
+    current = weaponReloadState(actor,weaponId);
+    if (!authorized() || current?.weapon !== weapon) return {ok:false,reason:"changed"};
     if (!current.remaining) return {ok:false,reason:"loaded"};
     const previous = weapon.getFlag("azeroth-rpg",RELOAD_PAYMENT);
-    if (previous && (previous.version !== 1 || !["paid","fired","refused","reviewed"].includes(previous.stage)))
-      return {ok:false,reason:"pending"};
     // The Boss Action is judged whole here, before the receipt: no points, too few,
     // or one already taken after this turn, and nothing is written.
     if (boss) {

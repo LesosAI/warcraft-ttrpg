@@ -200,7 +200,7 @@
       "CloseInstruction": "Close or interrupt this meal session after reconciling pending participants. Paid food and claimed portions are not refunded or made available again.",
       "CreateInstruction": "Select one carried Feast and up to six willing participants in the same Short Rest. This pays one Feast; each participant must independently choose their own rest.",
       "Create": "Pay Feast and open session", "Refused": "The shared Feast cannot be opened or needs GM reconciliation.",
-      "Pending": "A shared Feast rest is pending. The GM must reconcile or close its session before another rest."
+      "Pending": "A shared Feast rest is still going on. Finish it, or ask the GM to close it, before another rest."
     },
     "HarmBelt": {
       "Ask": "This attack has hit. Spend your Reaction and one Harm Prevention Belt use to gain temporary Health equal to twice your tier before its damage lands?",
@@ -214,7 +214,7 @@
       "ConfirmReach": "GM: Confirm the helper can touch this patient. No scene distance is available.",
       "ConfirmTarget": "GM: Confirm this is the patient being stabilized. This spends a Half-Action and one kit use; no Medicine Test is made.",
       "Refused": "Kit-assisted stabilization was refused. Check the patient, reach, kit uses and action budget.",
-      "Pending": "Kit-assisted stabilization needs GM review. Inspect its receipt before using the kit again.",
+      "Pending": "This use of the kit did not finish. Ask the GM whether its charge was spent and the creature is stable.",
       "Stabilized": "One kit use and a Half-Action were spent. The patient is stabilized at 0 Health; no Medicine Test was required.",
       "Review": "Review kit stabilization",
       "ReviewHelp": "Inspect the Half-Action, kit charge and patient stabilization. Resolve unfinished steps manually, then release this hold. This review does not refund or repeat payment or stabilization."
@@ -225,7 +225,7 @@
       "Declare": "Declare device action",
       "Declaration": "The book does not specify an action cost. The GM declares the action required for this deployment.",
       "Scene": "Select one of this actor's tokens on the viewed scene.",
-      "Pending": "This device operation needs GM review before another deployment.",
+      "Pending": "This device was not confirmed as placed. Ask the GM to check the scene.",
       "Refused": "The device operation is unavailable or its tracker has expired.",
       "PlaceDummy": "Choose the physical Target Dummy placement.", "PlaceGrapple": "Choose the grapple anchor within 60 feet.",
       "Range": "The grapple anchor must be within 60 feet.",
@@ -403,7 +403,8 @@
       "ReviewHelp": "Inspect each recorded target and its effects, and resolve any partial application manually. Confirmation closes the hold without curing or reapplying anything. A later application requires the separate Begin a new application action."
     },
     "ProvisionBenefit": {
-      "DrinkPending": "This drink use is unavailable or requires GM review before another use.",
+      "DrinkPending": "This drink did not finish. Ask the GM whether it was spent before drinking another.",
+      "DrinkRefused": "This drink cannot be used now. Check the drink, your action and your Health.",
       "DrinkReview": "Review pending drink use",
       "DrinkReviewInstruction": "Reconcile the paid action, physical portion and pending benefit. Close this receipt without refunding or replaying the drink. Retire any uncertain drink benefit through Review pending drink Tests.",
       "DailyPending": "This drink still supports normal rest recovery. Its extra once-a-day Boon remains manual until the day reset rule is defined.",
@@ -413,7 +414,7 @@
       "Next": "Drink: next qualifying Resilience Test"
     },
     "SpecialEquipment": {
-      "Refused": "Equipment use was refused or could not be confirmed. Check remaining uses and any pending receipt before retrying.",
+      "Refused": "This equipment cannot be used now. Check its remaining uses, its target and your action.",
       "Target": "Choose the willing creature to touch",
       "Touch": "No unique scene measurement is available. Confirm at the table that these creatures are within touch reach.",
       "Pool": "Choose one held Mana pool",
@@ -424,7 +425,7 @@
       "Minute": "Confirm that one uninterrupted minute of eating has actually completed. This confirmation does not advance the clock or grant instant preparation.",
       "Consent": "Confirm that {name} is willing to receive this item healing.",
       "Wolfshead": "Spend the helm's once-per-Long-Rest use to begin this Shapeshift with 2 Ferocity?",
-      "Pending": "This equipment use has an uncertain result. Its payment remains recorded. The GM must inspect the receipt, resources and effects before allowing another use.",
+      "Pending": "This equipment use did not finish. Ask the GM whether its use was spent and its effect landed.",
       "Review": "Review equipment receipt",
       "ReviewInstructions": "Inspect the recorded item, action, resources and effects. Correct any partial result manually. Confirm only when the original use has been resolved. This ends the hold without refunding or repeating that use.",
       "Chili": "Use the prepared chili Reaction after this successful melee hit? All creatures in the 10-foot cone, including allies, make Reflex Resilience DC 16. Failure takes 2 Fire damage; success takes 1 before Ward.",
@@ -634,7 +635,7 @@
       "Button": "Reload",
       "Review": "Review interrupted weapon use",
       "Progress": "Reload: {remaining} Half-Actions remaining.",
-      "Pending": "Weapon use is unresolved. A GM must review it before continuing.",
+      "Pending": "This weapon's last shot or reload did not finish. Reload it to go on.",
       "Refused": "Reload was refused. Check the current weapon state and available actions.",
       "Explain": "Check the attack card, ammunition and action budget. Correct those records manually if necessary. This review only reconciles the weapon's reload state; it does not repeat an attack, spend ammunition or change the action budget.",
       "ShotQuestion": "Did this weapon actually fire?",
@@ -8203,8 +8204,23 @@
       "NoFatigue": "No Fatigue track to relieve",
       "Ended": "{condition} ended",
       "NotEnded": "{condition} could not be ended",
+      "Refused": {
+        "NoGM": "No GM is connected, so this cannot be used yet. Nothing was spent.",
+        "Running": "Another use on this character is still being made. Try again in a moment.",
+        "Changed": "The item or its user changed while this was being used. Check what is left and try again.",
+        "NoAnswer": "The GM's client did not answer. Ask the GM whether the use was spent before using another.",
+        "Failed": "{name} was not used: something went wrong before it was spent. Try again.",
+        "FailedSpent": "{name} was spent, but something went wrong with its effect. Ask the GM to settle it."
+      },
+      "Superseded": {
+        "Line": "{actor}: an earlier use of {item} never finished. It has been closed, and the new use goes ahead.",
+        "Thing": "an item",
+        "Action": "Its action was spent and its dose was not.",
+        "Dose": "Its dose or use was spent. Check that its effect landed.",
+        "Unknown": "What it spent is not known. Check the item and the character."
+      },
       "Receipt": {
-        "Pending": "This consumable use is unresolved. The active GM must review its payment and effects before another use.",
+        "Pending": "This consumable use did not finish. The GM can check what it spent and close it.",
         "Review": "Review consumable use",
         "MarkReviewed": "Mark reviewed",
         "Cancel": "Cancel",
@@ -8227,7 +8243,7 @@
         "NoChoiceAny": "{name}: no recognized poison, disease or curse can be ended automatically. Ask the GM to review unrecognized or protected effects.",
         "OverTier": "{name} ends a poison of tier {tier} or lower. {effect} is a tier {poison} poison, so nothing was spent.",
         "Refused": "Antivenom could not be used. Check the item, selected poison, available action and active GM.",
-        "Pending": "An Antivenom use was interrupted. The GM must review its payment and poison removal before another use.",
+        "Pending": "An Antivenom use was interrupted. The GM can check what it spent and whether the poison ended.",
         "Ended": "Poison ended: {name}",
         "EndedAny": "Ended: {name}",
         "Review": "Review interrupted Antivenom use",
@@ -8887,7 +8903,8 @@
       },
       "ChooseDamageRecipient": "{name}: choose one recipient for +{amount} damage.",
       "ChooseHealingRecipient": "{name}: choose one recipient for +{amount} healing, subject to its once-per-turn limit.",
-      "UseUnavailable": "This signature cannot be used: it may be spent, unequipped, or awaiting GM review after an interrupted use. An active GM is required.",
+      "UseUnavailable": "This Signature cannot be used now: it may be spent or not equipped.",
+      "UseSpent": "This Signature has already been used. A rest gives it back.",
       "Review": {
         "Title": "Review interrupted signature uses",
         "Complete": "Mark uses spent",
@@ -8947,7 +8964,6 @@
       "Refusal": {
         "Gate": "Its gate does not hold for you",
         "Spent": "Its use is spent until the rest that refills it",
-        "Pending": "Its previous use is unresolved; the GM must reconcile it before it can be used again",
         "Unequipped": "Equip this item before using its signature",
         "NoSpell": "It casts a spell, and none is written on it yet",
         "Automatic": "It fires on its own when what it names happens, and is never pressed",

@@ -5,6 +5,8 @@ import {realmRefusalFor} from './spirit-realm.mjs';
 import {refuseDispersion} from './dispersion-protection.mjs';
 import {refuseAncientDespair} from './ancient-despair-refusal.mjs';
 import {guardPendingCustodyItem} from '../rules/item-custody-guard.mjs';
+import {receiptOpen,sameRecord} from '../rules/use-receipts.mjs';
+import {askGM,clearReceipt,warnUse,writeRecord} from './use-receipts.mjs';
 export const PARACHUTE_QUERY='azeroth-rpg.parachute';
 const NS='azeroth-rpg',RECEIPT='parachuteReceipt',busy=new Set(),permissions=new WeakMap();
 const writer=()=>game.user?.isGM===true&&game.users?.activeGM?.id===game.user.id;
@@ -36,14 +38,10 @@ function measured(token,to){
   }catch{return null;}
 }
 async function save(actor,receipt){
-  requireWriter();await actor.setFlag(NS,RECEIPT,structuredClone(receipt));requireWriter();
-  if(JSON.stringify(actor.getFlag(NS,RECEIPT))!==JSON.stringify(receipt))throw Error('Parachute receipt changed');
+  requireWriter();await writeRecord(actor,RECEIPT,receipt);requireWriter();
+  if(!sameRecord(actor.getFlag(NS,RECEIPT),receipt))throw Error('Parachute receipt changed');
 }
-async function request(data){
-  try{return writer()?await parachuteQueryHandler(data,{user:game.user})
-    :await game.users?.activeGM?.query(PARACHUTE_QUERY,data,{timeout:60000})??{ok:false};}
-  catch(error){console.warn('azeroth-rpg | Parachute request uncertain',error);return {ok:false,pending:true};}
-}
+const request=data=>askGM(PARACHUTE_QUERY,data,parachuteQueryHandler,{timeout:60000});
 export async function useParachute({actor,item,source}={}){
   if(!actor||!featureOf(item))return null;
   const explicit=source?.sceneId&&source?.tokenId;
@@ -52,7 +50,7 @@ export async function useParachute({actor,item,source}={}){
   if(explicit&&!token){ui.notifications?.warn(words('Refused'));return null;}
   const result=await request({operation:'deploy',actorUuid:actor.uuid,itemId:item.id,tokenUuid:token?.uuid,
     requestId:foundry.utils.randomID(32),uses:item.system.uses?.value});
-  if(!result.ok)ui.notifications?.warn(words(result.pending?'Uncertain':'Refused'));
+  if(!result.ok)warnUse(result,words(result.pending?'Uncertain':'Refused'));
   return result;
 }
 export async function landParachute(actor){
@@ -85,7 +83,8 @@ export function parachuteMovementAllowed(token,movement){
 export async function parachuteQueryHandler(data={}, {user}={}){
   if(!writer()||!user?.active||game.users.get(user.id)!==user)return {ok:false};
   const actor=resolve(data.actorUuid);
-  if(!actor||!actor.testUserPermission(user,'OWNER')||busy.has(actor.uuid)
+  if(actor&&busy.has(actor.uuid))return {ok:false,reason:'running'};
+  if(!actor||!actor.testUserPermission(user,'OWNER')
     ||!/^[A-Za-z0-9]{16,64}$/.test(data.requestId??''))return {ok:false};
   busy.add(actor.uuid);
   let receipt=null;
@@ -98,8 +97,18 @@ export async function parachuteQueryHandler(data={}, {user}={}){
       return {ok:await landParachute(actor)};
     }
     const old=actor.getFlag(NS,RECEIPT);
-    if(old&&!['complete','reviewed'].includes(old.stage))return {ok:false,pending:true};
     if(old?.requestId===data.requestId)return {ok:true,already:true};
+    // An earlier use left open never stops this one (`rules/use-receipts.mjs`, 0.21.3).
+    // A glide that never confirmed how far it went is charged its whole planned distance for its round: spent stays spent.
+    if(receiptOpen(old)){
+      const clear=await clearReceipt(actor,RECEIPT,{user,name:words('Glide')});requireWriter();if(!clear.ok)return clear;
+      const flown=old.operation==='glide'?resolve(old.effectUuid):null,held=parachuteState(flown);
+      if(held&&flown.parent===actor&&Number.isFinite(old.feet)){
+        const spent=(old.baseSpent??0)+old.feet;
+        if(held.round!==old.round||(held.spent??0)<spent)await writeRecord(flown,PARACHUTE_FALL,{...held,round:old.round,spent});
+        requireWriter();
+      }
+    }
     if(data.operation==='deploy'){
       const item=actor.items.get(data.itemId),token=resolve(data.tokenUuid);
       const sourceValid=(uses=data.uses)=>current()&&featureOf(item)&&actor.items.get(item.id)===item&&item.parent===actor
@@ -176,7 +185,7 @@ export async function parachuteQueryHandler(data={}, {user}={}){
       if(!parachuteState(effect)||roundOf(actor,state)!==round)throw Error('Parachute fall changed during movement');
       receipt.stage='moved';receipt.feet=travelled;await save(actor,receipt);
       const next={...state,round,spent:(state.round===round?state.spent??0:0)+travelled};
-      await effect.setFlag(NS,PARACHUTE_FALL,next);requireWriter();
+      await writeRecord(effect,PARACHUTE_FALL,next);requireWriter();
       if(actor.effects.get(effect.id)!==effect||JSON.stringify(parachuteState(effect))!==JSON.stringify(next))throw Error('Parachute glide ledger unconfirmed');
     }else return {ok:false};
     receipt.stage='complete';await save(actor,receipt);return {ok:true};
@@ -205,7 +214,7 @@ export function registerParachute(){
   Hooks.on('preMoveToken',parachuteMovementAllowed);
   for(const sheet of ['AzerothCharacterSheet','AzerothNpcSheet'])Hooks.on(`getHeaderControls${sheet}`,(app,controls)=>{
     const actor=app.actor??app.document,receipt=actor?.getFlag?.(NS,RECEIPT);
-    if(writer()&&receipt&&!['complete','reviewed'].includes(receipt.stage))
+    if(writer()&&receiptOpen(receipt))
       controls.push({label:words('Review'),icon:'fa-solid fa-clipboard-check',onClick:()=>reviewParachute(actor)});
   });
   Hooks.on('getHeaderControlsActiveEffectConfig',(app,controls)=>{
@@ -227,7 +236,7 @@ export function registerParachute(){
 export async function reviewParachute(actor){
   if(!writer()||busy.has(actor.uuid))return false;
   const receipt=actor.getFlag(NS,RECEIPT),before=JSON.stringify(receipt);
-  if(!receipt||['complete','reviewed'].includes(receipt.stage))return false;
+  if(!receiptOpen(receipt))return false;
   const effect=receipt.operation==='glide'?resolve(receipt.effectUuid):null;
   const state=parachuteState(effect),stateBefore=JSON.stringify(state);
   const content=`<p>${words('ReviewHelp')}</p><pre>${foundry.utils.escapeHTML(before)}</pre>`;
@@ -246,7 +255,7 @@ export async function reviewParachute(actor){
       // Reconcile from the pre-movement ledger, never add a second charge if
       // the original effect write landed but its acknowledgement was lost.
       const reconciled={...state,round:receipt.round,spent:(receipt.baseSpent??0)+actualFeet};
-      await effect.setFlag(NS,PARACHUTE_FALL,reconciled);requireWriter();
+      await writeRecord(effect,PARACHUTE_FALL,reconciled);requireWriter();
       if(JSON.stringify(parachuteState(effect))!==JSON.stringify(reconciled))throw Error('Parachute review ledger uncertain');
     }
     await save(actor,{...receipt,stage:'reviewed',reviewedFeet:actualFeet});return true;

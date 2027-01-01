@@ -1,8 +1,9 @@
 import {claimSignatureTurn,finishSignatureTurn,signatureTurnIdentity} from '../rules/signature-turn-uses.mjs';
 import {withdrawHitSignatureTurns} from '../rules/signature-hit-withdrawal.mjs';
+import {sameRecord as same} from '../rules/use-receipts.mjs';
+import {writeRecord} from './use-receipts.mjs';
 export const SIGNATURE_TURN_FLAG='signatureTurnUses';
 const busy=new Set();
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const authoritative=actor=>game.user?.isGM===true&&game.users.activeGM?.id===game.user.id&&fromUuidSync(actor?.uuid)===actor;
 /** Shares the publication lock: withdrawal cannot overwrite a new hit's claim. */
 export async function restoreTurnSignatures({actor,event,identifiers,previous,validate}={}){
@@ -14,7 +15,7 @@ export async function restoreTurnSignatures({actor,event,identifiers,previous,va
   const records=actor.getFlag('azeroth-rpg',SIGNATURE_TURN_FLAG)??{};
   const result=withdrawHitSignatureTurns(records,{event,identifiers,previous});
   if(!result)return {ok:false,reason:'receipt'};
-  if(result.restored.length)await actor.setFlag('azeroth-rpg',SIGNATURE_TURN_FLAG,result.records);
+  if(result.restored.length)await writeRecord(actor,SIGNATURE_TURN_FLAG,result.records);
   return {ok:authoritative(actor)&&validate()===true&&same(actor.getFlag('azeroth-rpg',SIGNATURE_TURN_FLAG)??{},result.records),
     restored:result.restored};
  }catch{return {ok:false,reason:'uncertain'};}
@@ -43,7 +44,7 @@ export async function reviewParrySignature(actor,{expected,acknowledged=false}={
    event:pending.event,writer:pending.writer,committed:true});
   if(!completed)return {ok:false,reason:'invalid'};
   completed['conquerors-battlegear'].review={by:game.user.id,event:pending.event,at:Date.now()};
-  await actor.setFlag('azeroth-rpg',SIGNATURE_TURN_FLAG,completed);
+  await writeRecord(actor,SIGNATURE_TURN_FLAG,completed);
   return {ok:authoritative(actor)&&same(actor.getFlag('azeroth-rpg',SIGNATURE_TURN_FLAG),completed)};
  }catch{return {ok:false,reason:'uncertain'};}
  finally{busy.delete(actor.uuid);}
@@ -84,7 +85,7 @@ export async function reviewHealingSignatureTurns(actor,{expected,acknowledged=f
    completed[identifier].review={by:game.user.id,event:pending.event,at:Date.now()};
   }
   if(!authoritative(actor)||validate()!==true)return {ok:false,reason:'changed'};
-  await actor.setFlag('azeroth-rpg',SIGNATURE_TURN_FLAG,completed);
+  await writeRecord(actor,SIGNATURE_TURN_FLAG,completed);
   return {ok:authoritative(actor)&&validate()===true&&same(actor.getFlag('azeroth-rpg',SIGNATURE_TURN_FLAG),completed)};
  }catch{return {ok:false,reason:'uncertain'};}
  finally{busy.delete(actor.uuid);}
@@ -121,7 +122,7 @@ export async function reviewHitSignatures(actor,{expected,acknowledged=false}={}
    if(!completed)return {ok:false,reason:'invalid'};
    completed[identifier].review={by:game.user.id,event:pending.event,at:Date.now()};
   }
-  await actor.setFlag('azeroth-rpg',SIGNATURE_TURN_FLAG,completed);
+  await writeRecord(actor,SIGNATURE_TURN_FLAG,completed);
   return {ok:authoritative(actor)&&same(actor.getFlag('azeroth-rpg',SIGNATURE_TURN_FLAG),completed)};
  }catch{return {ok:false,reason:'uncertain'};}
  finally{busy.delete(actor.uuid);}
@@ -160,7 +161,7 @@ export async function reviewKillSignatures(actor,{expected,acknowledged=false}={
    if(!completed)return {ok:false,reason:'invalid'};
    completed[identifier].review={by:game.user.id,event:pending.event,at:Date.now()};
   }
-  await actor.setFlag('azeroth-rpg',SIGNATURE_TURN_FLAG,completed);
+  await writeRecord(actor,SIGNATURE_TURN_FLAG,completed);
   return {ok:authoritative(actor)&&same(actor.getFlag('azeroth-rpg',SIGNATURE_TURN_FLAG),completed)};
  }catch{return {ok:false,reason:'uncertain'};}
  finally{busy.delete(actor.uuid);}
@@ -187,12 +188,11 @@ export async function deliverTurnSignatures({actor,identifiers=[],event,validate
   for(const identifier of identifiers){
    const identity=signatureTurnIdentity(identifier);if(!identity||seen.has(identity))continue;
    seen.add(identity);
-   if(records[identity]?.pending)return {ok:false,reason:'unavailable'};
    const claim=claimSignatureTurn(records,{...args,identifier});
    if(claim){records=claim.records;selected.push(identifier);}
   }
   if(requireAvailable&&!selected.length)return {ok:false,reason:'unavailable'};
-  if(selected.length)await actor.setFlag('azeroth-rpg',SIGNATURE_TURN_FLAG,records);
+  if(selected.length)await writeRecord(actor,SIGNATURE_TURN_FLAG,records);
   const held=()=>valid()&&same(actor.getFlag('azeroth-rpg',SIGNATURE_TURN_FLAG)??{},records);
   if(!held())return {ok:false,reason:'claimUncertain'};
   const result=await execute({valid:held,identifiers:selected});
@@ -200,7 +200,7 @@ export async function deliverTurnSignatures({actor,identifiers=[],event,validate
   let completed=records;
   for(const identifier of selected){completed=finishSignatureTurn(completed,{...args,identifier,committed:result.committed});
    if(!completed)return {ok:false,reason:'deliveryUncertain'};}
-  if(selected.length)await actor.setFlag('azeroth-rpg',SIGNATURE_TURN_FLAG,completed);
+  if(selected.length)await writeRecord(actor,SIGNATURE_TURN_FLAG,completed);
   if(!valid()||!same(actor.getFlag('azeroth-rpg',SIGNATURE_TURN_FLAG)??{},completed))return {ok:false,reason:'completionUncertain'};
   return {ok:true,committed:result.committed};
  }catch{return {ok:false,reason:'writeUncertain'};}

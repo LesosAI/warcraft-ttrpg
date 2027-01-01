@@ -217,7 +217,7 @@ async function sellHere({ lotId, saleId, itemId, price, actorUuid }, user, house
   let made;
   try {
     // No bag bypass: `_preCreateOperation` judges the room again, and a refused thing is not in `made`.
-    [made] = await actor.createEmbeddedDocuments("Item", [{ ...carriedCopy(game.items.get(lotId)), _id: sale.itemId }], { keepId: true });
+    [made] = await actor.createEmbeddedDocuments("Item", [{ ...carriedCopy(game.items.get(lotId)), _id: sale.itemId }], { keepId: true, azerothMoved: true });
   } catch (err) {
     // The GM's other tab has this sale: nothing here is this tab's to undo.
     if (actor.items.has(sale.itemId) || /already exists/i.test(err.message)) return { ok: true, noop: true };

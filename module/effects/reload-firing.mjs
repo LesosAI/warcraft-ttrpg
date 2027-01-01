@@ -1,4 +1,4 @@
-import {RELOAD_PAYMENT, withReloadLock} from "./reload-payment.mjs";
+import {RELOAD_PAYMENT, settleReload, withReloadLock} from "./reload-payment.mjs";
 import {RELOAD_FLAG, weaponReloadState} from "./reload-state.mjs";
 import {reloadAfterShot} from "../rules/reload.mjs";
 
@@ -11,7 +11,7 @@ const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
  */
 export async function fireReloadWeapon({actor,weaponId,expected,user,reserveOnly = false} = {}, {
   game = globalThis.game, resolve = globalThis.fromUuidSync,
-  id = () => globalThis.crypto.randomUUID(), fire
+  id = () => globalThis.crypto.randomUUID(), fire, now = Date.now, tell
 } = {}) {
   const authorized = () => game?.user?.isGM && game.users?.activeGM === game.user
     && user?.active && game.users.get(user.id) === user
@@ -21,16 +21,18 @@ export async function fireReloadWeapon({actor,weaponId,expected,user,reserveOnly
   if (!first || first.cost === null || first.remaining === null) return {ok:false,reason:"invalid"};
   const weapon = first.weapon;
   return withReloadLock(weapon,async()=>{
-    const current = weaponReloadState(actor,weaponId);
+    let current = weaponReloadState(actor,weaponId);
     if (!authorized() || current?.weapon !== weapon || !same(current.state,expected))
       return {ok:false,reason:"changed"};
+    const settled = await settleReload(weapon,{game,now:now(),...(tell ? {tell} : {})});
+    if (!settled.ok) return settled;
+    current = weaponReloadState(actor,weaponId);
+    if (!authorized() || current?.weapon !== weapon) return {ok:false,reason:"changed"};
     if (current.remaining !== 0) return {ok:false,reason:"unloaded"};
     const previous = weapon.getFlag("azeroth-rpg",RELOAD_PAYMENT);
-    if (previous && (previous.version !== 1 || !["paid","fired","refused","reviewed"].includes(previous.stage)))
-      return {ok:false,reason:"pending"};
     const next = reloadAfterShot(id());
     if (!next || next.shotId === current.state?.shotId) return {ok:false,reason:"invalid"};
-    const claim = {...previous,version:1,stage:"firing",writerId:game.user.id,userId:user.id,
+    const claim = {...previous,version:1,stage:"firing",writerId:game.user.id,userId:user.id,at:now(),
       state:structuredClone(current.state),shotId:next.shotId};
     const unchanged = () => authorized()
       && weaponReloadState(actor,weaponId)?.weapon === weapon

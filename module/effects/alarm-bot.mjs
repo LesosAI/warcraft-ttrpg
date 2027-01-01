@@ -9,6 +9,8 @@ import {realmRefusalFor} from './spirit-realm.mjs';
 import {refuseDispersion} from './dispersion-protection.mjs';
 import {refuseAncientDespair} from './ancient-despair-refusal.mjs';
 export const ALARM_QUERY='azeroth-rpg.alarmBot';
+import {receiptOpen,sameRecord} from '../rules/use-receipts.mjs';
+import {askGM,clearReceipt,warnUse,writeRecord} from './use-receipts.mjs';
 const NS='azeroth-rpg',RECEIPT='alarmBotReceipt',queues=new Map(),deploying=new Set();
 const writer=()=>game.user?.isGM===true&&game.users?.activeGM?.id===game.user.id;
 const requireWriter=()=>{if(!writer())throw Error('Alarm-o-Bot writer changed');};
@@ -58,11 +60,7 @@ async function serial(region,work){
   const next=previous.catch(()=>{}).then(work);queues.set(region.uuid,next);
   try{return await next;}finally{if(queues.get(region.uuid)===next)queues.delete(region.uuid);}
 }
-async function request(data){
-  try{return writer()?await alarmBotQueryHandler(data,{user:game.user})
-    :await game.users?.activeGM?.query(ALARM_QUERY,data,{timeout:60000})??{ok:false};}
-  catch(error){console.warn('azeroth-rpg | Alarm-o-Bot request uncertain',error);return {ok:false,pending:true};}
-}
+const request=data=>askGM(ALARM_QUERY,data,alarmBotQueryHandler,{timeout:60000});
 export async function useAlarmBot({actor,item,source}={}){
   if(!actor||!featureOf(item))return null;
   const explicit=source?.sceneId&&source?.tokenId;
@@ -90,17 +88,20 @@ export async function alarmBotQueryHandler(data={}, {user}={}){
     &&(!scene.levels?.size||scene.levels.has(level))&&Number.isFinite(elevation)
     &&(!source||source.level===level&&source.elevation===elevation)
     &&Number.isFinite(data.point?.x)&&Number.isFinite(data.point?.y);
-  if(!valid()||deploying.has(actor.uuid)||!/^[A-Za-z0-9]{16,64}$/.test(data.requestId??''))return {ok:false};
+  if(actor&&deploying.has(actor.uuid))return {ok:false,reason:'running'};
+  if(!valid()||!/^[A-Za-z0-9]{16,64}$/.test(data.requestId??''))return {ok:false};
   const old=actor.getFlag(NS,RECEIPT);
-  if(old&&!['complete','reviewed'].includes(old.stage))return {ok:false,pending:true};
   if(old?.requestId===data.requestId)return {ok:true,already:true};
   deploying.add(actor.uuid);
   let receipt;
-  const write=async value=>{requireWriter();await actor.setFlag(NS,RECEIPT,structuredClone(value));requireWriter();
-    if(JSON.stringify(actor.getFlag(NS,RECEIPT))!==JSON.stringify(value))throw Error('Alarm deployment receipt uncertain');};
+  const write=async value=>{requireWriter();await writeRecord(actor,RECEIPT,value);requireWriter();
+    if(!sameRecord(actor.getFlag(NS,RECEIPT),value))throw Error('Alarm deployment receipt uncertain');};
   try{
     const yes=await foundry.applications.api.DialogV2.confirm({window:{title:words('Deploy')},content:`<p>${words('ConfirmMinute')}</p>`});
     if(!yes||!valid())return {ok:false};
+    // An earlier use left open never stops this one (`rules/use-receipts.mjs`, 0.21.3).
+    const clear=await clearReceipt(actor,RECEIPT,{user,name:item.name});if(!clear.ok)return clear;
+    if(!valid())return {ok:false,reason:'changed'};
     receipt={version:1,requestId:data.requestId,stage:'reserved',sceneUuid:scene.uuid,point:data.point,itemUuid:item.uuid};await write(receipt);
     if(!valid())throw Error('Alarm source changed before payment');
     receipt.stage='paying';await write(receipt);
@@ -128,7 +129,7 @@ export async function alarmBotQueryHandler(data={}, {user}={}){
     return {ok:true,regionUuid:region.uuid};
   }catch(error){
     console.warn('azeroth-rpg | Alarm deployment needs GM review',error);
-    if(receipt&&writer())try{receipt.stage='uncertain';await write(receipt);}catch(secondary){console.warn(secondary);}
+    if(receipt&&writer())try{receipt.holdStage=receipt.stage;receipt.stage='uncertain';await write(receipt);}catch(secondary){console.warn(secondary);}
     return {ok:false,pending:true};
   }finally{deploying.delete(actor.uuid);}
 }
@@ -230,7 +231,7 @@ export function registerAlarmBot(){
   });
   for(const sheet of ['AzerothCharacterSheet','AzerothNpcSheet'])Hooks.on(`getHeaderControls${sheet}`,(app,controls)=>{
     const actor=app.actor??app.document,receipt=actor?.getFlag?.(NS,RECEIPT);
-    if(writer()&&receipt&&!['complete','reviewed'].includes(receipt.stage))controls.push({label:words('Review'),icon:'fa-solid fa-clipboard-check',onClick:()=>reviewAlarmDeployment(actor)});
+    if(writer()&&receiptOpen(receipt))controls.push({label:words('Review'),icon:'fa-solid fa-clipboard-check',onClick:()=>reviewAlarmDeployment(actor)});
   });
   Hooks.on('renderChatMessageHTML',(message,html)=>{
     if(!writer())return;
@@ -255,8 +256,8 @@ export async function reviewAlarm(region){
 export async function reviewAlarmDeployment(actor){
   if(!writer()||deploying.has(actor.uuid))return false;
   const receipt=actor.getFlag(NS,RECEIPT),before=JSON.stringify(receipt);
-  if(!receipt||['complete','reviewed'].includes(receipt.stage))return false;
+  if(!receiptOpen(receipt))return false;
   const yes=await foundry.applications.api.DialogV2.confirm({window:{title:words('Review')},content:`<p>${words('ReviewHelp')}</p><pre>${foundry.utils.escapeHTML(before)}</pre>`});
   if(!yes||!writer()||deploying.has(actor.uuid)||JSON.stringify(actor.getFlag(NS,RECEIPT))!==before)return false;
-  await actor.setFlag(NS,RECEIPT,{...receipt,stage:'reviewed'});return true;
+  await writeRecord(actor,RECEIPT,{...receipt,stage:'reviewed'});return true;
 }

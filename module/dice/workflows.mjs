@@ -185,6 +185,7 @@ import { REGEN_FLAG } from "../effects/consumable-regen.mjs";
 import { acquireConsumableUse } from "../effects/consumable-use-lock.mjs";
 import { writeConsumableEffect } from "../effects/consumable-effect.mjs";
 import { requestConsumableReceipt } from "../effects/consumable-receipt.mjs";
+import { warnUse } from "../effects/use-receipts.mjs";
 import { consumableSourceCurrent, payConsumableDose } from "../effects/consumable-payment.mjs";
 import { sustainLimit } from "../rules/turn-effects.mjs";
 import { standardDC } from "../rules/modifiers.mjs";
@@ -1588,7 +1589,9 @@ export async function rollTest({
   if (reloadInfo && reloadInfo.cost !== null) {
     const reserved = await requestReloadShot(reloadInfo.weapon, {expected: structuredClone(reloadInfo.state)});
     if (!reserved.ok) {
-      ui.notifications?.warn(game.i18n.localize("AZEROTH.Reload.Pending"));
+      // An earlier shot nobody finished counts as fired (0.21.3), so the words are to reload and go on.
+      ui.notifications?.warn(game.i18n.localize({ unloaded: "AZEROTH.Reload.Unloaded", running: "AZEROTH.Use.Refused.Running",
+        permission: "AZEROTH.Use.Refused.NoGM", changed: "AZEROTH.Use.Refused.Changed" }[reserved.reason] ?? "AZEROTH.Reload.Pending"));
       return null;
     }
     reloadReservation = reserved.reservation;
@@ -15337,10 +15340,9 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
     ui.notifications?.warn(game.i18n.localize("AZEROTH.Item.CustodyPending"));
     return null;
   }
-  const priorUse=actor.getFlag('azeroth-rpg','consumableUse');
-  if(priorUse&&!['complete','reviewed','cancelled'].includes(priorUse.stage)) {
-    ui.notifications?.warn(game.i18n.localize('AZEROTH.Use.Receipt.Pending'));return null;
-  }
+  // An earlier use that never finished does not stop this one: `begin` below closes its record and tells the GM
+  // (`rules/use-receipts.mjs`, 0.21.3). Only a use running now, on another client, asks this one to wait.
+  if (!game.users?.activeGM) { warnUse({ reason: "noGM" }); return null; }
   if (isCleanse(use)) return useAntivenom(actor, item);
   // A gear REMEDY ends the one disease it names, on the user or a creature touched (D12 Phase 6).
   if (isRemedy(use)) return (await import("../effects/cures.mjs")).useRemedy(actor, item, { targets: targets ?? [] });
@@ -15355,7 +15357,7 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
     ui.notifications?.warn(game.i18n.localize("AZEROTH.Use.Busy"));
     return null;
   }
-  let receiptKey=null;
+  let receiptKey=null,dosePaid=false;
   const advanceReceipt=(stage,extra={})=>requestConsumableReceipt(actor,{op:'advance',key:receiptKey,stage,...extra});
   try {
   // 06 §10 (door 10): *You cannot touch the living world* - a thing carried stays where it is.
@@ -15491,6 +15493,7 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
   // happily and no Vitest can import this module (D-637).
   const left = spend === null ? null : (spend.delete ? 0 : spend.quantity);
   await payConsumableDose({actor,item,held,spend,source});
+  dosePaid=true;
   await advanceReceipt('dosePaid');
   await (await import('../effects/equipment-travel.mjs')).endEquipmentInvisibility(actor,{event:'consumable'});
 
@@ -15818,11 +15821,16 @@ export async function useGear({ actor, item, targets = null, free = false } = {}
     } }
   });
   if(explosiveRule(item))await authorizeExplosiveCard(actor,consumableCard,receiptKey);
-  await advanceReceipt('complete',{messageUuid:consumableCard.uuid});
+  // The use is done and its card is posted: a record that cannot be closed is the GM's line at the next use, never this
+  // player's error.
+  try{await advanceReceipt('complete',{messageUuid:consumableCard.uuid});}
+  catch(error){console.warn('azeroth-rpg | the finished use could not be closed',error);}
   return consumableCard;
   } catch(error) {
-    if(receiptKey)try{await requestConsumableReceipt(actor,{op:'uncertain',key:receiptKey});}catch{/* The durable claim remains pending. */}
-    ui.notifications?.warn(game.i18n.localize('AZEROTH.Use.Receipt.Pending'));
+    if(receiptKey)try{await requestConsumableReceipt(actor,{op:'uncertain',key:receiptKey});}catch{/* The next use closes it. */}
+    // The real reason, in words (0.21.3): before the dose, why it was not used; after it, that the dose is gone.
+    warnUse(dosePaid?null:error,game.i18n.format(`AZEROTH.Use.Refused.${dosePaid?'FailedSpent':'Failed'}`,{name:shown}));
+    if(error?.recorded===false){console.warn('azeroth-rpg | consumable use',error);return null;}
     throw error;
   } finally { releaseUse(); }
 }

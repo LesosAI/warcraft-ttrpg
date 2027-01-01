@@ -6,16 +6,17 @@ import {forcedShapeRefusal} from "../rules/shapes.mjs";
 import {realmRefusalFor} from "./spirit-realm.mjs";
 import {refuseAncientDespair} from "./ancient-despair-refusal.mjs";
 import {feetBetweenFootprints,footprintOf} from "../canvas/footprints.mjs";
+import {receiptOpen,sameRecord as same} from "../rules/use-receipts.mjs";
+import {askGM,clearReceipt,warnUse,writeRecord} from "./use-receipts.mjs";
 export const PLACED_DEVICE_QUERY="azeroth-rpg.placedDevice";
 const NS="azeroth-rpg",busy=new Set(),writer=()=>game.user?.isGM===true&&game.users?.activeGM?.id===game.user.id;
-const words=k=>game.i18n.localize(`AZEROTH.PlacedDevice.${k}`),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const words=k=>game.i18n.localize(`AZEROTH.PlacedDevice.${k}`);
 const clock=actor=>{const c=actor.activeFight?.();return {combatUuid:c?.started?c.uuid:null,round:c?.started?c.round:null,time:game.time?.worldTime??0};};
-const pending=actor=>{const r=actor.getFlag(NS,PLACED_DEVICE_RECEIPT);return r&&!['complete','reviewed'].includes(r.stage);};
+const pending=actor=>receiptOpen(actor.getFlag(NS,PLACED_DEVICE_RECEIPT));
 const held=(actor,item)=>actor.items.get(item?.id)===item&&item?.parent===actor&&(item.system.quantity??1)>0&&guardPendingCustodyItem(item).ok;
 const mayActivate=actor=>actor.system?.health?.value>0&&!dispersionFor(actor)&&!forcedShapeRefusal(actor.shape,"feature")
   &&!realmRefusalFor(actor,"gear")&&!refuseAncientDespair(actor,"gear");
-async function request(data){try{const gm=game.users?.activeGM;return writer()?await placedDeviceQueryHandler(data,{user:game.user})
-  :await gm?.query(PLACED_DEVICE_QUERY,data,{timeout:180000})??{ok:false};}catch{return {ok:false};}}
+const request=data=>askGM(PLACED_DEVICE_QUERY,data,placedDeviceQueryHandler);
 export async function usePlacedDevice({actor,item}={}){
   if(!actor?.isOwner||!placedDeviceKind(item))return null;
   const controlled=(globalThis.canvas?.tokens?.controlled??[]).filter(t=>t.actor===actor).map(t=>t.document);
@@ -23,7 +24,7 @@ export async function usePlacedDevice({actor,item}={}){
   const token=actor.token??(controlled.length===1?controlled[0]:standing.length===1?standing[0]:null);
   if(!token){ui.notifications?.warn(words("Scene"));return null;}
   const result=await request({operation:"deploy",actorUuid:actor.uuid,itemId:item.id,tokenUuid:token.uuid,requestId:foundry.utils.randomID(32)});
-  if(!result.ok)ui.notifications?.warn(words(result.pending?"Pending":"Refused"));return result;
+  if(!result.ok)warnUse(result,words(result.pending?"Pending":"Refused"));return result;
 }
 async function declaredAction(){
   const html=foundry.utils.escapeHTML;
@@ -36,15 +37,18 @@ export function measureGrapple(token,point){
 export async function placedDeviceQueryHandler(data={}, {user}={}){
   if(!writer()||!user?.active||game.users.get(user.id)!==user||!/^[A-Za-z0-9]{16,64}$/.test(data.requestId??""))return {ok:false};
   const actor=fromUuidSync(data.actorUuid);
-  if(!actor?.testUserPermission(user,"OWNER")||busy.has(actor.uuid)||pending(actor))return {ok:false};
+  if(!actor?.testUserPermission(user,"OWNER"))return {ok:false};
+  if(busy.has(actor.uuid))return {ok:false,reason:"running"};
   if(data.operation!=="deploy"&&!user.isGM)return {ok:false};
   busy.add(actor.uuid);let receipt=null;
   const valid=()=>writer()&&user.active&&game.users.get(user.id)===user&&actor.testUserPermission(user,"OWNER")&&fromUuidSync(actor.uuid)===actor;
   const save=async next=>{
+    // An earlier use left open never stops this one (`rules/use-receipts.mjs`, 0.21.3).
+    if(!receipt&&!(await clearReceipt(actor,PLACED_DEVICE_RECEIPT,{user})).ok)throw Error("Another device use is running");
     if(!valid()||receipt&&!same(actor.getFlag(NS,PLACED_DEVICE_RECEIPT),receipt))throw Error("Device receipt changed");
     // The receipt is written WHOLE (Phase 12's live run): `setFlag` merges an object into the one stored, so a draw's
     // receipt kept the deploy's `itemId` and `quantity`, the confirmation below never matched, and no dummy ever drew.
-    await actor.update({[`flags.${NS}.${PLACED_DEVICE_RECEIPT}`]:foundry.data.operators.ForcedReplacement.create(next)});
+    await writeRecord(actor,PLACED_DEVICE_RECEIPT,next);
     if(!valid()||!same(actor.getFlag(NS,PLACED_DEVICE_RECEIPT),next))throw Error("Device receipt write unconfirmed");receipt=next;
   };
   try{
@@ -105,7 +109,7 @@ export async function placedDeviceQueryHandler(data={}, {user}={}){
       }
       const line={version:1,kind:"grapple",placed:true,requestId:data.requestId,sceneId:token.parent.id,from,point,feet};
       if(!source()||!fixedPosition()||!grappleDistanceAllowed(measureGrapple(token,point)))throw Error("Grapple changed before placement");
-      await item.setFlag(NS,PLACED_DEVICE,line);
+      await writeRecord(item,PLACED_DEVICE,line);
       if(!source()||!same(item.getFlag(NS,PLACED_DEVICE),line))throw Error("Grapple placement unconfirmed");
       await save({...receipt,stage:"complete"});return {ok:true};
     }
@@ -116,7 +120,7 @@ export async function placedDeviceQueryHandler(data={}, {user}={}){
       await save({id:data.requestId,stage:"claimed",kind:"dummyDraw",effectUuid:effect.uuid,round:result.state.lastElapsed});
       if(actor.effects.get(effect.id)!==effect||effect.disabled||effect.isSuppressed||effect.duration?.expired
         ||!same(effect.getFlag(NS,PLACED_DEVICE),state)||dummyElapsed(state,clock(actor))!==result.state.lastElapsed)throw Error("Dummy changed before claim");
-      await effect.setFlag(NS,PLACED_DEVICE,result.state);
+      await writeRecord(effect,PLACED_DEVICE,result.state);
       if(!valid()||actor.effects.get(effect.id)!==effect||effect.disabled||effect.isSuppressed||effect.duration?.expired
         ||dummyElapsed(result.state,clock(actor))!==result.state.lastElapsed||!same(effect.getFlag(NS,PLACED_DEVICE),result.state))throw Error("Dummy attack claim unconfirmed");
       await save({...receipt,stage:"complete"});return {ok:true};
@@ -124,12 +128,12 @@ export async function placedDeviceQueryHandler(data={}, {user}={}){
     if(data.operation==="nextRound"){
       if(actor.activeFight?.()?.started)return {ok:false};
       const next={...state,manualRound:Math.max(state.manualRound??0,dummyElapsed(state,clock(actor)))+1};
-      await effect.setFlag(NS,PLACED_DEVICE,next);if(!valid()||!same(effect.getFlag(NS,PLACED_DEVICE),next))throw Error("Dummy round unconfirmed");
+      await writeRecord(effect,PLACED_DEVICE,next);if(!valid()||!same(effect.getFlag(NS,PLACED_DEVICE),next))throw Error("Dummy round unconfirmed");
       if(dummyElapsed(next,clock(actor))>=roundsOf(next)){await actor.deleteEmbeddedDocuments("ActiveEffect",[effect.id]);if(actor.effects.get(effect.id))throw Error("Dummy expiry deletion unconfirmed");}return {ok:true};
     }
     return {ok:false};
   }catch(error){console.warn("azeroth-rpg | Placed device needs GM review",error);
-    if(receipt&&writer())try{await save({...receipt,stage:"uncertain"});}catch{}
+    if(receipt&&writer())try{await save({...receipt,holdStage:receipt.stage,stage:"uncertain"});}catch{}
     ui.notifications?.warn(words("Pending"));return {ok:false,pending:Boolean(receipt)};
   }finally{busy.delete(actor.uuid);}
 }
@@ -175,7 +179,7 @@ export function registerPlacedDevices(){
         if(!await foundry.applications.api.DialogV2.confirm({window:{title:words("Review")},content:`<p>${words("ReviewInstruction")}</p>`}))return;
         if(!writer()||!same(actor.getFlag(NS,PLACED_DEVICE_RECEIPT),receipt)||busy.has(actor.uuid))return;
         if(receipt.kind==="dummyDraw"){const effect=fromUuidSync(receipt.effectUuid);if(effect?.parent===actor){await actor.deleteEmbeddedDocuments("ActiveEffect",[effect.id]);if(actor.effects.get(effect.id))return;}}
-        await actor.setFlag(NS,PLACED_DEVICE_RECEIPT,{...receipt,stage:"reviewed"});
+        await writeRecord(actor,PLACED_DEVICE_RECEIPT,{...receipt,stage:"reviewed"});
       }});
   });
 }

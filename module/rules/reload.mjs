@@ -95,11 +95,12 @@ export function rowReloadSlug(name) {
 /**
  * What a sheet draws for one weapon or row: null where nothing is owed or
  * pending, else how many Half-Actions are owed (null where the state is
- * unreadable), whether a GM review is pending, and whether Reload may be pressed.
+ * unreadable), whether a shot or a payment never finished, and whether Reload may be
+ * pressed: an unfinished one is closed by the next reload and never stops it (0.21.3).
  * `current` is `weaponReloadState`'s answer.
  */
 export function reloadControl(current, { pending = false } = {}) {
-  if (pending === true) return { owed: null, pending: true, canReload: false };
+  if (pending === true) return { owed: null, pending: true, canReload: Boolean(current) && current.remaining !== null && current.cost > 0 };
   if (!current || current.cost === null || current.cost === undefined) return null;
   if (current.remaining === null) return { owed: null, pending: true, canReload: false };
   if (!(current.remaining > 0)) return null;

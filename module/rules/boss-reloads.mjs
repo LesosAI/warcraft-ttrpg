@@ -57,14 +57,15 @@ export function namedAttackRow(attacks = [], name) {
 }
 
 /**
- * Whether a weapon's reload receipt still waits on a GM's Review: the weapon door's own reading
- * (`effects/reload-payment.mjs`), a receipt of another version or at a stage that never closed.
+ * Whether a weapon's reload receipt stands open: a receipt of another version or at a stage that never closed. It is the
+ * one reading every weapon door asks. An open one never stops the next shot or reload (0.21.3): the door closes it
+ * first (`effects/reload-payment.mjs#settleReload`).
  *
  * @param {object|null|undefined} receipt  `flags.azeroth-rpg.reloadPayment`
  */
 export function receiptPending(receipt) {
   if (!receipt) return false;
-  return receipt.version !== 1 || !["paid", "fired", "refused", "reviewed"].includes(receipt.stage);
+  return receipt.version !== 1 || !["paid", "fired", "refused", "reviewed", "superseded"].includes(receipt.stage);
 }
 
 /**
@@ -75,8 +76,11 @@ export function receiptPending(receipt) {
  * - `none`: the press goes on and reloads nothing, saying why - `loaded` (nothing owed), `noRow`
  *   (the creature holds no such row that reloads: renamed, its Reload gone, or an 08 weapon linked
  *   to it is not equipped);
- * - `refuse`: `pending`, a payment or a shot waits on a GM's Review (or the state is unreadable),
- *   so the whole press is refused with nothing spent, as a reload with a Boss Action is.
+ * - `refuse`: `pending`, the weapon's state is unreadable, so the whole press is refused with nothing
+ *   spent, as a reload with a Boss Action is.
+ *
+ * A payment or a shot nobody finished is `reload` (0.21.3): the weapon door closes it, counts its shot
+ * as fired, and loads the weapon.
  *
  * @param {{current?: {cost: number|null, remaining: number|null}|null, receipt?: object|null}} o
  *   `current` is `effects/reload-state.mjs#weaponReloadState`'s answer
@@ -84,7 +88,8 @@ export function receiptPending(receipt) {
  */
 export function pressReloadPlan({ current = null, receipt = null } = {}) {
   if (!current || current.cost === null || current.cost === undefined) return { act: "none", reason: "noRow", owed: 0 };
-  if (receiptPending(receipt) || current.remaining === null) return { act: "refuse", reason: "pending", owed: 0 };
+  if (current.remaining === null) return { act: "refuse", reason: "pending", owed: 0 };
+  if (receiptPending(receipt) && current.cost > 0) return { act: "reload", reason: null, owed: Math.max(current.remaining, receipt.stage === "firing" ? current.cost : 0) };
   if (!(current.remaining > 0)) return { act: "none", reason: "loaded", owed: 0 };
   return { act: "reload", reason: null, owed: current.remaining };
 }

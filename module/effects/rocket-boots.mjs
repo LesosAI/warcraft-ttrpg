@@ -6,12 +6,13 @@ import {guardPendingCustodyItem} from "../rules/item-custody-guard.mjs";
 import {dispersionFor} from "../rules/dispersion.mjs";
 import {forcedShapeRefusal} from "../rules/shapes.mjs";
 import {refuseAncientDespair} from "./ancient-despair-refusal.mjs";
+import {receiptOpen,sameRecord as same} from "../rules/use-receipts.mjs";
+import {askGM,warnUse,writeRecord} from "./use-receipts.mjs";
 export const ROCKET_BOOTS_QUERY="azeroth-rpg.rocketBoots";
 const NS="azeroth-rpg",busy=new Set(),permissions=new WeakMap();
 const writer=()=>game.user?.isGM===true&&game.users?.activeGM?.id===game.user.id;
 const words=k=>game.i18n.localize(`AZEROTH.RocketBoots.${k}`);
 const position=t=>({x:t.x,y:t.y,elevation:t.elevation,level:t.level});
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 export const sameBootPosition=(a,b)=>["x","y","elevation","level"].every(k=>a?.[k]===b?.[k]);
 /** Native V14 walking collision/occupancy, same level, exactly60 grid feet. */
 export function planRocketBoots(token,destination){
@@ -43,16 +44,17 @@ export async function useRocketBoots({actor,item,source=null}={}){
   const standing=(actor?.getActiveTokens?.(true)??[]).map(t=>t.document??t);
   const token=source?.sceneId&&source?.tokenId?game.scenes.get(source.sceneId)?.tokens.get(source.tokenId)
     :actor?.token??(controlled.length===1?controlled[0]:standing.length===1?standing[0]:null);
-  const gm=game.users?.activeGM;
-  if(!gm||token?.actor!==actor||!actor?.isOwner||!bootsAvailable(item)){ui.notifications?.warn(words("Refused"));return null;}
+  if(token?.actor!==actor||!actor?.isOwner||!bootsAvailable(item)){ui.notifications?.warn(words("Refused"));return null;}
   const data={actorUuid:actor.uuid,itemId:item.id,tokenUuid:token.uuid,requestId:foundry.utils.randomID(32)};
-  try{return writer()?await rocketBootsQueryHandler(data,{user:game.user}):await gm.query(ROCKET_BOOTS_QUERY,data,{timeout:180000});}
-  catch{ui.notifications?.warn(words("Pending"));return null;}
+  const result=await askGM(ROCKET_BOOTS_QUERY,data,rocketBootsQueryHandler);
+  if(!result.ok&&(result.reason||!writer()))warnUse(result,words(result.pending?"Pending":"Refused"));
+  return result.reason==="noGM"||result.reason==="noAnswer"?null:result;
 }
 export async function rocketBootsQueryHandler(data={}, {user}={}){
   if(!writer()||!user?.active||game.users.get(user.id)!==user||!/^[A-Za-z0-9]{16,64}$/.test(data.requestId??""))return {ok:false};
   const actor=fromUuidSync(data.actorUuid),token=fromUuidSync(data.tokenUuid),item=actor?.items.get(data.itemId);
-  if(!actor?.testUserPermission(user,"OWNER")||token?.actor!==actor||!bootsAvailable(item)||busy.has(actor.uuid))return {ok:false};
+  if(!actor?.testUserPermission(user,"OWNER")||token?.actor!==actor||!bootsAvailable(item))return {ok:false};
+  if(busy.has(actor.uuid))return {ok:false,reason:"running"};
   busy.add(actor.uuid);let receipt=null;
   const fight=actor.activeFight?.(),clock=fight?.started?`${fight.uuid}:${fight.round}:${fight.turn}`:null;
   const sameTurn=()=>!clock||(()=>{const f=actor.activeFight?.();return f?.started&&`${f.uuid}:${f.round}:${f.turn}`===clock;})();
@@ -61,7 +63,7 @@ export async function rocketBootsQueryHandler(data={}, {user}={}){
     &&rocketBoots(item)&&(item.system.quantity??1)>0&&guardPendingCustodyItem(item).ok&&!dispersionFor(actor)&&sameTurn()
     &&actor.system.health?.value>0&&actor.system.speed>0&&!realmRefusalFor(actor,"gear")
     &&!forcedShapeRefusal(actor.shape,"feature")&&!refuseAncientDespair(actor,"gear");
-  const save=async value=>{if(!valid()||receipt&&!same(item.getFlag(NS,ROCKET_BOOTS_STATE),receipt))throw Error("Rocket boots changed");await item.setFlag(NS,ROCKET_BOOTS_STATE,value);
+  const save=async value=>{if(!valid()||receipt&&!same(item.getFlag(NS,ROCKET_BOOTS_STATE),receipt))throw Error("Rocket boots changed");await writeRecord(item,ROCKET_BOOTS_STATE,value);
     if(!valid()||!same(item.getFlag(NS,ROCKET_BOOTS_STATE),value))throw Error("Rocket boots receipt write uncertain");receipt=value;};
   try{
     // The GM supplies the missing action contract; no action is preselected.
@@ -97,7 +99,7 @@ export async function rocketBootsQueryHandler(data={}, {user}={}){
     if(!moved||!valid()||!sameBootPosition(position(token),plan.to))throw Error("Rocket move stopped before its declared sixty-foot endpoint");
     await save({...receipt,stage:"complete"});return {ok:true,moved:true};
   }catch(error){console.warn("azeroth-rpg | Rocket boots need GM review",error);
-    if(receipt&&writer())try{await save({...receipt,stage:"uncertain"});}catch{}
+    if(receipt&&writer())try{await save({...receipt,holdStage:receipt.stage,stage:"uncertain"});}catch{}
     ui.notifications?.warn(words("Pending"));return {ok:false,pending:Boolean(receipt)};
   }finally{busy.delete(actor.uuid);}
 }
@@ -106,11 +108,11 @@ export function registerRocketBoots(){
   CONFIG.Token.movement.actions[ROCKET_BOOTS_ACTION]={label:"AZEROTH.RocketBoots.Declare",icon:"fa-solid fa-rocket",order:10,canSelect:false,terrainAction:"walk"};
   Hooks.on("preMoveToken",rocketBootMovementAllowed);
   Hooks.on("getActorContextOptions",(_app,options)=>options.push({label:"AZEROTH.RocketBoots.Review",icon:"fa-solid fa-clipboard-check",
-    visible:li=>writer()&&[...(game.actors.get(li.dataset.entryId)?.items??[])].some(i=>rocketBoots(i)&&i.getFlag(NS,ROCKET_BOOTS_STATE)?.spent&&!['complete','reviewed'].includes(i.getFlag(NS,ROCKET_BOOTS_STATE)?.stage)),
+    visible:li=>writer()&&[...(game.actors.get(li.dataset.entryId)?.items??[])].some(i=>rocketBoots(i)&&i.getFlag(NS,ROCKET_BOOTS_STATE)?.spent&&receiptOpen(i.getFlag(NS,ROCKET_BOOTS_STATE))),
     onClick:async(_e,li)=>{
       const actor=game.actors.get(li.dataset.entryId);if(!writer()||!actor?.isOwner)return;
       if(!await foundry.applications.api.DialogV2.confirm({window:{title:words("Review")},content:`<p>${words("ReviewInstruction")}</p>`}))return;
-      for(const item of actor.items)if(writer()&&rocketBoots(item)&&item.getFlag(NS,ROCKET_BOOTS_STATE)?.spent&&!['complete','reviewed'].includes(item.getFlag(NS,ROCKET_BOOTS_STATE)?.stage))
-        await item.setFlag(NS,ROCKET_BOOTS_STATE,{...item.getFlag(NS,ROCKET_BOOTS_STATE),stage:"reviewed",spent:true});
+      for(const item of actor.items)if(writer()&&rocketBoots(item)&&item.getFlag(NS,ROCKET_BOOTS_STATE)?.spent&&receiptOpen(item.getFlag(NS,ROCKET_BOOTS_STATE)))
+        await writeRecord(item,ROCKET_BOOTS_STATE,{...item.getFlag(NS,ROCKET_BOOTS_STATE),stage:"reviewed",spent:true});
     }}));
 }

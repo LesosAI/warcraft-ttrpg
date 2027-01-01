@@ -2,6 +2,7 @@ import { hungerMasteredPools } from '../rules/hunger-mastered.mjs';
 import { talentEffect } from '../rules/talent-effects.mjs';
 import { refuseAncientDespair } from './ancient-despair-refusal.mjs';
 import { AZEROTH } from '../config.mjs';
+import { clearReceipt, writeRecord } from './use-receipts.mjs';
 export const HUNGER_MASTERED_QUERY = 'azeroth-rpg.hungerMastered';
 const scope = 'azeroth-rpg', flag = 'hungerMasteredUse', busy = new Set();
 const words = key => game.i18n.localize(`AZEROTH.HungerMastered.${key}`);
@@ -52,11 +53,13 @@ export async function hungerMasteredHandler({ actorUuid, itemId, requestId } = {
   const prior = actor.getFlag(scope, flag);
   if (prior?.requestId === requestId) return prior.stage === 'complete'
     ? { ok: true, messageId: prior.messageId } : { ok: false, pending: true };
-  if (prior && prior.stage !== 'complete') return { ok: false, pending: true };
   if (busy.has(actor.uuid) || item.system.uses.value !== 1 || talent.system.uses?.value !== 1) return { ok: false };
   const pools = hungerMasteredPools(actor.poolSnapshot());
   if (!pools.length) return { ok: false };
   busy.add(actor.uuid);
+  // An unfinished earlier use is closed and never stops this one (`rules/use-receipts.mjs`).
+  try { await clearReceipt(actor, flag, { user, name: item.name }); }
+  catch { busy.delete(actor.uuid); return { ok: false, pending: true }; }
   const gmId = game.user.id;
   const receipt = { requestId, userId: user.id, itemId, stage: 'restored', writerId: gmId, pools };
   const expectedReceipt = JSON.stringify(receipt);
@@ -66,7 +69,7 @@ export async function hungerMasteredHandler({ actorUuid, itemId, requestId } = {
     // Native Actor.update merges embedded item updates by _id. Restore all
     // pools and consume both views of the arc counter in ONE actor write.
     await actor.updatePool(pools, { items: [{ _id: item.id, 'system.uses.value': 0 },
-      { _id: talent.id, 'system.uses.value': 0 }], [`flags.${scope}.${flag}`]: receipt });
+      { _id: talent.id, 'system.uses.value': 0 }], [`flags.${scope}.${flag}`]: foundry.data.operators.ForcedReplacement.create(structuredClone(receipt)) });
     if (!held()
       || actor.items.get(item.id)?.system.uses.value !== 0 || actor.items.get(talent.id)?.system.uses.value !== 0
       || !pools.every(pool => actor.poolSnapshot().some(current => current.itemId === pool.itemId && current.kind === 'power' && current.value === pool.value)))
@@ -81,7 +84,7 @@ export async function hungerMasteredHandler({ actorUuid, itemId, requestId } = {
     if (!held()) return { ok: false, pending: true };
     const complete = { ...JSON.parse(expectedReceipt), stage: 'complete', messageId: card.id };
     const expectedComplete = JSON.stringify(complete);
-    await actor.setFlag(scope, flag, complete);
+    await writeRecord(actor, flag, complete);
     return writer() && game.user.id === gmId && fromUuidSync(actorUuid) === actor
       && JSON.stringify(actor.getFlag(scope, flag)) === expectedComplete
       ? { ok: true, messageId: card.id } : { ok: false, pending: true };

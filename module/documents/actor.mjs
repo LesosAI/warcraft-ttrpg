@@ -2593,8 +2593,8 @@ export class AzerothActor extends Actor {
     const {withSpecialEquipmentRest}=await import("../effects/special-equipment.mjs");
     return withSpecialEquipmentRest(this,async()=>{
     const {prepareSpecialRest,finishSpecialRest,rechargeSpecialEquipment}=await import("../effects/special-equipment.mjs");
-    const {prepareSharedFeast,finishSharedFeast,pendingSharedFeast,restGeneration}=await import("../effects/shared-feast.mjs");
-    if(pendingSharedFeast(this)){ui.notifications?.warn(game.i18n.localize("AZEROTH.SharedFeast.Pending"));return null;}
+    const {prepareSharedFeast,finishSharedFeast,clearSharedFeast,restGeneration}=await import("../effects/shared-feast.mjs");
+    if(!await clearSharedFeast(this)){ui.notifications?.warn(game.i18n.localize("AZEROTH.SharedFeast.Pending"));return null;}
     let sharedMeal=null;
     // 1. Resolve each pick: an Item, or an id off this actor.
     // ON THIS ACTOR, whichever way it was named: an Item object is looked up
@@ -2860,8 +2860,8 @@ export class AzerothActor extends Actor {
     }
     const {withSpecialEquipmentRest}=await import("../effects/special-equipment.mjs");
     return withSpecialEquipmentRest(this,async()=>{
-    const {pendingSharedFeast,restGeneration}=await import("../effects/shared-feast.mjs");
-    if(pendingSharedFeast(this)){ui.notifications?.warn(game.i18n.localize("AZEROTH.SharedFeast.Pending"));return null;}
+    const {clearSharedFeast,restGeneration}=await import("../effects/shared-feast.mjs");
+    if(!await clearSharedFeast(this)){ui.notifications?.warn(game.i18n.localize("AZEROTH.SharedFeast.Pending"));return null;}
     // The blood, spent only where the plan is met (all or nothing, A.9 Q15).
     const bloodTaken = bloodJudgement?.fed ? await this._spendRestBlood(bloodJudgement) : null;
     const withheld = bloodJudgement?.fed === true && bloodJudgement.plan?.met !== true;

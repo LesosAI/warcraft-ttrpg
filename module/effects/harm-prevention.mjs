@@ -5,17 +5,18 @@ import {dispersionRefusal} from "../rules/dispersion.mjs";
 import {refuseAncientDespair} from "./ancient-despair-refusal.mjs";
 import {guardPendingCustodyItem} from "../rules/item-custody-guard.mjs";
 import {OVERCLOCK_FLAG} from "../rules/gadgets.mjs";
+import {receiptOpen,sameRecord as same} from "../rules/use-receipts.mjs";
+import {clearReceipt,writeRecord} from "./use-receipts.mjs";
 export const HARM_BELT_QUERY="azeroth-rpg.harmBeltAnswer";
 const NS="azeroth-rpg",FLAG="harmBelt",RECEIPT="harmBeltReceipt",busy=new Set();
 const writer=()=>game.user?.isGM===true&&game.users?.activeGM?.id===game.user.id;
 const words=key=>game.i18n.localize(`AZEROTH.HarmBelt.${key}`);
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const writes=new Map();
 async function saveBeltMark(message,key,next,valid=writer){
   const previous=writes.get(message.uuid)??Promise.resolve();
   const task=previous.catch(()=>{}).then(async()=>{
     if(!valid())throw Error("Belt writer changed");
-    const rows={...(message.getFlag(NS,FLAG)??{}),[key]:next};await message.setFlag(NS,FLAG,rows);
+    const rows={...(message.getFlag(NS,FLAG)??{}),[key]:next};await writeRecord(message,FLAG,rows);
     if(!valid()||!same(message.getFlag(NS,FLAG)?.[key],next))throw Error("Belt resolution unconfirmed");
   });writes.set(message.uuid,task);
   try{await task;}finally{if(writes.get(message.uuid)===task)writes.delete(message.uuid);}
@@ -37,15 +38,19 @@ export async function harmBeltAnswerHandler({actorUuid,messageUuid,index}={}, {u
     ||message?.flags?.[NS]?.attackResolution?.targets?.[index]?.targetUuid!==actor.uuid)return {accepted:false};
   return {accepted:await confirmHere(actor,{title:belt.name,text:words("Ask")})};
 }
-/** False leaves Apply visibly unresolved; it never delivers damage past an uncertain payment. */
+/** False leaves Apply waiting, for this hit and while an answer is being asked. An earlier use that never finished is
+ * closed and the hit goes on (`rules/use-receipts.mjs`, 0.21.3): what the belt spent stays spent. */
 export async function offerHarmPrevention(actor,messageId){
   if(!writer())return true;
   const message=game.messages.get(messageId),belt=beltOf(actor),hit=message&&hitOf(actor,message);
   if(!belt||!hit)return true;
   const key=String(hit.index),old=message.getFlag(NS,FLAG)?.[key];
-  if(old)return ['complete','declined','reviewed'].includes(old.stage);
-  const prior=actor.getFlag(NS,RECEIPT);
-  if(busy.has(actor.uuid)||prior&&!['complete','declined','reviewed'].includes(prior.stage))return false;
+  if(busy.has(actor.uuid))return false;
+  if(old){
+    if(receiptOpen(old)){await clearReceipt(actor,RECEIPT,{name:belt.name});
+      await saveBeltMark(message,key,{...old,stage:"superseded"});}
+    return true;
+  }
   const uses=belt.system?.uses?.value,tier=actor.system?.tier;
   let receipt=null;
   const eligible=(remaining=uses,budget=true)=>writer()&&fromUuidSync(actor.uuid)===actor&&fromUuidSync(message.uuid)===message
@@ -73,17 +78,18 @@ export async function offerHarmPrevention(actor,messageId){
     if(!eligible())return true;
     if(answer?.accepted!==true){await saveMessage({stage:"declined",actorUuid:actor.uuid});return true;}
     receipt={version:1,messageUuid:message.uuid,index:hit.index,itemUuid:belt.uuid,uses,stage:"reserved"};
-    await actor.setFlag(NS,RECEIPT,receipt);if(!eligible())throw Error("Belt reservation changed");
+    const clear=await clearReceipt(actor,RECEIPT,{name:belt.name});if(!clear.ok)return false;
+    await writeRecord(actor,RECEIPT,receipt);if(!eligible())throw Error("Belt reservation changed");
     await saveMessage(receipt);
     const paid=await game.system.azeroth.workflows.spendTurnBudget(actor,"reaction");
     // The Reaction is now spent, so subsequent checks must not require it still free.
     if(!eligible(uses,false))throw Error("Belt payment uncertain");
-    if(!paid){receipt={...receipt,stage:"declined"};await actor.setFlag(NS,RECEIPT,receipt);
+    if(!paid){receipt={...receipt,stage:"declined"};await writeRecord(actor,RECEIPT,receipt);
       if(!writer()||!same(actor.getFlag(NS,RECEIPT),receipt))throw Error("Belt refusal unconfirmed");await saveMessage(receipt);return true;}
     if(actor.items.get(belt.id)!==belt||belt.system.uses.value!==uses||!guardPendingCustodyItem(belt).ok)throw Error("Belt source changed");
     await belt.update({"system.uses.value":uses-1});
     if(!eligible(uses-1,false))throw Error("Belt counter unconfirmed");
-    receipt={...receipt,stage:"paid"};await actor.setFlag(NS,RECEIPT,receipt);
+    receipt={...receipt,stage:"paid"};await writeRecord(actor,RECEIPT,receipt);
     if(!eligible(uses-1,false))throw Error("Belt paid receipt unconfirmed");
     const held=actor.system.health.temp??0,amount=2*tier;
     await actor.grantTemporaryHealth(amount,{source:belt.name,span:"encounter"});
@@ -92,7 +98,7 @@ export async function offerHarmPrevention(actor,messageId){
       const {consumeOverclock}=await import("./overclock-mark.mjs");await consumeOverclock(belt);
       if(!writer())throw Error("Belt writer changed");
     }
-    receipt={...receipt,stage:"complete"};await actor.setFlag(NS,RECEIPT,receipt);
+    receipt={...receipt,stage:"complete"};await writeRecord(actor,RECEIPT,receipt);
     if(!writer()||!same(actor.getFlag(NS,RECEIPT),receipt))throw Error("Belt completion unconfirmed");
     await saveMessage(receipt);return true;
   }catch(error){console.warn("azeroth-rpg | Harm Prevention Belt requires GM review",error);ui.notifications?.warn(words("Pending"));return false;}
@@ -103,13 +109,13 @@ export async function reviewHarmBelt(actor){
   const snapshot=JSON.stringify(held),yes=await foundry.applications.api.DialogV2.confirm({window:{title:words("Review")},
     content:`<p>${words("ReviewHelp")}</p><pre>${foundry.utils.escapeHTML(snapshot)}</pre>`});
   if(!yes||!writer()||JSON.stringify(actor.getFlag(NS,RECEIPT))!==snapshot)return false;
-  const next={...held,stage:"reviewed"};await actor.setFlag(NS,RECEIPT,next);
+  const next={...held,stage:"reviewed"};await writeRecord(actor,RECEIPT,next);
   if(!writer()||!same(actor.getFlag(NS,RECEIPT),next))return false;
   const message=await fromUuid(held.messageUuid);if(!writer()||!message)return false;
   await saveBeltMark(message,String(held.index),next);return true;
 }
 export function registerHarmBelt(){
   CONFIG.queries[HARM_BELT_QUERY]=harmBeltAnswerHandler;
-  Hooks.on("getHeaderControlsActorSheetV2",(app,controls)=>{if(writer()&&app.actor?.getFlag(NS,RECEIPT))controls.push({
+  Hooks.on("getHeaderControlsActorSheetV2",(app,controls)=>{if(writer()&&receiptOpen(app.actor?.getFlag(NS,RECEIPT)))controls.push({
     icon:"fa-solid fa-shield",label:"AZEROTH.HarmBelt.Review",onClick:()=>reviewHarmBelt(app.actor)});});
 }

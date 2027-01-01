@@ -1,7 +1,8 @@
 /** Actor-owned limits for the approved once-per-turn signatures. Equipment
  * copies never own these records. Runtime must authenticate the current event,
  * serialize writes on the active GM, persist a claim before its benefit, and
- * retain pending claims after uncertain writes. This module performs no writes.
+ * leave a claim pending after an uncertain write, which then counts as the use of the
+ * turn it was made in. This module performs no writes.
  */
 const SHARED={
  'mace-of-unending-life':'unending-life',
@@ -22,11 +23,14 @@ export const signatureTurnIdentity=id=>IDS.has(id)?SHARED[id]??id:null;
 export function signatureTurnAvailable(record,{now,combat=null,turn=null}={}){
  if(!clock(now)||(combat!==null&&(!key(combat)||!key(turn)))||(!combat&&turn!==null))return false;
  if(record==null)return true;
- if(record.version!==1||record.pending)return false;
- if(record.last===null)return true;
- if(!record.last||!clock(record.last.now))return false;
- if(combat&&record.last.combat===combat)return record.last.turn!==turn;
- return now-record.last.now>=6;
+ if(record.version!==1)return false;
+ // A claim that never finished counts as that turn's use and as nothing more (0.21.3): the same turn stays spent, and
+ // the next one is never refused. The runtime's own lock is what stops two at once.
+ const last=record.pending??record.last;
+ if(last===null)return true;
+ if(!last||!clock(last.now))return false;
+ if(combat&&last.combat===combat)return last.turn!==turn;
+ return now-last.now>=6;
 }
 
 export function claimSignatureTurn(records,{identifier,event,writer,now,combat=null,turn=null}={}){
@@ -35,7 +39,7 @@ export function claimSignatureTurn(records,{identifier,event,writer,now,combat=n
  const previous=records[id];
  if(!signatureTurnAvailable(previous,{now,combat,turn}))return null;
  const next=structuredClone(records);
- next[id]={version:1,last:previous?.last??null,pending:{event,writer,now,combat,turn}};
+ next[id]={version:1,last:previous?.pending??previous?.last??null,pending:{event,writer,now,combat,turn}};
  return {identity:id,records:next};
 }
 

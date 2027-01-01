@@ -5,6 +5,8 @@ import {refuseDispersion} from "./dispersion-protection.mjs";
 import {refuseAncientDespair} from "./ancient-despair-refusal.mjs";
 // 08 §4 (D-1435): a hidden weapon is listed and carded by its kind.
 import {cardName,shownName} from "../helpers/identify-words.mjs";
+import {receiptOpen} from "../rules/use-receipts.mjs";
+import {clearReceipt,warnUse,writeRecord} from "./use-receipts.mjs";
 export const EQUIPMENT_REPAIR_QUERY="azeroth-rpg.equipmentRepair";
 const NS="azeroth-rpg",RECEIPT="equipmentRepairReceipt",busy=new Set();
 const writer=()=>game.user?.isGM===true&&game.users?.activeGM?.id===game.user.id;
@@ -50,7 +52,7 @@ export async function useMechanicalRepairKit({actor,item}={}) {
   if(!target||!unreliableDamage(target))return null;
   const result=await request({operation:"repair",actorUuid:actor.uuid,kitId:item.id,weaponId:target.id,
     event:unreliableDamage(target).event,quantity:item.system.quantity,requestId:foundry.utils.randomID(32)});
-  if(!result.ok)ui.notifications?.warn(words(result.pending?"PendingRepair":"Refused"));
+  if(!result.ok)warnUse(result,words(result.pending?"PendingRepair":"Refused"));
   return result;
 }
 export async function equipmentRepairQueryHandler(data={}, {user}={}) {
@@ -80,11 +82,11 @@ export async function equipmentRepairQueryHandler(data={}, {user}={}) {
       return {ok:true};
     }
     actor=await fromUuid(data.actorUuid);
-    if(!actor?.testUserPermission(user,"OWNER")||busy.has(actor.uuid))return {ok:false};
+    if(!actor?.testUserPermission(user,"OWNER"))return {ok:false};
+    if(busy.has(actor.uuid))return {ok:false,reason:"running"};
     busy.add(actor.uuid);locked=true;requireWriter();
     const previous=actor.getFlag(NS,RECEIPT);
     if(previous?.requestId===data.requestId&&previous.stage==="complete")return {ok:true,already:true};
-    if(previous&&!['complete','reviewed'].includes(previous.stage))return {ok:false,pending:true};
     const kit=actor.items.get(data.kitId),weapon=actor.items.get(data.weaponId);
     const valid=(quantity=data.quantity)=>!!kit&&!!weapon&&writer()&&user.active&&game.users.get(user.id)===user&&actor.testUserPermission(user,"OWNER")
       &&actor.items.get(data.kitId)===kit&&kit.parent===actor&&actor.items.get(data.weaponId)===weapon&&weapon.parent===actor
@@ -94,16 +96,19 @@ export async function equipmentRepairQueryHandler(data={}, {user}={}) {
       &&!unresolvedUnreliable(weapon,messages())&&!realmRefusalFor(actor,"gear")
       &&!refuseDispersion(actor,"gear")&&!refuseAncientDespair(actor,"gear")&&!actor.refuseForcedShape?.("gear");
     if(data.operation!=="repair"||!/^[A-Za-z0-9]{16,64}$/.test(data.requestId??"")||!valid())return {ok:false};
-    await actor.setFlag(NS,RECEIPT,{version:1,requestId:data.requestId,kitUuid:kit.uuid,weaponUuid:weapon.uuid,event:data.event,stage:"reserved"});
+    // An earlier use left open never stops this one (`rules/use-receipts.mjs`, 0.21.3).
+    const clear=await clearReceipt(actor,RECEIPT,{user});requireWriter();if(!clear.ok)return clear;
+    if(!valid())return {ok:false,reason:"changed"};
+    await writeRecord(actor,RECEIPT,{version:1,requestId:data.requestId,kitUuid:kit.uuid,weaponUuid:weapon.uuid,event:data.event,stage:"reserved"});
     requireWriter();if(await fromUuid(data.actorUuid)!==actor||!valid())throw Error("Repair source changed after reservation");
     await kit.update({"system.quantity":data.quantity-1});requireWriter();
     if(await fromUuid(data.actorUuid)!==actor||!valid(data.quantity-1))throw Error("Repair kit payment or custody unconfirmed");
-    await actor.setFlag(NS,RECEIPT,{...actor.getFlag(NS,RECEIPT),stage:"paid"});requireWriter();
+    await writeRecord(actor,RECEIPT,{...actor.getFlag(NS,RECEIPT),stage:"paid"});requireWriter();
     if(await fromUuid(data.actorUuid)!==actor||!valid(data.quantity-1))throw Error("Repair recipient changed after payment");
     await weapon.setFlag(NS,UNRELIABLE_DAMAGE,null);requireWriter();
     if(unreliableDamage(weapon))throw Error("Repair unconfirmed");
     const card=await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),content:`<p>${game.i18n.format("AZEROTH.EquipmentRepair.Repaired",{name:foundry.utils.escapeHTML(cardName(weapon))})}</p>`});
-    requireWriter();await actor.setFlag(NS,RECEIPT,{...actor.getFlag(NS,RECEIPT),stage:"complete",messageUuid:card.uuid});
+    requireWriter();await writeRecord(actor,RECEIPT,{...actor.getFlag(NS,RECEIPT),stage:"complete",messageUuid:card.uuid});
     return {ok:true,messageUuid:card.uuid};
   }catch(error){console.warn("azeroth-rpg | equipment repair requires GM review",error);return {ok:false,pending:true};}
   finally{if(locked)busy.delete(actor.uuid);}
@@ -115,7 +120,7 @@ export async function reviewEquipmentRepair(actor,{weaponId=null}={}){
   if(!writer()||!actor||busy.has(actor.uuid))return {ok:false};
   const receipt=actor.getFlag(NS,RECEIPT),weapon=weaponId?actor.items.get(weaponId):null;
   const state=unreliableDamage(weapon);
-  if(weaponId?(!state||!guardPendingCustodyItem(weapon).ok):(!receipt||["complete","reviewed"].includes(receipt.stage)))return {ok:false};
+  if(weaponId?(!state||!guardPendingCustodyItem(weapon).ok):!receiptOpen(receipt))return {ok:false};
   busy.add(actor.uuid);
   try{
     const accepted=await foundry.applications.api.DialogV2.confirm({window:{title:words("Review")},
@@ -134,14 +139,14 @@ export async function reviewEquipmentRepair(actor,{weaponId=null}={}){
       return {ok:!unreliableDamage(weapon)};
     }
     if(actor.getFlag(NS,RECEIPT)?.requestId!==receipt.requestId||actor.getFlag(NS,RECEIPT)?.stage!==receipt.stage)return {ok:false};
-    await actor.setFlag(NS,RECEIPT,{...receipt,stage:"reviewed",reviewedBy:game.user.id});requireWriter();
+    await writeRecord(actor,RECEIPT,{...receipt,stage:"reviewed",reviewedBy:game.user.id});requireWriter();
     return {ok:true};
   }catch(error){console.warn("azeroth-rpg | equipment repair review incomplete",error);return {ok:false,pending:true};}
   finally{busy.delete(actor.uuid);}
 }
 async function chooseRepairReview(actor){
   const receipt=actor.getFlag(NS,RECEIPT),options=[];
-  if(receipt&&!["complete","reviewed"].includes(receipt.stage))options.push({key:"receipt",name:words("ReviewPayment"),description:words("ReviewPrompt")});
+  if(receiptOpen(receipt))options.push({key:"receipt",name:words("ReviewPayment"),description:words("ReviewPrompt")});
   for(const item of actor.items)if(unreliableDamage(item))options.push({key:item.id,name:shownName(item),description:words("ManualPrompt")});
   const {chooseOption}=await import("../dice/workflows.mjs");
   const choice=await chooseOption({name:words("Review")},options,null,{prompt:words("Review")});
@@ -155,7 +160,7 @@ export function registerEquipmentRepair(){
   Hooks.on("getActorContextOptions",(_app,options)=>options.push({
     label:"AZEROTH.EquipmentRepair.Review",icon:"fa-solid fa-screwdriver-wrench",
     visible:li=>{const actor=game.actors.get(li.dataset.entryId),receipt=actor?.getFlag(NS,RECEIPT);
-      return writer()&&!!actor&&((receipt&&!["complete","reviewed"].includes(receipt.stage))||[...actor.items].some(i=>unreliableDamage(i)));},
+      return writer()&&!!actor&&(receiptOpen(receipt)||[...actor.items].some(i=>unreliableDamage(i)));},
     onClick:(_event,li)=>chooseRepairReview(game.actors.get(li.dataset.entryId))
   }));
 }

@@ -26,7 +26,7 @@ export const ITEM_CUSTODY_RECEIPT = "thematicItemCustody";
 const CUSTODY_WRITE_OPTIONS = Object.freeze({azerothItemCustody: "bypass"});
 // A parcel arrives exactly as it left: no identification flag is written on the way, because
 // `same` compares the created document with the parcel (08 §4; D-1435).
-const CUSTODY_CREATE_OPTIONS = Object.freeze({...CUSTODY_WRITE_OPTIONS, azerothIdentify: "asIs"});
+const CUSTODY_CREATE_OPTIONS = Object.freeze({...CUSTODY_WRITE_OPTIONS, azerothIdentify: "asIs", azerothMoved: true});
 const NS = "azeroth-rpg";
 const refuse = reason => ({ok: false, reason});
 const resolve = uuid => { try { return fromUuidSync(uuid); } catch { return null; } };

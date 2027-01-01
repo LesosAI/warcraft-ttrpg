@@ -9,6 +9,8 @@ import {acquireConsumableUse} from './consumable-use-lock.mjs';
 import {refuseDispersion} from './dispersion-protection.mjs';
 import {refuseAncientDespair} from './ancient-despair-refusal.mjs';
 import {realmRefusalFor} from './spirit-realm.mjs';
+import {receiptOpen} from '../rules/use-receipts.mjs';
+import {askGM,clearReceipt,warnUse,writeRecord} from './use-receipts.mjs';
 
 export const ANTIVENOM_QUERY='azeroth-rpg.antivenom';
 const FLAG='antivenomUse';
@@ -40,7 +42,7 @@ const barred=actor=>refuseDispersion(actor,'gear')||refuseAncientDespair(actor,'
 
 export function antivenomReviewState(actor) {
   const receipt=actor?.getFlag('azeroth-rpg',FLAG)??null;
-  const pending=!!receipt&&!['complete','reviewed'].includes(receipt.stage);
+  const pending=receiptOpen(receipt);
   const item=actor?.items.get(receipt?.itemId),effect=actor?.effects.get(receipt?.effectId);
   const budget=actor?.activeFight?.()?.getCombatantsByActor(actor)?.[0]?.budget??null;
   const current={receipt,item:item?.toObject()??null,effect:effect?.toObject()??null,budget};
@@ -57,7 +59,7 @@ export async function reviewAntivenom(actor,{expected,acknowledged=false}={}) {
     if(!state.pending||state.expected!==expected)return {ok:false,reason:'changed'};
     const writer=state.receipt.writerId;
     if(writer&&writer!==game.user.id&&game.users.get(writer)?.active)return {ok:false,reason:'writerActive'};
-    await actor.setFlag('azeroth-rpg',FLAG,{...state.receipt,stage:'reviewed',reviewedBy:game.user.id,reviewedAt:Date.now()});
+    await writeRecord(actor,FLAG,{...state.receipt,stage:'reviewed',reviewedBy:game.user.id,reviewedAt:Date.now()});
     return {ok:true};
   }finally{release();}
 }
@@ -91,9 +93,8 @@ export async function useAntivenom(actor,item) {
     data={requestId:foundry.utils.randomID(),actorUuid:actor.uuid,itemId:item.id,effectId:pick.key,
       itemState:state,effectState:pick.fingerprint};
   }finally{release();}
-  const result=game.user.isGM?await antivenomQueryHandler(data,{user:game.user}):game.users.activeGM
-    ?await game.users.activeGM.query(ANTIVENOM_QUERY,data,{timeout:180000}):{ok:false,reason:'noGM'};
-  if(!result.ok){ui.notifications.warn(words(result.pending?'Pending':'Refused'));return null;}
+  const result=await askGM(ANTIVENOM_QUERY,data,antivenomQueryHandler);
+  if(!result.ok){warnUse(result,words(result.pending?'Pending':'Refused'));return null;}
   return game.messages.get(result.messageId)??null;
 }
 
@@ -109,7 +110,6 @@ export async function antivenomQueryHandler(data={}, {user=null}={}) {
   let claimed=false;
   try{
     const prior=actor.getFlag('azeroth-rpg',FLAG);
-    if(prior&&!['complete','reviewed'].includes(prior.stage))return refuse('pending',true);
     if(prior?.requestId===data.requestId)return prior.stage==='complete'?{ok:true,messageId:prior.messageId}:refuse('reviewed');
     const item=actor.items.get(data.itemId),effect=actor.effects.get(data.effectId);
     const unchanged=()=>game.users.activeGM?.id===game.user.id&&user.active&&actor.testUserPermission(user,'OWNER')&&actor.items.get(data.itemId)===item
@@ -139,7 +139,11 @@ export async function antivenomQueryHandler(data={}, {user=null}={}) {
     if(held<=0)return refuse('empty');
     const receipt={requestId:data.requestId,stage:'claimed',userId:user.id,writerId:game.user.id,itemId:item.id,effectId:effect.id,
       itemName:item.name,effectName:effect.name,quantity:held,classification};
-    await actor.setFlag('azeroth-rpg',FLAG,receipt);claimed=true;
+    // An earlier use left open never stops this one (`rules/use-receipts.mjs`, 0.21.3).
+    const clear=await clearReceipt(actor,FLAG,{user});
+    if(!clear.ok)return clear;
+    if(!valid())return refuse('changed');
+    await writeRecord(actor,FLAG,receipt);claimed=true;
     if(!valid()){
       await actor.unsetFlag('azeroth-rpg',FLAG);claimed=false;return refuse('changed');
     }
@@ -149,19 +153,19 @@ export async function antivenomQueryHandler(data={}, {user=null}={}) {
     }
     // From here an uncertain result remains visible on the actor for GM review;
     // never retry payment or choose a replacement poison automatically.
-    await actor.setFlag('azeroth-rpg',FLAG,{...receipt,stage:'actionPaid'});
+    await writeRecord(actor,FLAG,{...receipt,stage:'actionPaid'});
     if(!valid())return refuse('changedAfterPayment',true);
     const itemName=item.name,action=item.system.use.action,spend=spendOne(held);
     if(spend?.delete)await item.delete();
     else if(spend)await item.update({'system.quantity':spend.quantity});
-    await actor.setFlag('azeroth-rpg',FLAG,{...receipt,stage:'dosePaid'});
+    await writeRecord(actor,FLAG,{...receipt,stage:'dosePaid'});
     await (await import('./equipment-travel.mjs')).endEquipmentInvisibility(actor,{event:'consumable'});
     if(game.users.activeGM?.id!==game.user.id||!user.active||!actor.testUserPermission(user,'OWNER')
       ||actor.effects.get(data.effectId)!==effect||!eligible(actor,effect,classification,cleanse)||effectState(effect)!==data.effectState||barred(actor))return refuse('changedAfterPayment',true);
     // A carrier ends through the affliction writer (D12 Phase 6); anything else keeps its gates.
     const result=await endCarrier(actor,effect.id,{by:actor})??await endNullifiedEffect({dispeller:actor,target:actor,effectId:effect.id,classification});
     if(!result.ok)return refuse(result.reason,true);
-    await actor.setFlag('azeroth-rpg',FLAG,{...receipt,stage:'removed',result});
+    await writeRecord(actor,FLAG,{...receipt,stage:'removed',result});
     const content=await foundry.applications.handlebars.renderTemplate('systems/azeroth-rpg/templates/chat/feature-card.hbs',{
       config:AZEROTH,title:itemName,subtitle:actor.name,speakerName:actor.name,action,
       uses:{value:spend?.delete?0:spend?.quantity??held,max:held},rolled:false,targets:[],provenance:[],
@@ -169,7 +173,7 @@ export async function antivenomQueryHandler(data={}, {user=null}={}) {
     });
     const card=await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),content,
       flags:{'azeroth-rpg':{kind:'gear',itemId:data.itemId,title:itemName,antivenom:{requestId:data.requestId,effectId:effect.id,result},cueActor:actor.uuid}}});
-    await actor.setFlag('azeroth-rpg',FLAG,{...receipt,stage:'complete',messageId:card.id,result});
+    await writeRecord(actor,FLAG,{...receipt,stage:'complete',messageId:card.id,result});
     return {ok:true,messageId:card.id};
   }catch(error){
     // Said in words on the requesting client (AZEROTH.Use.Antivenom.Pending or

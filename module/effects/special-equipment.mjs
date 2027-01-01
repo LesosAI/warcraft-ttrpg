@@ -35,6 +35,8 @@ import {enrich} from "../helpers/enrich.mjs";
 export const SPECIAL_EQUIPMENT_QUERY="azeroth-rpg.specialEquipment";
 export const WOLFSHEAD_QUERY="azeroth-rpg.wolfsheadEntry";
 export const SOUP_QUERY="azeroth-rpg.specialRest";
+import {receiptOpen} from "../rules/use-receipts.mjs";
+import {askGM,clearReceipt,warnUse,writeRecord} from "./use-receipts.mjs";
 const NS="azeroth-rpg", RECEIPT="specialEquipmentReceipt", busy=new Set();
 const restQueues=new Map();
 const cleaning=new Set();
@@ -52,7 +54,7 @@ const usesOf=doc=>doc.getFlag(NS,LIMIT)??{};
 const warn=()=>ui.notifications?.warn(game.i18n.localize("AZEROTH.SpecialEquipment.Refused"));
 async function pendingReview(actor){
   if(!gm())return;
-  const receipt=actor.getFlag(NS,RECEIPT);if(!receipt||receipt.stage==="complete")return;
+  const receipt=actor.getFlag(NS,RECEIPT);if(!receiptOpen(receipt))return;
   await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),content:`<p>${game.i18n.localize("AZEROTH.SpecialEquipment.Pending")}</p><button type="button" data-equipment-review="${foundry.utils.escapeHTML(actor.uuid)}">${game.i18n.localize("AZEROTH.SpecialEquipment.Review")}</button>`});
 }
 const eligible=actor=>actor?.documentName==="Actor"&&actor.system?.health?.value>0
@@ -96,8 +98,8 @@ export async function requestSpecialEquipment({actor,item,targets=[],reaction=fa
   if(sourceOf(item)!==source){warn();return null;}
   const data={actorUuid:actor.uuid,itemId:item.id,source,targetUuid,poolId,effectId,reaction,requestId:foundry.utils.randomID(32),issuedAt:Date.now()};
   try{
-    const result=gm()?await specialEquipmentQueryHandler(data,{user:game.user}):await game.users?.activeGM?.query(SPECIAL_EQUIPMENT_QUERY,data,{timeout:180000});
-    if(!result?.ok)warn();return result;
+    const result=await askGM(SPECIAL_EQUIPMENT_QUERY,data,specialEquipmentQueryHandler);
+    if(!result.ok)warnUse(result,game.i18n.localize("AZEROTH.SpecialEquipment.Refused"));return result;
   }catch(error){console.warn("azeroth-rpg | special equipment pending review",error);warn();return null;}
 }
 function withinTouch(actor,target){
@@ -111,12 +113,15 @@ function withinTouch(actor,target){
   if(distance===null)return null;
   return Number.isFinite(distance)&&distance<=5;
 }
-async function claim(actor,item,entry,requestId){
+async function claim(actor,item,entry,requestId,{user=null,rest=false}={}){
   requireWriter();
-  const owner=ownerOf(actor),prior=owner.getFlag(NS,RECEIPT);
-  if(prior&&prior.stage!=="complete")throw new Error("Pending equipment receipt requires review");
+  const owner=ownerOf(actor);
   if(entry.per&&!equipmentLimitAvailable(entry.key,usesOf(owner),usesOf(item)))throw new Error("Equipment rest limit");
-  await owner.setFlag(NS,RECEIPT,{version:1,id:requestId,itemUuid:item.uuid,key:entry.key,stage:"claimed"});
+  // An earlier use left open never stops this one (`rules/use-receipts.mjs`, 0.21.3).
+  const clear=await clearReceipt(owner,RECEIPT,{user});
+  if(!clear.ok)throw Object.assign(new Error("Another equipment use is running"),{reason:clear.reason});
+  requireWriter();
+  await writeRecord(owner,RECEIPT,{version:1,id:requestId,itemUuid:item.uuid,key:entry.key,stage:"claimed",userId:user?.id??null,...(rest?{at:Date.now()}:{})});
   requireWriter();
   if(owner.getFlag(NS,RECEIPT)?.id!==requestId)throw new Error("Equipment claim unconfirmed");
   const recent=owner.getFlag(NS,"specialEquipmentRequests")??[];
@@ -124,9 +129,9 @@ async function claim(actor,item,entry,requestId){
   requireWriter();
   if(entry.per){
     const mark={spent:true,requestId,per:entry.per};
-    await owner.setFlag(NS,LIMIT,{...usesOf(owner),[entry.key]:mark});
+    await writeRecord(owner,LIMIT,{...usesOf(owner),[entry.key]:mark});
     requireWriter();
-    await item.setFlag(NS,LIMIT,{...usesOf(item),[entry.key]:mark});
+    await writeRecord(item,LIMIT,{...usesOf(item),[entry.key]:mark});
     requireWriter();
   }
   return owner;
@@ -158,7 +163,8 @@ export async function specialEquipmentQueryHandler(data={}, {user}={}){
   if(!gm()||!user?.id||typeof data.requestId!=="string"||!/^[A-Za-z0-9]{16,64}$/.test(data.requestId)
     ||!Number.isFinite(data.issuedAt)||Math.abs(Date.now()-data.issuedAt)>180000)return {ok:false};
   const actor=await fromUuid(data.actorUuid),owner=actor&&ownerOf(actor);
-  if(!eligible(actor)||!actor.testUserPermission(user,"OWNER")||busy.has(owner.uuid))return {ok:false};
+  if(!eligible(actor)||!actor.testUserPermission(user,"OWNER"))return {ok:false};
+  if(busy.has(owner.uuid))return {ok:false,reason:"running"};
   busy.add(owner.uuid);
   try{
     if((owner.getFlag(NS,"specialEquipmentRequests")??[]).some(r=>r.id===data.requestId))return {ok:false,replay:true};
@@ -207,12 +213,13 @@ export async function specialEquipmentQueryHandler(data={}, {user}={}){
     if(entry.touch&&(!await touchAllowed()||!eligible(actor)))return {ok:false};
     if(!current())return {ok:false};
     const priorOwnerUses=usesOf(owner),priorItemUses=usesOf(item),expectedQuantity=item.system.quantity;
-    await claim(actor,item,entry,data.requestId);
+    await claim(actor,item,entry,data.requestId,{user});
     if(!await spendTurnBudget(actor,data.reaction&&entry.reaction?"reaction":entry.action??null)){
       requireWriter();
-      await owner.setFlag(NS,LIMIT,priorOwnerUses);requireWriter();
-      await item.setFlag(NS,LIMIT,priorItemUses);requireWriter();
-      await owner.setFlag(NS,RECEIPT,{...owner.getFlag(NS,RECEIPT),stage:"complete",refused:true});return {ok:false};
+      // Written whole: a merge kept the mark `claim` had just made, so a use refused for want of an action was spent (0.21.3).
+      await writeRecord(owner,LIMIT,priorOwnerUses);requireWriter();
+      await writeRecord(item,LIMIT,priorItemUses);requireWriter();
+      await writeRecord(owner,RECEIPT,{...owner.getFlag(NS,RECEIPT),stage:"complete",refused:true});return {ok:false};
     }
     requireWriter();
     if(actor.items.get(item.id)!==item||item.parent!==actor||!eligible(actor)||!doorsOpen()
@@ -228,7 +235,7 @@ export async function specialEquipmentQueryHandler(data={}, {user}={}){
       await endEquipmentInvisibility(actor,{event:"consumable"});
       requireWriter();
     }
-    await owner.setFlag(NS,RECEIPT,{...owner.getFlag(NS,RECEIPT),stage:"paid"});
+    await writeRecord(owner,RECEIPT,{...owner.getFlag(NS,RECEIPT),stage:"paid"});
     requireWriter();
     let result=null;
     if(entry.random){
@@ -272,12 +279,13 @@ export async function specialEquipmentQueryHandler(data={}, {user}={}){
     const prose=veiled?"":await enrich(item.system.description??"",{relativeTo:item});
     const message=await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),content:`<h3>${foundry.utils.escapeHTML(shown)}</h3>${prose}`,
       flags:{[NS]:{kind:"specialEquipment",key:entry.key,result,requestId:data.requestId,cueActor:actor.uuid}}});
-    requireWriter();await owner.setFlag(NS,RECEIPT,{...owner.getFlag(NS,RECEIPT),stage:"complete",messageUuid:message.uuid});
+    requireWriter();await writeRecord(owner,RECEIPT,{...owner.getFlag(NS,RECEIPT),stage:"complete",messageUuid:message.uuid});
     return {ok:true,messageUuid:message.uuid};
   }catch(error){
     console.warn("azeroth-rpg | special equipment requires review",error);
     const pending=owner.getFlag(NS,RECEIPT)??null;
-    if(gm()&&pending&&pending.stage!=="complete")await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),
+    if(error?.reason==="running")return {ok:false,reason:"running"};
+    if(gm()&&receiptOpen(pending))await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),
       content:`<p>${game.i18n.localize("AZEROTH.SpecialEquipment.Pending")}</p><button type="button" data-equipment-review="${foundry.utils.escapeHTML(owner.uuid)}">${game.i18n.localize("AZEROTH.SpecialEquipment.Review")}</button>`});
     return {ok:false,pending};
   }
@@ -287,8 +295,9 @@ export async function specialEquipmentQueryHandler(data={}, {user}={}){
 /** Completed rests recharge physical carried copies and the creature-family ledger only. */
 export async function rechargeSpecialEquipment(actor,rest){
   const owner=ownerOf(actor);
-  await owner.setFlag(NS,LIMIT,rechargeEquipmentUses(usesOf(owner),rest));
-  for(const item of actor.items)if(item.getFlag(NS,LIMIT))await item.setFlag(NS,LIMIT,rechargeEquipmentUses(usesOf(item),rest));
+  // Written whole: a recharge only REMOVES marks, and a merge removes nothing, so no rest ever gave one back (0.21.3).
+  await writeRecord(owner,LIMIT,rechargeEquipmentUses(usesOf(owner),rest));
+  for(const item of actor.items)if(item.getFlag(NS,LIMIT))await writeRecord(item,LIMIT,rechargeEquipmentUses(usesOf(item),rest));
 }
 /** Soup is chosen as food, never activated as a potion. Choice/limit checked before food payment. */
 export async function prepareSpecialRest(actor,eaten,drunk){
@@ -331,13 +340,13 @@ export async function specialRestQueryHandler(data={}, {user}={}){
         ||(soup&&(!pool||!drink||(actor.getFlag(NS,"shortRests")??0)>=2||!equipmentLimitAvailable(foodEntry.key,usesOf(actor),usesOf(item))))
         ||(firewater&&!equipmentLimitAvailable(drinkEntry.key,usesOf(actor),usesOf(drink))))return {ok:false};
       const entry=soup?foodEntry:firewater?drinkEntry:{key:"rest-provisions"};
-      await claim(actor,soup?item:firewater?drink:item??drink,entry,data.requestId);requireWriter();
+      await claim(actor,soup?item:firewater?drink:item??drink,entry,data.requestId,{user,rest:true});requireWriter();
       if(soup&&firewater){
         const mark={spent:true,requestId:data.requestId,per:"long"};
-        await actor.setFlag(NS,LIMIT,{...usesOf(actor),[drinkEntry.key]:mark});requireWriter();
-        await drink.setFlag(NS,LIMIT,{...usesOf(drink),[drinkEntry.key]:mark});requireWriter();
+        await writeRecord(actor,LIMIT,{...usesOf(actor),[drinkEntry.key]:mark});requireWriter();
+        await writeRecord(drink,LIMIT,{...usesOf(drink),[drinkEntry.key]:mark});requireWriter();
       }
-      await actor.setFlag(NS,RECEIPT,{...actor.getFlag(NS,RECEIPT),rest:true,soup,poolId:data.poolId,foodId:item?.id??null,
+      await writeRecord(actor,RECEIPT,{...actor.getFlag(NS,RECEIPT),rest:true,soup,poolId:data.poolId,foodId:item?.id??null,
         foodQuantity:item?.system.quantity??null,drinkId:drink?.id??null,drinkQuantity:drink?.system.quantity??null,
         drinkBenefit:drinkBenefitOf(drink)});
       return {ok:true};
@@ -347,7 +356,7 @@ export async function specialRestQueryHandler(data={}, {user}={}){
     const item=actor.items.get(receipt.foodId),drink=actor.items.get(receipt.drinkId),pool=actor.poolSnapshot().find(p=>p.kind==="power"&&p.name==="mana"&&p.itemId===receipt.poolId);
     // Food payment may delete its exhausted item. A surviving copy must have paid one portion.
     if((receipt.soup&&!pool)||(item&&item.system.quantity!==null&&item.system.quantity>=receipt.foodQuantity)||(drink&&drink.system.quantity!==null&&drink.system.quantity>=receipt.drinkQuantity))throw Error("Rest provisions or pool payment not confirmed");
-    await actor.setFlag(NS,RECEIPT,{...receipt,stage:"paid"});requireWriter();
+    await writeRecord(actor,RECEIPT,{...receipt,stage:"paid"});requireWriter();
     await grantPaidDrinkBenefit(actor,receipt.drinkBenefit,receipt.id);requireWriter();
     // The one-hour rest includes preparation and outlasts these food/drink durations.
     const ended=[...actor.effects].filter(e=>{const s=equipmentState(e);return s&&((receipt.foodId&&s.food)||["kreegs-stout-beatdown","winterfall-firewater"].includes(s.key));}).map(e=>e.id);
@@ -358,7 +367,7 @@ export async function specialRestQueryHandler(data={}, {user}={}){
       if(!fresh||!actor.testUserPermission(user,"OWNER")||held?.id!==receipt.id||held.stage!=="paid")throw Error("Soup pool or receipt changed before recovery");
       await actor.updatePool({itemId:fresh.itemId,kind:fresh.kind,value:Math.min(fresh.max,fresh.value+2)});requireWriter();
     }
-    await actor.setFlag(NS,RECEIPT,{...receipt,stage:"complete"});return {ok:true};
+    await writeRecord(actor,RECEIPT,{...receipt,stage:"complete"});return {ok:true};
   }catch(error){console.warn("azeroth-rpg | Soup rest receipt requires review",error);await pendingReview(actor);return {ok:false,pending:true};}
   finally{busy.delete(actor.uuid);}
 }
@@ -385,13 +394,13 @@ export async function wolfsheadQueryHandler(data={}, {user}={}){
     if(!eligible(actor)||entry?.key!=="wolfshead-helm"||!item.system.equipped||!guardPendingCustodyItem(item).ok
       ||!stamp?.id||stamp.id!==data.entryId||stamp.used||stamp.at!==clock()||effect.disabled||effect.isSuppressed
       ||!pool||pool.value!==0||!equipmentLimitAvailable(entry.key,usesOf(actor),usesOf(item)))return {ok:false};
-    await claim(actor,item,entry,stamp.id);
+    await claim(actor,item,entry,stamp.id,{user});
     requireWriter();await effect.setFlag(NS,"equipmentShapeEntry",{...stamp,used:true});requireWriter();
     const fresh=actor.poolSnapshot().find(p=>p.kind==="momentum"&&p.name==="ferocity"&&p.itemId===pool.itemId);
     if(actor.effects.get(effect.id)!==effect||effect.disabled||effect.isSuppressed||stamp.at!==clock()||!fresh||fresh.value!==0
       ||effect.getFlag(NS,"equipmentShapeEntry")?.id!==stamp.id)throw Error("Wolfshead entry changed after claim");
     await actor.updatePool({itemId:fresh.itemId,kind:fresh.kind,value:Math.min(fresh.max,2)});requireWriter();
-    await actor.setFlag(NS,RECEIPT,{...actor.getFlag(NS,RECEIPT),stage:"complete"});
+    await writeRecord(actor,RECEIPT,{...actor.getFlag(NS,RECEIPT),stage:"complete"});
     return {ok:true};
   }catch(error){console.warn("azeroth-rpg | Wolfshead receipt needs GM review",error);await pendingReview(actor);warn();return {ok:false,pending:true};}
   finally{busy.delete(actor.uuid);}
@@ -456,11 +465,11 @@ export function registerSpecialEquipment(){
 export async function reviewSpecialEquipmentReceipt(actor){
   if(!gm())return false;
   const receipt=actor.getFlag(NS,RECEIPT);
-  if(!receipt||receipt.stage==="complete")return false;
+  if(!receiptOpen(receipt))return false;
   const snapshot=JSON.stringify(receipt);
   const yes=await foundry.applications.api.DialogV2.confirm({window:{title:game.i18n.localize("AZEROTH.SpecialEquipment.Review")},
     content:`<p>${game.i18n.localize("AZEROTH.SpecialEquipment.ReviewInstructions")}</p><pre>${foundry.utils.escapeHTML(snapshot)}</pre>`});
   if(!yes||!gm()||JSON.stringify(actor.getFlag(NS,RECEIPT))!==snapshot)return false;
-  await actor.setFlag(NS,RECEIPT,{...receipt,stage:"complete",reviewedBy:game.user.id,reviewedAt:clock()});
+  await writeRecord(actor,RECEIPT,{...receipt,stage:"complete",reviewedBy:game.user.id,reviewedAt:clock()});
   return true;
 }

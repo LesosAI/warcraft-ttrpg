@@ -1,10 +1,11 @@
 import {hasUse} from '../rules/consumables.mjs';
 import {acquireConsumableUse} from './consumable-use-lock.mjs';
+import {receiptOpen,sameRecord as same} from '../rules/use-receipts.mjs';
+import {askGM,clearReceipt,writeRecord} from './use-receipts.mjs';
 export const CONSUMABLE_RECEIPT_QUERY='azeroth-rpg.consumableReceipt';
 export const CONSUMABLE_RECEIPT_FLAG='consumableUse';
 const scope='azeroth-rpg',busy=new Set();
-const terminal=row=>['complete','reviewed','cancelled'].includes(row?.stage);
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const terminal=row=>!receiptOpen(row);
 const gmHere=()=>game.user?.isGM&&game.users.activeGM?.id===game.user.id;
 const read=actor=>actor.getFlag(scope,CONSUMABLE_RECEIPT_FLAG);
 const snapshot=actor=>({health:actor.system.health,fatigue:actor.system.fatigue,pools:actor.poolSnapshot?.()??[],
@@ -20,14 +21,18 @@ export async function consumableReceiptHandler(data={}, {user}={}){
  if(busy.has(actor.uuid))return {ok:false,reason:'busy'};
  busy.add(actor.uuid);
  try{
-  const prior=read(actor);let next;
+  let prior=read(actor),next;
   if(data.op==='begin'){
-   if(prior&&(!terminal(prior)||prior.key===data.key))return {ok:false,reason:'pending'};
+   if(prior?.key===data.key)return {ok:false,reason:'running'};
    const item=actor.items.get(data.itemId);
    if(!item||!hasUse(item.system.use)||item.parent!==actor
      ||JSON.stringify({name:item.name,use:item.system.use})!==data.source||item.system.quantity!==data.quantity)
     return {ok:false,reason:'changed'};
-   next={version:1,key:data.key,stage:'claimed',requester:user.id,writer:game.user.id,itemId:item.id,itemName:item.name,itemIdentifier:item.system.identifier??null,
+   // An earlier use left open never stops this one (`rules/use-receipts.mjs`, 0.21.3).
+   const clear=await clearReceipt(actor,CONSUMABLE_RECEIPT_FLAG,{user});
+   if(!clear.ok)return clear;
+   prior=read(actor);
+   next={version:1,key:data.key,stage:'claimed',at:Date.now(),requester:user.id,writer:game.user.id,itemId:item.id,itemName:item.name,itemIdentifier:item.system.identifier??null,
     quantity:item.system.quantity??null,source:data.source,before:structuredClone(snapshot(actor)),stopped:false,
     messageUuid:null,reviewedBy:null};
   }else{
@@ -45,17 +50,14 @@ export async function consumableReceiptHandler(data={}, {user}={}){
    }else return {ok:false,reason:'request'};
   }
   if(!gmHere()||!user.active||!actor.testUserPermission(user,'OWNER')||!same(read(actor),prior))return {ok:false,reason:'changed'};
-  await actor.setFlag(scope,CONSUMABLE_RECEIPT_FLAG,next);
+  await writeRecord(actor,CONSUMABLE_RECEIPT_FLAG,next);
   return gmHere()&&same(read(actor),next)?{ok:true,key:next.key,stage:next.stage}:{ok:false,reason:'uncertain'};
  }finally{busy.delete(actor.uuid);}
 }
 
 export async function requestConsumableReceipt(actor,payload){
- const gm=game.users.activeGM;
- const data={...payload,actorUuid:actor.uuid};
- const result=gm?(gm.id===game.user.id?await consumableReceiptHandler(data,{user:game.user})
-  :await gm.query(CONSUMABLE_RECEIPT_QUERY,data,{timeout:30000})):null;
- if(!result?.ok)throw Error(`Consumable use needs GM review before another attempt (${result?.reason??'noGM'})`);
+ const result=await askGM(CONSUMABLE_RECEIPT_QUERY,{...payload,actorUuid:actor.uuid},consumableReceiptHandler,{timeout:30000});
+ if(!result?.ok)throw Object.assign(Error(`The consumable's use was not recorded (${result?.reason??'refused'})`),{reason:result?.reason??'changed',recorded:false});
  return result;
 }
 
@@ -73,7 +75,7 @@ export async function reviewConsumableReceipt(actor,{expected,acknowledged=false
   if(!state.pending||state.expected!==expected)return {ok:false,reason:'changed'};
   if(!row.stopped&&row.requester!==game.user.id&&game.users.get(row.requester)?.active)return {ok:false,reason:'writerActive'};
   const next={...row,stage:'reviewed',reviewedBy:game.user.id};
-  await actor.setFlag(scope,CONSUMABLE_RECEIPT_FLAG,next);
+  await writeRecord(actor,CONSUMABLE_RECEIPT_FLAG,next);
   return {ok:gmHere()&&same(read(actor),next)};
  }finally{busy.delete(actor.uuid);release();}
 }

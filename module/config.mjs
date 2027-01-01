@@ -998,7 +998,6 @@ AZEROTH.signatureReasons = {
 AZEROTH.signatureRefusals = {
   gate:    "AZEROTH.Signature.Refusal.Gate",
   spent:   "AZEROTH.Signature.Refusal.Spent",
-  pending: "AZEROTH.Signature.Refusal.Pending",
   unequipped: "AZEROTH.Signature.Refusal.Unequipped",
   noSpell: "AZEROTH.Signature.Refusal.NoSpell",
   // A press that fires itself (Undying, D-911): there is nothing to press.

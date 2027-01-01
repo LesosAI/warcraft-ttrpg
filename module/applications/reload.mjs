@@ -59,7 +59,7 @@ function bossReloadView(carrier,current) {
 function bossReloadWords(reason,actor) {
   const key = {short:"AZEROTH.Reload.BossShort",none:"AZEROTH.Reload.BossNone",
     turnTaken:"AZEROTH.Reload.BossTurnTaken",loaded:"AZEROTH.Reload.BossLoadedAlready",
-    pending:"AZEROTH.Reload.Pending",permission:"AZEROTH.Reload.BossNoGM",
+    pending:"AZEROTH.Reload.Pending",running:"AZEROTH.Use.Refused.Running",permission:"AZEROTH.Reload.BossNoGM",
     unpaid:"AZEROTH.Reload.BossUnpaid"}[reason] ?? "AZEROTH.Reload.Refused";
   return game.i18n.format(key,{boss:actor?.name ?? ""});
 }
@@ -99,11 +99,13 @@ export function npcReloadMenu(sheet) {
 export async function reloadFromSheet(weapon) {
   if (!weapon?.isOwner) return null;
   const current=weaponReloadState(weapon.parent,weapon.id);
-  if (!current || !(current.remaining > 0)) return null;
+  // A shot or payment nobody finished is closed by this reload (0.21.3), so the press goes to the door either way.
+  if (!current || !(current.remaining > 0 || pendingReload(weapon) && current.remaining !== null)) return null;
   const result=await requestWeaponReload(weapon,structuredClone(current.state));
   ui.notifications[result.ok ? "info" : "warn"](result.ok
     ? game.i18n.format("AZEROTH.Reload.Progress",{remaining:result.remaining})
-    : words(result.reason === "pending" ? "Pending" : "Refused"));
+    : result.reason === "running" ? game.i18n.localize("AZEROTH.Use.Refused.Running")
+      : words(result.reason === "pending" ? "Pending" : "Refused"));
   return result;
 }
 
@@ -141,8 +143,8 @@ export function reloadMenuEntries(itemOf) {
   return [{label:"AZEROTH.Reload.Action",icon:"fa-solid fa-rotate-right",
     visible:target=>{
       const weapon=itemOf(target);
-      return !!weapon?.isOwner && !pendingReload(weapon)
-        && (weaponReloadState(weapon.parent,weapon.id)?.remaining ?? 0) > 0;
+      const state=weapon?.isOwner ? weaponReloadState(weapon.parent,weapon.id) : null;
+      return !!state && ((state.remaining ?? 0) > 0 || !!pendingReload(weapon) && state.remaining !== null && state.cost > 0);
     },onClick:(_event,target)=>reloadFromSheet(itemOf(target))},
   {label:"AZEROTH.Reload.Review",icon:"fa-solid fa-triangle-exclamation",
     visible:target=>!!game.user?.isGM && !!pendingReload(itemOf(target)),

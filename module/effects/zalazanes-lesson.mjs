@@ -4,6 +4,7 @@ import { refuseAncientDespair } from './ancient-despair-refusal.mjs';
 import { sustainedSpellLive, reconcileSustainedSpells } from './sustained-spells.mjs';
 import { isThrallBond } from '../rules/legacy-uses.mjs';
 import { refuseFalseHold } from './perceptions.mjs';
+import { clearReceipt, writeRecord } from './use-receipts.mjs';
 export const ZALAZANE_QUERY = 'azeroth-rpg.zalazane';
 const scope = 'azeroth-rpg', flag = 'zalazaneUse', busy = new Set();
 const words = key => game.i18n.localize(`AZEROTH.Zalazane.${key}`);
@@ -77,16 +78,18 @@ export async function zalazaneHandler({ actorUuid, itemId, targetUuid, expected,
   if (!valid()) return { ok: false };
   const prior = actor.getFlag(scope, flag);
   if (prior?.requestId === requestId) return prior.stage === 'complete' ? { ok: true } : { ok: false, pending: true };
-  if (prior && prior.stage !== 'complete') return { ok: false, pending: true };
   if (busy.has(actorUuid) || busy.has(targetUuid) || item.system.uses?.per !== 'arc'
     || item.system.uses.value !== 1 || !Array.isArray(expected) || !expected.length || !same(snapshot(target), expected)) return { ok: false };
   busy.add(actorUuid); busy.add(targetUuid);
+  // An unfinished earlier use is closed and never stops this one (`rules/use-receipts.mjs`).
+  try { await clearReceipt(actor, flag, { user, name: item.name }); }
+  catch { busy.delete(actorUuid); busy.delete(targetUuid); return { ok: false, pending: true }; }
   const receipt = { requestId, writerId: game.user.id, targetUuid, itemId, expected, stage: 'paid' };
   const carrierIdentity = effect => JSON.stringify({origin:effect?.origin,flags:effect?.flags});
   const carriers = new Map(expected.map(row => [row.id,carrierIdentity(target.effects.get(row.id))]));
   try {
     await actor.update({ items: [{ _id: itemId, 'system.uses.value': 0 }, { _id: talent.id, 'system.uses.value': 0 }],
-      [`flags.${scope}.${flag}`]: receipt });
+      [`flags.${scope}.${flag}`]: foundry.data.operators.ForcedReplacement.create(structuredClone(receipt)) });
     if (!valid() || !same(actor.getFlag(scope, flag), receipt) || !same(snapshot(target), expected)
       || item.system.uses.value !== 0 || talent.system.uses.value !== 0) return { ok: false, pending: true };
     const sustains = new Map(expected.filter(row => ['compel', 'dominate', 'enslave-demon'].includes(row.record.kind))
@@ -119,7 +122,7 @@ export async function zalazaneHandler({ actorUuid, itemId, targetUuid, expected,
     if (!valid()) return { ok: false, pending: true };
     if (remaining.length) await target.deleteEmbeddedDocuments('ActiveEffect', remaining);
     if (!valid() || expected.some(effect => target.effects.get(effect.id))) return { ok: false, pending: true };
-    await actor.setFlag(scope, flag, { ...receipt, stage: 'complete' });
+    await writeRecord(actor, flag, { ...receipt, stage: 'complete' });
     return valid() && same(actor.getFlag(scope, flag), { ...receipt, stage: 'complete' })
       ? { ok: true } : { ok: false, pending: true };
   } catch (error) {

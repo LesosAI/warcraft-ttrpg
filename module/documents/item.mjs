@@ -62,6 +62,7 @@ import { CLAWS_FEATURE, CLAWS_SYNC, CLAWS_SYNC_KEY, clawsCreateRefusal, clawsUpd
 import { isClaws } from "../rules/unarmed.mjs";
 // 08 §4's unidentified items (D-1435): the one stamp law.
 import { IDENTIFY_SCOPE, UNIDENTIFIED_FLAG, arrivalFlag } from "../rules/identify.mjs";
+import { freshCopy } from "../rules/use-receipts.mjs";
 import { hiddenToViewer, shownName, shownRefusalData as shownData } from "../helpers/identify-words.mjs";
 
 /** Whether an operation is the claws' own sync (`AzerothActor#_syncClaws`). */
@@ -86,6 +87,19 @@ function stampUnidentified(documents, operation) {
     const flag = arrivalFlag({ type: doc.type, rarity: source.system?.rarity, flags: source.flags, system: source.system }, parentType, operation);
     if (flag === null) continue;
     doc.updateSource({ flags: { [IDENTIFY_SCOPE]: { [UNIDENTIFIED_FLAG]: flag } } });
+  }
+}
+
+/** Drop what belongs to the original from each copy landing on an actor (`rules/use-receipts.mjs#freshCopy`). */
+function freshenCopies(documents, operation) {
+  if (operation?.parent?.documentName !== "Actor") return;
+  for (const doc of documents) {
+    const fresh = freshCopy(doc._source ?? {}, { byGM: game.user?.isGM === true, moved: operation.azerothMoved === true });
+    if (!fresh) continue;
+    const change = {};
+    for (const key of fresh.flags) change[`flags.azeroth-rpg.${key}`] = foundry.data.operators.ForcedDeletion.create();
+    for (const [key, value] of Object.entries(fresh.system)) change[`system.${key}`] = value;
+    doc.updateSource(change);
   }
 }
 
@@ -440,6 +454,12 @@ export class AzerothItem extends Item {
     // and must still be stamped. `rules/identify.mjs#arrivalFlag` is the law; the opt-out is
     // `azerothIdentify` and a closed list holds it (`identify-doors.test.mjs`).
     stampUnidentified(documents, operation);
+
+    // **A COPY HANDED OUT IS A FRESH ONE** (0.21.3; the lead: *"make sure that players can use items given by the GM
+    // so that this isn't blocked going forward for any type in this way"*). `rules/use-receipts.mjs#freshCopy` is the
+    // law: a copy is not the one placed in the scene, and a GM's copy has its daily uses whole. A thing CHANGING HANDS
+    // names itself `azerothMoved` (the auction house, the couriers) and arrives exactly as it left.
+    freshenCopies(documents, operation);
 
     const actor = bagsActor(operation);
     if (!actor) return allowed;
