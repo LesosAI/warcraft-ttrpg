@@ -9,6 +9,7 @@ import { SETTING_KEY as MIGRATION_KEY } from "./migrations/index.mjs";
 import { cleanState, emptyState } from "./rules/regions.mjs";
 import { cleanOffer } from "./rules/loot-offer.mjs";
 import { cleanAuction } from "./rules/auction.mjs";
+import { cleanTrades } from "./rules/trade.mjs";
 import { cleanKeyMap } from "./rules/animation.mjs";
 import { BLOOD_LONG_REST_DEFAULT } from "./rules/rest.mjs";
 import { UI_SOUNDS_SETTING } from "./helpers/ui-sound.mjs";
@@ -46,6 +47,8 @@ export const REST_WINDOW_SETTING = "restWindow";
 export const LOOT_OFFER_SETTING = "lootOffer";
 /** The auction house as the world holds it: its lots and who asked for them. World scope, GM-written. */
 export const AUCTION_SETTING = "auctionHouse";
+/** The trades two characters have open (D-2637). World scope, GM-written. */
+export const TRADES_SETTING = "trades";
 /** Whether this screen plays cues and loops at all (D-729). */
 export const ANIMATIONS_SETTING = "animations";
 /** Whether a cue's sounds are heard on this screen (D-729). */
@@ -132,6 +135,21 @@ export function auctionHouse() {
  */
 export async function setAuctionHouse(auction, tag = "act") {
   return game.settings.set("azeroth-rpg", AUCTION_SETTING, cleanAuction(auction), { azerothAuction: tag });
+}
+
+/** The open trades, an empty list where there are none: cloned before it is cleaned, as `lootOffer` is. */
+export function openTrades() {
+  let stored = null;
+  try { stored = game.settings.get("azeroth-rpg", TRADES_SETTING); } catch { stored = null; }
+  return cleanTrades(foundry.utils.deepClone(stored?.open ?? []));
+}
+
+/**
+ * Write the open trades, whole, with what moved them: `start`, `act`, `accept`, `cancel` or `done`, and
+ * which. Both reach every client's `azerothTrades` hook. GM only, as every world setting is.
+ */
+export async function setTrades(trades, { tag = "act", tradeId = null } = {}) {
+  return game.settings.set("azeroth-rpg", TRADES_SETTING, { open: cleanTrades(trades) }, { azerothTrade: { tag, tradeId } });
 }
 
 /* -------------------------------------------- */
@@ -385,6 +403,16 @@ export function registerSettings() {
     type: Object,
     default: null,
     onChange: (value, options, userId) => Hooks.callAll("azerothAuctionHouse", value ? cleanAuction(foundry.utils.deepClone(value)) : null, options, userId)
+  });
+
+  // The open trades, drawn and synchronised as the offer is.
+  game.settings.register("azeroth-rpg", TRADES_SETTING, {
+    name: "The open trades",
+    scope: "world",
+    config: false,
+    type: Object,
+    default: { open: [] },
+    onChange: (value, options) => Hooks.callAll("azerothTrades", cleanTrades(foundry.utils.deepClone(value?.open ?? [])), options?.azerothTrade ?? {})
   });
 
   // THE ANIMATION LAYER (D-729, D-730). Three switches a reader owns and two

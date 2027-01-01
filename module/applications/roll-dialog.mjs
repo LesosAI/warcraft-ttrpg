@@ -51,7 +51,7 @@ import { EXPOSED_FLAG, calledShotFor, exposedBoonsOn, exposuresAgainst, reckless
 // Duellist), the Opening measured, and the Finisher the talents reshape.
 import { roundHolds } from "../rules/riders.mjs";
 import { DEATH_MARK_ROUND } from "../rules/class-talents.mjs";
-import { DEATH_MARK_FLAG, cancelledBanesFor, finisherOffer as finisherOfferOf, finisherOptionsFor, namesTarget, openingGate, targetBoonsWith } from "../rules/class-talents.mjs";
+import { DEATH_MARK_FLAG, cancelledBanesFor, castingTestSchool, castsEngagedFor, finisherOffer as finisherOfferOf, finisherOptionsFor, namesTarget, openingGate, targetBoonsWith } from "../rules/class-talents.mjs";
 // The Rogue rework (0.20.0): the Finishers table's lines, one tickable (`rules/rogue-rework.mjs#finisherLines`).
 import { finishersKnown } from "../rules/finishers.mjs";
 import { finisherLines } from "../rules/rogue-rework.mjs";
@@ -478,6 +478,9 @@ function snapshotOf(actor, { kind, skill, targets, resilience = null, ability = 
     // **A BOON A TALENT GIVES A CASTING TEST** (04's Twisted Faith: *Casting Tests
     // against a target dealt Shadow damage by you gain a Boon*; D-774).
     ...(kind === "casting" ? castingTalentLines(actor, targets[0] ?? null, kind, targets, facts.castSchool ?? null) : {}),
+    // **THE ENGAGED BANE A TALENT TAKES OFF A CASTING TEST OF ITS SCHOOL** (04's Zealotry and its six kin; D-2636),
+    // asked only where the caster was measured as Engaged, so a cast from a clear square says nothing about it.
+    ...(kind === "casting" && engaged ? engagedCastingCancel(actor, facts.testSchool ?? null) : {}),
     // And 04's Insolence Repaid at rank 2 on a skill Test at the creature that missed (*your next Test of any kind
     // against that creature*), the one Boon named.
     // And 02's Lull Sign's calm out of a fight (*you have a Boon on **Persuasion** and **Deception** Tests against it*;
@@ -685,6 +688,12 @@ function castingTalentLines(actor, target, kind, targets = [target], school = nu
   };
 }
 
+/** The `talentCancels` a Casting Test of this school takes from the caster's talents (D-2636), or nothing. */
+function engagedCastingCancel(actor, school) {
+  const held = castsEngagedFor(actor?.takenTalents?.() ?? [], school);
+  return held.ids.length ? { talentCancels: { ids: held.ids, names: held.by } } : {};
+}
+
 /**
  * An aura's Boons (D-755) or an area's Banes (D-757) as the modifier rule takes
  * them: the count under `key` ("boons" or "banes"), and each source named as
@@ -747,6 +756,8 @@ export function prepareRoll(actor, given) {
     facts: {
       // The school of the spell a Casting Test is for, where the door names a spell (D-2534).
       castSchool: test.kind === "casting" ? (spec.spell?.system?.school ?? null) : null,
+      // And the school a talent's Engaged line reads, a class feature's Casting Test included (D-2636).
+      testSchool: test.kind === "casting" ? castingTestSchool({ spell: spec.spell, item: spec.item }) : null,
       lesserInvisible: lesserInvisibilityActive(actor.effects, actor.uuid, game.time?.worldTime) && isHiddenFor(actor, source),
       engagedOne: test.engagedOne === true,
       // 06 §7's Riposte (04's Combat Reflexes' Boon at rank 2; the class talent audit, D-1882).
@@ -822,7 +833,10 @@ export function prepareRoll(actor, given) {
   // **A BANE A TALENT TAKES OFF IS SAID WITH ITS NAME** (04's Careful Shot,
   // D-773): the pure rule raises the warning's key; the names are composed here.
   if (situational.warnings.includes(TALENT_CANCELLED)) {
-    const by = cancelledBanesFor(actor?.takenTalents?.() ?? [], { range: test.rangeKind ?? null }).by;
+    const held = actor?.takenTalents?.() ?? [];
+    const by = test.kind === "casting"
+      ? castsEngagedFor(held, castingTestSchool({ spell: spec.spell, item: spec.item })).by
+      : cancelledBanesFor(held, { range: test.rangeKind ?? null }).by;
     situational.warnings = situational.warnings.map(w => (w === TALENT_CANCELLED ? game.i18n.format(TALENT_CANCELLED, { names: by.join(", ") }) : w));
   }
   const target = targets[0] ?? null;

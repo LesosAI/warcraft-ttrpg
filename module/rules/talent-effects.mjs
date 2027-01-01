@@ -940,7 +940,9 @@ export const TALENT_EFFECTS = Object.freeze({
     "righteous-fury": { automated: "inline", martial: { kind: "righteousFury" } },
     // *Your Zeal caps at 15 rather than 10*: `rules/momentum.mjs#capFor` reads it
     // by name through the actor's `ranksOf` (D-627, D-768).
-    "zealotry": { automated: "inline" },
+    // *Your Holy Casting Tests ignore the Bane for being Engaged* (D-2636): `castsEngaged` names the
+    // schools, read by `class-talents.mjs#castsEngagedFor` from rank 1.
+    "zealotry": { automated: "inline", castsEngaged: ["holy"] },
     // *Your attacks gain a Boon against a target below half Health. At rank 2
     // this applies below three quarters* (D-772): a checked line on the dialog.
     "hammer-of-wrath": { targetBoon: { kind: "attack", boons: 1, below: 0.5, atRank: [{ rank: 2, below: 0.75 }] } },
@@ -2071,7 +2073,8 @@ export const TALENT_EFFECTS = Object.freeze({
     "flametongue": {
       grants: grant({ action: null, cost: cost("mana", 1) }),
       onUse: { sustain: { identifier: "flametongue" } },
-      flametongue: { scorched: 1, atRank: [{ rank: 2, scorched: 2 }] }
+      flametongue: { scorched: 1, atRank: [{ rank: 2, scorched: 2 }] },
+      castsEngaged: ["fire"]
     },
     // *While you carry a shield, your Armor Points rise by 1 per rank against the
     // first attack each round* (D-774): the target snapshot carries them, and the
@@ -2086,7 +2089,7 @@ export const TALENT_EFFECTS = Object.freeze({
     "stormstrike": { rider: rider("mana", 3, { onHit: { damage: "tier", type: "nature", bane: { kind: "attack", banes: 1 } }, atRank: [{ rank: 2, onHit: { bane: { kind: "attack", banes: 2 } } }] }) },
     // *Every third weapon hit returns 2 Mana per rank to you* (D-774): the count on
     // the shaman's own flag (MY READING: it runs across fights until it pays).
-    "maelstrom": { maelstrom: { every: 3, mana: "2*rank" } },
+    "maelstrom": { maelstrom: { every: 3, mana: "2*rank" }, castsEngaged: ["nature"] },
     // *As a Reaction, reduce the damage of one attack against you by half, rounded
     // down, and regain Mana equal to your tier* (D-774): Survival Instincts' shape.
     "shamanistic-rage": { grants: grant({ action: "reaction", uses: uses("rank", "short") }), onUse: { mitigate: "halve", gain: { pool: "mana", amount: "tier" } } },
@@ -3732,7 +3735,7 @@ export const TALENT_EFFECTS = Object.freeze({
     } } },
     // *When your Death Coil damages a creature, you gain temporary Health equal to the damage it
     // dealt until the end of the encounter.* At the spell card's Apply, off what the blow took.
-    "crimson-coil": { spell: { names: ["Death Coil"] }, tempHealth: { on: "coilDealt", amount: "dealt", span: "encounter" } },
+    "crimson-coil": { spell: { names: ["Death Coil"] }, tempHealth: { on: "coilDealt", amount: "dealt", span: "encounter" }, castsEngaged: ["death", "shadow"] },
     // *As a Half-Action, spend 1 Blood rune. You regain Health equal to your tier plus 2 per rank.*
     "rune-tap": {
       grants: grant({ action: "half", cost: cost("runes", 1) }),
@@ -3823,7 +3826,7 @@ export const TALENT_EFFECTS = Object.freeze({
     // read by identifier (`rules/death-knight.mjs#deathGripFeet`), so the patch carries no reach.
     "icy-grip": { modifies: mod("Death Grip", { slows: { condition: "slowed", until: "endOfNextTurn" } }) },
     // *A creature your Death Coil damages is Slowed until the end of its next turn.*
-    "chill-of-the-grave": { spell: { names: ["Death Coil"] }, dk: { coilSlows: { condition: "slowed", until: "endOfNextTurn" } } },
+    "chill-of-the-grave": { spell: { names: ["Death Coil"] }, dk: { coilSlows: { condition: "slowed", until: "endOfNextTurn" } }, castsEngaged: ["death", "frost"] },
     // *Your Frost Fever deals 1 additional Frost damage per rank.* The Plague's patch, read as the
     // Fever is laid (`effects/death-knight.mjs#plagueHere`).
     "black-ice": { modifies: mod("Plague", { feverAdds: "rank" }) },
@@ -4029,7 +4032,7 @@ export const TALENT_EFFECTS = Object.freeze({
     "fel-tempered": { modifies: mod("Fel Lash", { dh: { damage: "rank" } }) },
     // *You gain 1 Armor Point on your Body per rank, and +1 per rank on Intimidation Tests*: the Armor Point a
     // passive, the Intimidation a row of the Skill Test's one door (`skills.mjs#skillRowsFor`).
-    "demonic-visage": { passive: passive([add("system.ap.body", "rank")]), dh: { skill: DT.DEMONIC_VISAGE.skill } },
+    "demonic-visage": { passive: passive([add("system.ap.body", "rank")]), dh: { skill: DT.DEMONIC_VISAGE.skill }, castsEngaged: ["fel"] },
     // *Once per Short Rest per rank, as a free action, gain 1 Fel Corruption, with no Test. Your Hatred fills to
     // your cap and you gain 3 Energy.*
     "taste-of-power": { grants: grant({ action: null, uses: uses("rank", DT.TASTE_OF_POWER.per) }), onUse: { dh: { talent: "taste" } } },
@@ -4459,7 +4462,7 @@ export const TALENT_EFFECTS = Object.freeze({
     // to no more than your rank*: derived in `CharacterData`.
     "stolen-ward": { sb: { stolenWard: true } },
     // *You know Quick Ward. At rank 2 the Ward it gives rises by 1*.
-    "warding-drill": { spell: { names: [SBT.WARDING_DRILL.spell], learn: true }, sb: { drill: true } },
+    "warding-drill": { spell: { names: [SBT.WARDING_DRILL.spell], learn: true }, sb: { drill: true }, castsEngaged: ["arcane"] },
     // *A spell that Step Into the Spell made you the target of deals you 2 less damage per rank*: taken off the card's
     // row when the Step rewrites it to name the Spellbreaker (`steppedRow`).
     "braced-against-magic": { modifies: mod("Arcane Siphon", { sb: { braced: SBT.BRACED_AGAINST_MAGIC.perRank } }) },

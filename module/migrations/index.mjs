@@ -130,6 +130,7 @@ import * as v0190t from "./0.19.0-three-classes.mjs";
 import * as v0194w from "./0.19.4-weapon-training.mjs";
 import * as v0195q from "./0.19.5-consumable-quality.mjs";
 import * as v0200r from "./0.20.0-rogue-druid-ranger.mjs";
+import * as v0220e from "./0.22.0-engaged-casting.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -420,7 +421,10 @@ const CHAIN = [
   // kept and logged, never refunded; a held Rogue, Druid or Ranger takes its pack copy's features and Forms table; a held
   // poison still at its old pack DC (and Blade venom at its old Rating and price) takes the new one, a GM's own
   // value kept. Defers on a stale talents, classes or gear pack.
-  { version: "0.20.0", module: v0200r }
+  { version: "0.20.0", module: v0200r },
+  // Blessing of Wisdom's turn Mana and the seven talents that cast while Engaged: the new words, only where the old
+  // pack text stands (D-2634, D-2636). Defers on a stale talents or classes pack.
+  { version: "0.22.0", module: v0220e }
 ];
 
 /**

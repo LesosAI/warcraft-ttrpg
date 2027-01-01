@@ -5,6 +5,7 @@ import { resolveCurePoison } from "./cure-poison.mjs";
 import { feetApart } from "../canvas/footprints.mjs";
 import { castingDC } from "../rules/casting.mjs";
 import { completeSpellLockGates } from "./spell-lock-gates.mjs";
+import { castingTestSchool } from "../rules/class-talents.mjs";
 
 export const CURE_QUERY = "azeroth-rpg.curePoison";
 const tickets = new Map();
@@ -98,7 +99,7 @@ export async function curePoisonQueryHandler(data = {}, { user = null } = {}) {
       const gateRolls = [];
       const result = await resolveCurePoison({ caster: held.actor, target: held.target, choice: held.choice,
         classification: held.classification, gateTest: async () => {
-          const roll = await gateCastingTest(held.actor, { window: nextGateWindow(held.gateWindows),
+          const roll = await gateCastingTest(held.actor, { window: nextGateWindow(held.gateWindows), school: castingTestSchool({ spell: held.spell }),
             dc: castingDC({ tier: held.actor.system.tier ?? 1, targetDefense: held.target.system?.defense ?? null }) });
           if (roll) gateRolls.push(roll);
           return roll;

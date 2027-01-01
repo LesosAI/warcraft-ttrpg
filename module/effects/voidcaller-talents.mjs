@@ -1276,7 +1276,7 @@ export async function vcTalentPress(button, message) {
     }
     const dc = swallowDC(s.tier);
     const { castingTest } = await import("./spellbreaker-features.mjs");
-    const roll = await castingTest(by, dc);
+    const roll = await castingTest(by, dc, { school: null });
     const passed = roll.outcome?.success === true;
     const lines = [t(passed ? "AZEROTH.VcTalent.Swallow.Passed" : "AZEROTH.VcTalent.Swallow.Failed", { name: by.name, target: spared.name, spell: s.spell ?? "", total: roll.total, dc })];
     if (passed) {

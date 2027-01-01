@@ -23,6 +23,7 @@
 import { cleanup, give, giveTurn, made, makeCharacter, makeNpc, openSheet, pinDie, settle, tokenData, tokenDrawn, untilHook, warnings } from "./fixtures.mjs";
 import { ANIMATIONS_SETTING, ANIMATION_LOOPS_SETTING, ANIMATION_SOUNDS_SETTING, ROLL_DIALOG_SETTING } from "../settings.mjs";
 import { castWithDialog } from "../applications/actions.mjs";
+import { enemyDistances } from "../canvas/engaged.mjs";
 import { markQuarry } from "../applications/combat-actions.mjs";
 import { prepareRoll } from "../applications/roll-dialog.mjs";
 import { animationAvailability, moduleOn, soundsOn } from "../animation/availability.mjs";
@@ -399,6 +400,73 @@ export function classPassBatch(context) {
       // The Paladin's Long Rest ends every blessing they gave.
       await paladin.longRest({});
       await until(() => blessingsOn(friend).length === 0, "the blessing ended by the Paladin's Long Rest", 30000);
+    });
+
+    it("WISDOM IN A FIGHT: 1 Mana at the start of the blessed Mage's turn, said on a card, none at anybody else's, and none out of a fight (D-2634)", async function () {
+      this.timeout(300000);
+      const paladin = await characterWith("ZZ CP Wisdom", "Paladin", { level: 3, abilities: { str: 14, cha: 16 } });
+      const friend = await makeCharacter({ name: "ZZ CP Wise Mage", classes: [["Mage", 3]] });
+      for (const a of [paladin, friend]) await a.setParty(true);
+      await bless(paladin, "AZEROTH.Blessing.Wisdom", { targets: [rowOf(friend)] });
+      await until(() => blessingsOn(friend).some(f => f.kind === "wisdom" && f.turn === 1), "Wisdom with its turn amount on the friend");
+      const combat = await fightWith([paladin, friend]);
+      await turnOf(combat, paladin);
+      await setPool(friend, "mana", 2);
+      const since = game.messages.size;
+      await turnOf(combat, friend);
+      await until(() => poolOf(friend, "mana").value === 3, "1 Mana at the Mage's turn");
+      await until(() => game.messages.contents.slice(since).some(m => m.content.includes(game.i18n.localize("AZEROTH.Blessing.Wisdom"))), "the line that says so");
+      await turnOf(combat, paladin);
+      await settle();
+      assert.equal(poolOf(friend, "mana").value, 3, "the Paladin's turn gave the Mage Mana");
+      await turnOf(combat, friend);
+      await until(() => poolOf(friend, "mana").value === 4, "1 more at the next turn");
+      await combat.delete();
+    });
+
+    it("MATERIALS: three Copper ore take two bag slots, one takes one, and a GM's own number still wins (D-2635)", async function () {
+      this.timeout(120000);
+      const actor = await makeCharacter({ name: "ZZ CP Miner", classes: [["Warrior", 1]] });
+      const used = () => actor.system.bagSlots.used;
+      const empty = used();
+      const ore = await give(actor, "Copper ore");
+      assert.equal(used() - empty, 1, "one ore alone takes one slot");
+      await ore.update({ "system.quantity": 3 });
+      assert.equal(used() - empty, 2, "three ore take two");
+      await ore.update({ "system.bagSlotsEach": 1 });
+      assert.equal(used() - empty, 3, "a GM's own number still wins");
+    });
+
+    it("CASTING WHILE ENGAGED: Holy Fire beside an enemy takes the Bane without Zealotry, and not with it, and the card names the talent (D-2636)", async function () {
+      this.timeout(300000);
+      const paladin = await characterWith("ZZ CP Zealot", "Paladin", { level: 3, abilities: { str: 14, cha: 16 }, spells: ["Holy Fire"] });
+      const foe = await makeNpc("Wolf");
+      await sceneWith("ZZ CP Engaged", [{ actor: paladin, x: 500, y: 500 }, { actor: foe, x: 600, y: 500, side: "hostile" }]);
+      await until(() => enemyDistances(paladin).includes(5), "the Paladin Engaged");
+      const cast = async () => {
+        await setPool(paladin, "mana", poolOf(paladin, "mana").max);
+        canvas.tokens.setTargets([foe.getActiveTokens(true)[0].id]);
+        const unpin = pinDie(15);
+        try {
+          const card = await castWithDialog(paladin, spellNamed(paladin, "Holy Fire"));
+          assert.ok(card, "Holy Fire posted no card");
+          made.push(card);
+          return { banes: card.rolls[0].options.banes ?? 0, said: JSON.stringify(card.rolls[0].options.provenance) + card.content };
+        } finally {
+          unpin();
+          canvas.tokens.setTargets([]);
+        }
+      };
+      const engaged = game.i18n.localize("AZEROTH.Modifier.EngagedCasting");
+      const without = await cast();
+      assert.equal(without.banes, 1, "no Bane without the talent");
+      assert.include(without.said, engaged);
+      const talent = talentNamed(paladin, "Zealotry");
+      await talent.update({ "system.taken": 1 });
+      await settle();
+      const held = await cast();
+      assert.equal(held.banes, 0, "the Bane stands with Zealotry taken");
+      assert.notInclude(held.said, engaged);
     });
 
     it("BLESSING refuses no target, and a Use is not spent on a dismissed refusal (D-2227)", async function () {

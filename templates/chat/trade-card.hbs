@@ -1,0 +1,7 @@
+{{!-- A trade, said to the table: what each gave the other. Names and coin alone, and an unidentified thing by its kind. --}}
+<div class="azeroth azeroth-card azeroth-card-loot" data-message-kind="{{kind}}">
+  {{> systems/azeroth-rpg/templates/chat/partials/card-header.hbs title=title subtitle=subtitle}}
+  <div class="azeroth-card-body">
+    {{#each lines}}<p class="azeroth-card-line azeroth-loot-gave">{{this}}</p>{{/each}}
+  </div>
+</div>

@@ -1105,6 +1105,34 @@ export function cancelledBanesFor(talents = [], { range = null } = {}, rowOf = t
 }
 
 /**
+ * **THE SCHOOL A CASTING TEST IS OF** (D-2636), for a talent that names schools: the spell's own school, or for a
+ * class feature that makes a Casting Test the type of the damage it deals (Forked Lightning is Nature). Null where
+ * neither names one, and a Test of no school is no talent's.
+ *
+ * @param {{spell?: object|null, item?: object|null}} o
+ * @returns {string|null}
+ */
+export function castingTestSchool({ spell = null, item = null } = {}) {
+  const word = spell?.system?.school ?? item?.system?.damage?.type ?? null;
+  return word ? String(word).toLowerCase() : null;
+}
+
+/**
+ * **CASTING WHILE ENGAGED** (04's Zealotry, Crimson Coil, Chill of the Grave, Demonic Visage, Warding Drill,
+ * Flametongue and Maelstrom: *Your Holy Casting Tests ignore the Bane for being Engaged*; D-2636). The talents
+ * that take 06 §5's Bane off a Casting Test of this school, from rank 1, in the shape `cancelledBanesFor` gives.
+ *
+ * @param {Array} talents
+ * @param {string|null} school  `castingTestSchool`'s answer
+ * @returns {{ids: string[], by: string[]}}
+ */
+export function castsEngagedFor(talents = [], school = null, rowOf = talentEffect) {
+  if (!school) return { ids: [], by: [] };
+  const by = rowsOfKind(talents, "castsEngaged", rowOf).filter(({ row }) => Array.isArray(row) && row.includes(school)).map(({ talent }) => talent.name);
+  return { ids: by.length ? ["engagedCasting"] : [], by };
+}
+
+/**
  * Whether a row's `while` pool gate holds (04's Deadeye: *While your Quarry is
  * full*): the named pool at its maximum. A pool the actor does not hold never
  * is.

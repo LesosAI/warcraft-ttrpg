@@ -411,7 +411,7 @@ async function siphonPress(message, record) {
     await sbStepRetarget(sb, { spellMessageId: record.spellMessageId, allyUuid: stepFor, cast: record.cast });
   }
   const dc = int(caster?.system?.spellDC ?? caster?.system?.spells?.dc) || 10;
-  const roll = await castingTest(sb, dc, { boons: tal.boons, window });
+  const roll = await castingTest(sb, dc, { boons: tal.boons, window, school: "arcane" });
   const passed = roll.outcome?.success === true;
   const lines = [t(passed ? "AZEROTH.Spellbreaker.Siphon.Passed" : "AZEROTH.Spellbreaker.Siphon.Failed", { name: sb.name, spell: record.spell, total: roll.total, dc })];
   if (stepFor) lines.push(t(passed ? "AZEROTH.SbTalent.Step.Spared" : "AZEROTH.SbTalent.Step.Lands", { ally: get(stepFor)?.name ?? "", name: sb.name, less: (await (await import("./spellbreaker-talents.mjs")).sbBracedLess(sb)) }));
@@ -450,9 +450,10 @@ function prunedSiphons(map) {
  * Augment in hand (the lead, 2026-12-06: *"augment adds to all casting tests."*), 06 §5's Bane while Engaged, and the
  * Spell Lock window's Banes (O-840, closed by D-2317: Arcane Siphon and Transference open a window before they pay, as
  * every feature that makes a Casting Test does; `openGateWindows`). The window is handed in and settled here, so it is
- * never given back once the Test is rolled.
+ * never given back once the Test is rolled. **Both callers are the class's own work on a spell and are Arcane**, the
+ * one school 02 gives it (MY READING, D-2636), so 04's Warding Drill takes the Engaged Bane off them too.
  */
-export async function castingTest(actor, dc, { boons = 0, window = null } = {}) {
+export async function castingTest(actor, dc, { boons = 0, window = null, school = null } = {}) {
   const { AzerothRoll } = await import("../dice/azeroth-roll.mjs");
   const { augmentModifierFor } = await import("../rules/augments.mjs");
   const { engagedNow } = await import("../canvas/engaged.mjs");
@@ -463,7 +464,8 @@ export async function castingTest(actor, dc, { boons = 0, window = null } = {}) 
   ];
   const augmentRow = augmentModifierFor(actor);
   if (augmentRow) modifiers.push(augmentRow);
-  const engaged = engagedNow(actor);
+  const { castsEngagedFor } = await import("../rules/class-talents.mjs");
+  const engaged = engagedNow(actor) && !castsEngagedFor(actor.takenTalents?.() ?? [], school).ids.length;
   const lock = window?.ok && window.settled !== true ? window : null;
   if (lock) lock.settled = true;
   const lockBanes = Math.max(0, int(lock?.banes));
@@ -1156,7 +1158,7 @@ async function transfer(actor, plan, { gateWindows = [] } = {}) {
   if (plan.enemyFrom) {
     const dc = int(plan.from.actor.system?.defense?.value ?? plan.from.actor.system?.defense) || 10;
     const { nextGateWindow } = await import("../dice/workflows.mjs");
-    const roll = await castingTest(actor, dc, { window: nextGateWindow(gateWindows) });
+    const roll = await castingTest(actor, dc, { window: nextGateWindow(gateWindows), school: "arcane" });
     const posted = await roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: t("AZEROTH.Spellbreaker.Transfer.TestFlavor", { target: fromName, dc }) });
     await finishWindowOn(actor, roll, posted);
     if (roll.outcome?.success !== true) return noPicture(plan, [t("AZEROTH.Spellbreaker.Transfer.Failed", { target: fromName, effect: effect.name })]);

@@ -212,9 +212,9 @@ export function situationalModifiers({
   // Only the ids 08 §20 can actually cancel, so a stored word outside the
   // vocabulary cannot silently switch off a line it was never written for.
   const cancelled = new Set((cancelsBane ?? []).filter(id => id in AZEROTH.cancellableBanes));
-  // What a TALENT takes off (04's Careful Shot, D-773): its own two lines, said
-  // in a warning of its own - the Signature's names what is worn.
-  const talentCancelled = new Set((talentCancels?.ids ?? []).filter(id => id === "engagedRanged" || id === "coverLight"));
+  // What a TALENT takes off (04's Careful Shot, D-773, and the seven that cast while Engaged, D-2636): its own
+  // three lines, said in a warning of its own - the Signature's names what is worn.
+  const talentCancelled = new Set((talentCancels?.ids ?? []).filter(id => id === "engagedRanged" || id === "coverLight" || id === "engagedCasting"));
   const push = (list, id, { boons = 0, banes = 0, modifier = 0, name = null } = {}, checked) => {
     if (seen.has(id)) return;
     // A cancelled line is not raised at all - not raised and unchecked, which

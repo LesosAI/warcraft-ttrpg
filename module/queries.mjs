@@ -310,6 +310,7 @@ import { REST_CLOCK_QUERY, restClockHandler } from "./effects/world-clock.mjs";
 // A player's rest asks the active GM to say its corruption voice, since the pack is GM-only (D-2541).
 import { VOICE_QUERY, voiceQueryHandler } from "./effects/corruption-voices.mjs";
 import { AUCTION_QUERY, auctionQueryHandler } from "./documents/auction.mjs";
+import { TRADE_QUERY, tradeQueryHandler } from "./documents/trade.mjs";
 
 /** Register at init. */
 export function registerQueries() {
@@ -773,4 +774,6 @@ export function registerQueries() {
   CONFIG.queries[PERCEPTION_QUERY] = perceptionQueryHandler;
   // The auction house: a player's ask, and every act of a GM whose client does not run it.
   CONFIG.queries[AUCTION_QUERY] = auctionQueryHandler;
+  // A trade between two characters: every press of either player.
+  CONFIG.queries[TRADE_QUERY] = tradeQueryHandler;
 }

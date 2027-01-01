@@ -1,0 +1,58 @@
+{{!-- A trade between two characters. The reader's own side is on the left. Every state is in words, and what a row
+      draws is spread onto the row (`trade-window.mjs#sideContext`). --}}
+<div class="azeroth-dialog azeroth-trade-frame">
+  {{#if banner}}<p class="azeroth-loot-offer-banner">{{banner}}</p>{{/if}}
+  <div class="azeroth-trade-sides">
+    {{#each sides}}
+    <section class="azeroth-trade-side{{#if this.mine}} is-mine{{/if}}{{#if this.accepted}} is-accepted{{/if}}" data-side="{{this.uuid}}">
+      <header class="azeroth-trade-head">
+        <span class="azeroth-loot-offer-label">{{this.name}}</span>
+        <span class="azeroth-trade-state">{{this.state}}</span>
+        {{#if this.away}}<span class="azeroth-loot-offer-aside">{{this.away}}</span>{{/if}}
+      </header>
+      <ol class="azeroth-forge-list azeroth-loot-offer-rows azeroth-trade-rows">
+        {{#each this.rows}}
+        <li data-row-id="{{this.id}}">
+          {{> systems/azeroth-rpg/templates/actor/partials/item-icon.hbs img=this.img rarityClass=this.rarityClass}}
+          {{#if this.canView}}
+          <button type="button" class="azeroth-loot-offer-name {{this.rarityClass}}" aria-expanded="{{#if this.open}}true{{else}}false{{/if}}" data-tooltip="{{this.viewLabel}}" data-action="tradeView">{{this.name}}</button>
+          {{else}}
+          <span class="azeroth-forge-name">{{this.name}}</span>
+          {{/if}}
+          {{#if this.many}}<input type="number" id="azeroth-trade-count-{{this.id}}" value="{{this.quantity}}" min="1" max="{{this.held}}" step="1" data-trade-count="{{this.id}}" data-tooltip="{{this.countLabel}}" aria-label="{{this.countLabel}}"{{#if this.off}} disabled{{/if}}>{{/if}}
+          {{#if this.count}}<span class="azeroth-forge-cost">{{this.count}}</span>{{/if}}
+          {{#if this.mine}}<button type="button" class="azeroth-forge-quiet azeroth-trade-remove"{{#if this.off}} disabled{{/if}} data-action="tradeRemove" data-tooltip="{{this.removeLabel}}" aria-label="{{this.removeLabel}}">&times;</button>{{/if}}
+          {{#if this.note}}<span class="azeroth-loot-offer-refusal">{{this.note}}</span>{{/if}}
+          {{#if this.open}}<div class="azeroth-trade-text">{{#if this.detail}}<p class="azeroth-trade-rarity">{{this.detail}}</p>{{/if}}{{{this.html}}}</div>{{/if}}
+        </li>
+        {{/each}}
+        {{#if this.empty}}<li class="azeroth-forge-none">{{#if this.mine}}{{localize "AZEROTH.Trade.EmptyMine"}}{{else}}{{localize "AZEROTH.Trade.EmptyTheirs"}}{{/if}}</li>{{/if}}
+      </ol>
+      <div class="azeroth-trade-coin">
+        <label for="azeroth-trade-coin-{{this.index}}">{{localize "AZEROTH.Trade.Coin"}}</label>
+        {{#if this.mine}}
+        <input type="text" id="azeroth-trade-coin-{{this.index}}" value="{{this.coin}}" placeholder="0c" autocomplete="off" data-trade-coin aria-label="{{this.coinLabel}}"{{#if this.off}} disabled{{/if}}>
+        <span class="azeroth-trade-purse">{{this.purse}}</span>
+        {{else}}
+        <span id="azeroth-trade-coin-{{this.index}}" class="azeroth-trade-purse">{{this.coinText}}</span>
+        {{/if}}
+      </div>
+      {{#if this.mine}}
+      <div class="azeroth-forge-buttons">
+        <button type="button" class="azeroth-forge-quiet"{{#if this.off}} disabled{{/if}} data-action="tradeAdd">{{localize "AZEROTH.Trade.Add"}}</button>
+        {{#if this.accepted}}
+        <button type="button" class="azeroth-forge-quiet"{{#if this.off}} disabled{{/if}} data-action="tradeUnaccept">{{localize "AZEROTH.Trade.Unaccept"}}</button>
+        {{else}}
+        <button type="button"{{#if this.off}} disabled{{/if}} data-action="tradeAccept">{{localize "AZEROTH.Trade.Accept"}}</button>
+        {{/if}}
+      </div>
+      {{/if}}
+    </section>
+    {{/each}}
+  </div>
+  {{#if refusal}}<p class="azeroth-loot-offer-refusal azeroth-trade-refusal">{{refusal}}</p>{{/if}}
+  <div class="azeroth-trade-foot">
+    <span class="azeroth-trade-note">{{localize "AZEROTH.Trade.Note"}}</span>
+    <button type="button" class="azeroth-forge-quiet"{{#if cancelOff}} disabled{{/if}} data-action="tradeCancel">{{localize "AZEROTH.Trade.Cancel"}}</button>
+  </div>
+</div>

@@ -149,7 +149,7 @@ export async function devourMagicQueryHandler({ promptId, poolId, effectId = nul
       if (resource.kind === "silence") result = resource;
     }
     result ??= await endDevourMagicEffect({ ...s, review, valid, gateTest: () => gateCastingTest(s.source, {
-      window: nextGateWindow(gateWindows), dc: castingDC({ tier: s.source.system?.tier ?? 1, targetDefense: s.target.system?.defense ?? null })
+      window: nextGateWindow(gateWindows), school: null, dc: castingDC({ tier: s.source.system?.tier ?? 1, targetDefense: s.target.system?.defense ?? null })
     }) });
     if (result.ok) {
       try { if (!await postDevourMagicFeedback(s)) return { ...result, feedbackError: true }; }

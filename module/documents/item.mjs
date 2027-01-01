@@ -32,10 +32,11 @@ import {prostheticWieldAllowed} from "../rules/prosthetics.mjs";
  * - Core does all of this itself in `client/documents/token.mjs:2224-2252`,
  *   including the index alignment of `documents` with `operation.updates`.
  *
- * **The bypass is `operation.azerothBags === "bypass"`** and exactly five
+ * **The bypass is `operation.azerothBags === "bypass"`** and exactly six
  * things hold it: the creator's Finish (the race arrives in the same batch as
  * the kit, so the hook would judge a goblin at Medium), the loot settle (a row
- * already approved may never be dropped), the migrations, a GM's explicit
+ * already approved may never be dropped), the trade between two characters (D-2637:
+ * it has just judged both sides' bags as they will be), the migrations, a GM's explicit
  * macro, and **the sheet's write of a MERGE or a SPLIT the pure law has just
  * judged** (D-741) — where the character holds both stacks for one write and
  * this door, reading the panels honestly, would refuse the act `judgeMerge` or

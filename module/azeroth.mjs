@@ -177,6 +177,8 @@ import * as lootOffer from "./documents/loot-offer.mjs";
 import { AzerothLootOffer, registerLootOfferHooks } from "./applications/loot-offer.mjs";
 import { registerLootOfferFolderDoor } from "./applications/loot-offer-folder.mjs";
 import * as auction from "./documents/auction.mjs";
+import * as trade from "./documents/trade.mjs";
+import { AzerothTradeWindow, openTradeFor, registerTradeHooks } from "./applications/trade-window.mjs";
 import { AzerothAuctionHouse, registerAuctionHouseHooks } from "./applications/auction-house.mjs";
 import { AzerothAuctionSetup } from "./applications/auction-setup.mjs";
 import { registerGeneratorButton } from "./applications/npc-generator-button.mjs";
@@ -407,6 +409,8 @@ Hooks.once("init", () => {
     auction,
     auctionWindow: AzerothAuctionHouse,
     auctionSetup: AzerothAuctionSetup,
+    // A trade between two characters: its doors, its window, and the one call that begins it.
+    trade: { ...trade, open: openTradeFor, Window: AzerothTradeWindow },
     // The bound-creature door (D-643): bind, release, sync, for the batches and a macro.
     bound,
     // The shape door (D-769): take, leave and the token reconciler, for the
@@ -585,6 +589,8 @@ Hooks.once("init", () => {
   registerLootOfferFolderDoor();
   // The auction house: its window, its button in the Item directory, and what a closed browser left half sold.
   registerAuctionHouseHooks();
+  // Trades between characters: each side's window, and what a closed browser left half made.
+  registerTradeHooks();
   // The world map's (D-680), in the JOURNAL directory beside the book's own
   // door (the lead, 2026-09-13), and the login opener.
   registerWorldMapButton();

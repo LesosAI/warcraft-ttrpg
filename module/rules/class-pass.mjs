@@ -175,6 +175,31 @@ export function blessingAmount(kind, { tier = 1, rank = 0 } = {}) {
 }
 
 /**
+ * **WISDOM'S MANA AT THE START OF A TURN** (02 §6: *at the start of each of its turns in a fight, the target
+ * regains 1 Mana, or 2 from tier 3*; D-2634): the same step Might and Kings take. Greater Blessing raises the
+ * Short Rest amount alone, so this takes no rank.
+ *
+ * @param {number} tier  the Paladin's tier
+ * @returns {number}
+ */
+export function wisdomTurnMana(tier = 1) {
+  return Math.max(1, whole(tier)) >= 3 ? 2 : 1;
+}
+
+/**
+ * **WHAT WISDOM GIVES THIS CREATURE AT ITS TURN** (D-2634): the highest turn amount it holds. Two Paladins' do
+ * not add, as two Kings do not. A blessing laid before the turn amount existed carries none and gives 1, the
+ * amount every tier gives at least; its next blessing carries the Paladin's own.
+ *
+ * @param {Array<object>} flags  the creature's active blessing flags
+ * @returns {number}
+ */
+export function wisdomAtTurn(flags = []) {
+  return (flags ?? []).filter(f => f?.kind === "wisdom" && whole(f.amount) > 0)
+    .reduce((best, f) => Math.max(best, Math.max(1, whole(f.turn))), 0);
+}
+
+/**
  * **THE USES A BLESSING HOLDS** (02 §6: *a number of times each Long Rest equal to your Charisma modifier, at
  * least 1*): the descriptor's expression, read by `usesMaxFor` with the Charisma modifier in scope.
  */
@@ -280,10 +305,12 @@ export function blessingTargets({ rank = 0, targeted = [], inReach = [] } = {}) 
 }
 
 /** The flag a blessing effect carries, keyed by the Paladin who gave it (`BLESSING.flag`). */
-export function blessingFlag({ option, by, amount, source }) {
+export function blessingFlag({ option, by, amount, source, turn = 0 }) {
   const o = blessingOption(option);
   if (!o) return null;
-  return { key: o.key, kind: o.kind, by: String(by ?? ""), amount: whole(amount), source: String(source ?? "") };
+  const flag = { key: o.key, kind: o.kind, by: String(by ?? ""), amount: whole(amount), source: String(source ?? "") };
+  // Wisdom alone also gives at a turn, stamped as the amount is: read off the Paladin at the Use (D-2634).
+  return o.kind === "wisdom" ? { ...flag, turn: Math.max(1, whole(turn)) } : flag;
 }
 
 /* -------------------------------------------- */

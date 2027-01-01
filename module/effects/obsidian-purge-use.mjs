@@ -134,7 +134,7 @@ export async function destroyerPurgeQueryHandler({ actorUuid, index, source } = 
       if (!reviewed || current !== reviewed.effect || JSON.stringify(plainEffect(current)) !== reviewed.snapshot) return refuse("changedEffect");
       row.dispel = await endDestroyerPurgeEffect({ dispeller: actor, target: victim, effectId: choice.key, reviewed: true, valid,
         gateTest: async () => {
-          const roll = await gateCastingTest(actor, { window: nextGateWindow(gateWindows), dc: castingDC({ tier: actor.system.tier ?? 4, targetDefense: victim.system?.defense ?? null }) });
+          const roll = await gateCastingTest(actor, { window: nextGateWindow(gateWindows), school: null, dc: castingDC({ tier: actor.system.tier ?? 4, targetDefense: victim.system?.defense ?? null }) });
           if (roll) gateRolls.push(roll);
           return roll;
         } });

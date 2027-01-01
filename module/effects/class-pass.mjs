@@ -19,7 +19,7 @@
  */
 
 import {
-  ARCANE_MASTERY, BLESSING, BLESSING_FLAGS, BLESSING_OPTIONS, arcaneMasteryHeld, blessingAmount,
+  ARCANE_MASTERY, BLESSING, BLESSING_FLAGS, BLESSING_OPTIONS, arcaneMasteryHeld, blessingAmount, wisdomAtTurn, wisdomTurnMana,
   blessingEffectsOf, blessingFlag, blessingFlagsOf, blessingOption, blessingReplaces, blessingTargets,
   blessingsEndedBy, mightBonus, QUARRY_DOWN_FLAG, quarryMarkDropped, wisdomRegain
 } from "../rules/class-pass.mjs";
@@ -122,7 +122,7 @@ export async function judgeClassPassUse({ actor, item, onUse, list = [] } = {}) 
   const tier = actor.system?.tier ?? 1;
   const choice = await chooseOption(item, BLESSING_OPTIONS.map(o => ({
     key: o.key, name: optionName(o),
-    description: game.i18n.format(o.text, { n: blessingAmount(o.kind, { tier, rank }) })
+    description: game.i18n.format(o.text, { n: blessingAmount(o.kind, { tier, rank }), turn: wisdomTurnMana(tier) })
   })), null, { prompt: picked.targets.length === 1
     ? game.i18n.format("AZEROTH.Blessing.PromptOne", { name: actor.name })
     : game.i18n.format("AZEROTH.Blessing.Prompt", { name: actor.name, n: picked.targets.length }) });
@@ -195,12 +195,13 @@ export async function landClassPassUse({ actor, item, plan } = {}) {
  * after (D-745's order: a failed create leaves the old one standing). True where it stands.
  */
 export async function writeBlessing({ by, target, option, amount, img = null }) {
-  const flag = blessingFlag({ option: option.key, by: by.uuid, amount, source: BLESSING.feature });
+  const turn = wisdomTurnMana(by?.system?.tier ?? 1);
+  const flag = blessingFlag({ option: option.key, by: by.uuid, amount, source: BLESSING.feature, turn });
   if (!flag || !target?.isOwner) return false;
   const old = blessingReplaces(blessingEffectsOf([...(target.effects ?? [])]), by.uuid);
   const made = await target.createEmbeddedDocuments("ActiveEffect", [{
     name: optionName(option), img: img ?? "icons/svg/angel.svg", origin: by.uuid,
-    description: game.i18n.format(option.text, { n: amount }),
+    description: game.i18n.format(option.text, { n: amount, turn }),
     showIcon: CONST.ACTIVE_EFFECT_SHOW_ICON?.ALWAYS ?? 2,
     flags: { [SCOPE]: { [BLESSING_FLAGS[option.kind]]: flag } }
   }]);
@@ -236,7 +237,28 @@ export function blessingMightRow({ actor, weapon = false, hit = false, damage = 
 }
 
 /**
- * **BLESSING OF WISDOM AT A SHORT REST** (02: *when the target finishes a Short Rest, it regains Mana equal to
+ * **BLESSING OF WISDOM AT THE START OF A TURN** (02: *at the start of each of its turns in a fight, the target
+ * regains 1 Mana, or 2 from tier 3*; D-2634): Mana alone, one delta through the pool's queue, so a spend or a
+ * gain landing beside it is never written over. `AzerothCombat#_effectTicks` calls it on the active GM's
+ * client, as every turn-start beat runs (D-627). A creature with no Mana gains nothing here. The card's lines,
+ * saying what moved.
+ *
+ * @param {Actor} actor
+ * @returns {Promise<string[]>}
+ */
+export async function wisdomAtTurnStart(actor) {
+  const n = wisdomAtTurn(blessingFlagsOf([...(actor?.effects ?? [])]));
+  if (!n) return [];
+  const pool = manaPool(actor.poolSnapshot?.() ?? []);
+  if (!pool) return [];
+  const { adjustPool } = await import("../documents/pool-writes.mjs");
+  const done = await adjustPool(actor, { kind: pool.kind, name: pool.name, itemId: pool.itemId ?? null }, n);
+  const moved = Math.max(0, (done?.after ?? 0) - (done?.before ?? 0));
+  return moved > 0 ? [game.i18n.format("AZEROTH.Use.RegenMana", { name: actor.name, n: moved, source: game.i18n.localize("AZEROTH.Blessing.Wisdom") })] : [];
+}
+
+/**
+ * **BLESSING OF WISDOM AT A SHORT REST** (02: *when the target finishes a Short Rest, it also regains Mana equal to
  * twice your tier, and a target with no Mana regains that much of its Power instead*): through `adjustPool`, a
  * delta in the actor's own pool queue, after the rest's own pools are written. The rest card's gains.
  *

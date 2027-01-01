@@ -79,6 +79,13 @@ export const STACK = 20;
  */
 export const POISON_STACK = 2;
 
+/**
+ * 08 §11: *A gathered material over 1 lb stacks two to a slot. Two of the same material from section 17 share
+ * one bag slot, and the third starts a second.* (D-2635; the lead: *"Two to a slot"*). Ore, stone, bars, hides,
+ * gems, essences and powders; a material of 1 lb or less keeps `STACK`. `isHeavyMaterial` says which.
+ */
+export const MATERIAL_STACK = 2;
+
 /** 08 §11: *You wear up to four containers at once.* */
 export const MAX_CONTAINERS = 4;
 
@@ -278,6 +285,16 @@ export function isPoison(item) {
 /** 08 §12's poisons section, as a stamped `source.section` ends: `12 · Consumables · Poisons`. */
 const POISON_SECTION_RE = /·\s*Poisons\s*$/;
 
+/**
+ * Whether an item is one of 08 §17's gathered materials heavier than 1 lb (`MATERIAL_STACK`, D-2635), read off
+ * the family the parser stamps on `system.material` and never off the name.
+ */
+export function isHeavyMaterial(item) {
+  if (!item || (item.type !== undefined && item.type !== null && item.type !== "gear")) return false;
+  const sys = sysOf(item);
+  return Boolean(sys.material?.family) && !isLight(sys.weight);
+}
+
 /** Every row that is a thing, with an id. The one filter every export opens on. */
 function things(items) {
   return [...(items ?? [])].filter(item => item && idOf(item) && isThing(item));
@@ -402,6 +419,8 @@ export function bagSlotsOf(item) {
   if (each !== null) return each * units;
   // *A poison stacks two to a slot* (08 §11, D-2572), whatever it weighs.
   if (isPoison(item)) return Math.ceil(units / POISON_STACK);
+  // *A gathered material over 1 lb stacks two to a slot* (08 §11, D-2635).
+  if (isHeavyMaterial(item)) return Math.ceil(units / MATERIAL_STACK);
   const weight = sysOf(item).weight;
   return isLight(weight) ? Math.ceil(units / STACK) : sizeOf(weight) * units;
 }

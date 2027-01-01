@@ -470,7 +470,7 @@ import {
 import { GADGET_TWICE_FLAG } from "../rules/gadgets.mjs";
 import { GRAVE_BOND_RESISTED_FLAG, graveBondFor, resistedBonds, withResistedBond } from "../rules/bound.mjs";
 import { TRAP_FLAG, cleanTrap, trapArea, trapOf, trapsToLift } from "../rules/traps.mjs";
-import { shackleRounds } from "../rules/class-talents.mjs";
+import { castingTestSchool, castsEngagedFor, shackleRounds } from "../rules/class-talents.mjs";
 // 04's Empowered Mending on Mass Mend: the feet a talent adds to a feature's reach (the Priest gap).
 import { reachWidenFor } from "../rules/class-talents.mjs";
 import { shapeEntryOf } from "../rules/shapes.mjs";
@@ -8401,11 +8401,14 @@ function dispelRefusalWords(row) {
  * `openGateWindows` and hands it in as `window`; this takes it and never opens one of its own, so nothing a
  * reactor can refuse stands between the payment and the gate.
  *
+ * **THE SCHOOL IS THE DOOR'S TO SAY** (D-2636): `school` is the spell's or the feature's, or null where it has
+ * none, so a talent that lets a school be cast while Engaged reaches this Test as it reaches the dialog's.
+ *
  * @param {Actor} actor
- * @param {{dc: number, window: object}} o
+ * @param {{dc: number, window: object, school: string|null}} o
  * @returns {Promise<AzerothRoll|null>}  null where no open window was handed in
  */
-export async function gateCastingTest(actor, { dc, window = null }) {
+export async function gateCastingTest(actor, { dc, window = null, school = null }) {
   if (!window?.ok || window.settled === true) {
     ui.notifications?.warn(game.i18n.localize("AZEROTH.Cast.Window.GateMissing"));
     return null;
@@ -8420,8 +8423,9 @@ export async function gateCastingTest(actor, { dc, window = null }) {
   // dialog opens, so it counts as a skipped dialog counts it.
   const augmentRow = augmentModifierFor(actor);
   if (augmentRow) modifiers.push(augmentRow);
-  // A Casting Test made while Engaged takes its Bane (06 §5), as every casting roll does.
-  const engaged = engagedNow(actor);
+  // A Casting Test made while Engaged takes its Bane (06 §5), as every casting roll does, but not in a school a
+  // talent lets this caster use in melee (04's Zealotry and its kin; D-2636).
+  const engaged = engagedNow(actor) && !castsEngagedFor(actor.takenTalents?.() ?? [], school).ids.length;
   const roll = AzerothRoll.build({ dc, modifiers, boons: 0, banes: (engaged ? 1 : 0) + spellLock.banes, kind: "casting", rollData: actor.getRollData(), roller: actor, chosen: null });
   roll.options.spellLock = { castId: spellLock.castId, banes: spellLock.banes };
   if (spellLock.banes > 0) roll.options.provenance.push({ label: "Spell Lock", value: null,
@@ -9233,7 +9237,7 @@ async function landSpiritCasting(plan, { actor, item, success, tierNow, extraRol
     for (const g of pick.gated) {
       const gateDc = castingDC({ tier: tierNow, targetDefense: pick.target.system?.defense ?? null });
       // Its window was opened before the Use was paid (O-788; `useFeature`'s `openGateWindows`).
-      const test = await gateCastingTest(actor, { dc: gateDc, window: nextGateWindow(gateWindows) });
+      const test = await gateCastingTest(actor, { dc: gateDc, window: nextGateWindow(gateWindows), school: castingTestSchool({ item }) });
       if (!test) return null;
       extraRolls.push(test);
       const passed = gatePassed(test.outcome, g.sl);
@@ -12785,7 +12789,7 @@ export async function useFeature({
       for (const g of pick.gated) {
         const gateDc = castingDC({ tier: tierNow, targetDefense: pick.target.system?.defense ?? null });
         // Its window was opened before the payment (O-788), with the Use's own.
-        const test = await gateCastingTest(actor, { dc: gateDc, window: nextGateWindow(gateWindows) });
+        const test = await gateCastingTest(actor, { dc: gateDc, window: nextGateWindow(gateWindows), school: castingTestSchool({ item }) });
         if (!test) { await dropWindows(); return null; }
         extraRolls.push(test);
         const passed = gatePassed(test.outcome, g.sl);

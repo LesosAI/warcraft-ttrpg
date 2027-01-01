@@ -46,6 +46,8 @@ const TEMPLATES = [
   "systems/azeroth-rpg/templates/chat/loot-card.hbs",
   // The auction house: open, and a lot sold.
   "systems/azeroth-rpg/templates/chat/auction-card.hbs",
+  // What changed hands in a trade.
+  "systems/azeroth-rpg/templates/chat/trade-card.hbs",
   "systems/azeroth-rpg/templates/actor/npc-banner.hbs",
   "systems/azeroth-rpg/templates/actor/npc-statistics.hbs",
   "systems/azeroth-rpg/templates/actor/npc-traits.hbs",

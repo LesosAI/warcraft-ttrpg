@@ -54,7 +54,8 @@ import { enrich } from "../helpers/enrich.mjs";
 import { coins } from "../helpers/coins.mjs";
 import { accepts, containerOf, isContainer } from "../rules/containers.mjs";
 // What a thing takes and where it may go, in bag slots (05, 08 §11; D-735).
-import { BASE_SLOTS, isMount, ledger, slotsIn } from "../rules/slots.mjs";
+import { BASE_SLOTS, CARRIED_TYPES, isMount, ledger, slotsIn } from "../rules/slots.mjs";
+import { lootGM } from "../documents/loot-offer.mjs";
 import { augmentModifierFor, canCarry, castingAugmentFor, heldAugment } from "../rules/augments.mjs";
 import { isWornSlot } from "../rules/worn.mjs";
 // What a row is worth putting on the hotbar (the lead, 2026-09-13). The PURE
@@ -4557,6 +4558,14 @@ export function itemContextMenu(sheet) {
     { label: "AZEROTH.Scroll.Menu", icon: "fa-solid fa-scroll",
       visible: target => { const item = itemOf(target); return isScroll(item) && isInscribed(item); },
       onClick: (event, target) => { const item = itemOf(target); return item ? castItemSpell(actor, item, 0, event) : null; } },
+    // **TRADE** (D-2637): this thing into the trade this character has open, or a new one. A direct call; the
+    // door says why in words where it cannot.
+    ...["AZEROTH.Trade.Menu", "AZEROTH.Trade.MenuNoGM"].map((label, off) => ({ label, icon: "fa-solid fa-right-left",
+      visible: target => { return CARRIED_TYPES.includes(itemOf(target)?.type) && actor.type === "character" && actor.isOwner && !actor.isToken && Boolean(lootGM()) === !off; },
+      onClick: async (event, target) => {
+        const item = itemOf(target);
+        return item ? (await import("./trade-window.mjs")).openTradeFor(actor, item) : null;
+      } })),
     // The hotbar (the lead, 2026-09-13). Not a sheet ACTION: nothing in a
     // template carries it, and the audit's MENU_ONLY names only registered
     // actions - this is a menu entry with a direct call, so there is nothing

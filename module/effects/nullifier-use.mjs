@@ -128,7 +128,7 @@ export async function massNullifyQueryHandler({ actorUuid, index, source, target
       const result = await endNullifiedEffect({ dispeller: actor, target, effectId: choice.effectId,
         classification: classifications.get(choice.targetId)?.[choice.effectId] ?? null,
         gateTest: async () => {
-          const roll = await gateCastingTest(actor, { window: nextGateWindow(gateWindows), dc: castingDC({ tier: actor.system.tier ?? 1, targetDefense: target.system?.defense ?? null }) });
+          const roll = await gateCastingTest(actor, { window: nextGateWindow(gateWindows), school: null, dc: castingDC({ tier: actor.system.tier ?? 1, targetDefense: target.system?.defense ?? null }) });
           if (roll) rolls.push(roll);
           return roll;
         } });
