@@ -97,7 +97,7 @@ export function footprintOf(token, data = {}) {
 export function feetBetweenFootprints(a, b, grid = null) {
   const measuring = grid ?? globalThis.canvas?.grid ?? null;
   if (!measuring) return null;
-  return footprintApart(a, b, (p, q) => measuring.measurePath([p, q]).distance);
+  return footprintApart(a, b, (p, q) => measuring.measurePath([p, q]).distance, { unit: measuring.distance });
 }
 
 /**

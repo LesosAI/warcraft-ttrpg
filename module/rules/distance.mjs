@@ -209,7 +209,7 @@ export function reachHeld(weapons = []) {
  * |---|---|---|
  * | square | `squares`: the rectangle core lays out (`squareFootprint`) | per axis (`nearestSquares`), one measure |
  * | hex | `points`: the centres of core's occupied hexes | every pair (`nearestApart`) |
- * | gridless | `box`: the token's box shrunk by half a grid unit (`shrunkBox`) | per axis (`nearestBoxPoints`), one measure |
+ * | gridless | `box`: the token's box shrunk by half a grid unit (`shrunkBox`) | per axis (`nearestBoxPoints`), one measure, less `touchingFeet`'s slack |
  */
 
 /** Token dispositions, as `CONST.TOKEN_DISPOSITIONS` numbers them (14.367). */
@@ -316,6 +316,28 @@ export function nearestBoxPoints(a, b) {
   return { from: { x: xa, y: ya }, to: { x: xb, y: yb } };
 }
 
+/**
+ * **HOW WIDE A GAP STILL COUNTS AS TOUCHING ON A GRIDLESS SCENE**, as a share of a
+ * grid space (D-2660; the lead: *these three should be in melee with eachother*).
+ */
+export const GRIDLESS_SLACK = 0.25;
+
+/**
+ * A gridless distance with that slack taken off: a reading no more than a quarter
+ * space past a whole number of spaces is that number, so tokens a sliver apart are
+ * 5 ft apart and never 5.4. Anything closer than one space, or further past a
+ * whole number, is as measured.
+ *
+ * @param {number|null} feet
+ * @param {number} unit  feet in one grid space
+ * @returns {number|null}
+ */
+export function touchingFeet(feet, unit) {
+  if (!Number.isFinite(feet) || !(unit > 0) || feet < unit) return feet;
+  const whole = Math.floor(feet / unit) * unit;
+  return feet - whole <= (unit * GRIDLESS_SLACK) + 1e-6 ? whole : feet;
+}
+
 /** A footprint's points, for a pair of footprints of different shapes. */
 function pointsOf(footprint) {
   if (footprint.kind === "points") return footprint.points ?? [];
@@ -338,9 +360,10 @@ function pointsOf(footprint) {
  *   `{kind: "points", points, elevation}` or `{kind: "box", left, top, right, bottom, elevation}`
  * @param {object|null} b
  * @param {(p: object, q: object) => number|null} measure
+ * @param {{unit?: number}} [o]  feet in one grid space, which gives two boxes `touchingFeet`'s slack
  * @returns {number|null}
  */
-export function footprintApart(a, b, measure = () => null) {
+export function footprintApart(a, b, measure = () => null, { unit = 0 } = {}) {
   if (!a || !b) return null;
   const at = (point, elevation) => ({ x: point.x, y: point.y, elevation: Number(elevation) || 0 });
   if (a.kind === "squares" && b.kind === "squares" && a.size === b.size) {
@@ -350,7 +373,7 @@ export function footprintApart(a, b, measure = () => null) {
   }
   if (a.kind === "box" && b.kind === "box") {
     const { from, to } = nearestBoxPoints(a, b);
-    return nearestApart([at(from, a.elevation)], [at(to, b.elevation)], measure);
+    return touchingFeet(nearestApart([at(from, a.elevation)], [at(to, b.elevation)], measure), unit);
   }
   return nearestApart(pointsOf(a).map(p => at(p, a.elevation)), pointsOf(b).map(p => at(p, b.elevation)), measure);
 }
