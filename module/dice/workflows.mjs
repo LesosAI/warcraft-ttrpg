@@ -10878,7 +10878,7 @@ export async function useFeature({
     }
     const coneArea = areaFor(sys.area);
     const origin = { x: ownToken.center.x, y: ownToken.center.y };
-    const rotation = await pickFacing({ origin, area: coneArea, scene: canvas.scene, label: item.name });
+    const rotation = await pickFacing({ origin, area: coneArea, scene: canvas.scene, label: item.name, from: ownToken });
     if (rotation === null) return null;
     const data = regionDataFor({ item, areaText: sys.area, scene: canvas.scene, token: ownToken, origin, rotation, attach: false });
     const region = new CONFIG.Region.documentClass(data, { parent: canvas.scene });
@@ -18280,7 +18280,7 @@ async function judgeChampionUse({ actor, item, sys, onUse, list, ownToken, rank 
     // cones"*): the one origin reading the spell card's Place area takes (`areaOriginFor`).
     const origin = shape && onBoard ? areaOriginFor(shape, ownToken) : null;
     if (shape && onBoard && origin) {
-      const rotation = await pickFacing({ origin, area: shape, scene: canvas.scene, label: item.name });
+      const rotation = await pickFacing({ origin, area: shape, scene: canvas.scene, label: item.name, from: ownToken });
       if (rotation === null) return null;
       const data = regionDataFor({ item, areaText: area, scene: canvas.scene, token: ownToken, origin, rotation, attach: false });
       const region = new CONFIG.Region.documentClass(data, { parent: canvas.scene });

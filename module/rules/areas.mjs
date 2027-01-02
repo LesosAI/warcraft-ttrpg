@@ -130,6 +130,42 @@ export function areaFor(target) {
 }
 
 /**
+ * **AN AREA MEASURED FROM A CREATURE STARTS AT THE EDGE OF ITS SPACE**, not at its
+ * centre (the lead, 2027-01-01: *"token edge to token edge instead of center to
+ * center"*), as every distance between tokens already does (D-732). A circle on a
+ * creature reaches its radius past the edge, so half the creature's width is added;
+ * a cone or a line starts on the edge it faces.
+ *
+ * It applies only to an area the entry centres on a creature (the caster's `self`,
+ * or *one creature*'s `target`) and only where the origin is that creature's centre,
+ * so a point on the ground, and a relay's origin, stay where they were put.
+ *
+ * @param {object|null} area  `areaFor`'s shape
+ * @param {{origin: {x: number, y: number}, rotation?: number,
+ *          box?: {x: number, y: number, width: number, height: number}|null}} o
+ *   `box` is the creature's space in pixels
+ * @returns {{origin: {x: number, y: number}, extra: number}}  `extra` is pixels to
+ *   add to a circle's radius
+ */
+export function fromEdge(area, { origin, rotation = 0, box = null } = {}) {
+  const unchanged = { origin, extra: 0 };
+  if (!box || !origin || (area?.origin !== ORIGINS.SELF && area?.origin !== ORIGINS.TARGET)) return unchanged;
+  const halfW = Number(box.width) / 2;
+  const halfH = Number(box.height) / 2;
+  if (!(halfW > 0) || !(halfH > 0)) return unchanged;
+  // A quarter of the smaller half is slack for a token still gliding to its square.
+  const slack = Math.min(halfW, halfH) / 4;
+  if (Math.abs(origin.x - (box.x + halfW)) > slack || Math.abs(origin.y - (box.y + halfH)) > slack) return unchanged;
+  if (area.shape === "circle") return { origin, extra: Math.max(halfW, halfH) };
+  const radians = (Number(rotation) || 0) * (Math.PI / 180);
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const reach = Math.min(halfW / Math.abs(cos), halfH / Math.abs(sin));
+  const round = value => Math.round(value * 100) / 100;
+  return { origin: { x: round(origin.x + (cos * reach)), y: round(origin.y + (sin * reach)) }, extra: 0 };
+}
+
+/**
  * **AN AREA WHOSE SIZE IS THE CASTER'S INTELLIGENCE** (07 §12's Time Trap, D-864; the
  * lead: *"5ft x intelligence modifier"*, the radius the orchestrator's reading): *You lay
  * a glyph with a radius of 5 feet times your Intelligence modifier.* The glyph is a circle

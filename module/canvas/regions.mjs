@@ -16,7 +16,7 @@
  * like a rendering bug rather than a units bug.
  */
 
-import { areaFor, lengthenArea, picksTargets, widenArea } from "../rules/areas.mjs";
+import { areaFor, fromEdge, lengthenArea, picksTargets, widenArea } from "../rules/areas.mjs";
 import { placementSteps } from "../rules/placement.mjs";
 
 /** Feet -> pixels for a given scene's grid. */
@@ -63,6 +63,18 @@ export function shapeFor(area, origin, scale, rotation = 0) {
   }
 }
 
+/** A token's space in pixels, from a placeable or a document; null where there is none. */
+export function tokenBox(token, scene) {
+  const doc = token?.document ?? token ?? null;
+  const unit = scene?.grid?.size;
+  if (!doc || !unit || !Number.isFinite(doc.x) || !Number.isFinite(doc.y)) return null;
+  const size = doc.getSize?.() ?? { width: (doc.width ?? 1) * unit, height: (doc.height ?? 1) * unit };
+  // A Tiny creature still holds a whole space (D-732), so its edge is that space's.
+  const width = Math.max(size.width, unit);
+  const height = Math.max(size.height, unit);
+  return { x: doc.x - ((width - size.width) / 2), y: doc.y - ((height - size.height) / 2), width, height };
+}
+
 /**
  * The full Region document data for a spell's area.
  *
@@ -90,9 +102,11 @@ export function shapeFor(area, origin, scale, rotation = 0) {
  * @param {number} [options.lengthenFt]   Feet a talent adds to a cone's or a
  *   line's length (D-775: Cone of Cold's 5 a rank), through
  *   `rules/areas.mjs#lengthenArea`.
+ * @param {Token|TokenDocument} [options.around]  The creature an area *centered on
+ *   one creature* is centred on, whose edge it is then measured from (`fromEdge`).
  * @returns {object|null}  Region data, or null where the spell has no area.
  */
-export function regionDataFor({ spell = null, item = null, areaText = null, name = null, color = null, scene, origin, token = null, rotation = 0, title = null, attach = null, flags = null, widenFt = 0, lengthenFt = 0, areaShape = null }) {
+export function regionDataFor({ spell = null, item = null, areaText = null, name = null, color = null, scene, origin, token = null, rotation = 0, title = null, attach = null, flags = null, widenFt = 0, lengthenFt = 0, areaShape = null, around = null }) {
   // A spell's Target line, a feature's area (D-616), or a bare measurement
   // from the Measure control - one grammar, `areaFor`, for all three. An area the CAST
   // worked out (Time Trap's glyph, `rules/areas.mjs#intScaledArea`) is handed over whole.
@@ -102,8 +116,12 @@ export function regionDataFor({ spell = null, item = null, areaText = null, name
   const label = name ?? source?.name ?? "";
 
   const scale = pixelsPerFoot(scene);
-  const shape = shapeFor(area, origin, scale, rotation);
+  // Measured from the edge of the creature it is centred on, never its centre.
+  const measuredFrom = area.origin === "target" ? around : token;
+  const edge = fromEdge(area, { origin, rotation, box: tokenBox(measuredFrom, scene) });
+  const shape = shapeFor(area, edge.origin, scale, rotation);
   if (!shape) return null;
+  if (edge.extra) shape.radius += edge.extra;
 
   // "Centered on you" follows the caster. Attaching the Region to the token is
   // what makes that true for a lasting spell rather than only at the moment it

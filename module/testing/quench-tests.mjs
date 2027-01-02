@@ -3374,7 +3374,7 @@ function regionBatch(context) {
         "a 'centered on you' area follows the caster");
       assert.equal(region._source.attachment.token, tokenDoc.id,
         "the stored value is the id");
-      assert.equal(region.shapes[0].radius, 300, "15 ft at 20px a foot");
+      assert.equal(region.shapes[0].radius, 350, "15 ft past a Medium token's edge, at 20px a foot");
 
       await tokenDoc.delete();
       if (previous) await previous.view();
@@ -3458,8 +3458,8 @@ function regionBatch(context) {
         assert.ok(region, "no Region was placed");
         const shape = region.shapes[0];
         assert.equal(shape.type, "cone");
-        assert.closeTo(shape.x, 650, 0.5, "the cone does not start at the token's centre");
-        assert.closeTo(shape.y, 650, 0.5, "the cone does not start at the token's centre");
+        assert.closeTo(shape.x, 650, 0.5, "the cone does not start on the token's edge");
+        assert.closeTo(shape.y, 700, 0.5, "the cone does not start on the token's edge");
         assert.isBelow(facingGap(shape.rotation, 90), 0.5, `the cone faces ${shape.rotation}, not the press below its caster`);
         assert.isNull(region._source.attachment.token, "an aimed cone must not follow its caster");
         assert.isNull(aimPreview(), "the aim preview outlived the pick");

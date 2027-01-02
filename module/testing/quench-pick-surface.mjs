@@ -219,8 +219,9 @@ export function pickSurfaceBatch(context) {
           const last = announced.at(-1);
           return last?.points && facingGap(last.rotation, 90) < 0.01 ? last : null;
         }, "the aim drawn towards the pointer on the surface");
-        const origin = { x: 650, y: 650 };
-        assert.deepEqual({ ...drawn.origin }, origin, "the cone does not start at the caster's token");
+        // Aimed straight down, the cone starts on the token's bottom edge.
+        const origin = { x: 650, y: 700 };
+        assert.deepEqual({ ...drawn.origin }, origin, "the cone does not start on the caster's edge");
         assert.equal(drawn.area?.shape, "cone");
         assert.deepEqual([...drawn.points], outline(areaFor("A 15 ft cone"), origin, 20, drawn.rotation),
           "the announced outline is not the polygon the board draws");
@@ -238,7 +239,7 @@ export function pickSurfaceBatch(context) {
         assert.ok(region, "no Region was placed");
         const shape = region.shapes[0];
         assert.equal(shape.type, "cone");
-        assert.closeTo(shape.x, 650, 0.5);
+        assert.closeTo(shape.x, 700, 0.5);
         assert.closeTo(shape.y, 650, 0.5);
         assert.isBelow(facingGap(shape.rotation, 0), 0.5, `the cone faces ${shape.rotation}, not the press on the surface`);
         assert.isNull(announced.at(-1), "the end of the aim was not announced");

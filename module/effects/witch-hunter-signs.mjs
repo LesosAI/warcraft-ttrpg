@@ -208,7 +208,7 @@ async function judgeCone(actor, item, list, plan, own) {
     const { areaOriginFor, pickFacing } = await import("../canvas/place.mjs");
     const origin = areaOriginFor(shape, own);
     if (origin) {
-      const rotation = await pickFacing({ origin, area: shape, scene: canvas.scene, label: SIGNS[plan.sign].name });
+      const rotation = await pickFacing({ origin, area: shape, scene: canvas.scene, label: SIGNS[plan.sign].name, from: own });
       if (rotation === null) return null;
       const { regionDataFor } = await import("../canvas/regions.mjs");
       const { creaturesInArea } = await import("../canvas/engaged.mjs");

@@ -914,12 +914,16 @@ export function growAreas(scene, caster, token = null) {
       // D-1713): the radius in feet off the shape, grown by `grownRadius`, which answers null at
       // the ceiling, so an area there is left alone.
       const radiusFt = (Number(data.radius) || 0) / scale;
-      const nextFt = grownRadius(radiusFt, feet, f.areaTick?.growsMax ?? null);
+      // A circle on a creature is drawn past its edge (`rules/areas.mjs#fromEdge`), so the
+      // ceiling is judged on the rule's own radius and the edge is kept on top of it.
+      const ruleFt = Number(area?.distanceFt) > 0 ? Number(area.distanceFt) : radiusFt;
+      const edgeFt = Math.max(0, radiusFt - ruleFt);
+      const nextFt = grownRadius(ruleFt, feet, f.areaTick?.growsMax ?? null);
       if (nextFt === null) continue;
-      const added = nextFt - radiusFt;
+      const added = nextFt - ruleFt;
       updates.push({
         _id: region.id,
-        shapes: [{ ...data, radius: nextFt * scale }],
+        shapes: [{ ...data, radius: (nextFt + edgeFt) * scale }],
         ...(area ? { [`flags.${SCOPE}.area`]: { ...area, distanceFt: (Number(area.distanceFt) || 0) + added } } : {})
       });
     }

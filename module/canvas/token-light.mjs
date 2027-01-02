@@ -36,7 +36,14 @@ export function tokenLightTokenClass(BaseToken) {
         this.refreshTokenLight();
     }
 
-    refreshTokenLight({ deleted = false } = {}) {
+    refreshTokenLight(options = {}) {
+      // Reading a status builds an unlinked token's actor, which applies its statuses and comes back here.
+      if (this.tokenLightReading) return;
+      this.tokenLightReading = true;
+      try { this.drawTokenLight(options); } finally { this.tokenLightReading = false; }
+    }
+
+    drawTokenLight({ deleted = false } = {}) {
       const dark = deleted || this.destroyed || this.isPreview || this.document.hidden
         || this.document.hasStatusEffect(CONFIG.specialStatusEffects.BURROW);
       const light = dark ? null : widestLight(litLights(this.actor));
@@ -85,5 +92,6 @@ export function registerTokenLightHooks() {
     if (token.tokenLightSource && !game.settings.get("core", "visionAnimation"))
       token.movementAnimationPromise?.finally(() => token.refreshTokenLight());
   });
-  Hooks.on("applyTokenStatusEffect", token => token.refreshTokenLight?.());
+  // Deferred: core applies a status while it is still building the token's actor.
+  Hooks.on("applyTokenStatusEffect", token => queueMicrotask(() => token.refreshTokenLight?.()));
 }

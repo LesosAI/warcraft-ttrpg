@@ -239,8 +239,8 @@ export function measureBatch(context) {
         assert.ok(canvas.controls.children.find(c => c.name === AIM_PREVIEW && !c.destroyed), "no aim drawn on the board");
         pressBoard({ x: 650, y: 950 });
         const cone = await landed;
-        assert.closeTo(cone.shapes[0].x, 650, 0.5, "the measured cone does not start at the selected token's centre");
-        assert.closeTo(cone.shapes[0].y, 650, 0.5, "the measured cone does not start at the selected token's centre");
+        assert.closeTo(cone.shapes[0].x, 650, 0.5, "the measured cone does not start on the selected token's edge");
+        assert.closeTo(cone.shapes[0].y, 700, 0.5, "the measured cone does not start on the selected token's edge");
         assert.isBelow(facingGap(cone.shapes[0].rotation, 90), 0.5, `the measured cone faces ${cone.shapes[0].rotation}, not the press below the token`);
         assert.isNull(cone._source.attachment.token, "a measured cone follows the token");
       } finally {

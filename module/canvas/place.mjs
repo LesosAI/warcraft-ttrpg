@@ -47,12 +47,12 @@
  * time, each announced once each way - is `rules/placement.mjs#pickTracker`.
  */
 
-import { areaFor, lengthenArea, widenArea } from "../rules/areas.mjs";
+import { areaFor, fromEdge, lengthenArea, widenArea } from "../rules/areas.mjs";
 import {
   AIM_PREVIEW_HOOK, PICK_MODES, PICK_OUTCOMES, PICK_STATE_HOOK, STEP_ORIGINS, aimPreviewData, facingDegrees,
   finitePoint, outline, pickTracker, placementSteps, recordedOrigin
 } from "../rules/placement.mjs";
-import { pixelsPerFoot, placeArea, schoolColor } from "./regions.mjs";
+import { pixelsPerFoot, placeArea, schoolColor, tokenBox } from "./regions.mjs";
 
 /** The aim preview's name on `canvas.controls`, which a test looks for. */
 export const AIM_PREVIEW = "azeroth-aim-preview";
@@ -368,7 +368,7 @@ export function pickPoint({ hint = null, onMove = null, mode = PICK_MODES.POINT,
  * @param {string|null} [options.color]            The Region's colour.
  * @returns {Promise<number|null>}  The facing in degrees, in [0, 360).
  */
-export async function pickFacing({ origin, area, scene = null, label = "", color = null } = {}) {
+export async function pickFacing({ origin, area, scene = null, label = "", color = null, from = null } = {}) {
   if (!origin || !area) return null;
   const board = scene ?? canvas?.scene;
   const scale = pixelsPerFoot(board);
@@ -382,11 +382,13 @@ export async function pickFacing({ origin, area, scene = null, label = "", color
   const draw = point => {
     if (!open) return;
     const rotation = point ? facingDegrees(origin, point, deadZone()) : null;
-    const points = rotation === null ? null : outline(area, origin, scale, rotation);
+    // A cone or a line on a creature starts on the edge it faces (`fromEdge`), as the Region will.
+    const start = rotation === null ? origin : fromEdge(area, { origin, rotation, box: tokenBox(from, board) }).origin;
+    const points = rotation === null ? null : outline(area, start, scale, rotation);
     // Announced for a view that cannot see `canvas.controls` - a 3D one - on
     // every draw, whether or not the 2D preview could be drawn (D-763).
     Hooks.callAll(AIM_PREVIEW_HOOK, aimPreviewData({
-      origin, area, rotation: points ? rotation : null, points, color: shade, label, sceneId: board?.id ?? null
+      origin: start, area, rotation: points ? rotation : null, points, color: shade, label, sceneId: board?.id ?? null
     }));
     if (!preview || preview.destroyed) return;
     preview.clear();
@@ -579,19 +581,29 @@ export async function placeItemArea({ item = null, actor = null, areaText = null
     if (area.space === true && typeof scene.grid?.getCenterPoint === "function") origin = scene.grid.getCenterPoint(origin);
   }
 
+  // **A CIRCLE CENTERED ON ONE CREATURE IS CENTRED ON THE ONE PRESSED**, and reaches its
+  // radius past that creature's edge (`fromEdge`).
+  let around = null;
+  if (area.origin === "target" && steps.origin !== STEP_ORIGINS.TOKEN && recorded.use !== "recorded") {
+    around = tokenAt(origin, scene);
+    if (around) origin = centreOf(around) ?? origin;
+  }
+
   // A cone or a line points somewhere, and only the caster knows where.
   let rotation = 0;
   if (steps.facing) {
     rotation = await pickFacing({
       origin, area, scene, label,
-      color: color ?? schoolColor(item?.system?.school)
+      color: color ?? schoolColor(item?.system?.school),
+      from: steps.origin === STEP_ORIGINS.TOKEN ? caster : null
     });
     if (rotation === null) return null;
   }
 
   return (createArea ?? placeArea)({
     item, areaText: text, name: label, color, scene, origin, rotation,
-    token: caster, attach: anchored ? true : steps.attach, flags, widenFt, lengthenFt, ...(areaShape ? { areaShape } : {})
+    token: caster, attach: anchored ? true : steps.attach, flags, widenFt, lengthenFt, ...(areaShape ? { areaShape } : {}),
+    ...(around ? { around } : {})
   });
 }
 
@@ -620,6 +632,15 @@ export function areaOriginFor(area, token) {
 function centreOf(token) {
   const point = token?.center ?? token?.object?.center ?? token?.getCenterPoint?.() ?? null;
   return point && Number.isFinite(point.x) && Number.isFinite(point.y) ? point : null;
+}
+
+/** The creature's token whose space holds a point, for an area centred on one creature. */
+function tokenAt(point, scene) {
+  return (canvas?.tokens?.placeables ?? []).find(token => {
+    // Only a token this user can see, so a press never gives away a hidden creature.
+    const box = token.actor && token.visible !== false ? tokenBox(token, scene) : null;
+    return Boolean(box) && point.x >= box.x && point.x < box.x + box.width && point.y >= box.y && point.y < box.y + box.height;
+  }) ?? null;
 }
 
 /** The caster's token on the current scene, if they have one. */

@@ -370,7 +370,7 @@ export async function prepareBossPress({ actor, row, targets = [] } = {}) {
     if (!area) return refuse("AZEROTH.Area.NoArea", {});
     const { pickFacing } = await import("../canvas/place.mjs");
     const origin = { x: own.center.x, y: own.center.y };
-    const rotation = await pickFacing({ origin, area, scene: own.document.parent, label: name });
+    const rotation = await pickFacing({ origin, area, scene: own.document.parent, label: name, from: own });
     if (rotation === null || rotation === undefined) return dismissed();
     pre.rotation = rotation;
     pre.lineFt = area.distanceFt;

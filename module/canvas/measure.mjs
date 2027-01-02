@@ -62,7 +62,7 @@ export function areaTextFor(shape, distanceFt) {
  * a line. Pure of any dialog, so a test can call it.
  * @returns {Promise<RegionDocument|null>}
  */
-export async function measureArea({ shape = "circle", distanceFt = 15, scene, origin, rotation = 0 } = {}) {
+export async function measureArea({ shape = "circle", distanceFt = 15, scene, origin, rotation = 0, token = null } = {}) {
   if (!scene || !origin) return null;
   const d = Math.max(1, Math.trunc(Number(distanceFt)) || 1);
   // The mark goes on WITH the Region rather than in a second write after it,
@@ -74,6 +74,7 @@ export async function measureArea({ shape = "circle", distanceFt = 15, scene, or
     scene,
     origin,
     rotation,
+    token,
     flags: { measured: true }
   });
 }
@@ -127,10 +128,11 @@ async function measureFromTool(shape) {
 
   let rotation = 0;
   if (steps.facing) {
-    rotation = await pickFacing({ origin, area, scene, label: text, color: MEASURE_COLOR });
+    const from = steps.origin === STEP_ORIGINS.TOKEN ? token : null;
+    rotation = await pickFacing({ origin, area, scene, label: text, color: MEASURE_COLOR, from });
     if (rotation === null) return null;
   }
-  return measureArea({ shape, distanceFt: distance, scene, origin, rotation });
+  return measureArea({ shape, distanceFt: distance, scene, origin, rotation, token: steps.origin === STEP_ORIGINS.TOKEN ? token : null });
 }
 
 /** Clear every measured area on the viewed scene, and say how many went. */

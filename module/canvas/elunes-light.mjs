@@ -16,7 +16,14 @@ export function elunesLightTokenClass(BaseToken) {
         this.refreshElunesLight();
     }
 
-    refreshElunesLight({ deleted = false } = {}) {
+    refreshElunesLight(options = {}) {
+      // Reading a status builds an unlinked token's actor, which applies its statuses and comes back here.
+      if (this.elunesLightReading) return;
+      this.elunesLightReading = true;
+      try { this.drawElunesLight(options); } finally { this.elunesLightReading = false; }
+    }
+
+    drawElunesLight({ deleted = false } = {}) {
       const radius = deleted || this.destroyed || this.isPreview ? 0 : elunesLightRadius({
         confirmed: this.document.getFlag(scope, flag) === true,
         hidden: this.document.hidden,
@@ -49,7 +56,8 @@ export function registerElunesLightHooks() {
     Hooks.on(event, item => { if (item.type === 'talent') refresh(item.parent); });
   Hooks.on('updateActor', actor => refresh(actor));
   Hooks.on('updateToken', token => token.object?.refreshElunesLight?.());
-  Hooks.on('applyTokenStatusEffect', token => token.refreshElunesLight?.());
+  // Deferred: core applies a status while it is still building the token's actor.
+  Hooks.on('applyTokenStatusEffect', token => queueMicrotask(() => token.refreshElunesLight?.()));
 }
 
 export async function useElunesLight(actor, source) {

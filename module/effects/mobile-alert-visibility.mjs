@@ -57,8 +57,10 @@ export function registerMobileFlareVisibility() {
     }
     canvas.perception?.update({ refreshVision: true });
   };
-  for (const hook of ["canvasReady", "updateWorldTime", "updateToken", "createAmbientLight", "updateAmbientLight", "deleteAmbientLight", "applyTokenStatusEffect"])
+  for (const hook of ["canvasReady", "updateWorldTime", "updateToken", "createAmbientLight", "updateAmbientLight", "deleteAmbientLight"])
     Hooks.on(hook, refresh);
+  // Deferred: core applies a status while it is still building the token's actor, and `refresh` reads it.
+  Hooks.on("applyTokenStatusEffect", () => queueMicrotask(refresh));
   // Lighting rebuilds its polygon after document hooks. Refresh the filter
   // after that rebuild without requesting another lighting/vision cycle.
   Hooks.on("lightingRefresh", () => {
