@@ -119,6 +119,7 @@ import { endAffliction } from "../effects/afflictions.mjs";
 import { handLay } from "../effects/bare-afflictions.mjs";
 import { bareKind } from "../rules/bare-afflictions.mjs";
 import { coins } from "../helpers/coins.mjs";
+import { keepTyping } from "../helpers/keep-typing.mjs";
 // The Profession tab (D11 §12; D-1903 to D-1930): the laws it reads, the doors it presses, and
 // its pure view model (`rules/profession-sheet.mjs`).
 import {
@@ -6208,6 +6209,12 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
   /*  The Profession tab's listeners               */
   /* -------------------------------------------- */
 
+  /** @override Core restores a redrawn field's focus and not its cursor (`helpers/keep-typing.mjs`). */
+  _syncPartState(partId, newElement, priorElement, state) {
+    super._syncPartState(partId, newElement, priorElement, state);
+    if (partId === "profession") keepTyping(priorElement, newElement, state.focus, 'input[data-prof-filter="search"]');
+  }
+
   /**
    * Everything the Profession tab needs that an `actions` entry cannot carry, DELEGATED ONCE per
    * rendered frame (the bags' pattern): the Forge's selects, the filters, the biome, the node and
@@ -6248,7 +6255,8 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       return null;
     });
 
-    // The search re-renders on a pause, and core restores the box's focus and caret by its id.
+    // The search re-renders on a pause. Core restores the box's focus by its id, and
+    // `_syncPartState` its cursor.
     root.addEventListener("input", event => {
       const el = event.target;
       if (!inTab(el) || el.dataset?.profFilter !== "search") return;
