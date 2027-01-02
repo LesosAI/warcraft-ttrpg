@@ -169,6 +169,7 @@ import { annotateMitigation } from "../dice/annotate.mjs";
 import { attackSpecFor, delegatedAbilitySpell, isPressable } from "../rules/ability-automation.mjs";
 // 08 §7's Greater School enchantment, and 08 §5's Pierce read leniently.
 import { ratingAfterSignature, weaponDamageSpec } from "../rules/damage-spec.mjs";
+import { wandSchool } from "../rules/wands.mjs";
 // What the blow is about to meet, for the dialog's Damage line (the lead's 29).
 import { describeDamage, resolveDamage } from "../rules/mitigation.mjs";
 import { baseTrait } from "../rules/bestiary.mjs";
@@ -2539,7 +2540,9 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
   if (damageSpec) {
     const converted = weaponDamageSpec({ rating: damageSpec.rating, traits: traitNames }, await traitSchools());
     const gadgetSchool = weapon.gadget && sys.damageType && AZEROTH.damageTypes[sys.damageType] && sys.damageType !== "physical" ? sys.damageType : null;
-    damageSpec = { ...damageSpec, kind: gadgetSchool ? "magical" : converted.kind, school: gadgetSchool ?? converted.school, penetration: converted.penetration };
+    // **A WAND'S DAMAGE IS MAGICAL** (08 §7; D-2659): Arcane, unless its enchantment or a Spellpower it grants names a school.
+    const wandDamage = sys.wand ? wandSchool({ traits: traitNames, grants: weapon.flags?.["azeroth-rpg"]?.grants }) : null;
+    damageSpec = { ...damageSpec, kind: gadgetSchool || wandDamage ? "magical" : converted.kind, school: gadgetSchool ?? wandDamage ?? converted.school, penetration: converted.penetration };
     // Starfire Arrow's shot keeps its own school (D-912).
     if (phantom) damageSpec = { ...damageSpec, kind: "magical", school: phantom.type };
     // **04's FLAMETONGUE, HELD** (its 1 Mana is O-188's, D-779), **REWRITTEN BY THE CLASS
@@ -2607,7 +2610,7 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
   // rank* - the farthest the band allows, never where its Bane begins.
   // The identifier rides too: the Sovereign's Claws are struck on Dexterity (08 §5's Deft; D-1160).
   // And 08 §5's Farshot (Greater) doubles the Range the shot is measured against.
-  const shape = { launcher: sys.launcher ?? null, range: farshot(traitNames, sys.range ?? null).range, traits: traitNames, identifier: sys.identifier ?? null, longshot: rangeStretchFor(actor.takenTalents?.() ?? []).percent };
+  const shape = { launcher: sys.launcher ?? null, range: farshot(traitNames, sys.range ?? null).range, traits: traitNames, identifier: sys.identifier ?? null, longshot: rangeStretchFor(actor.takenTalents?.() ?? []).percent, wand: sys.wand === true };
   // **A HAMMER OR A MACE THROWN FOR STORM BOLT** (04: *For this attack a weapon of the
   // hammer or mace type counts as Thrown (20 ft), and an attack made with one uses
   // Strength*; the Legacy branches' door 15): the throw is a way of striking this
@@ -2637,7 +2640,7 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
     const { relentlessOpportunityReach } = await import("../effects/death-knight-talents.mjs");
     reachBonus = relentlessOpportunityReach(actor);
   }
-  const plan = attackPlan(struckShape, { distance, engaged: engagedNow(actor), mode, reachBonus, scores: deftScores(system.abilities) });
+  const plan = attackPlan(struckShape, { distance, engaged: engagedNow(actor), mode, reachBonus, scores: deftScores(system.abilities, system.wandAbility) });
   // **A WAY THE WEAPON HAS NOT GOT IS REFUSED IN WORDS** (D-731's review). A
   // caller that settles the way is never quietly handed another: a Javelin
   // forced into the hand used to be thrown. `mode` is this door's public option,
@@ -2689,7 +2692,7 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
       rangeBand: v.band,
       engaged: v.engaged,
       // What it is struck with (D-725), the way it is struck (D-731).
-      strike: strikeFor(byRider ? { ...facts, traits: struckShape.traits } : facts, { ammunition: ammunitionFacts, mode: m }),
+      strike: strikeFor(byRider ? { ...facts, traits: struckShape.traits } : facts, { ammunition: ammunitionFacts, mode: m, school: sys.wand ? damageSpec?.school : null }),
       refused: v.refused,
       ...(byRider ? { throwAs: thrownByRider } : {}),
       // **A HAMMER THAT THROWS ALREADY, THROWN FOR STORM BOLT** (the B6 review): the

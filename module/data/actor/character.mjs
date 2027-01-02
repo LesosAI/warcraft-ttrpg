@@ -9,6 +9,7 @@ import { AZEROTH } from "../../config.mjs";
 import { deathStepLimitFor } from "../../rules/sacrifice.mjs";
 import { dispersionFor } from "../../rules/dispersion.mjs";
 import { grantsFor, grantsOn } from "../../rules/grants.mjs";
+import { wandAbility } from "../../rules/wands.mjs";
 // A GM's own Damage Rating and Casting bonuses on what is equipped (2026-11-02).
 import { bonusTotals } from "../../rules/item-bonuses.mjs";
 import { signatureEffects, steppedSize } from "../../rules/signatures.mjs";
@@ -34,7 +35,7 @@ import {
   secondaryLevel,
   tierForLevel
 } from "../../rules/progression.mjs";
-import { suitEffects } from "../../rules/armor.mjs";
+import { headPiece, suitEffects, withHeadPiece } from "../../rules/armor.mjs";
 import { DEFAULT_SIZE, flyingPace } from "../../rules/size.mjs";
 // A shape's physical half (02 §7, D-769): what the block gives the character,
 // and whether worn gear melds into it.
@@ -886,6 +887,10 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // a shield's own points all ride on `apBonus`.
     const apBonus = (ownSuit?.system?.apBonus ?? 0) + (ownShield?.system?.apBonus ?? 0);
     if (apBonus) this.ap = { ...this.ap, body: (this.ap.body ?? 0) + apBonus };
+    // A HEAD PIECE adds to the suit's Head AP (08 §11; D-2656), melding as the suit does: in a shape the
+    // block's Armor Points stand, and a Druid's own reading (drake, travel) keeps it.
+    const ownHead = melded && !(overlay || travelKind) ? null : headPiece(usableGear);
+    this.ap = withHeadPiece(this.ap, ownHead);
     // **ARMOR POINTS SCALED BY THE BEARER** (Stormrage Raiment, 08 §20; D-696):
     // *a Druid wearing it adds Armor Points equal to their tier in any form
     // they take.* The gate - the class and the form - was judged when
@@ -915,7 +920,8 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // What the suit's affixes grant and what it carries itself, a lining's Muffled included (08 §5, §13).
     const suitWords = [...grantsOn(suit, bearer), ...(suit?.system?.traits ?? [])];
     const suitBanes = encumberingBanes({ encumbering: effects.encumbering === true, grants: suitWords, waived: scales || suitWaived });
-    this.armorBanes = [...new Set([...effects.banes, ...suitBanes, ...wornWeapons.banes])];
+    const headBanes = (melded ? null : headPiece(usableGear))?.banes ?? [];
+    this.armorBanes = [...new Set([...effects.banes, ...suitBanes, ...wornWeapons.banes, ...headBanes])];
 
     // Speed (05 §10, D-621): the race's own, the suit's cost or gift, and
     // Muffled at Greater grade buying Encumbering's cost back. The parts are
@@ -1087,6 +1093,8 @@ export class CharacterData extends foundry.abstract.TypeDataModel {
     // character whose classes cast nothing.
     const casting = classItems.find(c => c.castingAbility)?.castingAbility ?? null;
     this.spellDC = casting ? 10 + this.abilities[casting].mod + this.proficiency : null;
+    // What a wand attack adds (08 §7; D-2658): a wand-trained caster's ability, else Intelligence.
+    this.wandAbility = wandAbility(classItems, this.abilities);
     // **THE WITCH HUNTER'S SPELL DC, DERIVED ONCE** (08 §11's medallion: *adds 1 to their Spell DC for each rarity
     // above Common, up to +3 at Epic*; 08 §12's Firebloom cordial: *Your Spell DC for **Signs** rises by 1, or 2 at
     // tier 3 or higher*; the Witch Hunter plan's wave 2c, O-735). The medallion worn in the Neck slot joins

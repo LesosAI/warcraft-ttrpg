@@ -195,7 +195,9 @@ export function materialRule(item) {
 
 /** A worn thing that names no material but in its own words: a head, a shoulder, a hand, a leg, a foot, a waist, a wrist. */
 function wornWord(name) {
-  if (/gauntlets|crown|helm\b/i.test(name)) return "plate";
+  // 08 §11's leather pieces say what they are; its forged ones are metal (D-2656).
+  if (/^leather /i.test(name)) return "leather";
+  if (/gauntlets|crown|helm\b|girdle|legguards|pauldrons|sabatons|vambraces/i.test(name)) return "plate";
   if (/circlet|goggles/i.test(name)) return "ring";
   if (/mantle|sash|blindfold|leggings|hat\b|headdress/i.test(name)) return "cloth";
   if (/belt|boots|bracers|gloves/i.test(name)) return "leather";

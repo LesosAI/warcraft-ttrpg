@@ -133,6 +133,7 @@ import * as v0200r from "./0.20.0-rogue-druid-ranger.mjs";
 import * as v0220e from "./0.22.0-engaged-casting.mjs";
 import * as v0230r from "./0.23.0-recipes.mjs";
 import * as v0231s from "./0.23.1-skull-and-dishes.mjs";
+import * as v0235w from "./0.23.5-wand-range.mjs";
 import { forgetPacks } from "./walk.mjs";
 
 // Ordered oldest to newest. Add new entries at the end.
@@ -430,7 +431,9 @@ const CHAIN = [
   // Recipes: both stones are Blacksmithing's too, and the blessing that gives Mana reads as it gives (D-2641, D-2642).
   { version: "0.23.0", module: v0230r },
   // The Skull of Gul'dan's Rating and five dishes' materials (D-2650, D-2651). Defers on a stale weapons or gear pack.
-  { version: "0.23.1", module: v0231s }
+  { version: "0.23.1", module: v0231s },
+  // A wand shoots: a held one takes its 20 foot Range (D-2657).
+  { version: "0.23.5", module: v0235w }
 ];
 
 /**

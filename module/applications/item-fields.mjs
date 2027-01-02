@@ -366,6 +366,9 @@ export const ITEM_FIELDS = Object.freeze({
     // D-689). Nullable, as `launcher` is on a weapon: most gear is worn in
     // no slot at all.
     { path: "slot", label: "AZEROTH.Item.Slot", type: "select", choices: "wornSlots" },
+    // What a head piece adds to Head Armor Points (08 §11; D-2656). The GM's to set, as a hand-made helm has no row;
+    // a player reads it in the entry's own *Head AP* line.
+    { path: "headArmor", label: "AZEROTH.Item.HeadArmor", type: "number", gmOnly: true },
     // What a Short Rest may eat or drink of it (08 §12, D-733). Stamped by the
     // parser off the shelf's own category cell; editable so a GM can mark a
     // hand-made stew, since a thing that is not in the chapter has no row to

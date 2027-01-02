@@ -3497,7 +3497,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
     const first = shape.forms[0] ?? {};
     const melds = meldsGear(shape.kind);
     const attacks = (this.actor.readyWeapons?.() ?? []).filter(w => w.natural).map((w, index) => {
-      const ability = attackAbility(w.system, null, deftScores(system.abilities));
+      const ability = attackAbility(w.system, null, deftScores(system.abilities, system.wandAbility));
       const bonus = (system.abilities?.[ability]?.mod ?? 0) + (system.proficiency ?? 0) + (system.attackBonus ?? 0);
       return {
         index,

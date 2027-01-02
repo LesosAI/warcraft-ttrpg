@@ -24,8 +24,8 @@ export async function rollDisarmSide(actor, picked, { valid, source = null, defe
   const strength = sys.abilities?.str;
   // The defender uses the selected weapon's ordinary Attack Test, but does
   // not fire or throw it: no ammunition, damage or ranged attack side effects.
-  const ability = item ? attackAbility(item.system, "hand", deftScores(sys.abilities)) : "str";
-  const abilityLabel = ability === "dex" ? "AZEROTH.Ability.Dex.Label" : "AZEROTH.Ability.Str.Label";
+  const ability = item ? attackAbility(item.system, "hand", deftScores(sys.abilities, sys.wandAbility)) : "str";
+  const abilityLabel = `AZEROTH.Ability.${ability[0].toUpperCase()}${ability.slice(1)}.Label`;
   const effects = weaponTraitEffects((item?.system ?? row)?.traits ?? [], { strength: strength?.total ?? strength?.value ?? 10 });
   const modifiers = row ? [{ label: "AZEROTH.Sheet.AttackBonus", value: row.bonus ?? 0 }]
     : [{ label: abilityLabel, value: sys.abilities?.[ability]?.mod ?? 0 }, { label: "AZEROTH.Sheet.Proficiency", value: sys.proficiency ?? 0 }];

@@ -29,6 +29,7 @@ import { SIGNATURE_KINDS_AUTOMATED, cleanSignature } from "../../rules/signature
 import { WELLS_MAX, WELLS_MIN, cleanCapacity, cleanCharges } from "../../rules/containers.mjs";
 import { BAG_SLOTS_EACH_MAX, BAG_SLOTS_EACH_MIN, bagSlotsOf, cleanBagSlotsEach, cleanWell } from "../../rules/slots.mjs";
 import { augmentOf } from "../../rules/augments.mjs";
+import { isWand } from "../../rules/wands.mjs";
 import { cleanSlot } from "../../rules/worn.mjs";
 // A GM's own Spellpower, Damage Rating, Attack and Casting bonuses (2026-11-02).
 import { cleanBonus } from "../../rules/item-bonuses.mjs";
@@ -416,6 +417,9 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
     if(this.parent?.parent && !prostheticWieldAllowed(this.parent.parent,{type:"weapon",system:this,flags:this.parent.flags}))this.equipped=false;
     applySchoolPoints(this, this.parent?.flags);
     stampBagSlots(this);
+    // A wand shoots with its wielder's casting ability (D-2658).
+    const own = this.parent?.flags?.["azeroth-rpg"];
+    this.wand = isWand({ identifier: this.identifier, base: own?.base, subclass: own?.classic?.subclass });
   }
 
   get isLauncher() {
@@ -506,6 +510,9 @@ export class GearData extends foundry.abstract.TypeDataModel {
       // chapter's table says which, and the parser stamps it from the row's
       // own SLOT COLUMN - a sash and a belt name one waist between them.
       slot: choiceField(AZEROTH.wornSlots),
+      // The Head Armor Points a head piece adds to its wearer's (08 §11's *Head AP* column; D-2656). Null on
+      // everything else. `rules/armor.mjs#headPiece` reads it, with the Closed cut the great helm carries.
+      headArmor: new fields.NumberField({ required: false, nullable: true, integer: true, initial: null, min: 0, max: 4 }),
       // What 08 §12's *Food and drink* shelf makes this, or null (D-733).
       // STORED, as `slot` above is: the chapter's own table says which - the
       // Meal, Provision and Drink tables are the only place the distinction

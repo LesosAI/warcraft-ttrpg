@@ -93,7 +93,24 @@ const ROW_SLOTS = Object.freeze({
   circlet: "head",
   "signet ring": "finger",
   pendant: "neck",
-  trinket: "trinket"
+  trinket: "trinket",
+  // 08 §11's leather and forged pieces (D-2656). A name is matched as `normalise` writes it.
+  "leather hood": "head",
+  "leather cap": "head",
+  "leather spaulders": "shoulder",
+  "leather bracers": "wrist",
+  "leather gloves": "hands",
+  "leather belt": "waist",
+  "leather leggings": "legs",
+  "leather boots": "feet",
+  helm: "head",
+  "great helm": "head",
+  pauldrons: "shoulder",
+  vambraces: "wrist",
+  gauntlets: "hands",
+  girdle: "waist",
+  legguards: "legs",
+  sabatons: "feet"
 });
 
 /**

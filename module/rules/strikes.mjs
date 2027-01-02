@@ -37,6 +37,7 @@
  */
 
 import { attackModes, isThrown } from "./ammunition.mjs";
+import { isWand, wandSchool } from "./wands.mjs";
 
 /** Every form a strike can record, in the order the animation table lists them. */
 export const STRIKE_FORMS = Object.freeze([
@@ -48,7 +49,8 @@ export const STRIKE_FORMS = Object.freeze([
   "arrow", "bolt", "bullet", "sling-stone", "blowgun-dart", "boulder",
   "dart", "thrown-dagger", "thrown-axe", "thrown-hammer", "javelin", "glaive-return",
   "net", "bola", "flask", "bomb", "cannon",
-  "firebolt", "shard", "shock", "saw"
+  "firebolt", "shard", "shock", "saw",
+  "wand-arcane", "wand-fire", "wand-frost", "wand-holy", "wand-nature", "wand-shadow", "wand-fel"
 ]);
 
 /**
@@ -91,7 +93,9 @@ export const FORM_FAMILY = Object.freeze({
   "thrown-hammer": "thrown", javelin: "thrown", "glaive-return": "thrown",
   net: "thrown", bola: "thrown", flask: "thrown", bomb: "thrown",
   cannon: "projectile", firebolt: "projectile", shard: "projectile", shock: "projectile",
-  saw: "slash"
+  saw: "slash",
+  "wand-arcane": "projectile", "wand-fire": "projectile", "wand-frost": "projectile", "wand-holy": "projectile",
+  "wand-nature": "projectile", "wand-shadow": "projectile", "wand-fel": "projectile"
 });
 
 /** The five families, in the words `FORM_FAMILY`'s two readers key on. */
@@ -556,7 +560,8 @@ export function weaponFacts(doc) {
     range: sys.range ?? null,
     traits: [...(sys.traits ?? [])].map(String),
     base: flags.base ?? null,
-    subclass: flags.classic?.subclass ?? null
+    subclass: flags.classic?.subclass ?? null,
+    grants: [...(flags.grants ?? [])]
   };
 }
 
@@ -630,7 +635,7 @@ function modesOfRow(row, handForm) {
  *   weapon: {id, identifier, name}|null, ammunition: {id, identifier, name}|null,
  *   row: null, reason: string|null}}
  */
-export function strikeFor(facts, { ammunition = null, mode = null } = {}) {
+export function strikeFor(facts, { ammunition = null, mode = null, school = null } = {}) {
   const f = facts ?? {};
   const traits = f.traits ?? [];
   // A launcher kind the table does not hold shoots nothing it can name, and is
@@ -674,6 +679,11 @@ export function strikeFor(facts, { ammunition = null, mode = null } = {}) {
     }
   }
   if (form && thrown) form = own(THROWN_FORMS, form) ?? form;
+  // A wand shoots a bolt in its damage's school (D-2659): the door's school where it says one.
+  if (used === "shot" && isWand(f)) {
+    form = `wand-${school ?? wandSchool(f)}`;
+    via ??= "base";
+  }
   return {
     form,
     rangeKind: RANGE_KINDS[used],

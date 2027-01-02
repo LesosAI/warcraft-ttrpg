@@ -138,6 +138,38 @@ export function categoryAtMost(category, ceiling) {
   return ARMOR_ORDER.indexOf(category) <= ARMOR_ORDER.indexOf(ceiling);
 }
 
+/** The most Head Armor Points a suit and a head piece give together (08 §11; D-2656). */
+export const HEAD_PIECE_CAP = 6;
+
+/**
+ * **WHAT A WORN HEAD PIECE GIVES** (08 §11's *Leather cap*, *Helm* and *Great helm*; D-2656): its own Head
+ * Armor Points, 1 more where it is Closed (08 §5's Cut), and the Closed cut's Banes. Null where nothing worn
+ * in the Head slot gives Armor Points. A suit sets Body and Limb; a head piece touches the head alone.
+ *
+ * @param {Array<{type?: string, system?: object}>} items  what the bearer holds
+ * @returns {{ap: number, banes: string[]}|null}
+ */
+export function headPiece(items = []) {
+  const piece = (items ?? []).find(i => i?.type === "gear" && i.system?.equipped === true && i.system?.slot === "head"
+    && Number(i.system?.headArmor) > 0);
+  if (!piece) return null;
+  const closed = (piece.system.traits ?? []).some(t => String(t).toLowerCase() === "closed");
+  return {
+    ap: Number(piece.system.headArmor) + (closed ? CUTS.closed.ap.head : 0),
+    banes: closed ? [...CUTS.closed.banes] : []
+  };
+}
+
+/**
+ * The Armor Points with a head piece's added: to a total of no more than `HEAD_PIECE_CAP`, and never less
+ * than the head already had (a Legendary suit above it keeps its own).
+ */
+export function withHeadPiece(ap, piece) {
+  if (!piece) return ap;
+  const head = ap?.head ?? 0;
+  return { ...ap, head: Math.max(head, Math.min(head + piece.ap, HEAD_PIECE_CAP)) };
+}
+
 /** The category's printed Armor Points, before any Cut. */
 export function baseArmorPoints(category) {
   const row = AZEROTH.ARMOR_AP[category];

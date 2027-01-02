@@ -235,6 +235,16 @@ export function libraryOf(asset) {
  * against Phase 5's frames.
  */
 export const FILTERS = Object.freeze({
+  /**
+   * A WAND'S BOLT, the purple magic missile turned to its damage's colour (08 §7; Arcane keeps
+   * the purple). One matrix operation each, as SAND_GRAIN's note says.
+   */
+  BOLT_FIRE: Object.freeze({ hue: 128 }),
+  BOLT_FROST: Object.freeze({ hue: -55 }),
+  BOLT_HOLY: Object.freeze({ hue: 155 }),
+  BOLT_NATURE: Object.freeze({ hue: -130 }),
+  BOLT_SHADOW: Object.freeze({ brightness: 0.5 }),
+  BOLT_FEL: Object.freeze({ hue: -170 }),
   /** Colour taken out, for a weapon shape standing in for another (08 §5's whip, a fist). */
   DESATURATE: Object.freeze({ saturate: -0.9 }),
   /** Dimmed without a hue move: Fade's cast cue, which must not read as invisibility. */
@@ -538,6 +548,16 @@ function blow(sound, { volume = 1, scale = 0.8, asset = "jb2a.impact.001.blue", 
   return { asset, place: "target", scale, filter, delay, sound: snd(sound, { volume, delay }) };
 }
 
+/** A wand's shot: a small magic bolt tinted to the damage, flying with a whoosh, and a small flash where it lands. */
+function wandBolt(filter, whoosh) {
+  const tint = filter ? { filter } : {};
+  return strike({
+    swing: { asset: "jb2a.magic_missile.purple", place: "source>target", travel: "stretch", scale: 0.6, ...tint, sound: snd(whoosh) },
+    impact: { asset: "jb2a.impact.001.blue", place: "target", scale: 0.4, ...tint, waitFor: "travel", overlap: -250,
+      sound: snd("psfx.weapon-swooshes.light.v1.group02", { volume: 0.4 }) }
+  });
+}
+
 /**
  * EVERY FORM A STRIKE CAN RECORD, one recipe each (D-725's `STRIKE_FORMS` is
  * the vocabulary and `strikes.test.mjs` holds the two against each other in
@@ -687,6 +707,15 @@ export const STRIKE_ANIMATIONS = Object.freeze({
     impact: { asset: "jb2a.explosion.01.orange", place: "target", scale: 0.7, waitFor: "travel", overlap: -250, sound: snd(SOUNDS.explode, { volume: 0.6 }) },
     standIn: "sound"
   }),
+
+  /* ---- what a wand shoots (08 §7): one small bolt in its damage's colour, with a whoosh ---- */
+  "wand-arcane": wandBolt(null, "psfx.weapon-swooshes.psychic.v1.group01"),
+  "wand-fire": wandBolt("BOLT_FIRE", "psfx.weapon-swooshes.fire.v1.group01"),
+  "wand-frost": wandBolt("BOLT_FROST", "psfx.weapon-swooshes.cold.v1.group01"),
+  "wand-holy": wandBolt("BOLT_HOLY", "psfx.weapon-swooshes.light.v1.group01"),
+  "wand-nature": wandBolt("BOLT_NATURE", "psfx.weapon-swooshes.lightning.v1.group01"),
+  "wand-shadow": wandBolt("BOLT_SHADOW", "psfx.weapon-swooshes.necrotic.v1.group01"),
+  "wand-fel": wandBolt("BOLT_FEL", "psfx.weapon-swooshes.light.v1.group01"),
 
   /* ---- 14's rows that are spells or machine parts in all but name ---- */
   firebolt: strike({

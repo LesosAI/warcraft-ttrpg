@@ -155,12 +155,12 @@ function isClawsWeapon(weapon) {
  * @param {object|null} abilities  `actor.system.abilities`
  * @returns {{str: number, dex: number}}
  */
-export function deftScores(abilities = null) {
+export function deftScores(abilities = null, wand = null) {
   const mod = key => {
     const n = Number(abilities?.[key]?.mod);
     return Number.isFinite(n) ? n : 0;
   };
-  return { str: mod("str"), dex: mod("dex") };
+  return { str: mod("str"), dex: mod("dex"), ...(wand ? { wand } : {}) };
 }
 
 /**
@@ -189,6 +189,8 @@ export function attackAbility(weapon, mode = null, scores = null) {
   // one uses Strength*; the Legacy branches' door 15): `wield.mjs#throwAsWeapon`
   // names the ability the throw it adds is made with.
   if (used === "thrown" && (weapon?.throwAbility === "str" || weapon?.throwAbility === "dex")) return weapon.throwAbility;
+  // **A WAND ADDS THE CASTER'S ABILITY** (08 §7; D-2658): `scores.wand` is the character's, else Intelligence.
+  if (weapon?.wand && used === "shot") return scores?.wand ?? "int";
   if (used !== "hand") return "dex";
   if (isClawsWeapon(weapon)) return "dex";
   if (isDeft(weapon) && scores && (Number(scores.dex) || 0) > (Number(scores.str) || 0)) return "dex";
