@@ -12,6 +12,7 @@ import { AzerothItem } from "./documents/item.mjs";
 import { AzerothCombat, AzerothCombatant, onMoveToken, onPreMoveToken, remainingMovement } from "./documents/combat.mjs";
 import { registerRoll } from "./dice/azeroth-roll.mjs";
 import { registerConditions } from "./effects/conditions.mjs";
+import { registerCreatureFormHooks } from "./effects/creature-forms.mjs";
 import { registerPoolChange } from "./effects/pool-change.mjs";
 import { registerChatHooks } from "./dice/chat.mjs";
 import { registerPassiveHooks } from "./effects/passives.mjs";
@@ -545,6 +546,8 @@ Hooks.once("init", () => {
   // A shape on the board (D-769): a token placed for a shifted character wears
   // the shape, and a shape effect deleted by any door is leaving the shape.
   shapes.registerShapeHooks();
+  // 14's creatures that change shape: Health marks, the fight's start and end (`effects/creature-forms.mjs`).
+  registerCreatureFormHooks();
   // 05's temporary Health goes with the effect that carried it (D-777), on the client
   // that deleted the effect. A floor's end restores nothing since the class talent
   // audit's Benediction (D-1875).

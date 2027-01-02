@@ -112,6 +112,8 @@ import { annihilatorSceneTargets } from "../effects/lava-annihilator-targets.mjs
 // What a creature swings when a GM puts a weapon in its hands (the lead's N2).
 import { heldRating } from "../rules/held-attacks.mjs";
 import { weaponTraitEffects } from "../rules/weapon-traits.mjs";
+import { formAttack } from "../rules/creature-forms.mjs";
+import { bareVenom } from "../rules/afflictions.mjs";
 // What a blow is struck with, as a form the card records (D-725).
 import { STRIKE_FORMS, rowAttackModes, strikeFor, strikeForRow, weaponFacts } from "../rules/strikes.mjs";
 import { gadgetByKey } from "../rules/gadgets.mjs";
@@ -2383,6 +2385,9 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
   // 07's Hex: *it cannot attack* (D-808) - every attack this door makes, an
   // Opportunity Attack and a Riposte included, before anything is worked out.
   if (actor?.refuseForcedShape?.("attack")) return null;
+  // A creature in a form its block limits swings no held weapon (`rules/creature-forms.mjs`). `prepareOnly` is the
+  // creature row's own armament, judged by the row's name at that door.
+  if (!prepareOnly && actor?.refuseForm?.("attack", weapon.name)) return null;
   // 07 §17's Grant an Audience: *it attacks no one* for the duration (D-1258), refused in words before anything is
   // spent - a pure predicate imported statically (O-419), never a dynamic import inside the attack door.
   const listening = audienceListening(actor?.effects ?? []);
@@ -2997,8 +3002,12 @@ export async function attackWithDialog(actor, weapon, event = null, { location =
  * `attackFromCard` looked for an Item and every creature held none (2026-09-10).
  */
 export async function npcAttackWithDialog(actor, index, event = null, { title = null, targets = null, attack: override = null, bossAction = false, budget = null, dc = null, damage = true, gainsMomentum = true, mode = null, fromFeature = null, run = null, singleAttack = false, damageSchool = null, prepareOnly = false, cardBoons = null, landsOnHit = null } = {}) {
-  const attack = override ?? actor?.system?.attacks?.[index];
+  let attack = override ?? actor?.system?.attacks?.[index];
   if (!attack) return null;
+  // 14's own forms (`rules/creature-forms.mjs`): a form refuses a row it does not fight with, judged on the row's
+  // name before anything is spent, and may strike one its own way (Cobrahn's claw is a bite at +1 Rating).
+  if (actor?.refuseForm?.("attack", attack.name)) return null;
+  attack = formAttack(actor?.system?.formRules ?? null, attack).row;
   // An explicitly equipped book weapon uses the same ammunition, reload,
   // range, grip and trait path as its carried row. A missing weapon cannot
   // fall back to the printed row and fire without ammunition or reload work.
@@ -3110,6 +3119,16 @@ export async function npcAttackWithDialog(actor, index, event = null, { title = 
       : {})
   });
   const weaponEffects = mergeWeaponEffects(traitEffects, signature);
+  // A form's bite that poisons (*Poisoned 1 unless it passes a Resilience (Body) Test*): the card offers the Test and
+  // a failure lays the carried poison (D12), as a coated blade's does.
+  const wound = sys.formRules?.onHit ?? null;
+  if (wound && attack.name === wound.row) {
+    weaponEffects.effects = [...(weaponEffects.effects ?? []), {
+      key: "creatureForm", name: wound.name, sl: 0,
+      text: game.i18n.format("AZEROTH.CreatureForm.Wound", { condition: game.i18n.localize(AZEROTH.conditions[wound.condition]), value: wound.value, dc: wound.dc }),
+      afflict: { key: "serpent-form-bite", name: wound.name, dc: wound.dc, resilience: wound.resilience, carried: bareVenom(wound.value), ...(Number.isInteger(sys.tier) ? { tier: sys.tier } : {}) }
+    }];
+  }
   const rating = (weaponEffects.damageRatingSet ?? (thinned ? thinnedRating(full) : full)) + (weaponEffects.damageRating ?? 0);
   // **WHAT THE BLOW IS STRUCK WITH** (D-725): the row's own words, a bite or a
   // tail or a named blade, and the title where an ability's attack carries no
@@ -3301,6 +3320,9 @@ export async function useAbilityWithDialog(actor, list, index, event = null) {
   // A creature under Hex or Polymorph uses none of its abilities (D-808).
   if (actor?.refuseForcedShape?.("ability")) return null;
   const row = actor?.system?.[list]?.[index] ?? null;
+  // A row that changes the creature's shape is pressed through the one ability door, whatever it is stored as.
+  if (row && actor?.changesShape?.(row.name)) return game.system.azeroth.workflows.useAbility({ actor, list, index, targets: [] });
+  if (row && actor?.refuseForm?.("use", row.name)) return null;
   // **14's SHIELD ROWS ARE PRICED BY THEIR LABEL** (O-793), here as on the sheet that draws the
   // Use and in `workflows.useAbility`: a wall or Bly's Bane the pack stored as `kind: none` is
   // pressable, and reading the stored row alone returned null for it with nothing said.
@@ -3359,6 +3381,8 @@ export async function useAbilityWithDialog(actor, list, index, event = null) {
 export async function castNamedSpell(actor, name, event = null, { self = false } = {}) {
   // A creature's Spells line casts nothing under Hex or Polymorph (D-808).
   if (actor?.refuseForcedShape?.("cast")) return null;
+  // Nor in a form whose block says it casts no spells.
+  if (actor?.refuseForm?.("cast", name)) return null;
   const pack = game.packs.get("azeroth-rpg.spells");
   const entry = pack ? (await pack.getIndex()).find(e => e.name === name) ?? null : null;
   const spell = entry ? await pack.getDocument(entry._id) : null;

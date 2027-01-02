@@ -7,6 +7,7 @@ import { realmRefusalFor } from "./spirit-realm.mjs";
 import { projectionRefusal } from "../rules/image-projection.mjs";
 import { sleepRefusal } from "../rules/dreadlord-sleep.mjs";
 import { despairRefusal } from "../rules/ancient-despair.mjs";
+import { serverNow, requestOutOfDate } from "../rules/request-clock.mjs";
 
 export const LESSER_INVISIBILITY_QUERY = "azeroth-rpg.lesserInvisibility";
 const values = collection => [...(collection?.values?.() ?? collection ?? [])];
@@ -14,7 +15,7 @@ const gmHere = () => globalThis.game?.user?.isGM === true && game.users?.activeG
 
 export async function requestLesserInvisibility(actor, index) {
   try {
-    const data = { actorUuid: actor.uuid, index, requestId: foundry.utils.randomID(), issuedAt: Date.now() };
+    const data = { actorUuid: actor.uuid, index, requestId: foundry.utils.randomID(), issuedAt: serverNow() };
     const result = gmHere() ? await lesserInvisibilityQueryHandler(data, { user: game.user })
       : await game.users?.activeGM?.query(LESSER_INVISIBILITY_QUERY, data, { timeout: 180000 });
     if (!result?.ok) ui.notifications?.warn("Lesser Invisibility could not be confirmed. It requires 2 Mana and a living creature outside combat. Check its payment record and effects before trying again.");
@@ -30,7 +31,7 @@ export async function lesserInvisibilityQueryHandler({ actorUuid, index, request
   const refuse = reason => ({ ok: false, reason });
   if (!gmHere() || !user?.id || typeof actorUuid !== "string" || !Number.isInteger(index)
     || typeof requestId !== "string" || !/^[A-Za-z0-9]{16}$/.test(requestId)
-    || !Number.isSafeInteger(issuedAt) || issuedAt > Date.now() + 5000 || Date.now() >= issuedAt + 600000) return refuse("request");
+    || requestOutOfDate(issuedAt)) return refuse("request");
   return withLesserInvisibilityLock(actorUuid, async () => {
     const actor = await fromUuid(actorUuid);
     const mana = actor?.system?.power?.value, health = actor?.system?.health?.value;

@@ -4,6 +4,17 @@
   "AZEROTH.Falling.Amount": "Damage",
   "AZEROTH.Falling.Apply": "Apply",
   "AZEROTH": {
+    "Consume": {
+      "Refuse": {
+        "target": "Consume: target one demon you command.",
+        "demon": "Consume: {name} is not a demon.",
+        "command": "Consume: you do not command {name}.",
+        "gone": "Consume: {name} has no Health left to take.",
+        "noGM": "Consume needs a GM online."
+      },
+      "CardLine": "{name} is destroyed. Temporary Health {n}, until your next Long Rest.",
+      "Failed": "{name} could not be consumed. The GM applies the temporary Health by hand."
+    },
     "Handbook": {
       "Title": "Players Handbook",
       "Home": "Handbook home",
@@ -2282,6 +2293,24 @@
         "AllKnown": "{item}: {name} already knows every creature type.",
         "NotHunter": "{item}: only a Witch Hunter carrying it chooses its types, and {name} is not one.",
         "GmOnly": "{item}: only a GM chooses its types again."
+      }
+    },
+    "CreatureForm": {
+      "Own": "its own shape",
+      "Pick": "Shape",
+      "PickPrompt": "{name} takes which shape?",
+      "Already": "{name} is already in {form}.",
+      "Took": "{name} takes {form}.",
+      "Left": "{name} returns to its own shape.",
+      "Shed": "{name} sheds the borrowed body and casts {spell} without paying its Mana.",
+      "Wearing": "Wearing {form}",
+      "NotNow": "Not in this shape",
+      "Wound": "A creature the bite wounds is {condition} {value} unless it passes a Resilience (Body) Test at DC {dc}.",
+      "Refuse": {
+        "attack": "{name} can't use {what} in {form}.",
+        "cast": "{name} can't cast {what} in {form}.",
+        "use": "{name} can't use {what} in {form}.",
+        "needs": "{name} can use {what} only in {form}."
       }
     },
     "Undead": {
@@ -6637,6 +6666,7 @@
     "Cast": {
       "Window": {
         "NoGM": "{name}: no GM is online to open the casting reaction window. Nothing was spent and no Casting Test was rolled.",
+        "Request": "{name}: the GM's game refused the casting reaction window as out of date. Nothing was spent and no Casting Test was rolled. Reload your game (F5) and cast again.",
         "CannotCast": "{name}: the casting reaction window refused the cast. The caster may be at 0 Health, or its token or the spell could not be confirmed. Nothing was spent.",
         "Reconcile": "{name}: an earlier cast's reaction window on this caster is still giving back a reacting creature's Reaction or settling its result. Nothing was spent. It clears itself about three minutes after it opened; cast again then.",
         "NotClosed": "{name}: the cast was not made, and a Reaction a creature spent on it could not be confirmed given back, so the GM should check the reacting creatures by hand. Nothing was spent by the caster; the window clears itself about three minutes after it opened.",
@@ -7059,6 +7089,7 @@
         "Battlerig": "Gnomish Battle Rig",
         "Hexed": "Hex",
         "Polymorphed": "Polymorph",
+        "Creature": "Creature form",
         "Drake": "Drake form",
         "BloodQueen": "Blood Monarch form",
         "Unleashed": "Demon Unleashed",
@@ -7084,6 +7115,7 @@
         "NotForm": "That creature is not a form: a form is a Beast at Chaff or Standard weight, or the Mountain Lion."
       },
       "EffectName": {
+        "creature": "{name}",
         "shapeshift": "{name} form",
         "avatar": "{name} form (Avatar of the Wild)",
         "metamorphosis": "{name} form (Metamorphosis)",

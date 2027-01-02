@@ -6,6 +6,7 @@ import { sleepRefusal } from "../rules/dreadlord-sleep.mjs";
 import { despairRefusal } from "../rules/ancient-despair.mjs";
 import { realmRefusalFor } from "./spirit-realm.mjs";
 import { withInnerFireLock } from "./inner-fire.mjs";
+import { serverNow, requestOutOfDate } from "../rules/request-clock.mjs";
 export const INNER_FIRE_QUERY = "azeroth-rpg.innerFire";
 const busy = new Set();
 const REQUESTS = "innerFireRequests";
@@ -14,7 +15,7 @@ const gmHere = () => game.user?.isGM === true && game.users?.activeGM?.id === ga
 export async function requestInnerFire(actor, index) {
   const { sourceOf } = await import("../applications/roll-dialog.mjs");
   try {
-    const data = { actorUuid: actor.uuid, index, source: sourceOf(actor), requestId: foundry.utils.randomID(), issuedAt: Date.now() };
+    const data = { actorUuid: actor.uuid, index, source: sourceOf(actor), requestId: foundry.utils.randomID(), issuedAt: serverNow() };
     const result = gmHere() ? await innerFireQueryHandler(data, { user: game.user })
       : await game.users?.activeGM?.query(INNER_FIRE_QUERY, data, { timeout: 180000 });
     if (!result?.ok) ui.notifications?.warn(result?.paid
@@ -70,7 +71,7 @@ async function resolveInnerFireUse({ actorUuid, index, source, requestId, issued
     const startedAt = game.time?.worldTime;
     if (!Number.isInteger(startedAt)) return refuse("clock");
     if (typeof requestId !== "string" || !/^[A-Za-z0-9]{16}$/.test(requestId)
-      || !Number.isSafeInteger(issuedAt) || issuedAt > Date.now() + 5000 || Date.now() >= issuedAt + 600000)
+      || requestOutOfDate(issuedAt))
       return refuse("expiredRequest");
     const held = [...actor.effects].filter(e => e.flags?.["azeroth-rpg"]?.[FLAG]);
     if (held.length > 1) return refuse("conflictingCarriers");
@@ -81,7 +82,7 @@ async function resolveInnerFireUse({ actorUuid, index, source, requestId, issued
     const effectData = innerFireEffect({ ap: actor.system.ap, ownerUuid: actor.uuid, castId: requestId,
       time: startedAt, timing: { duration: { value: SPEC.seconds, units: "seconds" }, start: { time: startedAt } } });
     if (!effectData) return refuse("armor");
-    await actor.setFlag("azeroth-rpg", REQUESTS, [...current, { requestId, expiresAt: issuedAt + 600000 }]);
+    await actor.setFlag("azeroth-rpg", REQUESTS, [...current, { requestId, expiresAt: Date.now() + 600000 }]);
     if (!actor.getFlag("azeroth-rpg", REQUESTS)?.some(r => r.requestId === requestId)) return refuse("receiptUnconfirmed");
     reason = validate(); if (reason) return refuse(reason);
     const { spendTurnBudget } = await import("../dice/workflows.mjs");

@@ -70,9 +70,10 @@ async function fillPower(npc, value = 60) {
  */
 async function place(scene, placements) {
   const data = [];
-  for (const { actor, x, y, disposition = "FRIENDLY" } of placements) {
+  // `size` is a token's `width` and `height`, where a test wants a Large one.
+  for (const { actor, x, y, disposition = "FRIENDLY", ...size } of placements) {
     await actor.update({ "prototypeToken.actorLink": true });
-    data.push((await tokenData(actor, { x, y, disposition: CONST.TOKEN_DISPOSITIONS[disposition] })));
+    data.push((await tokenData(actor, { x, y, ...size, disposition: CONST.TOKEN_DISPOSITIONS[disposition] })));
   }
   const tokens = await scene.createEmbeddedDocuments("Token", data);
   await until(() => placements.every(p => tokenDrawn(p.actor.getActiveTokens(true)[0])), "every token drawn, its texture loaded and its arrows made");
@@ -1525,6 +1526,166 @@ export function areasBatch(context) {
         await new Promise(r => setTimeout(r, 1000));
       });
       assert.deepEqual(refused, [], "the clock's expiry asked the server about a scene that has gone");
+    });
+  });
+
+  describe("An area on a creature is measured from the edge of its space (D-2652)", function () {
+    let wasViewing = null;
+    let scene = null;
+    let dialog = null;
+    // A 100px / 5ft grid: a foot is 20 pixels.
+    const FT = 20;
+
+    before(async function () {
+      this.timeout(60000);
+      dialog = game.settings.get("azeroth-rpg", ROLL_DIALOG_SETTING);
+      await game.settings.set("azeroth-rpg", ROLL_DIALOG_SETTING, "skip");
+      wasViewing = game.scenes.active ?? canvas?.scene ?? null;
+      scene = await Scene.create({ name: "ZZ Area Edges", width: 3000, height: 2000, grid: { size: 100, distance: 5, units: "ft" } });
+      made.push(scene);
+      await scene.view();
+      await until(() => canvas.ready && canvas.scene?.id === scene.id, "the scene to be viewed");
+      canvas.tokens.releaseAll();
+    });
+
+    after(async function () {
+      this.timeout(120000);
+      await game.settings.set("azeroth-rpg", ROLL_DIALOG_SETTING, dialog);
+      if (wasViewing && !wasViewing.name?.startsWith("ZZ ")) await wasViewing.view().catch(() => {});
+      await drainAreaWork();
+      for (const doc of made.filter(d => d instanceof Scene)) await doc.delete().catch(() => {});
+      await cleanup();
+    });
+
+    const picking = mode => until(() => game.system.azeroth.canvas.pickState()?.mode === mode, `a ${mode} pick`);
+
+    /** Press the board, as a click on the map does. */
+    function pressBoard(point) {
+      const client = canvas.clientCoordinatesFromCanvas(point);
+      canvas.app.view.dispatchEvent(new PointerEvent("pointerdown", {
+        clientX: client.x, clientY: client.y, button: 0, buttons: 1,
+        pointerId: 1, pointerType: "mouse", isPrimary: true, bubbles: true, cancelable: true
+      }));
+    }
+
+    /** Cast a spell, then press its card's own Place area, with whatever press the area asks for. */
+    async function placeFromCard(caster, spell, { mode = null, press = null } = {}) {
+      await fillPower(caster);
+      const card = await cast(caster, spell);
+      made.push(card);
+      assert.isTrue(card.flags["azeroth-rpg"].success, `${spell.name} did not go off`);
+      const button = buttonOn(card, '[data-action="placeArea"]');
+      assert.ok(button, `${spell.name}'s card offers no Place area`);
+      const placing = CARD_ACTIONS.placeArea(button, card);
+      if (mode) {
+        await picking(mode);
+        pressBoard(press);
+      }
+      const region = await placing;
+      assert.ok(region, `no Region was placed for ${spell.name}`);
+      return region;
+    }
+
+    const holds = (actor, region) => tokenOf(actor).testInsideRegion(region);
+
+    it("reaches a Large caster's Frost Nova 10 feet past its edge, and follows it when it moves", async function () {
+      this.timeout(120000);
+      const nova = await fromPack("azeroth-rpg.spells", "Frost Nova");
+      const mage = await makeNpc("Sorceress");
+      await mage.update({ name: "ZZ Large Caster" });
+      const near = await makeNpc("Plagued Ghoul");
+      const far = await makeNpc("Plagued Ghoul");
+      // The caster fills 1000 to 1200; `near` stands 10 feet off it and `far` 15.
+      const tokens = await place(scene, [
+        { actor: mage, x: 1000, y: 1000, width: 2, height: 2, disposition: "HOSTILE" },
+        { actor: near, x: 1300, y: 1000 },
+        { actor: far, x: 1400, y: 1100 }
+      ]);
+      try {
+        const region = await placeFromCard(mage, nova);
+        const shape = region.shapes[0];
+        assert.closeTo(shape.x, 1100, 0.5);
+        assert.closeTo(shape.y, 1100, 0.5);
+        assert.equal(shape.radius, 15 * FT, "10 feet past a Large token's edge");
+        assert.isTrue(holds(near, region), "a creature 10 feet from the Large caster's edge was missed");
+        assert.isFalse(holds(far, region), "a creature 15 feet from its edge was caught");
+        await tokenOf(mage).update({ y: 1400 });
+        await until(() => Math.abs(region.shapes[0].y - 1500) < 1, "the circle to follow its caster");
+        assert.equal(region.shapes[0].radius, 15 * FT, "the move changed the circle's size");
+        // Before its token: core deletes an attached Region with the token, and a second delete is a page error.
+        await region.delete();
+      } finally {
+        await clearBoard(scene, null, tokens);
+      }
+    });
+
+    it("starts a Large caster's Cone of Cold on the edge it faces", async function () {
+      this.timeout(120000);
+      const cone = await fromPack("azeroth-rpg.spells", "Cone of Cold");
+      const mage = await makeNpc("Sorceress");
+      await mage.update({ name: "ZZ Large Cone Caster" });
+      const near = await makeNpc("Plagued Ghoul");
+      const far = await makeNpc("Plagued Ghoul");
+      const tokens = await place(scene, [
+        { actor: mage, x: 600, y: 600, width: 2, height: 2, disposition: "HOSTILE" },
+        { actor: near, x: 1000, y: 700 },
+        { actor: far, x: 1100, y: 600 }
+      ]);
+      try {
+        // The caster's centre is (700, 700); pressed east of it, the cone starts on the east edge.
+        const region = await placeFromCard(mage, cone, { mode: "facing", press: { x: 1200, y: 700 } });
+        const shape = region.shapes[0];
+        assert.equal(shape.type, "cone");
+        assert.closeTo(shape.x, 800, 0.5, "the cone does not start on the Large caster's edge");
+        assert.closeTo(shape.y, 700, 0.5);
+        assert.equal(shape.radius, 15 * FT, "the cone's length changed");
+        assert.isTrue(holds(near, region), "a creature in the cone's reach from the edge was missed");
+        assert.isFalse(holds(far, region), "a creature past the cone's 15 feet was caught");
+        await region.delete();
+      } finally {
+        await clearBoard(scene, null, tokens);
+      }
+    });
+
+    it("centres Mind Sear on the creature pressed, Large or Medium, and leaves a press on bare ground where it landed", async function () {
+      this.timeout(240000);
+      const sear = await fromPack("azeroth-rpg.spells", "Mind Sear");
+      const priest = await makeNpc("Sorceress");
+      await priest.update({ name: "ZZ Sear Caster" });
+      const large = await makeNpc("Plagued Ghoul");
+      const medium = await makeNpc("Plagued Ghoul");
+      const beside = await makeNpc("Plagued Ghoul");
+      // The Large creature fills 1200 to 1400; `beside` stands 10 feet past its far edge.
+      const tokens = await place(scene, [
+        { actor: priest, x: 800, y: 1000, disposition: "HOSTILE" },
+        { actor: large, x: 1200, y: 1000, width: 2, height: 2 },
+        { actor: beside, x: 1500, y: 1000 },
+        { actor: medium, x: 800, y: 600 }
+      ]);
+      try {
+        // Pressed near a corner of the creature, not at its centre.
+        const onLarge = await placeFromCard(priest, sear, { mode: "point", press: { x: 1215, y: 1015 } });
+        assert.closeTo(onLarge.shapes[0].x, 1300, 0.5, "the circle is not centred on the Large creature");
+        assert.closeTo(onLarge.shapes[0].y, 1100, 0.5, "the circle is not centred on the Large creature");
+        assert.equal(onLarge.shapes[0].radius, 15 * FT, "10 feet past a Large token's edge");
+        assert.isTrue(holds(large, onLarge), "the creature it is centred on was missed");
+        assert.isTrue(holds(beside, onLarge), "a creature 10 feet from its edge was missed");
+        await onLarge.delete();
+
+        const onMedium = await placeFromCard(priest, sear, { mode: "point", press: { x: 815, y: 685 } });
+        assert.closeTo(onMedium.shapes[0].x, 850, 0.5, "the circle is not centred on the Medium creature");
+        assert.closeTo(onMedium.shapes[0].y, 650, 0.5, "the circle is not centred on the Medium creature");
+        assert.equal(onMedium.shapes[0].radius, 12.5 * FT, "10 feet past a Medium token's edge");
+        await onMedium.delete();
+
+        const onGround = await placeFromCard(priest, sear, { mode: "point", press: { x: 1050, y: 850 } });
+        assert.closeTo(onGround.shapes[0].x, 1050, 0.5, "a press on bare ground moved");
+        assert.closeTo(onGround.shapes[0].y, 850, 0.5, "a press on bare ground moved");
+        assert.equal(onGround.shapes[0].radius, 10 * FT, "a circle on the ground grew");
+        await onGround.delete();
+      } finally {
+        await clearBoard(scene, null, tokens);
+      }
     });
   });
 }

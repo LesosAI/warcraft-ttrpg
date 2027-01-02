@@ -49,7 +49,9 @@ function actorLinks(app, el) {
   for (const span of el.querySelectorAll(".azeroth-weapon-traits")) {
     if (span.children.length || !span.textContent.trim()) continue;
     const names = span.textContent.split(", ");
-    span.replaceChildren(...names.flatMap((s, i) => i ? [", ", traitLink(s)] : [traitLink(s)]));
+    // *Reload* stays plain words: as a link it read as the button that loads the weapon (the lead's report).
+    const part = s => /^reload\b/i.test(s.trim()) ? s : traitLink(s);
+    span.replaceChildren(...names.flatMap((s, i) => i ? [", ", part(s)] : [part(s)]));
   }
   for (const header of el.querySelectorAll(".azeroth-panel-heading,.azeroth-overview-heading")) {
     if (header.textContent.trim() === game.i18n.localize("AZEROTH.Sheet.ArmorPoints")) reference(header, { section: "06.4" });

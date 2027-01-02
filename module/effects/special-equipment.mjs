@@ -37,6 +37,7 @@ export const WOLFSHEAD_QUERY="azeroth-rpg.wolfsheadEntry";
 export const SOUP_QUERY="azeroth-rpg.specialRest";
 import {receiptOpen} from "../rules/use-receipts.mjs";
 import {askGM,clearReceipt,warnUse,writeRecord} from "./use-receipts.mjs";
+import { serverNow } from "../rules/request-clock.mjs";
 const NS="azeroth-rpg", RECEIPT="specialEquipmentReceipt", busy=new Set();
 const restQueues=new Map();
 const cleaning=new Set();
@@ -96,7 +97,7 @@ export async function requestSpecialEquipment({actor,item,targets=[],reaction=fa
     if(!confirmed)return null;
   }
   if(sourceOf(item)!==source){warn();return null;}
-  const data={actorUuid:actor.uuid,itemId:item.id,source,targetUuid,poolId,effectId,reaction,requestId:foundry.utils.randomID(32),issuedAt:Date.now()};
+  const data={actorUuid:actor.uuid,itemId:item.id,source,targetUuid,poolId,effectId,reaction,requestId:foundry.utils.randomID(32),issuedAt:serverNow()};
   try{
     const result=await askGM(SPECIAL_EQUIPMENT_QUERY,data,specialEquipmentQueryHandler);
     if(!result.ok)warnUse(result,game.i18n.localize("AZEROTH.SpecialEquipment.Refused"));return result;
@@ -161,7 +162,7 @@ async function timed(actor,item,entry,{result=null,seconds=entry.seconds,changes
 /** The handler owns costs, random outcomes and recipients; clients cannot inject changes or rolls. */
 export async function specialEquipmentQueryHandler(data={}, {user}={}){
   if(!gm()||!user?.id||typeof data.requestId!=="string"||!/^[A-Za-z0-9]{16,64}$/.test(data.requestId)
-    ||!Number.isFinite(data.issuedAt)||Math.abs(Date.now()-data.issuedAt)>180000)return {ok:false};
+    ||!Number.isFinite(data.issuedAt)||Math.abs(serverNow()-data.issuedAt)>180000)return {ok:false};
   const actor=await fromUuid(data.actorUuid),owner=actor&&ownerOf(actor);
   if(!eligible(actor)||!actor.testUserPermission(user,"OWNER"))return {ok:false};
   if(busy.has(owner.uuid))return {ok:false,reason:"running"};

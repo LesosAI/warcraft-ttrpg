@@ -127,7 +127,7 @@ export function creatureAnimations({ fx, snd, cue, SOUNDS }) {
     "jb2a.extras.tmfx.inpulse.circle.01.normal", SOUNDS.gust, { scale: 0.4, opacity: 0.25 });
   add("Sacrifice|Mana Tide|Windfury",
     "jb2a.cast_generic.02.blue", SOUNDS.boon, { opacity: 0.6 });
-  quiet("Any School|Shapes of the Loa|The Failures Rise|Winged|Aura of Despair|Gore|Overwhelming Response|Never Halts|Guild Discipline|Tracks Magic|Fel-shod|Pack Law|Cut the Cord|Defenseless|Moonlit|Held by the Pylons|The Dream Beneath|Grave Chill|Ogre Law|The Family Name|The Council's Voice|Killing Stroke|Ten Thousand Years of Practice|At Sundown|Flanker|Warchief in His Own Hall|Steady|Loose Bones|Owl at Watch|Lifts Anything|Great Frame|Hold the Line|From Cover|Under Everything|Force of Nature|The Den Holds Him|Reads the Field|Pack Frenzy|Hallowed Step|Charger's Blessing|Reads the Ground|Immovable|Waits|Crushridge Kin|Named Quarry|Strong Swimmer|Carries It Anyway|In the Walker|The Headmaster|The Inquisition",
+  quiet("Any School|The Failures Rise|Winged|Aura of Despair|Gore|Overwhelming Response|Never Halts|Guild Discipline|Tracks Magic|Fel-shod|Pack Law|Cut the Cord|Defenseless|Moonlit|Held by the Pylons|The Dream Beneath|Grave Chill|Ogre Law|The Family Name|The Council's Voice|Killing Stroke|Ten Thousand Years of Practice|At Sundown|Flanker|Warchief in His Own Hall|Steady|Loose Bones|Owl at Watch|Lifts Anything|Great Frame|Hold the Line|From Cover|Under Everything|Force of Nature|The Den Holds Him|Reads the Field|Pack Frenzy|Hallowed Step|Charger's Blessing|Reads the Ground|Immovable|Waits|Crushridge Kin|Named Quarry|Strong Swimmer|Carries It Anyway|In the Walker|The Headmaster|The Inquisition",
     "Standing trait, encounter setup, or conditional rule; no discrete audiovisual action. Its ordinary movement, strike or effect owns any presentation.");
   quiet("Sure Footed|Keen Sight|Amphibious|Locked Shields|Watchful Heads|Fire and Arcane Reflection|Shadow and Frost Reflection|Titan-Wrought|Talks to the Absent|Unyielding Stone|Wild Regrowth|Unbound|Weight of Numbers|Unyielding Flame|Keen Senses|Blood Rage|Living Flame|Curse of the Bleakheart|Scavenger|Regeneration|Two Heads|Aquatic|Hunter Senses|Maddened|Strong Swimmer|Call for Kin|Island Blood|Backstab|Made of Air|Made of Stone|Paranoia|Never Tires|Made of Fire|Wall-Walker|Laughs|Runs Until Stopped|Night Hunter|Made of Wood|The Master's Voice|Dark-Adapted|Extra Attack|Shifting Aggression|Living Water|Fluid Body|Intruder Scanner|Walks the Rows|Many Eyes|Scourge Tenacity|Multiattack (Double Attack)|Netherborn|Unyielding Waters|Submerged|Scent of the Tainted|Shifting Body|Living Spray|Voodoo Mask|Wanders|The Prophet's Mouth|Unyielding Storm|Stone Body|Tainted Water|Contact Detonation|Living Wind|Unwavering|Made of Water",
     "Inherent passive anatomy, sense, immunity, modifier, or conditional trigger. No manual Use animation; the actual attack, damage, movement or triggered effect presents its outcome.");
@@ -557,7 +557,9 @@ export function creatureAnimations({ fx, snd, cue, SOUNDS }) {
     "jb2a.smoke.puff.ring.01.white", SOUNDS.gust, { filter: "EARTH", scale: 0.9, opacity: 0.6 });
   // A creature takes another shape: a puff where it changes.
   add(
-    "Aspect of Shadra|Cobrahn Serpent Form|Serpent Form|Theka Transform|Wildshaper",
+    "Aspect of Shadra|Cobrahn Serpent Form|Serpent Form|Theka Transform|Wildshaper|Aspect of Bethekk|"
+    + "Aspect of Hethiss|Aspect of Hir'eek|Aspect of Shirvallah|Dathrohan's Face|Four Shapes|Shadowform|"
+    + "Shapes of the Loa|Stonespine Stoneform",
     "jb2a.smoke.puff.centered.grey", "psfx.2nd-level-spells.misty-step.v1.complete.generic", { scale: 0.8, opacity: 0.7 });
   // A roar, a shout, a howl or an order: Bellow's sound ring.
   add(
@@ -669,7 +671,7 @@ export function creatureAnimations({ fx, snd, cue, SOUNDS }) {
   quiet(
     "Addled by Radiation|Ambusher|Anvil's Keeper|Arugal's Hound|Back to Back|Blood for the Soulflayer|"
     + "Bodiless|Chomper's Nose|Clockwork Heart|Commando Backstab|Deep Swimmer|Drakkisath Rage|"
-    + "Drunken Rage|Elder's Frenzy|Fankriss Unyielding|Fen Swimmer|Forge Watch|Four Shapes|"
+    + "Drunken Rage|Elder's Frenzy|Fankriss Unyielding|Fen Swimmer|Forge Watch|"
     + "Getting Hungry|Golemagg's Trust|Grizzle Frenzy|Guano Madness|Hears Everything|"
     + "Hoarder of the Hall|Hunts by Sound|In the Cockpit|Jungle Coat|Keeper of the Temple Hall|"
     + "Lake-Bred|Liquid Body|Lord of the House|Noxious Body|Packmaster|Qiraji General|Rider and Strider|"
@@ -697,11 +699,11 @@ export function creatureAnimations({ fx, snd, cue, SOUNDS }) {
     + "Slavering Hunger|Supreme|Turnkey",
     "A stance, a stealth, a standing Boon or a move with nothing to see: its author proposed no look, and the Use's card presents it.");
   quiet(
-    "A Wife's Shield|Alexei Veil of Shadow|Amplify Flames|Argent Oath|Aspect of Bethekk|"
-    + "Aspect of Hethiss|Aspect of Hir'eek|Aspect of Shirvallah|Avatar of Dun Baldar|Bleakheart Enrage|"
+    "A Wife's Shield|Alexei Veil of Shadow|Amplify Flames|Argent Oath|"
+    + "Avatar of Dun Baldar|Bleakheart Enrage|"
     + "Bloodsail Summon Imp|Bound Imp|Bound to Golemagg|Brood Affliction|Burrow|Carapace of C'Thun|"
     + "Champion's Challenge|Chromaggus Chromatic Breath|Command the Brood|Cult Devotion|Curse of Blood|"
-    + "Dark Mirror|Dathrohan's Face|Dead Man's Fury|Decimate|Defender Reflection|Defender Shield Wall|"
+    + "Dark Mirror|Dead Man's Fury|Decimate|Defender Reflection|Defender Shield Wall|"
     + "Defiling Aura|Demon Skin|Devour|Drakkisath Pierce Armor|Ebonroc Shadow Flame|Eject Sneed|"
     + "Emeriss Volatile Infection|Enlarge|Enrage|Essence of the Red|Eviscerator Anti-Magic Shield|"
     + "Faerlina Frenzy|Fengus Frenzy|Final Order|Firemaw Shadow Flame|Flamegor Frenzy|"
@@ -712,8 +714,8 @@ export function creatureAnimations({ fx, snd, cue, SOUNDS }) {
     + "Magic Reflection|Marduk Shadow Shield|Mark of Kazzak|Myrmidon Enrage|Ok'thor's Polymorph|"
     + "Out of the Sand|Prophet's Shout|Rally the Guard|Rally the Legion|Rank and File|Reflective Skin|"
     + "Return to the Whole|Sapphiron Frost Breath|Second Breath|Shadow Hunter's Hex|Shadow of Ebonroc|"
-    + "Shadow Wrath|Shadowform|Shattered Rage|Shazzrah's Curse|Shield Wall|Shimmer|Shock upon Shock|"
-    + "Shrink|Sic Them|Stand to the Wall|Stonespine Stoneform|Syndicate Voidwalker|Targorr Enrage|"
+    + "Shadow Wrath|Shattered Rage|Shazzrah's Curse|Shield Wall|Shimmer|Shock upon Shock|"
+    + "Shrink|Sic Them|Stand to the Wall|Syndicate Voidwalker|Targorr Enrage|"
     + "Tell Me Everything|The Archive Burns|The Basilisk|The Father Flame|The Mate's Answer|"
     + "The Stench Rolls Out|To Arms|Twin Teleport|Wake the Statues|Ward of the Six|Ward of the Tomb|"
     + "Web Wrap",

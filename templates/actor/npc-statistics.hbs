@@ -21,6 +21,7 @@
   </div>
 
   <h3 class="azeroth-panel-heading">{{localize "AZEROTH.Sheet.Attacks"}}</h3>
+  {{#if formNote}}<p class="azeroth-note" data-form-worn>{{formNote}}</p>{{/if}}
   <ol class="azeroth-attacks">
     {{#if hasAttacks}}
     {{!-- Every column named (D-649). Drawn where EITHER list has a row: a
@@ -34,15 +35,29 @@
       <span class="azeroth-attack-range">{{localize "AZEROTH.Item.Range"}}</span>
     </li>
     {{/if}}
-    {{#each system.attacks}}
-    <li class="azeroth-attack" data-attack-row="{{@index}}">
-      <button type="button" data-action="rollAttack" data-attack="{{@index}}">{{this.name}}</button>
+    {{#each blockAttacks}}
+    <li class="azeroth-attack{{#if this.shut}} is-shut{{/if}}" data-attack-row="{{@index}}">
+      {{!-- Pressing a shut row refuses in words; the mark says so before the press. --}}
+      <span class="azeroth-attack-name">
+        <button type="button" data-action="rollAttack" data-attack="{{@index}}">{{this.name}}</button>
+        {{#if this.shut}}<span class="azeroth-attack-mark">{{localize "AZEROTH.CreatureForm.NotNow"}}</span>{{/if}}
+      </span>
       <span class="azeroth-attack-bonus">{{azerothSigned this.bonus}}</span>
       <span class="azeroth-attack-damage">{{azerothDash this.damage}}</span>
       <span class="azeroth-attack-traits">{{#each this.traits}}{{this}}{{#unless @last}}, {{/unless}}{{else}}&mdash;{{/each}}</span>
       <span class="azeroth-attack-range">{{#if this.range}}{{this.range}} ft{{else}}&mdash;{{/if}}</span>
       {{!-- What this row owes its Reload, by the row's index (the lead's playtest). --}}
       {{> systems/azeroth-rpg/templates/actor/partials/attack-reload.hbs reload=(lookup @root.blockReloads @index)}}
+    </li>
+    {{/each}}
+    {{!-- The rows the worn form brings (`rules/creature-forms.mjs`). --}}
+    {{#each formAttacks}}
+    <li class="azeroth-attack" data-form-row="{{@index}}">
+      <button type="button" data-action="rollAttack" data-form-attack="{{@index}}">{{this.name}}</button>
+      <span class="azeroth-attack-bonus">{{azerothSigned this.bonus}}</span>
+      <span class="azeroth-attack-damage">{{azerothDash this.damage}}</span>
+      <span class="azeroth-attack-traits">{{#each this.traits}}{{this}}{{#unless @last}}, {{/unless}}{{else}}&mdash;{{/each}}</span>
+      <span class="azeroth-attack-range">{{#if this.range}}{{this.range}} ft{{else}}&mdash;{{/if}}</span>
     </li>
     {{/each}}
     {{!-- **AND WHAT A GM PUT IN ITS HANDS** (the lead's N2, 2026-09-10): an

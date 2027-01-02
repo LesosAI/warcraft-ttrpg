@@ -120,6 +120,15 @@ export const SHAPE_KINDS = Object.freeze({
     entry: "Gnomish Battle Rig",
     boundDamage: "tier"
   }),
+  // **A 14-BESTIARY CREATURE'S OWN CHANGE OF SHAPE** (`rules/creature-forms.mjs`: a Druid of the Fang's serpent, a
+  // troll's animal aspect, a gargoyle's stone): the form's art, and its size where it states one. No score is
+  // overridden and nothing melds - the creature's block holds every number the form changes, and `NpcData` reads
+  // them off the form's table. `effects/creature-forms.mjs` is its one door.
+  creature: Object.freeze({
+    feature: null, choice: null,
+    ferocity: false, barsMana: false, melds: false, requires: null,
+    endsAt: Object.freeze([])
+  }),
   // **A SHAPE LAID ON A CREATURE BY SOMEBODY ELSE** (D-808; the lead, 2026-11-06):
   // 07's Hex - *A creature that fails a Spirit Resilience Test against your Spell DC
   // becomes a frog: it cannot attack, cast or speak, its Speed is 10 feet, and it
@@ -815,6 +824,8 @@ export function physicalHalf(forms = []) {
  * @returns {ReturnType<typeof physicalHalf>}
  */
 export function shapePhysical(kind, forms = []) {
+  // A creature's own form has no physical half: `NpcData` reads what it changes off `rules/creature-forms.mjs`.
+  if (kind === "creature") return null;
   const physical = physicalHalf(forms);
   if (!physical || !isOverlayKind(kind)) return physical;
   return { ...physical, abilities: Object.fromEntries(SHAPE_ABILITIES.map(k => [k, null])) };

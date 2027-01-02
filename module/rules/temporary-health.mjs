@@ -228,7 +228,7 @@ const TIMES = Object.freeze({ "": "", twice: "2*", "three times": "3*" });
  * - and the span the same sentence names (`spanOf`).
  *
  * What a door cannot read carries a `reason` and no amount: 07's Consume
- * (*equal to twice its remaining Health* - a demon's) and Grove (*any that do
+ * (*equal to twice its remaining Health* - a demon's, which its own door lands: `effects/consume.mjs`) and Grove (*any that do
  * end it with 5 temporary Health* - a rest the table runs).
  *
  * @param {string} text  HTML or plain

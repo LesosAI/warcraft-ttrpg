@@ -2,6 +2,7 @@ import { SYNDICATE_WHIRLWIND as SPEC, beginSyndicateWhirlwind, syndicateWhirlwin
 import { WHIRLWIND_FLAG, startWhirlwind, advanceWhirlwind, interruptWhirlwind } from "./syndicate-whirlwind-state.mjs";
 import { inspectWhirlwindSource, reviewWhirlwindTargets } from "./syndicate-whirlwind-scene.mjs";
 import { rollWhirlwindStrikes } from "./syndicate-whirlwind-strikes.mjs";
+import { serverNow, requestOutOfDate } from "../rules/request-clock.mjs";
 
 export const WHIRLWIND_QUERY = "azeroth-rpg.syndicateWhirlwind";
 const busy = new Set(), REQUESTS = "syndicateWhirlwindRequests";
@@ -10,7 +11,7 @@ const writer = () => globalThis.game?.user?.isGM === true && game.users?.activeG
 export async function requestWhirlwind(actor, index) {
   try {
     const { sourceOf } = await import("../applications/roll-dialog.mjs");
-    const data = { actorUuid: actor.uuid, index, source: sourceOf(actor), requestId: foundry.utils.randomID(), issuedAt: Date.now() };
+    const data = { actorUuid: actor.uuid, index, source: sourceOf(actor), requestId: foundry.utils.randomID(), issuedAt: serverNow() };
     const result = writer() ? await whirlwindQueryHandler(data, { user: game.user })
       : await game.users?.activeGM?.query(WHIRLWIND_QUERY, data, { timeout: 300000 });
     if (!result?.ok && result?.reason !== "cancelled") ui.notifications?.warn("Whirlwind did not finish. Review its saved state, costs and attack cards before trying again.");
@@ -73,9 +74,8 @@ export async function whirlwindQueryHandler({ actorUuid, index, source, requestI
       return result;
     }
     if (operation !== "use") return refuse("notPending");
-    const now = Date.now();
-    if (typeof requestId !== "string" || !/^[A-Za-z0-9]{16}$/.test(requestId) || !Number.isSafeInteger(issuedAt)
-      || issuedAt > now + 5000 || now >= issuedAt + 600000) return refuse("request");
+    const now = serverNow();
+    if (typeof requestId !== "string" || !/^[A-Za-z0-9]{16}$/.test(requestId) || requestOutOfDate(issuedAt, now)) return refuse("request");
     const token = game.scenes?.get(source?.sceneId)?.tokens?.get(source?.tokenId);
     const initial = inspectWhirlwindSource(actor, { actorUuid: actor.uuid, tokenUuid: token?.uuid });
     if (!initial || !initial.alive || initial.incapacitated) return refuse("source");
@@ -97,10 +97,10 @@ export async function whirlwindQueryHandler({ actorUuid, index, source, requestI
     ], null);
     if (answer?.key !== "start") return refuse("cancelled");
     if (!valid()) return refuse("changed");
-    const records = actor.getFlag("azeroth-rpg", REQUESTS) ?? [], time = Date.now();
+    const records = actor.getFlag("azeroth-rpg", REQUESTS) ?? [], time = serverNow();
     if (!Array.isArray(records) || time >= issuedAt + 600000) return refuse("request");
-    if (records.some(r => r.id === requestId && r.expiresAt > time)) return refuse("replay");
-    await actor.setFlag("azeroth-rpg", REQUESTS, [...records.filter(r => r.expiresAt > time), { id: requestId, expiresAt: issuedAt + 600000 }]);
+    if (records.some(r => r.id === requestId && r.expiresAt > Date.now())) return refuse("replay");
+    await actor.setFlag("azeroth-rpg", REQUESTS, [...records.filter(r => r.expiresAt > Date.now()), { id: requestId, expiresAt: Date.now() + 600000 }]);
     if (!actor.getFlag("azeroth-rpg", REQUESTS)?.some(r => r.id === requestId)) return refuse("receipt");
     const result = await startWhirlwind({ actor, record, valid, pay: async () => {
       if (!valid() || !await spendTurnBudget(actor, SPEC.action)) return { paid: false, consumed: false };

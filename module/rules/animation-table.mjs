@@ -1387,7 +1387,7 @@ export const SPELL_ANIMATIONS = Object.freeze({
       cue("resist", [fx("jb2a.markers.chain.standard.complete.02.red", { place: "resisted", filter: "FEL_R" }), snd(SOUNDS.necrotic, { volume: 0.55 })])
     ]
   },
-  consume: silent("nothing resolves; no sacrifice is recorded"),
+  consume: silent("the demon's token is gone as the card posts; no sacrifice is recorded for a cue to read"),
   "health-funnel": {
     cues: [cue("cast", [
       fx("jb2a.energy_strands.in.green.01", { place: "source" }),

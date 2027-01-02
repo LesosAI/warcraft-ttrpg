@@ -6,6 +6,7 @@ import { despairRefusal } from "../rules/ancient-despair.mjs";
 import { realmRefusalFor } from "./spirit-realm.mjs";
 import { feetApart } from "../canvas/footprints.mjs";
 import { layTetanus } from "./tetanus.mjs";
+import { serverNow } from "../rules/request-clock.mjs";
 
 export const TETANUS_QUERY = "azeroth-rpg.tetanus";
 const busy = new Set();
@@ -15,7 +16,7 @@ export async function requestTetanus(actor, index) {
   const { sourceOf } = await import("../applications/roll-dialog.mjs");
   try {
     const data = { actorUuid: actor.uuid, index, source: sourceOf(actor),
-      requestId: foundry.utils.randomID(), issuedAt: Date.now() };
+      requestId: foundry.utils.randomID(), issuedAt: serverNow() };
     const result = writer() ? await tetanusQueryHandler(data, { user: game.user })
       : await game.users?.activeGM?.query(TETANUS_QUERY, data, { timeout: 180000 });
     if (!result?.ok) ui.notifications?.warn("Tetanus was not completed. Check its report before trying again.");
@@ -66,7 +67,7 @@ export async function tetanusQueryHandler({ actorUuid, index, source, requestId,
     }
     return null;
   };
-  const claim = () => tetanusRequestClaim({ requestId, issuedAt, now: Date.now(),
+  const claim = () => tetanusRequestClaim({ requestId, issuedAt, now: serverNow(), wall: Date.now(),
     receipts: actor.getFlag("azeroth-rpg", TETANUS_REQUESTS) ?? [] });
   try {
     const initialClaim = claim(); if (!initialClaim.ok) return refuse(initialClaim.reason);

@@ -115,6 +115,8 @@
       <span class="azeroth-weapon-rating">{{azerothDash this.rating}}</span>
       <span class="azeroth-weapon-range">{{#if this.range}}{{this.range}} ft{{else}}&mdash;{{/if}}</span>
       <span class="azeroth-weapon-traits">{{#each this.traits}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}</span>
+      {{!-- What a fired weapon owes its Reload (08 §5), and the button that pays it. --}}
+      {{> systems/azeroth-rpg/templates/actor/partials/attack-reload.hbs reload=this.reload}}
       {{#if this.coating}}
       {{!-- What is on the blade (08 SS13, D-670): named, and wiped off here. --}}
       <span class="azeroth-carried-coating">{{localize "AZEROTH.Use.CoatedWith" name=this.coating}}

@@ -18,7 +18,7 @@
  * a test makes is deleted in `after`.
  */
 
-import { cleanup, made, makeCharacter, makeNpc, settle } from "./fixtures.mjs";
+import { cleanup, made, makeCharacter, makeNpc, pinDie, settle, tokenData, tokenDrawn, warnings } from "./fixtures.mjs";
 import { ROLL_DIALOG_SETTING } from "../settings.mjs";
 import { BOUND_DEMON_NUMBERS } from "../rules/bound.mjs";
 
@@ -186,6 +186,54 @@ export function boundDemonNumbersBatch(context) {
       assert.isOk(rowEffect(imp, "demon-role"), "the role row went with the level change");
     });
 
+    it("CONSUME: the Imp is destroyed and the Warlock gains twice its remaining Health as temporary Health", async function () {
+      this.timeout(300000);
+      const warlock = await makeCharacter({ name: "ZZ BDN Consume", classes: [["Warlock", 1]], spells: ["Consume"], abilities: { cha: 16 } });
+      const wasViewing = game.scenes.active ?? canvas?.scene ?? null;
+      const scene = await Scene.create({ name: "ZZ Consume", width: 2000, height: 1200, grid: { size: 100, distance: 5, units: "ft" } });
+      made.push(scene);
+      await scene.view();
+      await until(() => canvas.ready && canvas.scene?.id === scene.id, "the scene to be viewed");
+      try {
+        const mine = await tokenData(warlock, { x: 500, y: 500, actorLink: true });
+        const [caster] = await scene.createEmbeddedDocuments("Token", [mine]);
+        await until(() => tokenDrawn(caster.object), "the Warlock's token");
+        const imp = await summon(warlock, "Imp");
+        let demon = scene.tokens.find(t => t.actorId === imp.id) ?? null;
+        if (!demon) {
+          const data = await tokenData(imp, { x: 700, y: 500, actorLink: true });
+          [demon] = await scene.createEmbeddedDocuments("Token", [data]);
+        }
+        await until(() => tokenDrawn(demon.object), "the Imp's token");
+        await imp.update({ "system.health.value": 3 });
+        const spell = warlock.items.find(i => i.type === "spell" && i.name === "Consume");
+        const mana = poolOf(warlock, "mana");
+        await warlock.updatePool({ itemId: mana.itemId, kind: mana.kind, value: mana.max });
+        await until(() => poolOf(warlock, "mana").value === mana.max, "a full Mana pool");
+        const cast = targets => workflows().castSpell({ actor: warlock, spell, dc: 5, targets });
+        // No demon named: refused in words, nothing spent.
+        const said = await warnings(async () => assert.isNull(await cast([])));
+        assert.include(said.join(" "), game.i18n.format("AZEROTH.Consume.Refuse.target", { name: "" }));
+        assert.equal(poolOf(warlock, "mana").value, mana.max, "a refused cast spent Mana");
+
+        const unpin = pinDie(18);
+        let card = null;
+        try {
+          card = await cast([{ tokenId: demon.id, sceneId: scene.id, actorUuid: demon.actor.uuid, name: demon.name }]);
+        } finally {
+          unpin();
+        }
+        made.push(card);
+        await until(() => warlock.system.health.temp === 6, "temporary Health 6, twice the Imp's 3");
+        await until(() => !scene.tokens.has(demon.id), "the Imp's token gone");
+        assert.equal(imp.system.health.value, 0, "the Imp was not destroyed");
+        assert.equal(bondOf(imp)?.ownerUuid, warlock.uuid, "the bond is gone, so it cannot be summoned again");
+        assert.include(card.content, game.i18n.format("AZEROTH.Consume.CardLine", { name: demon.name, n: 6 }));
+      } finally {
+        if (wasViewing && !wasViewing.name?.startsWith("ZZ ")) await wasViewing.view().catch(() => {});
+      }
+    });
+
     it("WILD: a Voidwalker made from the pack with no bond keeps 14's Health 10 (D-2235) and carries neither row", async function () {
       this.timeout(120000);
       const vw = await makeNpc("Voidwalker");
@@ -194,7 +242,7 @@ export function boundDemonNumbersBatch(context) {
       assert.equal(vw.system.health.max, 10, "Health");
       assert.equal(vw.system.defense, 12, "Defense");
       assert.equal(vw.system.ap.body, 4, "Body AP");
-      assert.notOk(vw.system.ward?.fel, "a Fel Ward on the wild block");
+      assert.equal(vw.system.ward?.fel, 4, "14's own Ward (Fel), with no bound row added (D-2243)");
       assert.isNull(rowEffect(vw, "demon-role"), "a role row on a wild demon");
       assert.isNull(rowEffect(vw, "demon-tier"), "a tier row on a wild demon");
       assert.notInclude(vw.system.creatureAbilities.map(r => r.name), "Immovable");

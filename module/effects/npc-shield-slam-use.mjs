@@ -5,6 +5,7 @@ import { sleepRefusal } from "../rules/dreadlord-sleep.mjs";
 import { despairRefusal } from "../rules/ancient-despair.mjs";
 import { realmRefusalFor } from "./spirit-realm.mjs";
 import { rollNpcShieldSlam } from "./npc-shield-slam-attack.mjs";
+import { serverNow, requestOutOfDate } from "../rules/request-clock.mjs";
 
 export const NPC_SHIELD_SLAM_QUERY = "azeroth-rpg.npcShieldSlam";
 const FLAG = "npcShieldSlamRequests", busy = new Set();
@@ -13,7 +14,7 @@ const writer = () => game.user?.isGM === true && game.users?.activeGM?.id === ga
 export async function requestNpcShieldSlam(actor, index) {
   try {
     const { sourceOf } = await import("../applications/roll-dialog.mjs");
-    const data = { actorUuid: actor.uuid, index, source: sourceOf(actor), requestId: foundry.utils.randomID(), issuedAt: Date.now() };
+    const data = { actorUuid: actor.uuid, index, source: sourceOf(actor), requestId: foundry.utils.randomID(), issuedAt: serverNow() };
     const result = writer() ? await npcShieldSlamQueryHandler(data, { user: game.user })
       : await game.users?.activeGM?.query(NPC_SHIELD_SLAM_QUERY, data, { timeout: 180000 });
     if (!result?.ok && result?.reason !== "cancelled") ui.notifications?.warn("Shield Slam was not completed. Check its saved attempt and attack card before trying again.");
@@ -70,10 +71,9 @@ export async function npcShieldSlamQueryHandler({ actorUuid, index, source, requ
   };
   try {
     let reason = validate(); if (reason) return refuse(reason);
-    const now = Date.now(), records = actor.getFlag("azeroth-rpg", FLAG) ?? [];
-    if (typeof requestId !== "string" || !/^[A-Za-z0-9]{16}$/.test(requestId) || !Number.isSafeInteger(issuedAt)
-      || issuedAt > now + 5000 || now >= issuedAt + 600000 || !Array.isArray(records)) return refuse("request");
-    if (records.some(r => r.requestId === requestId && r.expiresAt > now)) return refuse("replay");
+    const now = serverNow(), records = actor.getFlag("azeroth-rpg", FLAG) ?? [];
+    if (typeof requestId !== "string" || !/^[A-Za-z0-9]{16}$/.test(requestId) || requestOutOfDate(issuedAt, now) || !Array.isArray(records)) return refuse("request");
+    if (records.some(r => r.requestId === requestId && r.expiresAt > Date.now())) return refuse("replay");
     const { chooseOption, spendTurnBudget } = await import("../dice/workflows.mjs");
     const candidates = [...scene.tokens.values()].filter(t => t.actor?.uuid && t.actor !== actor && t.actor.system.health?.value > 0
       && t._source?.level === level && Number.isFinite(feetApart(token, t)) && feetApart(token, t) >= 0 && feetApart(token, t) <= SPEC.feet);
@@ -89,12 +89,12 @@ export async function npcShieldSlamQueryHandler({ actorUuid, index, source, requ
       readCurrent: () => validate() ? null : { source: token, target },
       pay: async () => {
         if (result.paid || receipt || validate()) return false;
-        const currentTime = Date.now();
+        const currentTime = serverNow();
         if (currentTime >= issuedAt + 600000) return false;
         const current = actor.getFlag("azeroth-rpg", FLAG) ?? [];
-        if (!Array.isArray(current) || current.some(r => r.requestId === requestId && r.expiresAt > currentTime)) return false;
-        receipt = { requestId, expiresAt: issuedAt + 600000, stage: "claimed", targetUuid: victim.uuid, shieldId: shield.id };
-        await actor.setFlag("azeroth-rpg", FLAG, [...current.filter(r => r.expiresAt > currentTime), receipt]);
+        if (!Array.isArray(current) || current.some(r => r.requestId === requestId && r.expiresAt > Date.now())) return false;
+        receipt = { requestId, expiresAt: Date.now() + 600000, stage: "claimed", targetUuid: victim.uuid, shieldId: shield.id };
+        await actor.setFlag("azeroth-rpg", FLAG, [...current.filter(r => r.expiresAt > Date.now()), receipt]);
         await persist("claimed");
         if (validate() || !await spendTurnBudget(actor, SPEC.action)) return false;
         result.paid = true; await persist("paid");

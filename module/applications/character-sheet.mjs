@@ -34,6 +34,7 @@ import { dispersionRefusal } from "../rules/dispersion.mjs";
 import { actorTraining, trainingWarning } from "../rules/equipment-training.mjs";
 import { showsManeuvers } from "../rules/combat-sheet.mjs";
 import { attackWithDialog, bindKeyActivation, bindPlateKeys, bindPoolInputs, bindScoreInputs, blankItemMenu, browseItems, browseSpells, containersFor, grantsOf, maneuversContext, castItemSpell, castWithDialog, afflictionsContext, AFFLICTION_OPEN_GROUP, AFFLICTION_OPEN_ROWS, rememberAfflictionOpen, detailFields, effectAction, effectsContext, exposeWithDialog, itemContextMenu, putInContainer, resilienceWithDialog, rollAbility, rollWithDialog, signatureContext, skillContextMenu, skillTooltip, stepPool, useFeatureWithDialog, useGearWithDialog, useSignatureWithDialog, wearable } from "./actions.mjs";
+import { attackReloadView, reloadFromSheet, reloadWithBossActionFromSheet, reviewReloadFromSheet } from "./reload.mjs";
 import { hasSignature } from "../rules/signatures.mjs";
 // The one door for a Skill Test's numbers (05 §1, §8; D-810).
 import { signedModifier, skillModOf, skillRowsFor, skillTotalFor } from "../rules/skills.mjs";
@@ -420,6 +421,11 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
       // A talent socket pressed: pin its card open, or put it away (D-758).
       toggleTalentCard: AzerothCharacterSheet.#onToggleTalentCard,
       rollAttack: AzerothCharacterSheet.#onRollAttack,
+      // 08 §5's Reload (X) on a weapon's row, and a GM's Review of an interrupted one.
+      reloadAttack: AzerothCharacterSheet.#onReloadAttack,
+      reviewReload: AzerothCharacterSheet.#onReviewReload,
+      // The shared reload line's Boss Action button: drawn only for a holder of Boss Actions.
+      reloadAttackBoss: AzerothCharacterSheet.#onReloadAttackBoss,
       // A shape's own attack row (02 §7, D-769), through the weapon door.
       rollNaturalAttack: AzerothCharacterSheet.#onRollNaturalAttack,
       openItem: AzerothCharacterSheet.#onOpenItem,
@@ -3672,6 +3678,7 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
           rating: hidden ? null : (sys.isLauncher ? (chosen ? shotDamage(sys, chosen).rating : null) : (versatileRating(item, this.actor.items, { offHand: sys.offHand === true }) ?? sys.rating)),
           range: hidden ? null : sys.range,
           traits: hidden ? [] : (sys.traits ?? []),
+          reload: attackReloadView(item),
           equipped: sys.equipped === true,
           rarityClass: rarityClass(sys.rarity),
           detail: detailFields(item),
@@ -4974,6 +4981,21 @@ export class AzerothCharacterSheet extends HandlebarsApplicationMixin(ActorSheet
    * free, a Limb costs a Bane and the Head a Bane and -2; `rollTest` prices it
    * through `calledShotCost`, so this passes the choice and nothing else.
    */
+  static async #onReloadAttack(event, target) {
+    const weapon = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    return weapon ? reloadFromSheet(weapon) : null;
+  }
+
+  static async #onReloadAttackBoss(event, target) {
+    const weapon = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    return weapon ? reloadWithBossActionFromSheet(weapon) : null;
+  }
+
+  static async #onReviewReload(event, target) {
+    const weapon = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    return weapon ? reviewReloadFromSheet(weapon) : null;
+  }
+
   static async #onRollAttack(event, target) {
     const id = target.closest("[data-item-id]")?.dataset.itemId;
     const weapon = this.actor.items.get(id);

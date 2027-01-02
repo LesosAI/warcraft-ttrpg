@@ -18,6 +18,7 @@
 
 import { AZEROTH } from "../../config.mjs";
 import { dispersionFor } from "../../rules/dispersion.mjs";
+import { formRulesFor } from "../../rules/creature-forms.mjs";
 import { abilityModifier, skillModifier } from "../../rules/abilities.mjs";
 import { trackStates } from "../../rules/corruption.mjs";
 import { carryCapacity, flyingPace, loadState } from "../../rules/size.mjs";
@@ -451,6 +452,20 @@ export class NpcData extends foundry.abstract.TypeDataModel {
     // unlisted skill is the skill modifier plus this alone (14 §1, D-810).
     this.proficiency = 1 + this.tier;
 
+    // 14's own change of shape (`rules/creature-forms.mjs`): the rules of the form worn, or of the creature's own
+    // shape. Derived off the shape effect, so nothing is stored and a creature already in a world has it.
+    const formRules = formRulesFor(this, this.parent?.shape?.kind === "creature" ? this.parent.shape.forms[0]?.creature ?? null : null,
+      { shed: (this.parent?.flags?.["azeroth-rpg"]?.creatureFormsTaken ?? []).length > 0 });
+    this.formRules = formRules;
+    // A row the form brings that the block already stores is the block's own.
+    this.formAttacks = (formRules?.added ?? []).filter(a => !(this.attacks ?? []).some(r => r.name === a.name));
+    // Balnazzar in Dathrohan's body: *he is Medium, a spell or feature that reads his type reads Humanoid*.
+    if (formRules?.size) this.size = formRules.size;
+    if (formRules?.creatureType) this.creatureType = formRules.creatureType;
+
+    // Jeklik on the ground: *she loses the flying pace*.
+    if (formRules?.flies === false) this.flies = false;
+
     // Set by tier, not by the creature (D-530).
     this.flyingSpeed = this.flies ? flyingPace(this.tier) : null;
 
@@ -512,7 +527,9 @@ export class NpcData extends foundry.abstract.TypeDataModel {
     // phase lands before this runs, so Hardy Companion's +1 Armor Point on a
     // bound wolf was written back out again (2026-09-09). A passive adds where
     // an effect adds, and both are as idempotent as core's own preparation.
-    const rows = [...(this.creatureAbilities ?? []), ...(this.bossActions ?? [])];
+    const rows = [...(this.creatureAbilities ?? []), ...(this.bossActions ?? [])]
+      // A row a form ends (Thekal's Zealots fall with the tiger) stands no longer.
+      .filter(r => !(formRules?.silences ?? []).includes(r?.name));
     const passives = passiveEffects(rows, {
       health: this.health,
       // Only measured where a gate asks for it: this walks every token on the
@@ -551,7 +568,14 @@ export class NpcData extends foundry.abstract.TypeDataModel {
     // (`applyHealing`), the Corruption a point is reduced by, the spell damage
     // one school gains, and the Overview column. Setting it is what moves all
     // five onto creatures at once.
-    this.signatureEffects = signature;
+    // Kalendris's shadow form: *his spells deal 2 more Shadow damage*, in the lane a worn Signature's school
+    // damage already takes (`rules/spell-bonus.mjs#standingSpellBonus`).
+    this.signatureEffects = formRules?.spellDamage
+      ? { ...signature, spellDamage: { ...(signature.spellDamage ?? {}), [formRules.spellDamage.school]: (signature.spellDamage?.[formRules.spellDamage.school] ?? 0) + formRules.spellDamage.amount } }
+      : signature;
+    // Theka's shell: *he takes no Physical damage and no Shadow damage*. Before the laid strip below, which takes a
+    // type off whatever built it.
+    if (formRules?.immune) this.immune = [...new Set([...(this.immune ?? []), ...formRules.immune])];
     if (invulnerabilityPotionActive(this.parent?.effects ?? [])) this.immune = [...new Set([...(this.immune ?? []), "physical"])];
     // 07 §17's Wracking Pain (*Vulnerable (Physical) until the end of its next turn*; D-1366): a laid type ADDED
     // to the block's own list, which the stored copy never sees.
@@ -587,6 +611,8 @@ export class NpcData extends foundry.abstract.TypeDataModel {
     // `system.damageBonus`. Landing it here as well would double it on every
     // blow, and the doubling would look like the bond's bonus.
     if (passives.defense) this.defense += passives.defense;
+    // A form that states a Speed (*its Speed is 40 ft*) moves at it; the passives and grants add to it.
+    if (formRules?.speed !== undefined) this.speed = formRules.speed;
     if (passives.initiative) this.initiative += passives.initiative;
     if (passives.speed) this.speed = Math.max(0, this.speed + passives.speed);
     // What a bond lays on the attacks is the same field, so a passive's
@@ -653,6 +679,8 @@ export class NpcData extends foundry.abstract.TypeDataModel {
     this.skillBanes = passives.banes.skills;
     this.testBoons = passives.boons.tests;
     this.testBanes = passives.banes.tests;
+    // Mor Grayhoof's cat: *his attack Tests take Boon*.
+    if (formRules?.attackBoon) this.testBoons = { ...(this.testBoons ?? {}), attack: (this.testBoons?.attack ?? 0) + 1 };
 
     // ---- AND WHAT IT IS CARRYING (08 §6, §8, §11, §20; the lead's N1) ------
     // **GEAR ADDS TO THE BLOCK.** A worn suit's Armor Points and every 08 §6
@@ -809,6 +837,12 @@ export class NpcData extends foundry.abstract.TypeDataModel {
       armorPointsPerTier: signature.armorPointsPerTier,
       tier: this.tier
     })));
+    // A form's Armor Points (*its Armor Points double*; *+1 to Armor Points as a bear*), on the locations it has.
+    if (formRules?.apMultiply || formRules?.apBonus) {
+      for (const key of Object.keys(this.ap)) {
+        if (this.ap[key] !== null && this.ap[key] !== undefined) this.ap[key] = this.ap[key] * (formRules.apMultiply ?? 1) + (formRules.apBonus ?? 0);
+      }
+    }
 
     // Carrying (05 §10, 08 §11; D-675). A creature stores `size` as a
     // first-class field, which is better than a character - that one reads it
@@ -844,6 +878,8 @@ export class NpcData extends foundry.abstract.TypeDataModel {
     // off the Speed as the final phase leaves it (the final review of D-757).
     const swims = swimMultiplier(passives.senses);
     this.swimSpeed = swims > 0 ? this.speed * swims : null;
+    // Stone: *it cannot move* (held again after the `final` phase, below).
+    if (formRules?.immobile) this.#holdStill();
 
     // A Bane laid on this creature by somebody ELSE (06 §6's Pummel; 08 §20's
     // Gorehowl and two Classic finds; D-693). Kept apart from `testBanes`,
@@ -881,8 +917,16 @@ export class NpcData extends foundry.abstract.TypeDataModel {
    */
   afterFinalPhase() {
     // A Ward floor a worn Signature sets (08 §20's Firelord's Grip; D-911), then the cap.
+    if (this.formRules?.immobile) this.#holdStill();
     wardFloorOn(this.ward, this.signatureEffects?.wardFloor);
     wardCap(this.ward);
+  }
+
+  /** A form that cannot move moves at no pace of any kind. */
+  #holdStill() {
+    this.speed = 0;
+    if (this.flyingSpeed) this.flyingSpeed = 0;
+    if (this.swimSpeed) this.swimSpeed = 0;
   }
 
   /** Whether this creature can be called-shot to a location (06 §2). */

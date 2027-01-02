@@ -46,6 +46,7 @@ import { gmAbsentFor } from "../rules/gm-writes.mjs";
 import { SPELL_EFFECT_KEYS, burdenClaim, draughtClaim, layJudgement, mirrorClaim, namedBy } from "../rules/sovereign-asks.mjs";
 import { onClawHit } from "../rules/claw-hit.mjs";
 import { SUMMONS_PULL_KEY } from "../rules/sovereign-animations.mjs";
+import { serverNow } from "../rules/request-clock.mjs";
 
 const SCOPE = "azeroth-rpg";
 
@@ -246,7 +247,7 @@ export async function judgeSovereignSpell({ actor, spell, list = [], source = nu
     const no = mirrorRefusal({ asked: answers?.mirrorOfSelf === true, attack: true, reaction: true });
     if (no) return refuse(no, { spell: name });
     const { pastDeadline } = await import("../rules/necromancer-spells.mjs");
-    if (pastDeadline(answers?.deadline ?? null, Date.now())) return refuse("mirrorLate", { spell: name });
+    if (pastDeadline(answers?.deadline ?? null, serverNow())) return refuse("mirrorLate", { spell: name });
     plan.mirror = readMirror(sys.effect);
   }
 
@@ -1251,7 +1252,7 @@ export async function mirrorInBlow(holder, blow = {}) {
   const { answererOf } = await import("./blow-doors.mjs");
   const who = answererOf(holder);
   if (!who) return { granted: false };
-  const deadline = Date.now() + 14000;
+  const deadline = serverNow() + 14000;
   const options = { targets: [], source: null };
   const ask = async () => {
     if (who.id === game.user.id) return askHereMirror(holder, spell, { ...options, answers: { mirrorOfSelf: true, deadline } });
@@ -1709,7 +1710,7 @@ export async function sovereignSpellQueryHandler(payload = {}, { user = null } =
         asker: { gm: !user || user.isGM === true, owns: !user || user.isGM === true || holder.testUserPermission?.(user, "OWNER") === true },
         mirror: spell.type === "spell" && Boolean(readMirror(spell.system?.effect ?? "")),
         reaction: game.system.azeroth.workflows.turnBudgetRefusal?.(holder, "reaction") === null,
-        deadline: payload.deadline ?? null, now: Date.now()
+        deadline: payload.deadline ?? null, now: serverNow()
       });
       if (!judged.ok) throw new Error(game.i18n.localize(`AZEROTH.SovereignAsk.${judged.reason}`));
       return askHereMirror(holder, spell, { targets: [], source: null, answers: { mirrorOfSelf: true, deadline: payload.deadline } });

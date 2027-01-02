@@ -202,6 +202,8 @@ import { RIDER_DISCOUNT_FLAG, RIDER_REFUSALS, outcomeOfLine, riderConditions, ri
 // A write to a creature this client does not own, asked before anything is spent
 // (the architect's review of D-774).
 import { gmAbsentFor } from "../rules/gm-writes.mjs";
+import { CONSUME } from "../rules/consume.mjs";
+import { judgeConsume, landConsume } from "../effects/consume.mjs";
 import { landedText, riderCardText, riderReason } from "../helpers/rider-words.mjs";
 import { inflictCondition } from "../effects/inflict.mjs";
 // Damage or healing laid on a creature, at the start of each of its turns (D-770):
@@ -4487,6 +4489,8 @@ export async function castSpell({
   if (dispersionExecution && !validDispersionExecution(dispersionExecution, actor, spell)) return null;
   // 07's Hex: *it cannot attack, cast or speak* (D-808), before anything is spent.
   if (actor?.refuseForcedShape?.("cast")) return null;
+  // A creature in a form whose block says it casts no spells, or only one (`rules/creature-forms.mjs`).
+  if (actor?.refuseForm?.("cast", spell?.name)) return null;
   // **AN UNIDENTIFIED ITEM'S SPELL CANNOT BE CALLED ON** (08 §4; D-1435), whatever door handed it
   // here - `castItemSpell` refuses first, and this is the floor under every other caller.
   const viaCarrier = viaItem?.itemId ? (actor?.items?.get?.(viaItem.itemId) ?? null) : null;
@@ -5623,6 +5627,12 @@ export async function castSpell({
     const { judgeCorpseMark } = await import("../effects/death-knight-necromancy.mjs");
     corpsePlan = await judgeCorpseMark(actor, spell, { source });
     if (corpsePlan === false) return null;
+  }
+  // **07's CONSUME, JUDGED BEFORE ANYTHING IS PAID** (`effects/consume.mjs`): one demon the caster commands.
+  let consumePlan = null;
+  if (sys.identifier === CONSUME.identifier && actor.type === "character") {
+    consumePlan = judgeConsume(actor, list);
+    if (!consumePlan) return null;
   }
   // **07's ENSLAVE THE DEAD, JUDGED BEFORE ANYTHING IS PAID** (the Necromancer plan's door 3): its
   // target line, a GM, and the places it will take - the collapse chosen now - carried on the card
@@ -7119,6 +7129,8 @@ export async function castSpell({
   // Ice Barrier, *Each rank adds 2*; D-777): read off the entry, raised by the
   // talent, carried on the card and granted with the effect its Apply lays.
   const temporary = success ? castTemporary(spell, talentsNow, actor, { castingMod: abilityMod }) : null;
+  // 07's Consume destroys its demon and gives the caster its temporary Health, on the GM's client.
+  const consumedLine = success && consumePlan ? await landConsume(actor, consumePlan) : null;
   // 02 §7's Potent on the temporary Health the Apply grants (*... or temporary Health rises by your tier*).
   if (temporary && empowerFx.potent) temporary.amount += empowerFx.potent;
   if (temporary) for (const b of temporary.by) roll.options.provenance.push({ label: b.name, value: null, formula: game.i18n.format("AZEROTH.Temporary.AddRow", { n: b.amount }) });
@@ -7781,7 +7793,7 @@ export async function castSpell({
     tick: laidTick ? tickWords(laidTick) : null,
     tickNoClock,
     // The temporary Health the Apply grants, and 07's floor it lays (D-777), in words.
-    temporaryHealth: temporary ? game.i18n.format("AZEROTH.Temporary.CardLine", { n: temporary.amount }) : null,
+    temporaryHealth: consumedLine ?? (temporary ? game.i18n.format("AZEROTH.Temporary.CardLine", { n: temporary.amount }) : null),
     floorLine: floor ? game.i18n.format("AZEROTH.AegisLight.CardLine", { n: floor.stay }) : null,
     // **WHAT THE CROSS-CLASS RULINGS ADD TO THE CARD** (D-778), each in words: the
     // Speed drop or the Slowed a hit laid, the forced move a failed Test or the
@@ -14364,6 +14376,18 @@ export async function useAbility({ actor, list = "creatureAbilities", index = 0,
   // A creature under Hex or Polymorph uses none of its abilities (D-808).
   if (actor?.refuseForcedShape?.("ability")) return null;
   const row = actor?.system?.[list]?.[index] ?? null;
+  // **A ROW THAT CHANGES THE CREATURE'S SHAPE** (14's Serpent Form and its kin, `rules/creature-forms.mjs`): its own
+  // door, before every other. A form shuts the rows its block says it does.
+  if (row && actor?.changesShape?.(row.name)) {
+    const spiritShape = realmRefusalFor(actor, "ability");
+    if (spiritShape) {
+      ui.notifications?.warn(spiritShape);
+      return null;
+    }
+    const { useCreatureForm } = await import("../effects/creature-forms.mjs");
+    return useCreatureForm({ actor, list, index });
+  }
+  if (row && actor?.refuseForm?.("use", row.name)) return null;
   // **14's SHIELD ROWS ARE PRICED BY THEIR LABEL** (O-793): `rules/blocks.mjs#shieldAutomation`
   // lays the table's kind, action and count over what the pack stores, as `CREATURE_BLOCKS` is
   // read, so no world holds a stale copy and none is migrated.

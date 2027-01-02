@@ -1192,6 +1192,23 @@
     border: 1px solid var(--azeroth-page-edge);
     color: var(--azeroth-page-ink);
   }
+  .azeroth.sheet.actor .azeroth-carried-item .azeroth-attack-reload, .azeroth.sheet.actor .azeroth-weapon .azeroth-attack-reload {
+    order: 13;
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    padding-left: 28px;
+    font-size: 13px;
+    color: var(--azeroth-page-ink);
+  }
+  .azeroth.sheet.actor .azeroth-carried-item .azeroth-attack-reload button.azeroth-reload-button, .azeroth.sheet.actor .azeroth-weapon .azeroth-attack-reload button.azeroth-reload-button {
+    width: auto;
+    padding: 0 8px;
+    font-size: 13px;
+    border: 1px solid var(--azeroth-page-edge);
+  }
   .azeroth.sheet.actor .azeroth-carried-item .azeroth-ammo-quantity, .azeroth.sheet.actor .azeroth-weapon .azeroth-ammo-quantity {
     flex: none;
     min-width: 34px;

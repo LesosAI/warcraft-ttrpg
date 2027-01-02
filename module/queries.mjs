@@ -311,6 +311,7 @@ import { REST_CLOCK_QUERY, restClockHandler } from "./effects/world-clock.mjs";
 import { VOICE_QUERY, voiceQueryHandler } from "./effects/corruption-voices.mjs";
 import { AUCTION_QUERY, auctionQueryHandler } from "./documents/auction.mjs";
 import { TRADE_QUERY, tradeQueryHandler } from "./documents/trade.mjs";
+import { CONSUME_DEMON_QUERY, consumeQueryHandler } from "./effects/consume.mjs";
 
 /** Register at init. */
 export function registerQueries() {
@@ -320,6 +321,8 @@ export function registerQueries() {
     .then(({ registerPrivateSpellKeyMenu }) => registerPrivateSpellKeyMenu())
     .catch(error => console.warn("azeroth-rpg | private spell key menu unavailable", error));
   CONFIG.queries[HARVEST_QUERY] = harvestQueryHandler;
+  // 07's Consume: the demon destroyed on the GM's client.
+  CONFIG.queries[CONSUME_DEMON_QUERY] = consumeQueryHandler;
   CONFIG.queries[REST_CLOCK_QUERY] = restClockHandler;
   CONFIG.queries[VOICE_QUERY] = voiceQueryHandler;
   CONFIG.queries[SHADOW_QUERY] = shadowQueryHandler;

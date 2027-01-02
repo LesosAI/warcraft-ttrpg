@@ -21,6 +21,7 @@
  */
 
 import { healingFactorOf } from "../rules/afflictions.mjs";
+import { CREATURE_FORMS, formAttack, formCasts, formPressOf, formUses } from "../rules/creature-forms.mjs";
 // 07 §12's ledger of damage taken (D-867).
 import { LEDGER_FLAG, appendLedger, ledgerStamp } from "../rules/recent-damage.mjs";
 import { BLED_AT_FLAG, attackLessOn, burdenFires, weaponLessOn } from "../rules/sovereign-spells.mjs";
@@ -1052,6 +1053,33 @@ export class AzerothActor extends Actor {
       // its next turn* - asked after the shape, at the same question, so every attack door
       // that refuses a hexed creature refuses this one too, in its own words.
       || ((door === "attack" || door === "reaction") && refuseCannotAttack(this));
+  }
+
+  /** Whether pressing this row changes the creature's shape (`rules/creature-forms.mjs`). */
+  changesShape(name) {
+    return this.type === "npc" && formPressOf(this.system, name)?.direct === true;
+  }
+
+  /**
+   * **WHETHER A CREATURE'S OWN FORM SHUTS THIS DOOR, SAID IN WORDS** (`rules/creature-forms.mjs`: *In it ... it casts
+   * no spells*): asked by every attack, cast and Use of a creature before anything is spent, as
+   * `actor?.refuseForm?.(door, name)`. True where the door is shut and the user was told why.
+   *
+   * @param {"attack"|"cast"|"use"} door
+   * @param {string} name  the attack row, the spell or the ability
+   * @returns {boolean}
+   */
+  refuseForm(door, name) {
+    const rules = this.type === "npc" ? this.system?.formRules ?? null : null;
+    if (!rules) return false;
+    const open = door === "cast" ? formCasts(rules, name) : door === "use" ? formUses(rules, name) : formAttack(rules, { name }).ok;
+    if (open) return false;
+    const named = key => CREATURE_FORMS[rules.trait].forms[key]?.name ?? game.i18n.localize("AZEROTH.CreatureForm.Own");
+    const needs = door === "use" ? rules.needs?.[name] ?? null : null;
+    ui.notifications?.warn(game.i18n.format(`AZEROTH.CreatureForm.Refuse.${needs ? "needs" : door}`, {
+      name: this.name, what: name, form: named(needs ? needs[0] : rules.form)
+    }));
+    return true;
   }
 
   /**
@@ -5196,6 +5224,10 @@ export class AzerothActor extends Actor {
         console.warn("azeroth-rpg | shield wall", err);
       }
     }
+    // **14's SHADOW FORM** (`rules/creature-forms.mjs`: *Weapon attacks deal him half damage*), rounded down as
+    // every halving here is. A spell, a breath and a tick land whole.
+    if (amount > 0 && this.type === "npc" && this.system?.formRules?.weaponHalf
+      && isWeaponBlow({ attack, spell, breath: isBreathBlow(breath), ignite, struck })) amount = Math.floor(amount / 2);
     // **07 §17's BONE SHIELD, IN THE BLOW** (*When an attack hits you, you take 6 less damage from that
     // attack*; run 4c-S): asked of the Necromancer struck, after the mark and any move, a yes casting the
     // spell there with its Reaction, its Mana and its Casting Test; what reaches this door is the blow

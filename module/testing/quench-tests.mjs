@@ -172,6 +172,8 @@ import { paladinBatch } from "./quench-paladin.mjs";
 // What an area does to who moves through it and stands in it: Difficult
 // ground, entering, the Tests, the riders, Immolation's answer (D-757).
 import { areasBatch } from "./quench-areas.mjs";
+// 14's creatures that change shape.
+import { creatureFormsBatch } from "./quench-creature-forms.mjs";
 // A player character's token sees, and 0.12.15 turns every existing one on (D-759).
 import { visionBatch } from "./quench-vision.mjs";
 // An area taken off by hand ends its Sustain, and the sweep's own deletion does not (D-760).
@@ -792,6 +794,9 @@ export function registerQuenchTests() {
     });
     quench.registerBatch("azeroth-rpg.paladin", paladinBatch, {
       displayName: "AZEROTH: Lay on Hands, Consecrated Ground, and areas that strike at a turn"
+    });
+    quench.registerBatch("azeroth-rpg.creature-forms", creatureFormsBatch, {
+      displayName: "AZEROTH: A creature's own second form"
     });
     quench.registerBatch("azeroth-rpg.areas", areasBatch, {
       displayName: "AZEROTH: Difficult ground, and what an area does to who enters and stands in it"

@@ -8,9 +8,13 @@
  * refusal says why, off the reason the window returns. Pure.
  */
 
+import { REQUEST_AHEAD_MS } from "./request-clock.mjs";
+
 /** The window's refusal reasons that have words of their own; anything else reads as `uncertain`. */
 export const CAST_WINDOW_REFUSALS = Object.freeze({
   noGM: "AZEROTH.Cast.Window.NoGM",
+  // D-2655: the GM's game judged the request's date or shape wrong (`rules/request-clock.mjs`).
+  request: "AZEROTH.Cast.Window.Request",
   testOrSource: "AZEROTH.Cast.Window.CannotCast",
   owner: "AZEROTH.Cast.Window.CannotCast",
   reconcile: "AZEROTH.Cast.Window.Reconcile",
@@ -58,9 +62,12 @@ export const WINDOW_DONE_STAGES = Object.freeze(["complete", "cancelled"]);
  * - A done row (`complete`, `cancelled`) is cleared ten seconds past a request's lifetime, since no request can
  *   name it after that.
  * - A row with no time (written before this law existed) is cleared, unless it is `ready`.
+ * - A row stamped AHEAD of now is cleared, unless it is `ready`: the server's clock counts from its start (D-2655),
+ *   so the row was left by an earlier session and would otherwise block its caster until the server had been up as
+ *   long again.
  *
  * @param {object|null} row  one entry of `flags.azeroth-rpg.spellLockWindows`
- * @param {number} now  the GM's clock in milliseconds (the server's time where the world has one)
+ * @param {number} now  the GM's clock in milliseconds (the server's, counted from its start, where there is one)
  * @returns {"keep"|"clear"}
  */
 export function windowRowFate(row, now) {
@@ -68,7 +75,7 @@ export function windowRowFate(row, now) {
   if (row?.stage === "ready") return "keep";
   const done = WINDOW_DONE_STAGES.includes(row?.stage);
   const began = Number(done ? row?.at : (row?.stageAt ?? row?.at));
-  if (!Number.isFinite(began)) return "clear";
+  if (!Number.isFinite(began) || began > now + REQUEST_AHEAD_MS) return "clear";
   const limit = (done ? SPELL_LOCK_REQUEST_LIFETIME_MS : SPELL_LOCK_REQUEST_MS) + SPELL_LOCK_STUCK_GRACE_MS;
   return now >= began + limit ? "clear" : "keep";
 }

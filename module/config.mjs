@@ -373,6 +373,8 @@ AZEROTH.shapeKinds = {
   shapeshift:    "AZEROTH.Shape.Kind.Shapeshift",
   avatar:        "AZEROTH.Shape.Kind.Avatar",
   metamorphosis: "AZEROTH.Shape.Kind.Metamorphosis",
+  // A creature's own second form, off its 14 block (`rules/creature-forms.mjs`).
+  creature:      "AZEROTH.Shape.Kind.Creature",
   // 04's Gnomish Battle Rig (the Legacy branches' B2), worn off its 14 block.
   battlerig:     "AZEROTH.Shape.Kind.Battlerig",
   // Laid on a creature by somebody else's spell or feature (D-808): 07's Hex and

@@ -3,6 +3,7 @@ import { collectSpellLockReactions } from "./spell-lock-reactions.mjs";
 import { postSpellLockResult } from "./spell-lock-feedback.mjs";
 import { VITAE_TO_ZERO_FLAG, paidItselfToZero } from "../rules/vitae.mjs";
 import { SPELL_LOCK_ANSWER_MS, SPELL_LOCK_REQUEST_MS, SPELL_LOCK_REQUEST_LIFETIME_MS, tokenSpeaksFor } from "../rules/cast-window.mjs";
+import { serverNow, requestOutOfDate } from "../rules/request-clock.mjs";
 
 export const SPELL_LOCK_QUERY = "azeroth-rpg.spellLock";
 const gmHere = () => globalThis.game?.user?.isGM === true && game.users?.activeGM?.id === game.user.id;
@@ -50,7 +51,7 @@ function completed(actor, castId, message, user) {
 export async function spellLockQueryHandler(data = {}, { user } = {}) {
   const { phase, actorUuid, castId, issuedAt, source = null, test, messageUuid } = data;
   if (!gmHere() || !identity(user?.id) || !identity(actorUuid) || !/^[A-Za-z0-9]{16}$/.test(castId ?? "")
-    || !Number.isSafeInteger(issuedAt) || issuedAt > Date.now() + 5000 || Date.now() >= issuedAt + SPELL_LOCK_REQUEST_LIFETIME_MS
+    || requestOutOfDate(issuedAt, serverNow(), SPELL_LOCK_REQUEST_LIFETIME_MS)
     || !["open", "finish", "cancel"].includes(phase)) return refuse("request");
   const actor = await fromUuid(actorUuid);
   const owner = () => gmHere() && actor?.documentName === "Actor" && fromUuidSync(actorUuid) === actor
@@ -95,7 +96,14 @@ export async function spellLockQueryHandler(data = {}, { user } = {}) {
   return result;
 }
 
+/** Every refusal is written to the console with its reason, so the next report of one says which it was. */
 async function request(data) {
+  const result = await send(data);
+  if (result?.ok !== true) console.warn(`azeroth-rpg | Spell Lock ${data.phase} refused: ${result?.reason ?? "no answer"}`);
+  return result;
+}
+
+async function send(data) {
   try {
     if (gmHere()) return await spellLockQueryHandler(data, { user: game.user });
     const gm = game.users?.activeGM;
@@ -107,17 +115,17 @@ async function request(data) {
 /** The caller must await ok before building the roll and stamp the returned
  * castId/banes on roll.options.spellLock. Failure is not permission to roll. */
 export async function requestSpellLockWindow({ actor, source = null, test } = {}) {
-  return request({ phase: "open", actorUuid: actor?.uuid, castId: foundry.utils.randomID(), issuedAt: Date.now(), source, test });
+  return request({ phase: "open", actorUuid: actor?.uuid, castId: foundry.utils.randomID(), issuedAt: serverNow(), source, test });
 }
 
 /** The enclosing workflow adds spellLockCaster and spellLockCasts to its
  * completed result card, then calls this once for each captured Test. */
 export async function completeSpellLockWindow({ actor, castId, message } = {}) {
-  return request({ phase: "finish", actorUuid: actor?.uuid, castId, issuedAt: Date.now(), messageUuid: message?.uuid });
+  return request({ phase: "finish", actorUuid: actor?.uuid, castId, issuedAt: serverNow(), messageUuid: message?.uuid });
 }
 
 /** **A WINDOW WHOSE CAST WAS REFUSED, CLOSED** (O-788): called by the door that opened it, once, for a cast it
  * refused before the Casting Test was built. Answers `{ok, refunded}`; the door says it in words. */
 export async function releaseSpellLockWindow({ actor, castId } = {}) {
-  return request({ phase: "cancel", actorUuid: actor?.uuid, castId, issuedAt: Date.now() });
+  return request({ phase: "cancel", actorUuid: actor?.uuid, castId, issuedAt: serverNow() });
 }

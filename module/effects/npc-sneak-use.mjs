@@ -4,6 +4,7 @@ import { realmRefusalFor } from "./spirit-realm.mjs";
 import { projectionRefusal } from "../rules/image-projection.mjs";
 import { sleepRefusal } from "../rules/dreadlord-sleep.mjs";
 import { despairRefusal } from "../rules/ancient-despair.mjs";
+import { serverNow, requestOutOfDate } from "../rules/request-clock.mjs";
 
 export const NPC_SNEAK_QUERY = "azeroth-rpg.npcSneak";
 const RECEIPTS = "npcSneakRequests";
@@ -11,7 +12,7 @@ const gmHere = () => globalThis.game?.user?.isGM === true && game.users?.activeG
 
 export async function requestNpcSneak(actor, index) {
   try {
-    const data = { actorUuid: actor.uuid, index, requestId: foundry.utils.randomID(), issuedAt: Date.now() };
+    const data = { actorUuid: actor.uuid, index, requestId: foundry.utils.randomID(), issuedAt: serverNow() };
     const result = gmHere() ? await npcSneakQueryHandler(data, { user: game.user })
       : await game.users?.activeGM?.query(NPC_SNEAK_QUERY, data, { timeout: 180000 });
     if (!result?.ok && !["cancelled", "testFailed"].includes(result?.reason)) {
@@ -48,12 +49,12 @@ export async function npcSneakQueryHandler({ actorUuid, index, requestId, issued
     try {
       let reason = eligible(); if (reason) return refuse(reason);
       if (typeof requestId !== "string" || !/^[A-Za-z0-9]{16}$/.test(requestId)
-        || !Number.isSafeInteger(issuedAt) || issuedAt > Date.now() + 5000 || Date.now() >= issuedAt + 600000) return refuse("request");
+        || requestOutOfDate(issuedAt)) return refuse("request");
       const receipts = actor.getFlag("azeroth-rpg", RECEIPTS) ?? [];
       if (!Array.isArray(receipts)) return refuse("receipts");
       const current = receipts.filter(row => Number.isFinite(row?.expiresAt) && row.expiresAt > Date.now());
       if (current.some(row => row.requestId === requestId)) return refuse("replay");
-      await actor.setFlag("azeroth-rpg", RECEIPTS, [...current, { requestId, expiresAt: issuedAt + 600000 }]);
+      await actor.setFlag("azeroth-rpg", RECEIPTS, [...current, { requestId, expiresAt: Date.now() + 600000 }]);
       if (!actor.getFlag("azeroth-rpg", RECEIPTS)?.some(row => row.requestId === requestId)) return refuse("receiptUnconfirmed");
       reason = eligible(); if (reason) return refuse(reason);
       const { stealthTestSpec } = await import("../applications/combat-actions.mjs");

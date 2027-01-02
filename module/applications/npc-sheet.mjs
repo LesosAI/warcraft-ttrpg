@@ -24,6 +24,7 @@ import { reviewSearingUses } from "./searing-totem-review.mjs";
 import { reviewChainLightningCast } from "./chain-lightning-review.mjs";
 import { hasAutomation, isPressable } from "../rules/ability-automation.mjs";
 import { SHIELD_MOVES, shieldAutomation, shieldDoorOf } from "../rules/blocks.mjs";
+import { CREATURE_FORMS, formAttack } from "../rules/creature-forms.mjs";
 import { PRESENTATION_ONLY_ABILITIES } from "../rules/creature-animation-table.mjs";
 // A construct's Cutting Gear (the lead's ruling, 2026-10-22): pressed by its name.
 import { holdsCuttingGear } from "../rules/escapes.mjs";
@@ -498,7 +499,8 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       return {
         ...row,
         // Cutting Gear is read by its NAME (the lead's ruling) and has a Use of its own.
-        usable: this.isEditable && !elsewhere && (isPressable(automation) || holdsCuttingGear([row]) || ((row.automation?.kind ?? "none") === "none" && PRESENTATION_ONLY_ABILITIES.includes(row.name))),
+        // A row that changes the creature's shape has a Use whatever it is stored as.
+        usable: this.isEditable && !elsewhere && (isPressable(automation) || holdsCuttingGear([row]) || actor.changesShape?.(row.name) === true || ((row.automation?.kind ?? "none") === "none" && PRESENTATION_ONLY_ABILITIES.includes(row.name))),
         announcement: (row.automation?.kind ?? "none") === "none" && PRESENTATION_ONLY_ABILITIES.includes(row.name),
         kindLabel: hasAutomation(automation) ? AZEROTH.abilityKinds[automation.kind] : (holdsCuttingGear([row]) ? "AZEROTH.CuttingGear.Title" : null)
       };
@@ -560,6 +562,17 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     // through its linked 08 weapon where it has one, else through its own carrier;
     // a held weapon through itself. The status is words, never a tint alone (D5).
     context.blockReloads = (system.attacks ?? []).map(row => this.#rowReload(row));
+    // **THE ROWS AS THE CREATURE'S SHAPE STRIKES WITH THEM** (`rules/creature-forms.mjs`): a row the form shuts is
+    // marked in words, one it strikes its own way is drawn that way, and the rows a form brings are added.
+    const formRules = system.formRules ?? null;
+    context.blockAttacks = (system.attacks ?? []).map(row => {
+      const formed = formAttack(formRules, row);
+      return { ...formed.row, shut: !formed.ok };
+    });
+    context.formAttacks = (system.formAttacks ?? []).map(row => ({ ...row, traits: [...row.traits] }));
+    context.formNote = formRules?.form
+      ? game.i18n.format("AZEROTH.CreatureForm.Wearing", { form: CREATURE_FORMS[formRules.trait].forms[formRules.form].name })
+      : null;
     for (const row of context.heldAttacks) {
       const weapon = actor.items.get(row.itemId) ?? null;
       row.reload = weapon ? attackReloadView(weapon) : null;
@@ -586,7 +599,7 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     // The column header and the *No attacks* line each read BOTH lists: a
     // creature whose block prints no row and whose GM handed it a sword had
     // five unlabelled columns and said it had no attacks.
-    context.hasAttacks = (system.attacks?.length ?? 0) > 0 || context.heldAttacks.length > 0;
+    context.hasAttacks = (system.attacks?.length ?? 0) > 0 || context.heldAttacks.length > 0 || context.formAttacks.length > 0;
     // **EXTRA ATTACK IS THE GM'S TO GIVE** (14 §1, D-704): no block in the
     // chapter carries it, so the checkbox beside the rows is the only door.
     // It draws and writes the FLAG. A creature that earns it from its own
@@ -927,6 +940,9 @@ export class AzerothNpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const weapon = this.actor.items.get(itemId);
       return weapon ? attackWithDialog(this.actor, weapon, event) : null;
     }
+    // A row the worn form brings (Serpent bite) is on no list of the block's, so it is handed in whole.
+    const formRow = target.dataset.formAttack === undefined ? null : this.actor.system.formAttacks?.[Number(target.dataset.formAttack)] ?? null;
+    if (formRow) return npcAttackWithDialog(this.actor, null, event, { attack: formRow });
     return npcAttackWithDialog(this.actor, Number(target.dataset.attack), event);
   }
 

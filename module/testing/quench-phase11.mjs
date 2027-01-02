@@ -177,6 +177,35 @@ export function ammunitionBatch(context) {
       }
     });
 
+    it("draws a Reload button on a fired crossbow's row, which loads it, and leaves the Reload trait as plain words", async function () {
+      this.timeout(90000);
+      const actor = await makeCharacter({ name: "ZZ Ammo Reload", classes: [["Ranger", 1]], weapons: ["Light crossbow", "Crossbow bolts"] });
+      const crossbow = actor.items.find(i => i.name === "Light crossbow");
+      const fire = async () => {
+        const unpin = pinDie(15);
+        try { return await attackWithDialog(actor, crossbow); } finally { unpin(); }
+      };
+      assert.ok(await fire(), "the first shot posted no card");
+      const sheet = await openSheet(actor);
+      try {
+        sheet.changeTab("combat", "primary");
+        await settle();
+        const row = () => sheet.element.querySelector(`section[data-tab='combat'] .azeroth-weapon[data-item-id="${crossbow.id}"]`);
+        const button = () => row()?.querySelector('[data-action="reloadAttack"]');
+        await until(() => button(), "the Reload button on the crossbow's row");
+        const traits = row().querySelector(".azeroth-weapon-traits");
+        assert.match(traits.textContent, /Reload/, "the row names no Reload trait");
+        assert.notOk([...traits.querySelectorAll("button")].some(b => /reload/i.test(b.textContent)), "the Reload trait is still a link");
+        const findings = checkText(sheet.element.querySelector("section[data-tab='combat']"));
+        assert.deepEqual(findings, [], findings.map(f => `${f.kind} ${f.detail}`).join("; "));
+        button().click();
+        await until(() => !button(), "the crossbow to be loaded", 15000);
+      } finally {
+        await sheet.close();
+      }
+      assert.ok(await fire(), "the crossbow would not fire after its Reload");
+    });
+
     it("adds the launcher's own Rating and Pierce to the bolt's, and rolls Strength for a swing and Dexterity for a throw", async function () {
       this.timeout(60000);
       const actor = await makeCharacter({ name: "ZZ Ammo Crossbow", classes: [["Ranger", 1]], abilities: { dex: 12, str: 16 }, weapons: ["Light crossbow", "Crossbow bolts", "Greataxe", "Dart"] });

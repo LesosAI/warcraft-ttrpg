@@ -1,5 +1,6 @@
 import { NPC_DISARM, npcDisarmContest } from "../rules/npc-disarm.mjs";
 import { layNpcDisarm } from "./npc-disarm-apply.mjs";
+import { serverNow, requestOutOfDate } from "../rules/request-clock.mjs";
 
 const busy = new Set();
 const FLAG = "npcDisarmRequests";
@@ -34,14 +35,14 @@ export async function resolveNpcDisarmAttempt({ actor, victim, weapon, requestId
     if (JSON.stringify(saved) !== JSON.stringify(receipt)) throw new Error("Disarm receipt unconfirmed");
   };
   try {
-    const now = Date.now();
+    const now = serverNow();
     if (typeof requestId !== "string" || !/^[A-Za-z0-9]{16}$/.test(requestId)
-      || !Number.isSafeInteger(issuedAt) || issuedAt > now + 5000 || now >= issuedAt + 600000) return refuse("request");
+      || requestOutOfDate(issuedAt, now)) return refuse("request");
     const records = actor.getFlag("azeroth-rpg", FLAG) ?? [];
     if (!Array.isArray(records)) return refuse("receipts");
-    const current = records.filter(row => Number.isFinite(row?.expiresAt) && row.expiresAt > now);
+    const current = records.filter(row => Number.isFinite(row?.expiresAt) && row.expiresAt > Date.now());
     if (current.some(row => row.requestId === requestId)) return refuse("replay");
-    receipt = { requestId, expiresAt: issuedAt + 600000, victimUuid: victim.uuid, weapon: structuredClone(weapon), stage: "claimed" };
+    receipt = { requestId, expiresAt: Date.now() + 600000, victimUuid: victim.uuid, weapon: structuredClone(weapon), stage: "claimed" };
     await actor.setFlag("azeroth-rpg", FLAG, [...current, receipt]);
     await persist("claimed");
     if (!permitted()) return refuse("changed");

@@ -14,6 +14,7 @@ import { disarmedAttack } from "./npc-disarm.mjs";
 import { rollDisarmSide } from "./npc-disarm-roll.mjs";
 import { resolveNpcDisarmAttempt } from "./npc-disarm-attempt.mjs";
 import { reveal } from "./stealth.mjs";
+import { serverNow } from "../rules/request-clock.mjs";
 
 export const NPC_DISARM_QUERY = "azeroth-rpg.npcDisarm";
 const busy = new Set();
@@ -22,7 +23,7 @@ const writer = () => globalThis.game?.user?.isGM === true && game.users?.activeG
 export async function requestNpcDisarm(actor, index) {
   try {
     const { sourceOf } = await import("../applications/roll-dialog.mjs");
-    const data = { actorUuid: actor.uuid, index, source: sourceOf(actor), requestId: foundry.utils.randomID(), issuedAt: Date.now() };
+    const data = { actorUuid: actor.uuid, index, source: sourceOf(actor), requestId: foundry.utils.randomID(), issuedAt: serverNow() };
     const result = writer() ? await npcDisarmQueryHandler(data, { user: game.user })
       : await game.users?.activeGM?.query(NPC_DISARM_QUERY, data, { timeout: 180000 });
     if (result?.reason === "grip") ui.notifications?.warn(game.i18n.localize("AZEROTH.Enchantment.Refuse.Disarm"));

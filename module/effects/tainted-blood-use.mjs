@@ -7,6 +7,7 @@ import { realmRefusalFor } from "./spirit-realm.mjs";
 import { projectionRefusal } from "../rules/image-projection.mjs";
 import { sleepRefusal } from "../rules/dreadlord-sleep.mjs";
 import { despairRefusal } from "../rules/ancient-despair.mjs";
+import { serverNow, requestOutOfDate } from "../rules/request-clock.mjs";
 
 export const TAINTED_BLOOD_QUERY = "azeroth-rpg.taintedBlood";
 const gmHere = () => globalThis.game?.user?.isGM === true && game.users?.activeGM?.id === game.user.id;
@@ -17,7 +18,7 @@ const fightStamp = actor => {
 
 export async function requestTaintedBlood(actor, index) {
   try {
-    const data = { actorUuid: actor.uuid, index, requestId: foundry.utils.randomID(), issuedAt: Date.now() };
+    const data = { actorUuid: actor.uuid, index, requestId: foundry.utils.randomID(), issuedAt: serverNow() };
     const result = gmHere() ? await taintedBloodQueryHandler(data, { user: game.user })
       : await game.users?.activeGM?.query(TAINTED_BLOOD_QUERY, data, { timeout: 180000 });
     if (!result?.ok) ui.notifications?.warn("Tainted Blood could not be confirmed. Check its Action, Short Rest use and existing effect before trying again.");
@@ -31,8 +32,7 @@ export async function requestTaintedBlood(actor, index) {
 export async function taintedBloodQueryHandler({ actorUuid, index, requestId, issuedAt } = {}, { user } = {}) {
   const refuse = reason => ({ ok: false, reason });
   if (!gmHere() || !user?.id || typeof actorUuid !== "string" || !Number.isInteger(index) || index < 0
-    || !/^[A-Za-z0-9]{16}$/.test(requestId ?? "") || !Number.isSafeInteger(issuedAt)
-    || issuedAt > Date.now() + 5000 || Date.now() >= issuedAt + 600000) return refuse("request");
+    || !/^[A-Za-z0-9]{16}$/.test(requestId ?? "") || requestOutOfDate(issuedAt)) return refuse("request");
   const actor = await fromUuid(actorUuid);
   const start = game.time?.worldTime, fight = fightStamp(actor);
   const health = actor?.system?.health?.value, temp = actor?.system?.health?.temp;

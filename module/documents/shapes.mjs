@@ -208,7 +208,7 @@ export function shapeEffectData(actor, { kind, forms, ward = null, laid = null, 
     disabled: false,
     // Demon Unleashed says what it does in its own words; the drake's overlay text names a block it has none of.
     // And 04's Gift of the Skull in its own (Phase 5).
-    description: `<p>${foundry.utils.escapeHTML(forced ? forcedText(kind, label) : game.i18n.format(kind === "unleashed" ? "AZEROTH.Shape.EffectTextUnleashed" : kind === "skull" ? "AZEROTH.Shape.EffectTextSkull" : isTravelKind(kind) ? "AZEROTH.Shape.EffectTextTravel" : isOverlayKind(kind) ? "AZEROTH.Shape.EffectTextOverlay" : "AZEROTH.Shape.EffectText", { name: label }))}</p>`,
+    description: kind === "creature" ? (forms[0]?.creature?.text ?? "") : `<p>${foundry.utils.escapeHTML(forced ? forcedText(kind, label) : game.i18n.format(kind === "unleashed" ? "AZEROTH.Shape.EffectTextUnleashed" : kind === "skull" ? "AZEROTH.Shape.EffectTextSkull" : isTravelKind(kind) ? "AZEROTH.Shape.EffectTextTravel" : isOverlayKind(kind) ? "AZEROTH.Shape.EffectTextOverlay" : "AZEROTH.Shape.EffectText", { name: label }))}</p>`,
     system: {
       changes: forced
         ? forcedShapeChanges(kind, { flies: fliesOfItsOwn(actor) })
@@ -327,16 +327,16 @@ async function followShape(actor, { zero = false } = {}) {
  */
 export async function takeShape(actor, { kind, entries = [], forms = null, ward = null, laid = null, more = null } = {}) {
   if (!actor || !SHAPE_KINDS[kind]) return null;
-  // A creature of any kind may be hexed (D-808); only a character takes a shape of
-  // its own.
-  if (actor.type !== "character" && !isForcedKind(kind)) return null;
+  // A creature of any kind may be hexed (D-808); a character takes a shape of its own,
+  // and a creature the one its block writes (`creature`).
+  if (actor.type !== "character" && !isForcedKind(kind) && kind !== "creature") return null;
   const snapshots = forms ?? await formsFrom(entries);
   if (!snapshots.length) return null;
   // **NEVER A BOSS'S BLOCK** (D-1804; the lead, 2026-11-22: *"boss's like King Mosh can't be
   // shapeshift or summon targets"*): the chooser lists none and `useFeature` refuses one
   // before anything is paid; this is the door's own refusal, for any other caller. A shape
   // laid on somebody else (Hex, Polymorph) takes 14 SS15's fixed forms and is not asked.
-  if (!isForcedKind(kind)) {
+  if (!isForcedKind(kind) && kind !== "creature") {
     const boss = bossFormOf(await shapeBlocks(entries, forms ? snapshots : []));
     if (boss !== null) {
       ui.notifications?.warn(game.i18n.format("AZEROTH.Shape.Boss", { name: actor.name, form: boss }));
@@ -746,6 +746,15 @@ function tokensOf(actor) {
   return actor.getDependentTokens({ concreteOnly: true }) ?? [];
 }
 
+/** A token's tint as its stored hex string, white where it has none. */
+const tintOf = texture => String(texture?.tint ?? "#ffffff").toLowerCase();
+
+/** The token's own tint, kept to go back to; only a creature's form colours a token. */
+const ownTint = (shape, texture) => (shape?.kind === "creature" ? { tint: tintOf(texture) } : {});
+
+/** Whether a shape leaves the token's own footprint: a travel shape, and a creature's form that states no size. */
+const keepsFootprint = shape => isTravelKind(shape?.kind) || (shape?.kind === "creature" && !shape.forms?.[0]?.creature?.resize);
+
 /**
  * Dress one token in an appearance: the size through core's centre-holding
  * resize as a displacement, the image (and the flag that rides with it) in the
@@ -756,9 +765,11 @@ function tokensOf(actor) {
  * `Scene#moveTokens`: *the resizing ... was prevented*), and that is not a
  * token written.
  */
-async function dress(token, { width, height, src }, extra = {}) {
+async function dress(token, { width, height, src, tint = null }, extra = {}) {
   const source = token._source ?? {};
-  const texture = src && src !== source.texture?.src ? { texture: { src } } : {};
+  // A creature's form may colour its token (stone, a shell, shadow); the token's own colour comes back with its art.
+  const art = { ...(src && src !== source.texture?.src ? { src } : {}), ...(tint && tint !== tintOf(source.texture) ? { tint } : {}) };
+  const texture = Object.keys(art).length ? { texture: art } : {};
   if (source.width === width && source.height === height) {
     const update = { ...texture, ...extra };
     if (Object.keys(update).length) await token.update(update);
@@ -796,14 +807,17 @@ export async function syncShapeTokens(actor) {
       const want = token.actor?.shape ? appearanceFor(token.actor.shape.forms) : null;
       const original = token.getFlag("azeroth-rpg", RESTORE_FLAG) ?? null;
       if (want) {
-        const base = original ?? { width: token._source.width, height: token._source.height, src: token._source.texture?.src ?? null };
+        const base = original ?? { width: token._source.width, height: token._source.height, src: token._source.texture?.src ?? null, ...ownTint(token.actor.shape, token._source.texture) };
         const keep = original ? {} : { flags: { "azeroth-rpg": { [RESTORE_FLAG]: base } } };
         // **A TRAVEL SHAPE KEEPS THE DRUID'S OWN FOOTPRINT** (02: *you keep your own statistics apart from what its
         // row gives*; size is not on the row): the beast's art alone (MY READING).
-        const ownSize = isTravelKind(token.actor.shape.kind);
-        const target = { width: ownSize ? base.width : want.width, height: ownSize ? base.height : want.height, src: want.src || base.src };
+        // A creature's form keeps the footprint too unless the form states a size (`rules/creature-forms.mjs`).
+        const ownSize = keepsFootprint(token.actor.shape);
+        const target = { width: ownSize ? base.width : want.width, height: ownSize ? base.height : want.height, src: want.src || base.src,
+          tint: token.actor.shape.forms[0]?.creature?.tint ?? base.tint ?? null };
         const dressed = token._source.width === target.width && token._source.height === target.height
-          && (!target.src || token._source.texture?.src === target.src);
+          && (!target.src || token._source.texture?.src === target.src)
+          && (!target.tint || tintOf(token._source.texture) === target.tint);
         if (dressed && original) continue;
         done = await dress(token, target, keep);
       } else if (original) {
@@ -888,19 +902,20 @@ function onPreCreateToken(token) {
     const at = centredResize(now, kept, grid);
     token.updateSource({
       width: kept.width ?? 1, height: kept.height ?? 1, x: at.x, y: at.y,
-      ...(kept.src ? { texture: { src: kept.src } } : {}),
+      ...(kept.src || kept.tint ? { texture: { ...(kept.src ? { src: kept.src } : {}), ...(kept.tint ? { tint: kept.tint } : {}) } } : {}),
       flags: { "azeroth-rpg": { [RESTORE_FLAG]: foundry.data.operators.ForcedDeletion.create() } }
     });
     return;
   }
-  const original = kept ?? { width: now.width, height: now.height, src: source.texture?.src ?? null };
+  const original = kept ?? { width: now.width, height: now.height, src: source.texture?.src ?? null, ...ownTint(shape, source.texture) };
   // A travel shape's token keeps the Druid's own footprint and wears the beast's art (see `syncShapeTokens`).
-  const fit = isTravelKind(shape.kind) ? { ...want, width: original.width ?? 1, height: original.height ?? 1 } : want;
+  const fit = keepsFootprint(shape) ? { ...want, width: original.width ?? 1, height: original.height ?? 1 } : want;
   const at = centredResize(now, fit, grid);
   const src = fit.src || original.src;
+  const tint = shape.forms[0]?.creature?.tint ?? original.tint ?? null;
   token.updateSource({
     width: fit.width, height: fit.height, x: at.x, y: at.y,
-    ...(src ? { texture: { src } } : {}),
+    ...(src || tint ? { texture: { ...(src ? { src } : {}), ...(tint ? { tint } : {}) } } : {}),
     flags: { "azeroth-rpg": { [RESTORE_FLAG]: original } }
   });
 }
